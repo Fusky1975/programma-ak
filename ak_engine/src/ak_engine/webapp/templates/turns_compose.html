@@ -195,6 +195,7 @@
         <select class="compose-nested-hero-field" data-hero-field="leave_target" name="{{ field_prefix }}_leave_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
           <option value="">-- choose a target --</option>
         </select>
+        or <input type="text" name="{{ field_prefix }}_leave_target_number_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}" placeholder="hero #" size="6" title="the number of a Hero who is not in this province yet">
         <br><span class="hex-map-legend-note">Armies to leave (empty slots stop the list there; "ALL" must be alone):</span>
         <table class="data-table compose-army-all-plan" data-all-value="{{ leave_all_value }}">
           <tbody>
@@ -346,6 +347,7 @@
         <select class="compose-nested-hero-field" data-hero-field="hire_target" name="{{ field_prefix }}_hire_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
           <option value="">-- choose a Hero to Hire --</option>
         </select>
+        or <input type="text" name="{{ field_prefix }}_hire_target_number_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}" placeholder="hero #" size="6">
         <select name="{{ field_prefix }}_hire_gold_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
           <option value="">-- gold offer --</option>
           {% for amount in hire_gold_offer_choices %}

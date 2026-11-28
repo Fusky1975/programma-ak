@@ -5062,3 +5062,23 @@ def test_leave_phase_typed_hero_number_of_a_hostile_kingdom_is_still_rejected():
         assert False, "expected InvalidComposedMovesError"
     except InvalidComposedMovesError as exc:
         assert "Leave target" in str(exc)
+
+
+def test_hire_nested_leave_reads_a_typed_hero_number_for_a_hero_in_another_province():
+    state = _state()
+    state.add_leader(LeaderState(leader_id=2, kingdom_id=None, name="Free Hero", location=HOME))
+    state.add_leader(LeaderState(leader_id=3, kingdom_id=1, name="Far Bram", location=HexCoord(4, 4)))
+    form = _all_defend_form(KING_ID)
+    form[f"action_{KING_ID}_0"] = str(int(ActionCode.HIRE))
+    form[f"hire_target_{KING_ID}_0"] = "2"
+    form[f"hire_gold_{KING_ID}_0"] = "3"
+    form[f"hire_nested_action_{KING_ID}_0_1"] = str(int(ActionCode.LEAVE))
+    form[f"hire_nested_leave_target_{KING_ID}_0_1"] = LEAVE_GARRISON_VALUE
+    form[f"hire_nested_leave_target_number_{KING_ID}_0_1"] = "3"
+    form[f"hire_nested_leave_army_{KING_ID}_0_1_0"] = LEAVE_ALL_VALUE
+
+    phases = parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)
+
+    nested_leave = phases[0].nested_plan.segments[0].phases["P1"]
+    assert nested_leave.action is ActionCode.LEAVE
+    assert nested_leave.extra[0] == 3
