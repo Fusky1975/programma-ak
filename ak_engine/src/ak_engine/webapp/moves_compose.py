@@ -3810,6 +3810,7 @@ _NESTED_PLAIN_FIELD_TEMPLATES: tuple[str, ...] = (
     "search_feature",
     "recruit_target",
     "leave_target",
+    "leave_target_number",
     "trade_recipient",
     "trade_gift",
     "trade_gold",
@@ -3818,6 +3819,7 @@ _NESTED_PLAIN_FIELD_TEMPLATES: tuple[str, ...] = (
     "challenge_target",
     "pursue_target",
     "hire_target",
+    "hire_target_number",
     "hire_gold",
     "fire_target",
     "cast_spell",
@@ -3961,7 +3963,18 @@ def _parse_nested_plan(
     """
 
     remapped_form = _remap_nested_fields(form, field_prefix=field_prefix, outer_leader_id=leader_id, outer_n=n, hero_id=hero_id)
-    phase_inputs = parse_phase_inputs(remapped_form, hero_id, board_width=board_width, state=state)
+    # The newly hired Hero is, from the phase after the Hire, of the hiring leader's Kingdom: his own orders (a Leave to an
+    # ally or to a Hero of that Kingdom, ...) are checked as such, not as an independent's.
+    hero = state.leaders.get(hero_id)
+    hiring_leader = state.leaders.get(leader_id)
+    joins_kingdom = hero is not None and hero.kingdom_id is None and hiring_leader is not None
+    if joins_kingdom:
+        hero.kingdom_id = hiring_leader.kingdom_id
+    try:
+        phase_inputs = parse_phase_inputs(remapped_form, hero_id, board_width=board_width, state=state)
+    finally:
+        if joins_kingdom:
+            hero.kingdom_id = None
     phases: dict[str, PlanPhase] = {}
     for nested_n in range(n + 1, PHASE_COUNT):
         phase_input = phase_inputs[nested_n]
