@@ -2810,10 +2810,10 @@ def _resolve_target_raw(form: dict[str, str], *, primary_field: str, number_fiel
     check already covers that with a clear error.
     """
 
-    primary = form.get(primary_field, "")
-    if primary:
-        return primary
-    return form.get(number_field, "")
+    typed = form.get(number_field, "").strip()
+    if typed:
+        return typed  # a number typed on purpose wins over whatever the dropdown still shows
+    return form.get(primary_field, "")
 
 
 # The reverse of ARMY_TYPE_BY_ORDINAL, built once here rather than
@@ -3295,7 +3295,7 @@ def _parse_leave_target(form: dict[str, str], leader_id: int, n: int, *, phase_l
     guards against too.
     """
 
-    raw = form.get(f"leave_target_{leader_id}_{n}", "")
+    raw = form.get(f"leave_target_number_{leader_id}_{n}", "").strip() or form.get(f"leave_target_{leader_id}_{n}", "")
     if not raw or raw == LEAVE_GARRISON_VALUE:
         return NO_LEADER_SENTINEL
     target_id = _parse_int(raw, field_label=f"{phase_label} Leave target")
@@ -3690,17 +3690,11 @@ def _parse_hire_target(form: dict[str, str], leader_id: int, n: int, *, phase_la
     target_id = _parse_int(raw, field_label=f"{phase_label} Hire target")
     leader = state.leaders.get(leader_id)
     target = state.leaders.get(target_id)
-    if (
-        target_id == leader_id
-        or target is None
-        or leader is None
-        or target.location != leader.location
-        or target.kingdom_id is not None
-        or target.is_king
-    ):
-        # Defense in depth: every dropdown-offered id is a real,
-        # co-located, genuinely free non-King Hero, but a direct,
-        # tampered POST could still name anything else.
+    if target_id == leader_id or target is None or leader is None or target.kingdom_id is not None or target.is_king:
+        # Defense in depth: every dropdown-offered id is a real, genuinely free non-King Hero, but a direct, tampered
+        # POST could still name anything else. Co-location is NOT checked here: the Hero (say, one just beaten by the
+        # troops in a province this leader has yet to reach) may be in another province now, and the plan may well
+        # march this leader there first -- turn processing still refuses a Hire when they are not together then.
         raise InvalidComposedMovesError(f"{phase_label}: choose a Hero to Hire.")
     return target_id
 

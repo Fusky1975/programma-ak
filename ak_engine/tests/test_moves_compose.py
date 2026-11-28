@@ -4988,3 +4988,77 @@ def test_a_rejected_order_names_the_hero_it_belongs_to():
     assert caught.value.leader_id == KING_ID
     assert str(caught.value).startswith("King (#") or "(#" in str(caught.value)
     assert "P0: choose a Charm target." in str(caught.value)
+
+
+def test_hire_phase_accepts_a_free_hero_who_is_in_another_province_now():
+    # A Hero just beaten by the troops in a province this leader has yet to reach: the plan may march there first, so
+    # compose time must not demand co-location (turn processing still does).
+    state = _state()
+    state.add_leader(LeaderState(leader_id=2, kingdom_id=None, name="Beaten Hero", location=HexCoord(4, 4)))
+    form = _all_defend_form(KING_ID)
+    form[f"action_{KING_ID}_0"] = str(int(ActionCode.HIRE))
+    form[f"hire_target_number_{KING_ID}_0"] = "2"
+    form[f"hire_gold_{KING_ID}_0"] = "3"
+
+    phases = parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)
+
+    assert phases[0].obj == 2
+
+
+def test_hire_phase_typed_number_wins_over_the_dropdown():
+    state = _state()
+    state.add_leader(LeaderState(leader_id=2, kingdom_id=None, name="Near Hero", location=HOME))
+    state.add_leader(LeaderState(leader_id=3, kingdom_id=None, name="Far Hero", location=HexCoord(4, 4)))
+    form = _all_defend_form(KING_ID)
+    form[f"action_{KING_ID}_0"] = str(int(ActionCode.HIRE))
+    form[f"hire_target_{KING_ID}_0"] = "2"
+    form[f"hire_target_number_{KING_ID}_0"] = "3"
+    form[f"hire_gold_{KING_ID}_0"] = "3"
+
+    assert parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)[0].obj == 3
+
+
+def test_hire_phase_still_rejects_a_hero_who_is_not_free():
+    state = _state()
+    state.add_leader(LeaderState(leader_id=2, kingdom_id=1, name="Mine", location=HexCoord(4, 4)))
+    form = _all_defend_form(KING_ID)
+    form[f"action_{KING_ID}_0"] = str(int(ActionCode.HIRE))
+    form[f"hire_target_number_{KING_ID}_0"] = "2"
+    form[f"hire_gold_{KING_ID}_0"] = "3"
+
+    try:
+        parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)
+        assert False, "expected InvalidComposedMovesError"
+    except InvalidComposedMovesError as exc:
+        assert "choose a Hero to Hire" in str(exc)
+
+
+def test_leave_phase_reads_a_typed_hero_number_for_a_hero_in_another_province():
+    state = _state()
+    state.add_leader(LeaderState(leader_id=2, kingdom_id=1, name="Far Bram", location=HexCoord(4, 4)))
+    state.add_army(ArmyState(50, 1, ArmyType.BOWMEN, Quality.AVERAGE, HOME, commanded_by=KING_ID))
+    form = _all_defend_form(KING_ID)
+    form[f"action_{KING_ID}_0"] = str(int(ActionCode.LEAVE))
+    form[f"leave_target_{KING_ID}_0"] = LEAVE_GARRISON_VALUE  # the dropdown has no such hero: only the number does
+    form[f"leave_target_number_{KING_ID}_0"] = "2"
+    form[f"leave_army_{KING_ID}_0_0"] = LEAVE_ALL_VALUE
+
+    phases = parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)
+
+    assert phases[0].extra[0] == 2
+
+
+def test_leave_phase_typed_hero_number_of_a_hostile_kingdom_is_still_rejected():
+    state = _state()
+    state.add_kingdom(KingdomState(2, "Rivalia", Race.HUMAN, Alignment.EVIL, HexCoord(9, 9)))
+    state.add_leader(LeaderState(leader_id=2, kingdom_id=2, name="Hostile Hero", location=HexCoord(4, 4)))
+    form = _all_defend_form(KING_ID)
+    form[f"action_{KING_ID}_0"] = str(int(ActionCode.LEAVE))
+    form[f"leave_target_number_{KING_ID}_0"] = "2"
+    form[f"leave_army_{KING_ID}_0_0"] = LEAVE_ALL_VALUE
+
+    try:
+        parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)
+        assert False, "expected InvalidComposedMovesError"
+    except InvalidComposedMovesError as exc:
+        assert "Leave target" in str(exc)
