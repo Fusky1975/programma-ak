@@ -483,6 +483,9 @@
     <div id="compose-error" class="error-banner" role="alert" hidden></div>
     {% for leader in roster %}
       <h3 id="compose-leader-{{ leader.leader_id }}">{{ leader.name }}{% if leader.is_king %} (King){% endif %}</h3>
+      {% if leader.valhalla_active_turn is not none %}
+        <p class="hex-map-legend-note">Visiting from Valhalla: only {{ leader.valhalla_allowed_phase_count }} phase(s) may carry an order this turn (the others stay "no order"), and at most one of them may be Practice.</p>
+      {% endif %}
       <p class="hex-map-legend-note">
         Special Encounter Plan [5.10] -- this leader's own standing posture, used whenever he's drawn into an
         Encounter he didn't himself order this turn (an enemy's Challenge/Pursue, or -- if he leads no army at

@@ -5082,3 +5082,69 @@ def test_hire_nested_leave_reads_a_typed_hero_number_for_a_hero_in_another_provi
     nested_leave = phases[0].nested_plan.segments[0].phases["P1"]
     assert nested_leave.action is ActionCode.LEAVE
     assert nested_leave.extra[0] == 3
+
+
+# -- A Valhalla visitor's orders are capped: N phases, one Practice -----------------------------
+
+
+def _state_with_valhalla_visitor(allowed: int) -> GameState:
+    from ak_engine.models.valhalla import VALHALLA_VISITOR_LEADER_ID
+
+    state = _state()
+    state.add_leader(
+        LeaderState(
+            leader_id=VALHALLA_VISITOR_LEADER_ID, kingdom_id=1, name="Kitralus", location=HOME,
+            valhalla_active_turn=2, valhalla_allowed_phase_count=allowed,
+        )
+    )
+    return state
+
+
+def _visitor_form(actions: dict[int, ActionCode]) -> dict[str, str]:
+    from ak_engine.models.valhalla import VALHALLA_VISITOR_LEADER_ID
+
+    form: dict[str, str] = {}
+    for n in range(5):
+        form[f"action_{VALHALLA_VISITOR_LEADER_ID}_{n}"] = str(int(actions.get(n, ActionCode.NO_ACTION)))
+    for n, action in actions.items():
+        if action is ActionCode.PRACTICE:
+            form[f"practice_ability_{VALHALLA_VISITOR_LEADER_ID}_{n}"] = str(int(Ability.MELEE.value))
+    return form
+
+
+def test_a_valhalla_visitor_cannot_be_given_more_orders_than_his_turn_allows():
+    from ak_engine.models.valhalla import VALHALLA_VISITOR_LEADER_ID
+
+    state = _state_with_valhalla_visitor(allowed=1)
+    form = _visitor_form({0: ActionCode.PRACTICE, 1: ActionCode.PRACTICE})
+
+    try:
+        parse_phase_inputs(form, VALHALLA_VISITOR_LEADER_ID, board_width=BOARD_WIDTH, state=state)
+        assert False, "expected InvalidComposedMovesError"
+    except InvalidComposedMovesError as exc:
+        assert "only 1 order(s)" in str(exc)
+
+
+def test_a_valhalla_visitor_has_the_patience_to_practice_only_once():
+    from ak_engine.models.valhalla import VALHALLA_VISITOR_LEADER_ID
+
+    state = _state_with_valhalla_visitor(allowed=3)
+    form = _visitor_form({0: ActionCode.PRACTICE, 1: ActionCode.PRACTICE})
+
+    try:
+        parse_phase_inputs(form, VALHALLA_VISITOR_LEADER_ID, board_width=BOARD_WIDTH, state=state)
+        assert False, "expected InvalidComposedMovesError"
+    except InvalidComposedMovesError as exc:
+        assert "Practice in only one phase" in str(exc)
+
+
+def test_a_valhalla_visitor_within_his_limits_is_accepted():
+    from ak_engine.models.valhalla import VALHALLA_VISITOR_LEADER_ID
+
+    state = _state_with_valhalla_visitor(allowed=2)
+    form = _visitor_form({0: ActionCode.PRACTICE, 3: ActionCode.DEFEND})
+    form[f"defend_target_{VALHALLA_VISITOR_LEADER_ID}_3"] = "1,1"
+
+    phases = parse_phase_inputs(form, VALHALLA_VISITOR_LEADER_ID, board_width=BOARD_WIDTH, state=state)
+
+    assert phases[0].action is ActionCode.PRACTICE
