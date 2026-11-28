@@ -5058,7 +5058,35 @@ def parse_phase_inputs(
             obj = _parse_int(form.get(f"obj_{leader_id}_{n}", "0") or "0", field_label=f"P{n} Object")
             extra = _parse_extra(form.get(f"extra_{leader_id}_{n}", ""))
         phases.append(ComposedPhaseInput(action=action, obj=obj, extra=extra, nested_plan=nested_plan))
+    _check_valhalla_visitor_limits(phases, leader_id, state)
     return phases
+
+
+_VALHALLA_FREE_ACTIONS = (ActionCode.WAIT, ActionCode.NO_ACTION, ActionCode.MOVE_ABORT)
+
+
+def _check_valhalla_visitor_limits(phases: list[ComposedPhaseInput], leader_id: int, state: GameState) -> None:
+    """A hero visiting from Valhalla has "diritto ad una sola azione" in the early turns, growing by one action every two
+    turns (``models/valhalla.py _valhalla_stay_phase_count()``), and "only enough patience to practice for one of the
+    phases". Turn processing silently drops whatever is over those limits, so the composer refuses them up front: the GM
+    sees the error instead of orders that quietly do nothing."""
+
+    if leader_id != VALHALLA_VISITOR_LEADER_ID:
+        return
+    visitor = state.leaders.get(leader_id)
+    if visitor is None or visitor.valhalla_active_turn is None:
+        return
+    allowed = visitor.valhalla_allowed_phase_count or 0
+    orders = [phase for phase in phases if phase.action not in _VALHALLA_FREE_ACTIONS]
+    if len(orders) > allowed:
+        raise InvalidComposedMovesError(
+            f"{visitor.name} is visiting from Valhalla and can carry out only {allowed} order(s) this turn "
+            f"(you gave {len(orders)}): leave the other phases on \"no order\"."
+        )
+    if sum(1 for phase in orders if phase.action is ActionCode.PRACTICE) > 1:
+        raise InvalidComposedMovesError(
+            f"{visitor.name} is visiting from Valhalla and has the patience to Practice in only one phase."
+        )
 
 
 def build_composed_kingdom(
