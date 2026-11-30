@@ -624,3 +624,20 @@ def test_resolve_battle_applies_the_alignment_king_bonus_to_the_chosen_front_lin
 
     assert result.columns[0].attacker_strength == 10
     assert result.columns[1].attacker_strength == 10 + 2.0
+
+
+def test_battle_result_says_which_side_outflanked():
+    import random as _random
+
+    from ak_engine.models.army_type import ArmyType as _ArmyType
+    from ak_engine.turn.battle_line import BattleUnit as _BattleUnit
+    from ak_engine.turn.battle_resolution import resolve_battle as _resolve
+
+    attackers = [_BattleUnit(_ArmyType.LEGION, 6.0, source_id=i) for i in range(6)]
+    defenders = [_BattleUnit(_ArmyType.LEGION, 6.0, source_id=100)]
+
+    roomy = _resolve(attackers, defenders, terrain_line_length_cap=3, rng=_random.Random(1))
+    tight = _resolve(attackers, defenders, terrain_line_length_cap=1, rng=_random.Random(1))
+
+    assert roomy.attacker_outflanked is True and roomy.defender_outflanked is False
+    assert tight.attacker_outflanked is False  # the line already fills what the terrain allows

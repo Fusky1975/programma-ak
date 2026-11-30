@@ -1337,6 +1337,7 @@ from ak_engine.turn.army_naming import make_army_ordinal
 from ak_engine.models.army_type import (
     ARMY_TYPE_DESIGNATION,
     ARMY_TYPE_NAME,
+    BEASTS,
     MONSTROUS_ARMY_RACE,
     ArmyType,
     is_overflight_unit,
@@ -2164,6 +2165,20 @@ def render_leader_retreat(leader_name: str, destination_name: str, *, alone: boo
     if alone:
         return f"{leader_name} fled to {destination_name}."
     return f"{leader_name} withdrew to {destination_name} together with the defeated armies."
+
+
+# ``SAY.PAS _BConq`` (S_AA): the income of a province the reader has just conquered ("Plumwood was found to have an
+# income of 6 gold.", "The Amazonian Sea was found to have a tax base of 4 gold.").
+_CONQUEST_INCOME_TEMPLATES: list[str] = [
+    "@ was found/Rdiscovered to have a tax base of # gold.",
+    "@ was found/Rdiscovered to have an income of # gold.",
+]
+
+
+def render_conquest_income(province_name: str, tax: int, rng: random.Random) -> str:
+    variant = pick_variant(_CONQUEST_INCOME_TEMPLATES, rng)
+    text = render(variant, {"@": province_name, "#": str(tax)}, rng=rng)
+    return text[:1].upper() + text[1:]
 
 
 def render_uncontested_conquest(
@@ -3080,6 +3095,48 @@ _ALIGNMENT_KING_FANATICISM_TEMPLATES: dict[Alignment, str] = {
         "fanatical battle-lust/Rfury with their terrible_moaning/Rmaniacal_laughter."
     ),
 }
+# ``_ANem`` (NEMESIS.X2): which of its lines tells a unit hurt by its nemesis, by (the victim's, the inflictor's) type -- the
+# content of each line says whom it is about (horses frightened by Beasts, a Phalanx tested by flexible Legionnaires...); a
+# pair without a line of its own falls back to the generic first one.
+_NEMESIS_LINE_FOR: dict[tuple[ArmyType, ArmyType], int] = {
+    (ArmyType.PHALANX, ArmyType.LEGION): 3,
+    (ArmyType.LEGION, ArmyType.HVY_CAVALRY): 4,
+    (ArmyType.LT_CAVALRY, ArmyType.CHARIOTS): 5,
+    (ArmyType.HVY_CAVALRY, ArmyType.CHARIOTS): 5,
+    (ArmyType.WARG_RIDERS, ArmyType.EAGLE_WING): 7,
+    (ArmyType.DRAGON_WING, ArmyType.BOWMEN): 8,
+    (ArmyType.EAGLE_WING, ArmyType.BOWMEN): 9,
+    (ArmyType.WHALES, ArmyType.MERMEN): 10,
+    (ArmyType.MERMEN, ArmyType.BOWMEN): 11,
+    (ArmyType.ENTS, ArmyType.AXEMEN): 12,
+    (ArmyType.ENTS, ArmyType.DRAGON_WING): 13,
+    (ArmyType.TROLLS, ArmyType.AXEMEN): 14,
+    (ArmyType.DINOSAURS, ArmyType.PHALANX): 15,
+}
+_HORSE_VICTIMS = (ArmyType.LT_CAVALRY, ArmyType.HVY_CAVALRY, ArmyType.CHARIOTS)
+
+
+def _nemesis_line_number(victim: ArmyType, inflictor: ArmyType) -> int:
+    if victim in _HORSE_VICTIMS and inflictor in BEASTS:
+        return 6  # the horses are frightened by the Beasts
+    return _NEMESIS_LINE_FOR.get((victim, inflictor), 1)
+
+
+def _column_nemesis_sentences(column: BattleColumnResult, names: dict[int, str], rng: random.Random) -> list[str]:
+    """``_ANem``: each unit of the column that fought at two thirds of its strength against its nemesis says so."""
+
+    sentences: list[str] = []
+    for units in (column.attacker_units, column.defender_units):
+        for depth, unit in enumerate(units):
+            if depth >= _BATTLE_DIAGRAM_MAX_LINES:
+                break
+            if unit.nemesis_inflictor_type is None or unit.source_id is None or unit.source_id not in names:
+                continue
+            line = _nemesis_line_number(unit.army_type, unit.nemesis_inflictor_type)
+            sentences.append(render(NEMESIS_TEMPLATE[line], {"=": names[unit.source_id]}, rng=rng))
+    return sentences
+
+
 # ``_AFly``/``_AFly2``, ``_AUWater``, ``_AFlank``, ``_BSwitch``.
 _FLY_OVER_TEMPLATE = "= soared_over/Rswooped_down_on "
 _FLY_ATTACK_TEMPLATE = "= and attacked them/Rwithout_mercy."
@@ -3178,11 +3235,14 @@ def _unit_fanatic_clause(
 
 
 def _column_support_sentences(
-    column: BattleColumnResult, side: str, names: dict[int, str], rng: random.Random, *, is_sea: bool
+    column: BattleColumnResult, side: str, names: dict[int, str], rng: random.Random, *, is_sea: bool,
+    outflanks: bool = False,
 ) -> list[str]:
     """What the rest of a side's column does besides the front unit: an overflying army (Dragons, Eagles) "soared over"
     the enemy's rearmost army and attacked it (``_AFly``), a sea one "swam underwater and attacked" (``_AUWater``),
-    and a rearward land army, when the enemy column is shorter, "outflanked the undermanned enemy" (``_AFlank``)."""
+    and the rearward land armies, when the enemy column is shorter, of a side that really outflanked ([7.2]: more armies
+    than the enemy and a battle line shorter than the terrain allows -- ``outflanks``) "outflanked the undermanned enemy"
+    (``_AFlank``); on a terrain whose limit the line already reaches nobody outflanks."""
 
     own = column.attacker_units if side == "attacker" else column.defender_units
     enemy = column.defender_units if side == "attacker" else column.attacker_units
@@ -3205,7 +3265,7 @@ def _column_support_sentences(
             )
         elif group == "sea":
             sentences.append(render(_UNDERWATER_ATTACK_TEMPLATE, {"=": names[unit.source_id]}, rng=rng))
-        elif depth >= 1 and depth >= len(enemy):
+        elif outflanks and depth >= 1 and depth >= len(enemy):
             flankers.append(names[unit.source_id])
     if flankers:
         sentences.append(render(_FLANK_TEMPLATE, {}, rng=rng, lists={"=": flankers}))
@@ -3369,8 +3429,17 @@ def _battle_column_paragraph(
     text += _narrative_army_name(army_names[front_defender.source_id], front_defender, quality=True)
     text += f", who{defender_clause}" if defender_clause else "."
     sentences.append(text[0].upper() + text[1:])
-    sentences.extend(_column_support_sentences(column, "attacker", names, rng, is_sea=is_sea))
-    sentences.extend(_column_support_sentences(column, "defender", names, rng, is_sea=is_sea))
+    sentences.extend(
+        _column_support_sentences(
+            column, "attacker", names, rng, is_sea=is_sea, outflanks=getattr(result, "attacker_outflanked", False)
+        )
+    )
+    sentences.extend(
+        _column_support_sentences(
+            column, "defender", names, rng, is_sea=is_sea, outflanks=getattr(result, "defender_outflanked", False)
+        )
+    )
+    sentences.extend(_column_nemesis_sentences(column, names, rng))
     connector = ""
     if luck_leader_ids is not None:
         cluck_line = render_cluck_narration(
@@ -3820,6 +3889,8 @@ def describe_battle(
             )
         elif winner_side == "attacker":
             outcome.append(render_invasion_won(commander, commander, province_name, rng, is_sea=is_sea))
+            if viewer_side == "attacker" and province.tax is not None:  # the conqueror is told what it yields ("_BConq")
+                outcome.append(render_conquest_income(province_name, province.tax, rng))
         else:
             outcome.append(render_invasion_repulsed(commander, province_name, rng, is_sea=is_sea))
 
@@ -11228,6 +11299,7 @@ def describe_turn_results(
                 lines.append(line)
             lines.extend(describe_cargo_boarded(entry.result, state, character_name=caster_name, rng=rng))
             lines.extend(describe_sensed_magic_items(entry.result, state, character_name=caster_name, rng=rng))
+            lines.extend(describe_uncontested_conquest(entry.result, state, character_name=caster_name, rng=rng))
             # A Special Place turned up by the partial exploration of the entered province.
             for feature in entry.result.discovered_features:
                 lines.extend(describe_feature_discovery(feature, caster_name, _province_label(state, feature.coord), rng))
@@ -19921,6 +19993,41 @@ def record_illusory_fog_foreign_entry_world_events(
         prefix = _season_phrase_for_phase_label(entry.phase_label)
         line = render_illusory_fog_foreign_entry_note(province_name, rng)
         state.record_world_event(new_location, [prefix + line], phase=entry.phase_label)
+
+
+def describe_uncontested_conquest(
+    result: MoveExecutionResult, state: GameState, *, character_name: str, rng: random.Random
+) -> list[str]:
+    """A Move that took a province with no battle at all, as its own mover's report tells it (CONQ.X, INVAS.X, then
+    ``_BConq``): "Teleko's naval forces took control of the Deep Blue Sea practically uncontested. The Deep Blue Sea was
+    found to have a tax base of 6 gold." -- a province somebody owned first has the invasion told before it ("...invaded
+    ..., ruled by ...")."""
+
+    if not getattr(result, "conquered", False) or getattr(result, "battle_report", None) is not None:
+        return []
+    new_location = getattr(result, "new_location", None)
+    province = state.provinces.get(new_location) if new_location is not None else None
+    if province is None:
+        return []
+    province_name = _province_label(state, new_location)
+    is_sea = province.effective_terrain() == Terrain.SEA
+    previous_owner = getattr(result, "previous_owner_kingdom_id", None)
+    conqueror = getattr(result, "conquering_kingdom_id", None)
+    if conqueror is None:
+        conqueror = province.owner_kingdom_id
+    sentences: list[str] = []
+    if previous_owner is not None and conqueror is not None and previous_owner in state.kingdoms:
+        sentences.append(
+            render_invasion_intro(
+                _king_full_name(state, conqueror), _kingdom_display_name(state, conqueror), province_name,
+                TERRAIN_NAME[province.effective_terrain()], _kingdom_display_name(state, previous_owner), rng,
+                is_sea=is_sea,
+            )
+        )
+    sentences.append(render_uncontested_conquest(character_name, province_name, rng, is_sea=is_sea))
+    if province.tax is not None:
+        sentences.append(render_conquest_income(province_name, province.tax, rng))
+    return [_tidy_sentences(" ".join(sentences))]
 
 
 def record_uncontested_conquest_world_events(

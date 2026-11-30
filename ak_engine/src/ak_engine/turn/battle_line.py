@@ -113,6 +113,11 @@ class BattleUnit:
     # later). Consumed by the Werebeast bite-transform check -- see
     # that module's own Phase 392 addendum.
     is_humanoid_race: bool = False
+    # The type of the unit whose presence cost this one a third of its strength ([6.3]: "a unit is a nemesis to its
+    # opponent..."), set by ``apply_nemesis_penalties()`` only when the penalty really applied -- what the battle
+    # narrative's NEMESIS.X2 sentence ("The poor horses of the 70th Chariots were frightened by the fearsome Beasts they
+    # beheld") is written from.
+    nemesis_inflictor_type: ArmyType | None = None
     # Phase 471, AKGEN_reverse_engineering_report (2).md SS17.7 (Duellist
     # / "Captain of the Musketeers"): ``None`` means this unit's own side
     # isn't eligible this battle (its Supreme Commander doesn't currently
@@ -465,7 +470,9 @@ def _apply_nemesis_to_column(
             # `dataclasses.replace()`, which carries every field --
             # current and future -- forward automatically instead of
             # re-listing them by hand.
-            own_column[index] = replace(unit, effective_strength=adjusted_strength)
+            own_column[index] = replace(
+                unit, effective_strength=adjusted_strength, nemesis_inflictor_type=inflictor.army_type
+            )
 
 
 def column_strength(column: Column, *, outflank_second_line: bool = False) -> float:
