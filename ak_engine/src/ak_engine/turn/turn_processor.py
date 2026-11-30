@@ -445,6 +445,26 @@ def run_turn(
     explorer_skill: int = 0,
     rng: random.Random | None = None,
 ) -> list[PhaseDispatchResult]:
+    """``_run_turn_inner()`` with the Imperial titles frozen as the last turn ended them: a title won during the turn is
+    announced in its report but its perk (the Platinum Wand, the Rod, the Golden Abacus, ...) only works from the next one."""
+
+    state.office_titles_frozen = True
+    try:
+        return _run_turn_inner(
+            turn_leaders, state, board_width=board_width, explorer_skill=explorer_skill, rng=rng
+        )
+    finally:
+        state.office_titles_frozen = False
+
+
+def _run_turn_inner(
+    turn_leaders: list[TurnLeader],
+    state: GameState,
+    *,
+    board_width: int | None = None,
+    explorer_skill: int = 0,
+    rng: random.Random | None = None,
+) -> list[PhaseDispatchResult]:
     """Dispatch every ``turn_leaders`` plan phase-by-phase (P0..P4), across all leaders.
 
     See the module docstring for the Multiple Contingents detection rule

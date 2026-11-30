@@ -153,6 +153,11 @@ class BattleResult:
     attacker_columns_won: int = 0
     defender_columns_won: int = 0
     winner: str = "tie"  # "attacker", "defender", or "tie" -- see module docstring
+    # The side with more armies whose second-line armies outflanked the enemy at full strength ([7.2]: "if the battle line is
+    # shorter than the terrain allows, the units on the flanks of the second line of the numerically superior force may
+    # outflank"). What the report's "outflanked the undermanned enemy" sentence is written from.
+    attacker_outflanked: bool = False
+    defender_outflanked: bool = False
 
 
 def _apply_duellist_bonus(columns: list[Column], strengths: list[float], rng: random.Random) -> None:
@@ -441,4 +446,6 @@ def resolve_battle(
         attacker_columns_won=attacker_wins,
         defender_columns_won=defender_wins,
         winner=winner,
+        attacker_outflanked=attacker_outflank_eligible,
+        defender_outflanked=defender_outflank_eligible,
     )

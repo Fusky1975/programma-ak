@@ -2325,6 +2325,14 @@ class GameState:
     # qualifies for a turn or two), the same "stale until overwritten"
     # convention as `discoveries_first_found_by`.
     office_holders: dict[Office, int] = field(default_factory=dict)
+    # The titles actually in force: who held each ranked office as the last turn ended, written wholesale by
+    # ``commit_office_holders()`` (unlike ``office_holders`` above, an office nobody qualifies for is dropped). A title is
+    # announced in the report of the turn it is won and its perk works from the NEXT turn on (the original only updates
+    # ``titchar`` at the end of the turn), so while a turn is carried out (``office_titles_frozen``, set by ``run_turn()``)
+    # ``resolve_office_holder()`` answers from this dict. ``None``: never committed (a new game's turn 1, an old save) --
+    # then nobody holds a title yet at turn 1 and a loaded old game keeps the live answer.
+    titles_in_force: dict[Office, int] | None = None
+    office_titles_frozen: bool = False
     # Phase 633: the same Phase 475 tier-1 stickiness tie-break, for the
     # 3 army-scoped Royal Titles (`turn/office_holder.py ARMY_RANKED_
     # OFFICES` -- Airforce/Praetor/Flagship, Phase 394) -- **not** folded

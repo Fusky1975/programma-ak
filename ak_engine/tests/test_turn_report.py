@@ -17601,7 +17601,12 @@ def _battle_with(attacker_units, defender_units, *, winner="attacker", state_and
         defender_switched=report_fields.pop("defender_switched", False),
     )
     fields = dict(
-        battle_result=BattleResult(winner=winner, columns=[column]), conquered=winner == "attacker",
+        battle_result=BattleResult(
+            winner=winner, columns=[column],
+            attacker_outflanked=report_fields.pop("attacker_outflanked", True),
+            defender_outflanked=report_fields.pop("defender_outflanked", False),
+        ),
+        conquered=winner == "attacker",
         province_coord=coord, attacker_kingdom_id=1, defender_kingdom_id=2,
         attacker_commander_leader_id=11, defender_commander_leader_id=12,
         attacker_commanding_leader_ids=[11], defender_commanding_leader_ids=[12],
@@ -20574,3 +20579,83 @@ def test_describe_encounter_combat_tells_the_free_swings_after_the_spell_that_gr
     assert "Ice Suspension" in lines[0] or "ice" in lines[0].lower()
     assert "Andrea" in lines[1] and "Lakes" in lines[1] and "4 damage" in lines[1]
     assert "missed" in lines[2] or "ducked" in lines[2] or "off" in lines[2] or "whiff" in lines[2] or "Lakes" in lines[2]
+
+
+def test_a_unit_hurt_by_its_nemesis_says_so_in_the_battle_paragraph():
+    from ak_engine.models.army_type import ArmyType as _ArmyType
+    from ak_engine.report.turn_report import _column_nemesis_sentences
+    from ak_engine.turn.battle_line import BattleUnit
+
+    column = BattleColumnResult(
+        attacker_strength=6.0, defender_strength=3.0, bres=3, attacker_won=True, cluck_index=20,
+        attacker_units=[BattleUnit(_ArmyType.WARG_RIDERS, 6.0, source_id=1)],
+        defender_units=[BattleUnit(_ArmyType.CHARIOTS, 3.0, source_id=2, nemesis_inflictor_type=_ArmyType.WARG_RIDERS)],
+    )
+    names = {1: "the 18th Warg Riders", 2: "the 11th Chariots"}
+
+    sentences = _column_nemesis_sentences(column, names, ScriptedRandom([0.1] * 20, choice_indices=[0] * 20))
+
+    assert len(sentences) == 1
+    assert "horses of the 11th Chariots were frightened" in sentences[0]
+    assert "Beasts" in sentences[0]
+
+
+def test_apply_nemesis_penalties_remembers_who_the_inflictor_was():
+    from ak_engine.models.army_type import ArmyType as _ArmyType
+    from ak_engine.turn.battle_line import BattleUnit, apply_nemesis_penalties
+
+    attacker = [[BattleUnit(_ArmyType.WARG_RIDERS, 6.0, source_id=1)]]
+    defender = [[BattleUnit(_ArmyType.CHARIOTS, 6.0, source_id=2)]]
+
+    apply_nemesis_penalties(attacker, defender)
+
+    assert defender[0][0].effective_strength == 4.0
+    assert defender[0][0].nemesis_inflictor_type is _ArmyType.WARG_RIDERS
+    assert attacker[0][0].nemesis_inflictor_type is None
+
+
+def test_an_unopposed_conquest_is_told_to_its_conqueror_with_what_the_province_yields():
+    from ak_engine.report.turn_report import describe_uncontested_conquest
+
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Testia", Race.HUMAN, Alignment.GOOD, HexCoord(0, 0)))
+    state.add_province(ProvinceState(HexCoord(1, 0), Terrain.SEA, Race.HUMAN, owner_kingdom_id=1, tax=6))
+    result = MoveExecutionResult(
+        moved=True, battle_report=None, exploration=None, movement_points_spent=1, new_location=HexCoord(1, 0),
+        conquered=True, previous_owner_kingdom_id=None, conquering_kingdom_id=1,
+    )
+
+    lines = describe_uncontested_conquest(result, state, character_name="Teleko", rng=ScriptedRandom([0.1] * 20, choice_indices=[0] * 20))
+
+    assert len(lines) == 1
+    assert "Teleko" in lines[0]
+    assert "tax base of 6 gold" in lines[0] or "income of 6 gold" in lines[0]
+
+
+def test_a_move_that_fought_a_battle_has_no_unopposed_conquest_line():
+    from ak_engine.report.turn_report import describe_uncontested_conquest
+
+    state = GameState()
+    result = MoveExecutionResult(
+        moved=True, battle_report=object(), exploration=None, movement_points_spent=1, new_location=HexCoord(1, 0), conquered=True
+    )
+
+    assert describe_uncontested_conquest(result, state, character_name="Teleko", rng=ScriptedRandom([])) == []
+
+
+def test_nobody_outflanks_when_the_battle_line_already_fills_the_terrain():
+    # [7.2]: a side outflanks only if the battle line is shorter than the terrain allows (e.g. a Mountain whose limit the
+    # line reaches): the rear armies then just wait behind, and the report must not claim an outflanking.
+    state, report = _battle_with(
+        [
+            BattleUnit(ArmyType.GARRISON, 10.0, source_id=10),
+            BattleUnit(ArmyType.BOWMEN, 5.0, source_id=14),
+            BattleUnit(ArmyType.AXEMEN, 5.0, source_id=15),
+        ],
+        [BattleUnit(ArmyType.LEGION, 10.0, source_id=20)],
+        attacker_outflanked=False,
+    )
+
+    text = " ".join(_narrate(state, report))
+
+    assert "flanked" not in text

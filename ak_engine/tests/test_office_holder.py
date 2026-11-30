@@ -1118,3 +1118,54 @@ def test_ranking_ignores_a_free_hero_like_the_holder_resolution():
     state.add_leader(free)
 
     assert leader_office_rank(state, Office.PRIEST, 1) == 1
+
+
+def _state_with_a_mage():
+    state = make_state()
+    raw = [0] * 30
+    raw[Ability.PSYCHIC.value * 2] = raw[Ability.PSYCHIC.value * 2 + 1] = 3
+    state.add_leader(LeaderState(1, 1, "Vitello", HOME, is_king=True, skills=SkillTable(raw)))
+    return state
+
+
+def test_while_a_turn_is_carried_out_a_title_won_in_it_is_not_yet_in_force():
+    # The Arch-Mage's Platinum Wand is announced in the report of the turn he first leads, but works from the next one.
+    state = _state_with_a_mage()
+    assert resolve_office_holder(state, Office.MAGE).leader_id == 1  # the live standing (what the report announces)
+
+    state.office_titles_frozen = True
+    assert resolve_office_holder(state, Office.MAGE) is None  # nobody held it as the last turn ended
+
+    state.office_titles_frozen = False
+    commit_office_holders(state)
+    state.office_titles_frozen = True
+    assert resolve_office_holder(state, Office.MAGE).leader_id == 1  # now it is in force for the next turn
+
+
+def test_a_title_lost_during_the_turn_keeps_working_until_the_turn_ends():
+    state = _state_with_a_mage()
+    commit_office_holders(state)
+    state.leaders[1].skills = SkillTable([0] * 30)  # drops below the threshold during the turn
+    state.office_titles_frozen = True
+
+    assert resolve_office_holder(state, Office.MAGE).leader_id == 1
+    state.office_titles_frozen = False
+    assert resolve_office_holder(state, Office.MAGE) is None
+
+
+def test_run_turn_freezes_the_titles_and_thaws_them_after():
+    from ak_engine.turn.turn_processor import run_turn
+
+    state = _state_with_a_mage()
+    seen = []
+    import ak_engine.turn.turn_processor as turn_processor
+
+    original = turn_processor._run_turn_inner
+    turn_processor._run_turn_inner = lambda *a, **k: seen.append(state.office_titles_frozen) or []
+    try:
+        run_turn([], state)
+    finally:
+        turn_processor._run_turn_inner = original
+
+    assert seen == [True]
+    assert state.office_titles_frozen is False

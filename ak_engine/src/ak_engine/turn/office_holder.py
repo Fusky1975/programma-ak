@@ -514,6 +514,20 @@ def resolve_office_holder(
     if office not in RANKED_OFFICES:
         raise ValueError(f"{office} is not one of the 47 real Imperial Offices this project models")
 
+    if state.office_titles_frozen:
+        # A turn is being carried out: a title won during it only works from the next turn ([7.x] titles update at
+        # the end of the turn), so the holder is the one the last turn ended with. ``None`` (never committed) at the very
+        # first turn: nobody holds a title yet.
+        in_force = state.titles_in_force if state.titles_in_force is not None else {}
+        holder_id = in_force.get(office)
+        holder_leader = state.leaders.get(holder_id) if holder_id is not None else None
+        if holder_leader is None:
+            return None
+        return OfficeHolder(
+            holder_id,
+            _leader_merit_points(office, state, holder_leader, tax_base_cache=_tax_base_cache or {}, rich_sea_cache=_rich_sea_cache or {}),
+        )
+
     if office.value > Office.MAGE.value and state.enabled_optional_offices is not None and office not in state.enabled_optional_offices:
         return None  # a title the GM left out of this game: nobody holds it, and its perk does nothing
 
@@ -661,12 +675,15 @@ def commit_office_holders(state: GameState) -> dict[Office, OfficeHolder | None]
         if state.emperor_best_hope_leader_id != best_hope.leader_id:
             title_changes[Office.EMPEROR] = best_hope.leader_id
         state.emperor_best_hope_leader_id = best_hope.leader_id
+    titles: dict[Office, int] = {}
     for office, holder in results.items():
         if office is Office.EMPEROR or holder is None:
             continue
         if state.office_holders.get(office) != holder.leader_id:
             title_changes[office] = holder.leader_id
         state.office_holders[office] = holder.leader_id
+        titles[office] = holder.leader_id
+    state.titles_in_force = titles
     state.office_title_change_notices = title_changes
     return results
 
