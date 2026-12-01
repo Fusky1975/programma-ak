@@ -20659,3 +20659,33 @@ def test_nobody_outflanks_when_the_battle_line_already_fills_the_terrain():
     text = " ".join(_narrate(state, report))
 
     assert "flanked" not in text
+
+
+def test_an_invader_who_lost_but_stayed_is_told_he_regrouped_while_the_winning_defenders_triumphed():
+    # SAY.PAS _LStays, real SE3__T10.K1: "Although the provincial garrison commander's host were victorious, Samantha
+    # (#95) regrouped her forces and prepared to fight for Ngara." -- the loser is the invader, the winner the defender.
+    state, report = _battle_with(
+        [BattleUnit(ArmyType.GARRISON, 10.0, source_id=10)], [BattleUnit(ArmyType.LEGION, 10.0, source_id=20)],
+        winner="defender", conquered=False,
+    )
+    report.stayed_side = "attacker"
+
+    for seed in range(6):
+        outcome = _narrate(state, report, seed=seed)[-1]
+        assert re.search(r"[Tt]hough Marlon( \(#12\))?'s (host|forces) were (victorious|triumphant)", outcome), outcome
+        assert re.search(r"Tlazolteotl( \(#\d+\))? (regrouped|rallied) \w+ (forces|men) and (prepared|decided) to (contest|fight for) Border Fort", outcome), outcome
+        assert "turned back" not in outcome and "driven" not in outcome
+
+
+def test_the_gir_paragraph_of_an_invader_who_lost_and_stayed():
+    state, battle_coord, _watcher = _gir_battle_state()
+    _report, results = _fought_battle(state, battle_coord)
+    report = results[0].result
+    report.battle_result.winner = "defender"
+    report.conquered = False
+    report.stayed_side = "attacker"
+
+    paragraph = describe_invasion_paragraph(state, report, random.Random(2))
+
+    assert re.search(r"(regrouped|rallied) \w+ (forces|men) and (prepared|decided) to (contest|fight for) Border Fort", paragraph), paragraph
+    assert "turned back" not in paragraph

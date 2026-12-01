@@ -2234,7 +2234,10 @@ def execute_move(
             army_types_before_battle=army_types_before_battle,
         )
         conquered = battle_report.conquered
-        moved = conquered
+        # [7.6]: an invader who neither took the province nor left it (the loser of the battle stayed -- or it was a tie)
+        # stays *in* the contested province: his armies and his leader are there for the next phase's forced battle
+        # (``_dispatch_contested_rebattles``) and his orders start from it.
+        moved = conquered or target_province.contested_by_kingdom_id == kingdom_id
     else:
         moved = True
         # Phase 410 -- rulebook [7.7]: entering an enemy or unowned

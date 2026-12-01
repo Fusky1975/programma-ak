@@ -75,13 +75,19 @@ of this project's own tests still do exactly that).
 **Simplifications made to keep this tractable, all documented in
 ak_engine/README.md:**
 
-- Outcome is judged at the *side* level from ``BattleResult.winner`` and
-  each side's columns-won count, not per-column elimination: a side that
-  loses every column is "clean swept" (destroyed, or retreats/disbands);
-  any other losing outcome (a mixed result, including a tie) leaves the
-  province **contested** -- no eliminations, just a quality-change roll,
-  matching the rulebook's [7.5]/[7.6] framing around "the defeated army"
-  and "contested provinces" rather than individual units.
+- Outcome is judged at the *side* level from ``BattleResult.winner``, not
+  per-column elimination. **The loser of every decided battle either leaves
+  (retreats, disbands or turns mercenary, "clean swept" in the code below) or
+  regroups and stays to fight for the province** -- ``turn/stay_decision.py``,
+  the original program's own rule read from ``AK.OVR`` (the ratio of the two
+  sides' remaining strength against a threshold made of the capital, the
+  tax base and whether the attacker can force another battle). A stay, like a
+  tie, leaves the province **contested** -- no retreat, just the pursuit that
+  already happened and a quality-change roll, matching [7.5]/[7.6]
+  ("contested provinces" rather than individual units); the invader stays in
+  it (``BattleReport.stayed_side`` says who regrouped, for ``_LStays``).
+  (Before, only a loser that had lost *every* column left, and any other
+  result was contested.)
 - ~~The exploration-advantage special factor, fanaticism, and the
   desert-without-camels penalty are NOT wired in here~~ **fanaticism and
   desert-without-camels are wired in, as of Phase 35** -- see
@@ -193,7 +199,7 @@ from ak_engine.models.alignment import Alignment
 from ak_engine.models.army_type import ARMY_TABLE, MONSTROUS_ARMY_RACE, OVERFLIGHT_AIR, ArmyType, is_overflight_unit
 from ak_engine.models.discovery import Discovery
 from ak_engine.models.enums import Ability, Maneuver
-from ak_engine.models.game_state import ArmyState, GameState, LeaderState, RaceTitleTally
+from ak_engine.models.game_state import ArmyState, GameState, LeaderState, ProvinceState, RaceTitleTally
 from ak_engine.models.map import HexCoord, Terrain
 from ak_engine.models.office import Office
 from ak_engine.models.race import HUMANOID_RACES, Race
@@ -256,6 +262,7 @@ from ak_engine.turn.sea_transport import (
     disembark_army,
 )
 from ak_engine.turn.search_decode import SearchTactic
+from ak_engine.turn.stay_decision import StayInputs, loser_stays
 from ak_engine.turn.sep_decode import sep_accepts_challenge, sep_is_aggressive
 from ak_engine.turn.strength import (
     PHANTASMAL_ARMIES_BONUS_PER_LEVEL,
@@ -306,6 +313,9 @@ class BattleReport:
     # The summoned monster armies that were asked to join a side's commander (a Dragon/Eagle/Whale item): ("attacker" or
     # "defender", army id, whether it defected to him) -- the others "stayed loyal to their brethren".
     monster_defections: list[tuple[str, int, bool]] = field(default_factory=list)
+    # The loser that regrouped and stayed to contest the province ("attacker"/"defender") instead of retreating
+    # ([7.5], SAY.PAS `_LStays`); None when the loser left (or the battle was a tie).
+    stayed_side: str | None = None
     quality_changes: dict[int, QualityChange] = field(default_factory=dict)
     attacker_commander_leader_id: int | None = None
     defender_commander_leader_id: int | None = None
@@ -3135,6 +3145,66 @@ def snapshot_army_types(state: GameState) -> dict[int, ArmyType]:
     return {army.army_id: army.army_type for army in state.armies.values()}
 
 
+def _attacker_out_of_movement(state: GameState, attacker_armies: list[ArmyState], commander_leader_id: int | None) -> bool:
+    """``AK.OVR`` 0x3441-0x35A9 ("d51"): an invading army has run out of movement -- its own points plus its commander's
+    flat March/Naval bonus are 1 or less -- so the attacker cannot force another battle in the next phase ([7.6])."""
+
+    from ak_engine.turn.move_execution import _unclaimed_flat_movement_bonus
+
+    leader = state.leaders.get(commander_leader_id) if commander_leader_id is not None else None
+    march = effective_skill_level(state, leader, Ability.MARCH) if leader is not None else 0
+    naval = effective_skill_level(state, leader, Ability.NAVAL) if leader is not None else 0
+    return any(
+        army.movement_points + _unclaimed_flat_movement_bonus(army, march, naval) <= 1 for army in attacker_armies
+    )
+
+
+def _loser_stays_to_fight(
+    state: GameState,
+    province: ProvinceState,
+    province_coord: HexCoord,
+    *,
+    loser_is_attacker: bool,
+    winner_units: list[BattleUnit],
+    loser_units: list[BattleUnit],
+    loser_pursuit_destroyed: set[int],
+    direct_destruction_probability_by_army_id: dict[int, float],
+    attacker_kingdom_id: int,
+    defender_kingdom_id: int | None,
+    attacker_armies: list[ArmyState],
+    attacker_commander_leader_id: int | None,
+    defender_retreat_plan: _RetreatPlan,
+) -> bool:
+    """Does the loser regroup and contest the province instead of retreating? The original program's rule, read from
+    ``AK.OVR`` -- see ``turn/stay_decision.py``. The strength a side has left is the sum of its units' strengths, the
+    loser's reduced by the armies the pursuit caught and, in expectation, the ones its lost columns destroy outright."""
+
+    loser_kingdom_id = attacker_kingdom_id if loser_is_attacker else defender_kingdom_id
+    loser_kingdom = state.kingdoms.get(loser_kingdom_id) if loser_kingdom_id is not None else None
+    winner_strength = sum(unit.effective_strength for unit in winner_units)
+    loser_remaining = sum(
+        unit.effective_strength * (1.0 - direct_destruction_probability_by_army_id.get(unit.source_id, 0.0))
+        for unit in loser_units
+        if unit.source_id not in loser_pursuit_destroyed
+    )
+    inputs = StayInputs(
+        loser_is_attacker=loser_is_attacker,
+        winner_strength=winner_strength,
+        loser_remaining_strength=loser_remaining,
+        tax=province.tax or 0,
+        loser_is_kingdom=loser_kingdom is not None,
+        loser_at_home=loser_kingdom is not None and loser_kingdom.home_province == province_coord,
+        loser_has_retreat_path=any(destination is not None for destination in defender_retreat_plan.destinations.values()),
+        attacker_out_of_movement=_attacker_out_of_movement(state, attacker_armies, attacker_commander_leader_id),
+        attacker_has_leader=attacker_commander_leader_id is not None,
+    )
+    # A stream of its own, so the battle's dice sequence is untouched (the same way the initiative ties are drawn).
+    stay_rng = random.Random(
+        f"stay:{state.turn_number}:{province_coord.x},{province_coord.y}:{round(winner_strength, 3)}:{round(loser_remaining, 3)}"
+    )
+    return loser_stays(inputs, stay_rng)
+
+
 def fight_battle(
     state: GameState,
     attacker_kingdom_id: int,
@@ -3656,15 +3726,20 @@ def fight_battle(
         ),
     }
 
+    # [7.4]/[7.5]: the loser of every decided battle is chased (SAY.PAS shows the pursuit before "regrouped") and
+    # then decides whether to retreat or to stay and fight for the province (turn/stay_decision.py) -- not only
+    # when it lost every column. ``attacker_clean_swept``/``defender_clean_swept`` now mean "that side leaves".
+    attacker_loses = battle_result.winner == "defender"
+    defender_loses = battle_result.winner == "attacker"
     attacker_pursuit_destroyed: set[int] = set()
-    if attacker_clean_swept and loser_retreats:
+    if loser_retreats and attacker_loses:
         attacker_pursuit_destroyed = _apply_pursuit(
             attacker_armies, [c.defender_units for c in battle_result.columns], state, terrain, report, rng,
             is_island=is_island, illusory_terrain=illusory_terrain,
             illusory_terrain_enhanced=illusory_terrain_enhanced,
         )
     defender_pursuit_destroyed: set[int] = set()
-    if defender_clean_swept and loser_retreats:
+    if loser_retreats and defender_loses:
         defender_pursuit_destroyed = _apply_pursuit(
             defender_armies, [c.attacker_units for c in battle_result.columns], state, terrain, report, rng,
             is_island=is_island, illusory_terrain=illusory_terrain,
@@ -3673,7 +3748,7 @@ def fight_battle(
 
     retreat_bounds = MapBounds(state.board_width, state.board_height)
     attacker_retreat_plan = _RetreatPlan()
-    if attacker_clean_swept and loser_retreats:
+    if loser_retreats and attacker_loses:
         attacker_retreat_plan = _plan_retreat_destinations(
             [
                 a for a in attacker_armies
@@ -3682,7 +3757,7 @@ def fight_battle(
             state, retreat_bounds, province_coord, attacker_origin=attacker_origin,
         )
     defender_retreat_plan = _RetreatPlan()
-    if defender_clean_swept and loser_retreats:
+    if loser_retreats and defender_loses:
         defender_retreat_plan = _plan_retreat_destinations(
             [
                 a for a in defender_armies
@@ -3690,6 +3765,30 @@ def fight_battle(
             ],
             state, retreat_bounds, province_coord, attacker_origin=None,
         )
+
+    if loser_retreats and (attacker_loses or defender_loses):
+        loser_is_attacker = attacker_loses
+        loser_stays_in_province = _loser_stays_to_fight(
+            state, province, province_coord,
+            loser_is_attacker=loser_is_attacker,
+            winner_units=defender_units if loser_is_attacker else attacker_units,
+            loser_units=attacker_units if loser_is_attacker else defender_units,
+            loser_pursuit_destroyed=attacker_pursuit_destroyed if loser_is_attacker else defender_pursuit_destroyed,
+            direct_destruction_probability_by_army_id=direct_destruction_probability_by_army_id,
+            attacker_kingdom_id=attacker_kingdom_id,
+            defender_kingdom_id=defender_kingdom_id,
+            attacker_armies=attacker_armies,
+            attacker_commander_leader_id=duel.attacker_commander_leader_id,
+            defender_retreat_plan=defender_retreat_plan,
+        )
+        attacker_clean_swept = attacker_loses and not loser_stays_in_province
+        defender_clean_swept = defender_loses and not loser_stays_in_province
+        if loser_stays_in_province:
+            report.stayed_side = "attacker" if loser_is_attacker else "defender"
+            # The loser stays: nobody retreats (a plan made above is void); the pursuit casualties stay dead.
+            attacker_retreat_plan = _RetreatPlan()
+            defender_retreat_plan = _RetreatPlan()
+        report.conquered = defender_clean_swept
 
     for army in attacker_armies:
         if army.army_id in attacker_pursuit_destroyed:

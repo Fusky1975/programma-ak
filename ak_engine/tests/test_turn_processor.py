@@ -744,7 +744,9 @@ def test_run_turn_shielded_allied_territory_mover_does_not_join_the_multi_attack
         [TurnLeader(leader_a, 1), TurnLeader(leader_b, 2)], state, board_width=BOARD_WIDTH, rng=random.Random(0)
     )
 
-    by_leader = {r.leader_id: r for r in results}
+    by_leader: dict = {}
+    for r in results:
+        by_leader.setdefault(r.leader_id, r)  # the first result: a contested province now also gets a forced rebattle
     # Kingdom 1's own mover is fully shielded (TARGET is Allied-owned)
     # -- only one genuine attacker (Kingdom 2) remains, below the
     # 2-mover Multiple Contingents threshold, so both dispatch through

@@ -11,9 +11,10 @@ province adjacent to the province they invaded from."
 
 Deciding *whether* a defeated army retreats at all ("little hope of
 winning a second battle") depends on factors [7.5] lists only
-qualitatively (capital status, wealth, retreat path, etc.) with no
-formula -- that decision is left to the caller. This module only answers
-"where can it go".
+qualitatively (capital status, wealth, retreat path, etc.); the formula is
+the original program's own, read from ``AK.OVR`` and implemented in
+``turn/stay_decision.py`` (called from ``battle_orchestrator.fight_battle()``).
+This module only answers "where can it go".
 
 **Phase 900**: this module used to also answer "what happens if it
 can't" (``RetreatResult``/``resolve_retreat()``), but that higher-level
