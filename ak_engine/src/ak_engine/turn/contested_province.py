@@ -59,7 +59,16 @@ class IllegalMoveFromContestedError(ValueError):
     sourced scenario (Phase 718, SAY.PAS code 32501's own generic
     prefix, `render_illegal_move_attempted()`) without narrating every
     other exception type too.
+
+    ``origin_coord`` is the contested province the mover is in and ``destination_coord`` the one he was told to go to
+    (``None`` when a caller does not know them): the original tells the reader "X cancelled his move to D in order to
+    fight for the province of O" (``ILLMOVE`` choice 5, six times in the real game-3 reports).
     """
+
+    def __init__(self, message: str = "", *, origin_coord=None, destination_coord=None) -> None:
+        super().__init__(message)
+        self.origin_coord = origin_coord
+        self.destination_coord = destination_coord
 
 
 def is_illegal_move_from_contested(origin_is_contested: bool, target_owner_is_enemy: bool) -> bool:

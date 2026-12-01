@@ -3169,13 +3169,17 @@ def _attacker_has_one_point_left(
 
     if province.contested_by_kingdom_id == attacker_kingdom_id:
         return False
-    leader = state.leaders.get(commander_leader_id) if commander_leader_id is not None else None
-    march = effective_skill_level(state, leader, Ability.MARCH) if leader is not None else 0
-    naval = effective_skill_level(state, leader, Ability.NAVAL) if leader is not None else 0
-    return any(
-        army.movement_points + _unclaimed_flat_movement_bonus(army, march, naval) - BASE_MOVE_COST == 1
-        for army in attacker_armies
-    )
+    commander = state.leaders.get(commander_leader_id) if commander_leader_id is not None else None
+    for army in attacker_armies:
+        # the bonus is the one of the leader the army itself belongs to (``AK.OVR`` passes the army's own leader to
+        # 2e5a:0x794), the battle's commander only for an army with no leader of its own
+        leader = state.leaders.get(army.commanded_by) if army.commanded_by is not None else None
+        leader = leader if leader is not None else commander
+        march = effective_skill_level(state, leader, Ability.MARCH) if leader is not None else 0
+        naval = effective_skill_level(state, leader, Ability.NAVAL) if leader is not None else 0
+        if army.movement_points + _unclaimed_flat_movement_bonus(army, march, naval) - BASE_MOVE_COST == 1:
+            return True
+    return False
 
 
 def _destroy_armies_of_lost_columns(

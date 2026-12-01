@@ -3044,7 +3044,10 @@ def _dispatch_multi_attacker_lmove(
                 target_province.owner_kingdom_id, tl.kingdom_id
             )
             if is_illegal_move_from_contested(origin_contested_by_mover, target_owner_is_enemy):
-                raise IllegalMoveFromContestedError("illegal to move from a contested province to an adjacent enemy province")
+                raise IllegalMoveFromContestedError(
+                    "illegal to move from a contested province to an adjacent enemy province",
+                    origin_coord=origin, destination_coord=target,
+                )
             # Phase 1041 bug fix -- this function's own separate movement
             # logic (see the Phase 737 note just below) never had the
             # single-attacker path's own movement-points gate

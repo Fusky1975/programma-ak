@@ -10442,7 +10442,18 @@ def describe_turn_results(
             if isinstance(entry.error, IllegalMoveFromContestedError):
                 caster_name = _leader_name(state, entry.leader_id)
                 if caster_name is not None:
-                    lines.append(render_illegal_move_attempted(caster_name, rng))
+                    if entry.error.origin_coord is not None and entry.error.destination_coord is not None:
+                        # ILLMOVE choice 5 -- told without the "attempted an illegal move" prefix (SAY.PAS: IF _next <> 5
+                        # THEN Say(prefix)), six times in the real game-3 reports: "Kahn cancelled his move to the Angel Sea
+                        # in order to fight for the province of Ravenwood."
+                        lines.append(
+                            render_illegal_move_choice(
+                                5, caster_name, _province_label(state, entry.error.origin_coord),
+                                _province_label(state, entry.error.destination_coord), rng,
+                            )
+                        )
+                    else:
+                        lines.append(render_illegal_move_attempted(caster_name, rng))
             elif isinstance(entry.error, TransportIllegalMoveError):
                 # Phase 737: the exception carries its own origin/
                 # destination coords (PhaseDispatchResult itself has no
@@ -20832,6 +20843,8 @@ def _battle_block_for(
 
 
 _NODRU_POSSESSIVE = re.compile(r"\b(?:his|her|their) (lack of leadership ability|strange appearance|commands|military strategy)\b")
+# _LStays told by the commander himself (real letter, game 3 turn 10): "... I regrouped my forces and prepared to fight for Ngara."
+_STAYS_POSSESSIVE = re.compile(r"\bI (regrouped|rallied) (?:his|her|their|its) \b")
 _ARMY_NOUNS = "men|soldiers|host|forces|armies|army|fleet|armada|navy|campaign|well-planned|minions"
 
 
@@ -20849,6 +20862,7 @@ def _first_person_battle(lines: list[str], name: str, units: Iterable[str]) -> l
         if name in sentence:
             # NODRU.X: "... by her lack of leadership ability" is "... by my lack ..." in the commander's own letter.
             converted = _NODRU_POSSESSIVE.sub(r"my \1", converted)
+            converted = _STAYS_POSSESSIVE.sub(r"I \1 my ", converted)
         return converted[:1].upper() + converted[1:]
 
     out: list[str] = []
