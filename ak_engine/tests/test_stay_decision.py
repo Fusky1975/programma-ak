@@ -327,3 +327,18 @@ def test_a_loser_whose_every_army_is_dead_cannot_stay_and_the_province_falls():
     assert report.stayed_side is None
     assert report.conquered
     assert state.provinces[FIELD].owner_kingdom_id == 1
+
+
+def test_d51_takes_the_march_bonus_of_the_leader_the_army_belongs_to():
+    # the original passes each army's own leader to the movement-bonus function, not the commander of the battle
+    from ak_engine.turn.battle_orchestrator import _attacker_has_one_point_left
+
+    state = _state(attacker_mp=2)
+    state.leaders[10].skills = _march_skills(2)  # the army's own leader: +1
+    state.add_leader(LeaderState(11, kingdom_id=1, name="Prince", location=FIELD, skills=_march_skills(0)))
+    province = state.provinces[FIELD]
+    armies = [state.armies[101]]
+
+    assert not _attacker_has_one_point_left(state, province, 1, armies, commander_leader_id=11)
+    state.leaders[10].skills = _march_skills(0)
+    assert _attacker_has_one_point_left(state, province, 1, armies, commander_leader_id=11)

@@ -2036,7 +2036,10 @@ def execute_move(
         # rest of the turn boarded/relocated as if it had gone through.
         # Now raised before either one has touched real state -- see
         # this function's own Phase 1045 addendum above.
-        raise IllegalMoveFromContestedError("illegal to move from a contested province to an adjacent enemy province")
+        raise IllegalMoveFromContestedError(
+            "illegal to move from a contested province to an adjacent enemy province",
+            origin_coord=current, destination_coord=target,
+        )
 
     if enforce_transport_legality and planned_armies:
         transport_reason = find_transport_illegality(

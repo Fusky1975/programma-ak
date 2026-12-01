@@ -31,3 +31,10 @@ def test_illegal_move_from_contested_error_is_a_value_error_subclass():
     # without narrating an unrelated ValueError (e.g. "no province
     # data") the same real raise sites also use.
     assert issubclass(IllegalMoveFromContestedError, ValueError)
+
+
+def test_the_error_carries_where_the_mover_was_and_where_he_was_told_to_go():
+    error = IllegalMoveFromContestedError("x", origin_coord=(1, 0), destination_coord=(2, 0))
+
+    assert error.origin_coord == (1, 0) and error.destination_coord == (2, 0)
+    assert IllegalMoveFromContestedError("x").origin_coord is None

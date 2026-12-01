@@ -20725,3 +20725,44 @@ def test_a_united_invasion_that_stays_in_the_contested_province_does_not_break_t
     record_ordinary_move_world_events(state, [entry], random.Random(1))
 
     assert len(state.world_events) == before  # nothing was told as an ordinary march
+
+
+def test_a_move_out_of_a_contested_province_is_told_as_cancelled_to_fight_for_it():
+    # ILLMOVE choice 5, six times in the real game-3 reports ("Kahn cancelled his move to the Angel Sea in order to fight
+    # for the province of Ravenwood."), told without the "attempted an illegal move" prefix.
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Attackia", Race.HUMAN, Alignment.GOOD, HexCoord(0, 0)))
+    state.add_leader(LeaderState(1, kingdom_id=1, name="Kahn", location=HexCoord(1, 0)))
+    state.add_province(ProvinceState(HexCoord(1, 0), Terrain.FOREST, Race.HUMAN, owner_kingdom_id=2))
+    state.add_province(ProvinceState(HexCoord(2, 0), Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=2))
+    error = IllegalMoveFromContestedError(
+        "illegal to move from a contested province to an adjacent enemy province",
+        origin_coord=HexCoord(1, 0), destination_coord=HexCoord(2, 0),
+    )
+    entries = [PhaseDispatchResult(leader_id=1, segment_index=0, phase_label="P1", action=ActionCode.LMOVE, result=None, error=error)]
+
+    lines = describe_turn_results(entries, state, ScriptedRandom([0.1] * 10))
+
+    assert len(lines) == 1
+    from ak_engine.report.turn_report import _reflexive_possessive, _to_first_person
+
+    assert re.fullmatch(r"Kahn cancelled Kahn's move to .+ in order to fight for the province of .+\.", lines[0]), lines
+    assert "illegal" not in lines[0]
+    # the composers then say "his" in the king's report and "my" in the hero's own letter
+    assert _reflexive_possessive(lines[0], "Kahn", "his").startswith("Kahn cancelled his move to ")
+    assert _to_first_person(lines[0], "Kahn").startswith("I cancelled my move to ")
+
+
+def test_a_commander_tells_his_own_stay_in_the_first_person():
+    # the real letter (game 3, turn 10): "Although the provincial garrison commander's host were victorious, I regrouped
+    # my forces and prepared to fight for Ngara."
+    from ak_engine.report.turn_report import _first_person_battle
+
+    sentence = "Although the provincial garrison commander's host were victorious, Samantha regrouped her forces and prepared to fight for Ngara."
+
+    (told,) = _first_person_battle([sentence], "Samantha", [])
+
+    assert told == "Although the provincial garrison commander's host were victorious, I regrouped my forces and prepared to fight for Ngara."
+    # somebody else's stay keeps its pronoun
+    (other,) = _first_person_battle(["Though Samantha's host were triumphant, King2 rallied his men and decided to contest Ngara."], "Samantha", [])
+    assert "King2 rallied his men" in other

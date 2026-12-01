@@ -1173,8 +1173,9 @@ def test_raises_moving_from_a_province_the_mover_is_contesting_to_an_enemy_provi
     # Phase 718: a dedicated IllegalMoveFromContestedError, not a bare
     # ValueError -- distinguishes this real, narrated scenario from
     # this same function's own unrelated "no province data" ValueError.
-    with pytest.raises(IllegalMoveFromContestedError):
+    with pytest.raises(IllegalMoveFromContestedError) as raised:
         execute_move(state, kingdom_id=1, army_ids=[101], target=TARGET)  # TARGET is enemy-owned (kingdom 2)
+    assert raised.value.origin_coord == ORIGIN and raised.value.destination_coord == TARGET
 
 
 def test_allowed_from_a_contested_province_to_a_non_enemy_province():
