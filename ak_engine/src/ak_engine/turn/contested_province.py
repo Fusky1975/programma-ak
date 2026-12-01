@@ -25,17 +25,10 @@ Phase 409** -- this paragraph used to say no such persistent state
 existed anywhere in the project; it has, for a while.
 
 **Phase 1192 bug fix -- ``contested_battle_movement_cost()`` removed.**
-It used to implement its own, pre-Phase-915 "extra point only if
-conquered" reading of [7.7]'s movement-cost rule, duplicating (and never
-receiving) the real fix ``turn/conquest.py movement_cost_for_move()``
-got: a battle merely taking place, win or lose, owes the same single
-extra point as a conquest does -- see that module's own Phase 915
-docstring. Since this module's own real caller (``_dispatch_contested_
-rebattles()``) only ever computes this cost *after* unconditionally
-calling ``fight_battle()``, a battle has always just occurred there, so
-the correct, shared formula is simply ``movement_cost_for_move(battle_
-occurred=True, conquered=...)`` -- reused directly rather than
-reimplemented a second time as its own always-2 constant.
+It used to implement its own cost for the forced rebattle, duplicating ``turn/conquest.py movement_cost_for_move()``.
+**2026-12-01 ruling (user, "andiamo col regolamento")**: a forced rebattle costs *one* movement point, and one more when the
+province is conquered -- ``movement_cost_for_move(conquered=...)`` -- not the two a move into a defended province owes
+(Phase 915): there is no step into the province in a rebattle, only the battle.
 """
 
 from __future__ import annotations
