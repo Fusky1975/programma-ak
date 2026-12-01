@@ -1020,7 +1020,8 @@ def test_move_that_fails_to_conquer_leaves_attacker_at_origin():
     # own winner_quality_roll.
     rng = ScriptedRandom([0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.0, 0.99, 0.99], choice_indices=[0])
 
-    result = execute_move(state, kingdom_id=1, army_ids=[101], target=TARGET, rng=rng)
+    with patch("ak_engine.turn.battle_orchestrator._destroy_armies_of_lost_columns", return_value=set()):
+        result = execute_move(state, kingdom_id=1, army_ids=[101], target=TARGET, rng=rng)
 
     assert result.moved is False
     assert result.new_location is None

@@ -151,10 +151,12 @@ def test_fight_battle_hands_the_decision_the_province_the_sides_and_the_movement
     assert inputs.winner_strength > 0 and inputs.loser_remaining_strength == 0
 
 
-def test_an_attacker_down_to_its_last_movement_point_is_out_of_movement():
-    _report, captured = _fight_capturing_inputs(_state(attacker_mp=1), stays=False)
+def test_an_attacker_left_without_movement_after_the_move_and_the_battle_is_out_of_movement():
+    # a move into a battle costs 2 (the point for entering and the one for the battle)
+    for mp, out in ((1, True), (2, True), (3, False), (4, False)):
+        _report, captured = _fight_capturing_inputs(_state(attacker_mp=mp), stays=False)
 
-    assert captured[0].attacker_out_of_movement
+        assert captured[0].attacker_out_of_movement is out, mp
 
 
 def test_the_province_of_the_defending_kingdom_that_is_its_home_counts_as_its_capital():
@@ -250,3 +252,48 @@ def test_an_invader_who_lost_and_left_goes_back_and_the_province_is_not_conteste
     assert state.provinces[FIELD].contested_by_kingdom_id is None
     assert state.provinces[FIELD].owner_kingdom_id == 2
     assert 101 not in state.armies or state.armies[101].location != FIELD
+
+
+def test_the_armies_a_lost_column_destroys_are_not_counted_in_what_the_loser_has_left():
+    def remaining(destroyed: set[int]) -> float:
+        state = _state()
+        state.add_army(ArmyState(202, 2, ArmyType.GARRISON, Quality.GREEN, FIELD))
+        captured: list[StayInputs] = []
+
+        def spy(inputs, rng):
+            captured.append(inputs)
+            return False
+
+        with patch("ak_engine.turn.battle_orchestrator.loser_stays", side_effect=spy), patch(
+            "ak_engine.turn.battle_orchestrator._destroy_armies_of_lost_columns", return_value=destroyed
+        ), patch("ak_engine.turn.battle_orchestrator._apply_pursuit", return_value=set()):
+            fight_battle(state, 1, FIELD, [101], attacker_origin=ORIGIN, rng=random.Random(4))
+        return captured[0].loser_remaining_strength
+
+    both = remaining(set())
+    one_destroyed = remaining({201})
+
+    assert both > 0
+    assert one_destroyed == pytest.approx(both / 2)
+
+
+def test_a_loser_that_leaves_loses_the_armies_its_lost_columns_destroy_outright():
+    state = _state()
+    with patch("ak_engine.turn.battle_orchestrator.loser_stays", return_value=False), patch(
+        "ak_engine.turn.battle_orchestrator.direct_destruction_probability", return_value=1.0
+    ):
+        report = fight_battle(state, 1, FIELD, [101], attacker_origin=ORIGIN, rng=random.Random(4))
+
+    assert 201 in report.destroyed_army_ids
+    assert 201 not in state.armies
+    assert state.battle_graveyard[FIELD]
+
+
+def test_a_loser_whose_every_army_is_dead_cannot_stay_and_the_province_falls():
+    state = _state()
+    with patch("ak_engine.turn.battle_orchestrator.direct_destruction_probability", return_value=1.0):
+        report = fight_battle(state, 1, FIELD, [101], attacker_origin=ORIGIN, rng=random.Random(4))
+
+    assert report.stayed_side is None
+    assert report.conquered
+    assert state.provinces[FIELD].owner_kingdom_id == 1

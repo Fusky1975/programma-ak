@@ -20689,3 +20689,39 @@ def test_the_gir_paragraph_of_an_invader_who_lost_and_stayed():
 
     assert re.search(r"(regrouped|rallied) \w+ (forces|men) and (prepared|decided) to (contest|fight for) Border Fort", paragraph), paragraph
     assert "turned back" not in paragraph
+
+
+def test_a_battle_with_no_chosen_supreme_commander_names_the_leader_who_brought_the_armies():
+    # A battle fought again in a contested province has no duel, hence no chosen Supreme Commander: the report still
+    # names the leaders at the head of the two sides instead of "the provincial garrison commander" -- while the same
+    # paragraph says the hero "led his armies into the fray".
+    state, report = _battle_with(
+        [BattleUnit(ArmyType.GARRISON, 10.0, source_id=10)], [BattleUnit(ArmyType.LEGION, 10.0, source_id=20)],
+        attacker_commander_leader_id=None, defender_commander_leader_id=None,
+        attacker_commanding_leader_ids=[11], defender_commanding_leader_ids=[12],
+    )
+
+    text = " ".join(_narrate(state, report))
+
+    assert "Marlon (#12)" in text  # the defending hero, named at the opening
+    assert "provincial garrison commander" not in text
+
+
+def test_a_united_invasion_that_stays_in_the_contested_province_does_not_break_the_ordinary_move_news():
+    # A united invasion's result carries its battle as ``.battle`` (not ``.battle_report``) and now says ``moved`` when the
+    # invaders stayed in the contested province: the news of an ordinary Move must leave it to the battle recorders.
+    from types import SimpleNamespace
+
+    from ak_engine.report.turn_report import record_ordinary_move_world_events
+    from ak_engine.turn.plan_dispatch import PhaseDispatchResult
+
+    state, coord, _watcher = _gir_battle_state()
+    leader_id = next(iter(state.leaders))
+    united = SimpleNamespace(moved=True, battle=SimpleNamespace(report=None), movement_points_spent=2, new_location=coord)
+    entry = PhaseDispatchResult(leader_id, 0, "P0", None, united, None)
+
+    before = len(state.world_events)
+
+    record_ordinary_move_world_events(state, [entry], random.Random(1))
+
+    assert len(state.world_events) == before  # nothing was told as an ordinary march
