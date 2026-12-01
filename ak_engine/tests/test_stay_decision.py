@@ -219,8 +219,15 @@ def test_a_defender_who_stays_keeps_the_province_which_becomes_contested_and_kee
     assert report.retreated_army_ids == [] and report.disbanded_army_ids == [] and report.mercenary_army_ids == []
 
 
+def _with_a_second_leader(state: GameState) -> GameState:
+    # another leader of the attackers' side stands in the province, so that a commander killed in the duel is replaced
+    # (otherwise the attackers are left leaderless -- see the tests at the bottom)
+    state.add_leader(LeaderState(11, kingdom_id=1, name="Second", location=FIELD))
+    return state
+
+
 def test_an_attacker_who_stays_after_losing_leaves_the_province_with_its_owner_contested():
-    state = _state()
+    state = _with_a_second_leader(_state())
     state.armies[101].quality = Quality.GREEN
     state.armies[201].quality = Quality.ELITE
     state.armies[201].army_type = ArmyType.LEGION
@@ -252,7 +259,7 @@ def test_an_invader_who_neither_conquered_nor_left_stays_in_the_contested_provin
     from ak_engine.turn.move_execution import execute_move
 
     for seed in (5, 6, 7, 8):
-        state = _state()
+        state = _with_a_second_leader(_state())
         state.armies[101].location = ORIGIN
         state.leaders[10].location = ORIGIN
         with patch("ak_engine.turn.battle_orchestrator.loser_stays", return_value=True):
@@ -342,3 +349,84 @@ def test_d51_takes_the_march_bonus_of_the_leader_the_army_belongs_to():
     assert not _attacker_has_one_point_left(state, province, 1, armies, commander_leader_id=11)
     state.leaders[10].skills = _march_skills(0)
     assert _attacker_has_one_point_left(state, province, 1, armies, commander_leader_id=11)
+
+
+# --- leaderless attackers (AK.OVR 0x7338, SAY.PAS _LNLRet) ----------------------------------------------------
+
+def _leaderless_victory(seed_range=range(1, 40)):
+    for seed in seed_range:
+        state = _state(attacker_mp=3)
+        state.remove_leader(10)
+        state.armies[101].commanded_by = None
+        with patch("ak_engine.turn.battle_orchestrator.loser_stays", return_value=True):
+            report = fight_battle(state, 1, FIELD, [101], attacker_origin=ORIGIN, rng=random.Random(seed))
+        if report.battle_result.winner == "attacker":
+            return state, report
+    raise AssertionError("no victory found")
+
+
+def test_victorious_attackers_with_no_leader_turn_back_when_the_defenders_would_stay():
+    state, report = _leaderless_victory()
+
+    assert report.leaderless_attackers_turned_back
+    assert report.stayed_side is None and not report.conquered
+    province = state.provinces[FIELD]
+    assert province.owner_kingdom_id == 2 and province.contested_by_kingdom_id is None  # the defenders keep it, nothing contested
+    assert state.armies[101].location == ORIGIN  # the attackers went back
+
+
+def test_attackers_with_a_leader_do_not_turn_back():
+    state = _state(attacker_mp=3)
+    with patch("ak_engine.turn.battle_orchestrator.loser_stays", return_value=True):
+        report = fight_battle(state, 1, FIELD, [101], attacker_origin=ORIGIN, rng=random.Random(4))
+
+    assert not report.leaderless_attackers_turned_back
+
+
+def test_a_commander_killed_in_the_duel_with_nobody_to_take_over_leaves_the_attackers_leaderless():
+    from ak_engine.turn.battle_orchestrator import _attackers_have_a_leader
+
+    state = _state()
+    armies = [state.armies[101]]
+    assert _attackers_have_a_leader(state, armies, 10, FIELD)
+    state.remove_leader(10)  # killed in the duel
+    assert not _attackers_have_a_leader(state, armies, 10, FIELD)
+    state.add_leader(LeaderState(11, kingdom_id=1, name="Successor", location=FIELD))
+    state.armies[101].commanded_by = 11  # another leader of his side took the armies over
+    assert _attackers_have_a_leader(state, armies, 10, FIELD)
+
+
+def test_the_turn_back_is_told_in_the_battle_and_in_the_third_party_paragraph():
+    from ak_engine.report.turn_report import describe_battle, describe_invasion_paragraph
+
+    state, report = _leaderless_victory()
+
+    lines = describe_battle(
+        report, attacker_name="Attackia (#1)", defender_name="Defendia (#2)", province_name="Border Fort", state=state,
+        destination_names={}, rng=random.Random(1), viewer_side="attacker", viewer_kingdom_id=1,
+    )
+    text = " ".join(lines)
+    assert "The leaderless attacking armies turned back." in text
+    assert "regrouped" not in text and "rallied" not in text
+    paragraph = describe_invasion_paragraph(state, report, random.Random(2))
+    assert paragraph.endswith("The leaderless attacking armies turned back.")
+
+
+def test_a_general_who_leaves_the_contested_province_with_all_his_armies_gives_the_contest_up():
+    # [7.6]: moving from a contested province to an allied, an own or a nobody's province is allowed -- and once none of his
+    # armies is left there the province is no longer contested by him
+    from ak_engine.turn.move_execution import execute_move
+
+    for owner in (1, None):
+        state = _state()
+        state.provinces[HOME].owner_kingdom_id = owner
+        state.provinces[FIELD].contested_by_kingdom_id = 1
+        state.provinces[FIELD].contested_from_coord = ORIGIN
+        state.armies[101].location = FIELD
+        state.leaders[10].location = FIELD
+
+        result = execute_move(state, 1, [101], HOME, leader_id=10, rng=random.Random(1))
+
+        assert result.moved and state.armies[101].location == HOME and state.leaders[10].location == HOME
+        assert state.provinces[FIELD].contested_by_kingdom_id is None
+        assert state.provinces[FIELD].contested_from_coord is None
