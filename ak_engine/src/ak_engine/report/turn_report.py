@@ -2284,6 +2284,10 @@ def render_invasion_renewed(
     return render(_REVOLT_TEMPLATE, {"@": province_name, "<3": invader_full_name, "[3": owner_label}, rng=rng)
 
 
+# SAY.PAS ``_LNLRet``: said when the defenders lost and would stay but nobody leads the attackers.
+LEADERLESS_ATTACKERS_TURNED_BACK = "The leaderless attacking armies turned back."
+
+
 def render_invasion_stalled(
     commander: str, defender: str, defender_possessive: str, province_name: str, rng: random.Random
 ) -> str:
@@ -3894,7 +3898,9 @@ def describe_battle(
         commander = _side_commander(
             state, _commander_leader_id(battle_report, "attacker"), battle_report.attacker_kingdom_id, province, viewer_kingdom_id
         )
-        if battle_report.stayed_side == "attacker" or (winner_side == "attacker" and not battle_report.conquered):
+        if battle_report.leaderless_attackers_turned_back:
+            outcome.append(LEADERLESS_ATTACKERS_TURNED_BACK)
+        elif battle_report.stayed_side == "attacker" or (winner_side == "attacker" and not battle_report.conquered):
             outcome.append(
                 _stalled_invasion_sentence(state, battle_report, province, commander, province_name, viewer_kingdom_id, rng)
             )
@@ -18711,7 +18717,9 @@ def describe_invasion_paragraph(
     province_name = _province_label(state, coord)
     sentences = _invasion_opening_sentences(state, battle_report, rng, is_sea=is_sea, rebattle=rebattle)
     commander = _side_commander(state, _commander_leader_id(battle_report, "attacker"), attacker_id, province, None)
-    if battle_report.stayed_side == "attacker" or (
+    if battle_report.leaderless_attackers_turned_back:
+        sentences.append(LEADERLESS_ATTACKERS_TURNED_BACK)
+    elif battle_report.stayed_side == "attacker" or (
         battle_report.battle_result.winner == "attacker" and not battle_report.conquered
     ):
         sentences.append(_stalled_invasion_sentence(state, battle_report, province, commander, province_name, None, rng))

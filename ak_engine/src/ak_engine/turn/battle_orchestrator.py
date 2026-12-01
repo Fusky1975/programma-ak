@@ -316,6 +316,10 @@ class BattleReport:
     # The loser that regrouped and stayed to contest the province ("attacker"/"defender") instead of retreating
     # ([7.5], SAY.PAS `_LStays`); None when the loser left (or the battle was a tie).
     stayed_side: str | None = None
+    # The defenders lost and would have stayed, but the attackers had no leader left (their commander was killed in the
+    # duel with no other leader of his side there, or the Valhalla hero who led them is gone): the attackers, though
+    # victorious, turned back ("The leaderless attacking armies turned back", SAY.PAS ``_LNLRet``).
+    leaderless_attackers_turned_back: bool = False
     quality_changes: dict[int, QualityChange] = field(default_factory=dict)
     attacker_commander_leader_id: int | None = None
     defender_commander_leader_id: int | None = None
@@ -3211,6 +3215,26 @@ def _destroy_armies_of_lost_columns(
     return destroyed
 
 
+def _attackers_have_a_leader(
+    state: GameState, attacker_armies: list[ArmyState], commander_leader_id: int | None, province_coord: HexCoord
+) -> bool:
+    """Is there still a leader at the head of the attackers once the duel is over? (``AK.OVR`` 0x7CC9: when a side's
+    commander dies the next best leader of the side takes over, else the side's leader variable goes back to "none".)
+    The commander the battle chose, a living leader of one of the attacking armies, or any other living leader of the
+    attackers' Kingdoms who stands in the province."""
+
+    if commander_leader_id is not None and commander_leader_id in state.leaders:
+        return True
+    if any(
+        army.commanded_by is not None and army.commanded_by in state.leaders
+        for army in attacker_armies
+        if army.army_id in state.armies
+    ):
+        return True
+    kingdoms = {army.kingdom_id for army in attacker_armies if army.kingdom_id is not None}
+    return any(leader.kingdom_id in kingdoms and leader.location == province_coord for leader in state.leaders.values())
+
+
 def _loser_stays_to_fight(
     state: GameState,
     province: ProvinceState,
@@ -3226,6 +3250,7 @@ def _loser_stays_to_fight(
     defender_kingdom_id: int | None,
     attacker_armies: list[ArmyState],
     attacker_commander_leader_id: int | None,
+    attacker_has_leader: bool,
     defender_retreat_plan: _RetreatPlan,
 ) -> bool:
     """Does the loser regroup and contest the province instead of retreating? The original program's rule, read from
@@ -3254,7 +3279,7 @@ def _loser_stays_to_fight(
         attacker_one_point_left=_attacker_has_one_point_left(
             state, province, attacker_kingdom_id, attacker_armies, attacker_commander_leader_id
         ),
-        attacker_has_leader=attacker_commander_leader_id is not None,
+        attacker_has_leader=attacker_has_leader,
     )
     # A stream of its own, so the battle's dice sequence is untouched (the same way the initiative ties are drawn).
     stay_rng = random.Random(
@@ -3840,6 +3865,10 @@ def fight_battle(
             state, retreat_bounds, province_coord, attacker_origin=None,
         )
 
+    attacker_turned_back = False
+    attacker_has_leader = _attackers_have_a_leader(
+        state, attacker_armies, duel.attacker_commander_leader_id, province_coord
+    )
     if loser_retreats and (attacker_loses or defender_loses):
         loser_is_attacker = attacker_loses
         loser_stays_in_province = _loser_stays_to_fight(
@@ -3857,10 +3886,22 @@ def fight_battle(
             defender_kingdom_id=defender_kingdom_id,
             attacker_armies=attacker_armies,
             attacker_commander_leader_id=duel.attacker_commander_leader_id,
+            attacker_has_leader=attacker_has_leader,
             defender_retreat_plan=defender_retreat_plan,
         )
+        if loser_stays_in_province and not loser_is_attacker and not attacker_has_leader:
+            # ``AK.OVR`` 0x7338 (``_LNLRet``): the defenders would stay, but nobody leads the attackers -- it is the
+            # attackers, victorious as they are, who turn back; the defenders keep the province and nothing is contested.
+            loser_stays_in_province = False
+            report.leaderless_attackers_turned_back = True
+            attacker_turned_back = True
+            attacker_retreat_plan = _plan_retreat_destinations(
+                [a for a in attacker_survivors if not _whale_forced_retreat_applies(a, terrain)],
+                state, retreat_bounds, province_coord, attacker_origin=attacker_origin,
+            )
+            defender_retreat_plan = _RetreatPlan()
         attacker_clean_swept = attacker_loses and not loser_stays_in_province
-        defender_clean_swept = defender_loses and not loser_stays_in_province
+        defender_clean_swept = defender_loses and not loser_stays_in_province and not attacker_turned_back
         if loser_stays_in_province:
             report.stayed_side = "attacker" if loser_is_attacker else "defender"
             # The loser stays: nobody retreats (a plan made above is void); the pursuit casualties stay dead.
@@ -3880,6 +3921,13 @@ def fight_battle(
                 army, report, rng, is_winner=True, led_by_insufficient_druid=led_by_insufficient_druid, druid_fought_as=druid_fought_as,
                 formation_divisor=formation_divisor, score=score,
             )
+            if attacker_turned_back:
+                destination = attacker_retreat_plan.destinations.get(army.army_id)
+                if destination is not None:
+                    army.location = destination
+                    report.retreated_army_ids.append(army.army_id)
+                    report.retreat_destination_coord[army.army_id] = destination
+                    _settle_retreated_command(army, destination, attacker_retreat_plan)
         elif attacker_clean_swept and _whale_forced_retreat_applies(army, terrain):
             bounds = MapBounds(state.board_width, state.board_height)
             destination = _whale_sea_retreat_destination(army, state, bounds)
@@ -3986,8 +4034,8 @@ def fight_battle(
         province.owner_kingdom_id = attacker_kingdom_id
         province.contested_by_kingdom_id = None
         province.contested_from_coord = None
-    elif attacker_clean_swept:
-        # Invasion cleanly repelled -- defender keeps the province outright,
+    elif attacker_clean_swept or attacker_turned_back:
+        # Invasion cleanly repelled (or the leaderless attackers turned back) -- defender keeps the province outright,
         # no ongoing contest.
         province.contested_by_kingdom_id = None
         province.contested_from_coord = None

@@ -2332,6 +2332,17 @@ def execute_move(
         if leader is not None and leader.location == current:
             leader.location = actual_target
 
+    # [7.6]: a general who leaves the province he contests (to a province of his own, an ally's or nobody's) gives the
+    # contest up -- once none of his Kingdom's armies is left there the province is no longer "contested" by him.
+    if (
+        moved
+        and origin_province is not None
+        and origin_province.contested_by_kingdom_id == kingdom_id
+        and not any(a.kingdom_id == kingdom_id for a in state.armies_at(current))
+    ):
+        origin_province.contested_by_kingdom_id = None
+        origin_province.contested_from_coord = None
+
     # Phase 715: cargo left behind when its carrier moves without it
     # this same call (the carrier's own id is in army_ids, but the
     # cargo's own isn't) -- disembarked, not silently left "aboard" a
