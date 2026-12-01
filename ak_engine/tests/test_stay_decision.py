@@ -9,7 +9,9 @@ import pytest
 
 from ak_engine.models.alignment import Alignment
 from ak_engine.models.army_type import ArmyType
+from ak_engine.models.enums import Ability
 from ak_engine.models.game_state import ArmyState, GameState, KingdomState, LeaderState, ProvinceState
+from ak_engine.models.kingdom import SkillTable
 from ak_engine.models.map import HexCoord, Terrain
 from ak_engine.models.race import Race
 from ak_engine.turn.battle_orchestrator import fight_battle
@@ -28,7 +30,7 @@ def _inputs(**overrides) -> StayInputs:
         loser_is_kingdom=True,
         loser_at_home=False,
         loser_has_retreat_path=True,
-        attacker_out_of_movement=False,
+        attacker_one_point_left=False,
         attacker_has_leader=True,
     )
     base.update(overrides)
@@ -46,7 +48,7 @@ def test_a_losing_attacker_with_movement_left_stays_only_when_the_forces_are_nea
 
 def test_a_losing_attacker_that_cannot_force_another_battle_always_retreats():
     # d51: U = -1 whatever the odds
-    inputs = _inputs(loser_is_attacker=True, attacker_out_of_movement=True, winner_strength=1.0, loser_remaining_strength=100.0)
+    inputs = _inputs(loser_is_attacker=True, attacker_one_point_left=True, winner_strength=1.0, loser_remaining_strength=100.0)
 
     assert stay_threshold(inputs, random.Random(1)) == -1.0
     assert not loser_stays(inputs, random.Random(1))
@@ -76,8 +78,8 @@ def test_a_defending_kingdom_with_a_way_out_uses_the_wealth_of_the_province():
 
 def test_a_defending_kingdom_whose_attacker_has_no_movement_left_stays_much_more_readily():
     # U = 1.15 + 0.08 tax, and 4 more at home -- capped by d51 + 2 + R/2 + capital + 1
-    inputs = _inputs(tax=10, attacker_out_of_movement=True)
-    capital = _inputs(tax=10, attacker_out_of_movement=True, loser_at_home=True)
+    inputs = _inputs(tax=10, attacker_one_point_left=True)
+    capital = _inputs(tax=10, attacker_one_point_left=True, loser_at_home=True)
 
     assert stay_threshold(inputs, ScriptedRandom([0.0, 0.0])) == pytest.approx(1.95)
     assert stay_threshold(capital, ScriptedRandom([0.0, 0.0])) == pytest.approx(min(5.95, 1 + 2 + 0 + 2))
@@ -87,7 +89,7 @@ def test_an_independent_defender_or_a_kingdom_with_no_way_out_stays_below_two_pl
     # U = K + d51 + 2 + R/2 : independent Hero 2..2.5, 3..3.5 when the attacker is spent
     hero = _inputs(loser_is_kingdom=False)
     trapped_kingdom = _inputs(loser_has_retreat_path=False)
-    spent = _inputs(loser_is_kingdom=False, attacker_out_of_movement=True)
+    spent = _inputs(loser_is_kingdom=False, attacker_one_point_left=True)
 
     assert stay_threshold(hero, ScriptedRandom([0.0, 0.0])) == pytest.approx(2.0)
     assert stay_threshold(hero, ScriptedRandom([0.9, 0.99])) == pytest.approx(2.45)
@@ -124,6 +126,13 @@ def _state(*, defender_home: HexCoord = HOME, tax: int | None = 6, attacker_mp: 
     return state
 
 
+def _march_skills(level: int) -> SkillTable:
+    raw = [0] * 30
+    raw[Ability.MARCH.value * 2] = level
+    raw[Ability.MARCH.value * 2 + 1] = level
+    return SkillTable(raw)
+
+
 def _fight_capturing_inputs(state: GameState, *, stays: bool, seed: int = 4):
     captured: list[StayInputs] = []
 
@@ -146,17 +155,38 @@ def test_fight_battle_hands_the_decision_the_province_the_sides_and_the_movement
     assert not inputs.loser_is_attacker
     assert inputs.tax == 6
     assert inputs.loser_is_kingdom and not inputs.loser_at_home
-    assert not inputs.attacker_out_of_movement
+    assert not inputs.attacker_one_point_left
     # the lone Garrison was caught by the pursuit, so nothing is left of the loser's strength
     assert inputs.winner_strength > 0 and inputs.loser_remaining_strength == 0
 
 
-def test_an_attacker_left_without_movement_after_the_move_and_the_battle_is_out_of_movement():
-    # a move into a battle costs 2 (the point for entering and the one for the battle)
-    for mp, out in ((1, True), (2, True), (3, False), (4, False)):
+def test_d51_is_raised_when_an_invading_army_has_exactly_one_point_left_after_the_step():
+    # the step into the province costs 1 and the battle's own point is not paid yet (AK.OVR 0x3441-0x35A9: ax == 1)
+    for mp, one_left in ((1, False), (2, True), (3, False), (4, False)):
         _report, captured = _fight_capturing_inputs(_state(attacker_mp=mp), stays=False)
 
-        assert captured[0].attacker_out_of_movement is out, mp
+        assert captured[0].attacker_one_point_left is one_left, mp
+
+
+def test_d51_counts_the_commanders_march_bonus():
+    # Kahn, turn 8 of the real game: speed 2 and an effective March of 2 (+1) leave 2 after the step, so D51 stays off
+    # and the loser attacker may stay; with no bonus the same army would be down to 1
+    for march, one_left in ((0, True), (2, False)):
+        state = _state(attacker_mp=2)
+        state.leaders[10].skills = _march_skills(march)
+        _report, captured = _fight_capturing_inputs(state, stays=False)
+
+        assert captured[0].attacker_one_point_left is one_left, march
+
+
+def test_d51_is_never_raised_for_the_invaders_of_a_contested_province():
+    # the armies that stayed carry the -50 marker (AK.OVR 0x726C) and fall in another class
+    state = _state(attacker_mp=2)
+    state.provinces[FIELD].contested_by_kingdom_id = 1
+
+    _report, captured = _fight_capturing_inputs(state, stays=False)
+
+    assert not captured[0].attacker_one_point_left
 
 
 def test_the_province_of_the_defending_kingdom_that_is_its_home_counts_as_its_capital():
