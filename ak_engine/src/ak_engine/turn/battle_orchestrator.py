@@ -3146,17 +3146,50 @@ def snapshot_army_types(state: GameState) -> dict[int, ArmyType]:
 
 
 def _attacker_out_of_movement(state: GameState, attacker_armies: list[ArmyState], commander_leader_id: int | None) -> bool:
-    """``AK.OVR`` 0x3441-0x35A9 ("d51"): an invading army has run out of movement -- its own points plus its commander's
-    flat March/Naval bonus are 1 or less -- so the attacker cannot force another battle in the next phase ([7.6])."""
+    """``AK.OVR`` 0x3441-0x35A9 ("d51"): an invading army would be left without movement -- its own points plus its
+    commander's flat March/Naval bonus, less what this move costs (the point for entering and the one for the battle) --
+    so the attacker cannot force another battle in the next phase ([7.6]: "at least 1 movement point for each army").
+    The same test ``_dispatch_contested_rebattles`` makes afterwards."""
 
+    from ak_engine.turn.conquest import movement_cost_for_move
     from ak_engine.turn.move_execution import _unclaimed_flat_movement_bonus
 
     leader = state.leaders.get(commander_leader_id) if commander_leader_id is not None else None
     march = effective_skill_level(state, leader, Ability.MARCH) if leader is not None else 0
     naval = effective_skill_level(state, leader, Ability.NAVAL) if leader is not None else 0
+    cost = movement_cost_for_move(battle_occurred=True)
     return any(
-        army.movement_points + _unclaimed_flat_movement_bonus(army, march, naval) <= 1 for army in attacker_armies
+        army.movement_points + _unclaimed_flat_movement_bonus(army, march, naval) - cost < 1 for army in attacker_armies
     )
+
+
+def _destroy_armies_of_lost_columns(
+    armies: list[ArmyState],
+    probabilities: dict[int, float],
+    terrain: Terrain,
+    state: GameState,
+    report: BattleReport,
+    province_coord: HexCoord,
+    rng: random.Random,
+) -> set[int]:
+    """The loser's armies its lost columns destroy outright (the RE report's ``P_diretta``), rolled before the pursuit
+    and before the loser decides: they are dead, and no longer count in the strength it has left. A fleet beached on land
+    and a whale out of the sea keep their own special fate (see ``_fleet_avoids_elimination`` and
+    ``_whale_forced_retreat_applies``). Returns the destroyed army ids."""
+
+    destroyed: set[int] = set()
+    for army in armies:
+        if _whale_forced_retreat_applies(army, terrain) or _fleet_avoids_elimination(army, terrain):
+            continue
+        if rng.random() < probabilities.get(army.army_id, 0.0):
+            destroyed.add(army.army_id)
+            report.destroyed_army_ids.append(army.army_id)
+            state.record_battle_death(
+                province_coord, army.army_type, army.quality, army.kingdom_id, was_skeletal=army.is_skeletal,
+                army_id=army.army_id,
+            )
+            state.remove_army(army.army_id)
+    return destroyed
 
 
 def _loser_stays_to_fight(
@@ -3167,8 +3200,9 @@ def _loser_stays_to_fight(
     loser_is_attacker: bool,
     winner_units: list[BattleUnit],
     loser_units: list[BattleUnit],
-    loser_pursuit_destroyed: set[int],
-    direct_destruction_probability_by_army_id: dict[int, float],
+    loser_destroyed: set[int],
+    loser_armies: list[ArmyState],
+    terrain: Terrain,
     attacker_kingdom_id: int,
     defender_kingdom_id: int | None,
     attacker_armies: list[ArmyState],
@@ -3177,16 +3211,19 @@ def _loser_stays_to_fight(
 ) -> bool:
     """Does the loser regroup and contest the province instead of retreating? The original program's rule, read from
     ``AK.OVR`` -- see ``turn/stay_decision.py``. The strength a side has left is the sum of its units' strengths, the
-    loser's reduced by the armies the pursuit caught and, in expectation, the ones its lost columns destroy outright."""
+    loser's without the armies already destroyed (outright by a lost column, or caught by the pursuit).
+
+    A retreat path exists when some surviving army of the loser has a legal destination (the original routine at
+    ``AK.OVR`` 0x5C03 looks at the six neighbours -- friendly, passable -- and keeps the best; the retreat plan applies
+    the same tests plus the rulebook's [7.4]); a whale out of the sea always has one, the sea."""
 
     loser_kingdom_id = attacker_kingdom_id if loser_is_attacker else defender_kingdom_id
     loser_kingdom = state.kingdoms.get(loser_kingdom_id) if loser_kingdom_id is not None else None
     winner_strength = sum(unit.effective_strength for unit in winner_units)
-    loser_remaining = sum(
-        unit.effective_strength * (1.0 - direct_destruction_probability_by_army_id.get(unit.source_id, 0.0))
-        for unit in loser_units
-        if unit.source_id not in loser_pursuit_destroyed
-    )
+    loser_remaining = sum(unit.effective_strength for unit in loser_units if unit.source_id not in loser_destroyed)
+    has_retreat_path = any(
+        destination is not None for destination in defender_retreat_plan.destinations.values()
+    ) or any(_whale_forced_retreat_applies(army, terrain) for army in loser_armies if army.army_id not in loser_destroyed)
     inputs = StayInputs(
         loser_is_attacker=loser_is_attacker,
         winner_strength=winner_strength,
@@ -3194,7 +3231,7 @@ def _loser_stays_to_fight(
         tax=province.tax or 0,
         loser_is_kingdom=loser_kingdom is not None,
         loser_at_home=loser_kingdom is not None and loser_kingdom.home_province == province_coord,
-        loser_has_retreat_path=any(destination is not None for destination in defender_retreat_plan.destinations.values()),
+        loser_has_retreat_path=has_retreat_path,
         attacker_out_of_movement=_attacker_out_of_movement(state, attacker_armies, attacker_commander_leader_id),
         attacker_has_leader=attacker_commander_leader_id is not None,
     )
@@ -3731,17 +3768,33 @@ def fight_battle(
     # when it lost every column. ``attacker_clean_swept``/``defender_clean_swept`` now mean "that side leaves".
     attacker_loses = battle_result.winner == "defender"
     defender_loses = battle_result.winner == "attacker"
+    loser_decided = loser_retreats and (attacker_loses or defender_loses)
+    # The armies a lost column destroys outright die first (RE report: ``P_diretta``), then the pursuit catches
+    # some of the rest, then the survivors decide. A fleet on land and a whale out of the sea have their own fate.
+    attacker_direct_destroyed: set[int] = set()
+    defender_direct_destroyed: set[int] = set()
+    if loser_decided:
+        loser_armies = attacker_armies if attacker_loses else defender_armies
+        direct_destroyed = _destroy_armies_of_lost_columns(
+            loser_armies, direct_destruction_probability_by_army_id, terrain, state, report, province_coord, rng
+        )
+        if attacker_loses:
+            attacker_direct_destroyed = direct_destroyed
+        else:
+            defender_direct_destroyed = direct_destroyed
+    attacker_survivors = [a for a in attacker_armies if a.army_id not in attacker_direct_destroyed]
+    defender_survivors = [a for a in defender_armies if a.army_id not in defender_direct_destroyed]
     attacker_pursuit_destroyed: set[int] = set()
     if loser_retreats and attacker_loses:
         attacker_pursuit_destroyed = _apply_pursuit(
-            attacker_armies, [c.defender_units for c in battle_result.columns], state, terrain, report, rng,
+            attacker_survivors, [c.defender_units for c in battle_result.columns], state, terrain, report, rng,
             is_island=is_island, illusory_terrain=illusory_terrain,
             illusory_terrain_enhanced=illusory_terrain_enhanced,
         )
     defender_pursuit_destroyed: set[int] = set()
     if loser_retreats and defender_loses:
         defender_pursuit_destroyed = _apply_pursuit(
-            defender_armies, [c.attacker_units for c in battle_result.columns], state, terrain, report, rng,
+            defender_survivors, [c.attacker_units for c in battle_result.columns], state, terrain, report, rng,
             is_island=is_island, illusory_terrain=illusory_terrain,
             illusory_terrain_enhanced=illusory_terrain_enhanced,
         )
@@ -3751,7 +3804,7 @@ def fight_battle(
     if loser_retreats and attacker_loses:
         attacker_retreat_plan = _plan_retreat_destinations(
             [
-                a for a in attacker_armies
+                a for a in attacker_survivors
                 if a.army_id not in attacker_pursuit_destroyed and not _whale_forced_retreat_applies(a, terrain)
             ],
             state, retreat_bounds, province_coord, attacker_origin=attacker_origin,
@@ -3760,7 +3813,7 @@ def fight_battle(
     if loser_retreats and defender_loses:
         defender_retreat_plan = _plan_retreat_destinations(
             [
-                a for a in defender_armies
+                a for a in defender_survivors
                 if a.army_id not in defender_pursuit_destroyed and not _whale_forced_retreat_applies(a, terrain)
             ],
             state, retreat_bounds, province_coord, attacker_origin=None,
@@ -3773,8 +3826,12 @@ def fight_battle(
             loser_is_attacker=loser_is_attacker,
             winner_units=defender_units if loser_is_attacker else attacker_units,
             loser_units=attacker_units if loser_is_attacker else defender_units,
-            loser_pursuit_destroyed=attacker_pursuit_destroyed if loser_is_attacker else defender_pursuit_destroyed,
-            direct_destruction_probability_by_army_id=direct_destruction_probability_by_army_id,
+            loser_destroyed=(
+                attacker_pursuit_destroyed | attacker_direct_destroyed if loser_is_attacker
+                else defender_pursuit_destroyed | defender_direct_destroyed
+            ),
+            loser_armies=attacker_survivors if loser_is_attacker else defender_survivors,
+            terrain=terrain,
             attacker_kingdom_id=attacker_kingdom_id,
             defender_kingdom_id=defender_kingdom_id,
             attacker_armies=attacker_armies,
@@ -3791,7 +3848,7 @@ def fight_battle(
         report.conquered = defender_clean_swept
 
     for army in attacker_armies:
-        if army.army_id in attacker_pursuit_destroyed:
+        if army.army_id in attacker_pursuit_destroyed or army.army_id in attacker_direct_destroyed:
             continue
         led_by_insufficient_druid = led_by_insufficient_druid_by_army_id.get(army.army_id, False)
         druid_fought_as = druid_fought_as_by_army_id.get(army.army_id)
@@ -3836,7 +3893,7 @@ def fight_battle(
                 army_id=army.army_id,
             )
             state.remove_army(army.army_id)
-        elif rng.random() < direct_destruction_probability_by_army_id.get(army.army_id, 0.0):
+        elif not loser_decided and rng.random() < direct_destruction_probability_by_army_id.get(army.army_id, 0.0):
             report.destroyed_army_ids.append(army.army_id)
             state.record_battle_death(
                 province_coord, army.army_type, army.quality, army.kingdom_id, was_skeletal=army.is_skeletal,
@@ -3851,7 +3908,7 @@ def fight_battle(
             )
 
     for army in defender_armies:
-        if army.army_id in defender_pursuit_destroyed:
+        if army.army_id in defender_pursuit_destroyed or army.army_id in defender_direct_destroyed:
             continue
         led_by_insufficient_druid = led_by_insufficient_druid_by_army_id.get(army.army_id, False)
         druid_fought_as = druid_fought_as_by_army_id.get(army.army_id)
@@ -3887,7 +3944,7 @@ def fight_battle(
                 army_id=army.army_id,
             )
             state.remove_army(army.army_id)
-        elif rng.random() < direct_destruction_probability_by_army_id.get(army.army_id, 0.0):
+        elif not loser_decided and rng.random() < direct_destruction_probability_by_army_id.get(army.army_id, 0.0):
             report.destroyed_army_ids.append(army.army_id)
             state.record_battle_death(
                 province_coord, army.army_type, army.quality, army.kingdom_id, was_skeletal=army.is_skeletal,

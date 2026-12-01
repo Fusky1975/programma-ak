@@ -1906,7 +1906,7 @@ def test_run_turn_defend_does_not_reinforce_with_insufficient_movement_points():
     assert state.armies[901].location == DEFEND_HOME
 
 
-def _defend_run(state: GameState, seed: int = 9):
+def _defend_run(state: GameState, seed: int = 12):  # a seed where the reacting army is not beaten and sent away
     state.add_leader(LeaderState(200, kingdom_id=1, name="Attacker", location=ATTACKER_ORIGIN))
     # Evenly matched Elite armies, so the reacting army has a fair chance to survive and be inspected.
     state.add_army(ArmyState(902, 1, ArmyType.HVY_CAVALRY, Quality.ELITE, ATTACKER_ORIGIN, commanded_by=200, movement_points=3))
@@ -1914,7 +1914,10 @@ def _defend_run(state: GameState, seed: int = 9):
     defender = _leader_with_phase(100, "Defender", "P0", _defend_phase("P0"))
     attacker = _attacker(200, 902, ATTACKER_ORIGIN, COVERED, "P1")
     # run_turn() resets every army's movement points at its end; keep the end-of-phase values visible.
-    with patch("ak_engine.turn.turn_processor._replenish_turn_scoped_state"):
+    # (these tests are about the reaction and what it costs, not about armies a lost column destroys outright)
+    with patch("ak_engine.turn.turn_processor._replenish_turn_scoped_state"), patch(
+        "ak_engine.turn.battle_orchestrator._destroy_armies_of_lost_columns", return_value=set()
+    ):
         return run_turn(
             [TurnLeader(defender, 2), TurnLeader(attacker, 1)], state, board_width=BOARD_WIDTH, rng=random.Random(seed)
         )

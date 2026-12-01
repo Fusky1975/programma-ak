@@ -3281,6 +3281,17 @@ def _kingdom_reference(state: GameState, kingdom_id: int | None, viewer_kingdom_
     return full[: -len(f" (#{kingdom_id})")] if kingdom_id == viewer_kingdom_id else full
 
 
+def _commander_leader_id(battle_report, side: str) -> int | None:
+    """The leader to name as a side's commander: the Supreme Commander the battle chose or, when it chose none (a battle
+    fought again in a contested province has no duel, hence none), the leader who actually brought the side's armies."""
+
+    chosen = battle_report.attacker_commander_leader_id if side == "attacker" else battle_report.defender_commander_leader_id
+    if chosen is not None:
+        return chosen
+    leading = battle_report.attacker_commanding_leader_ids if side == "attacker" else battle_report.defender_commanding_leader_ids
+    return leading[0] if leading else None
+
+
 def _side_commander(
     state: GameState, leader_id: int | None, kingdom_id: int | None, province: ProvinceState, viewer_kingdom_id: int | None
 ) -> str:
@@ -3881,7 +3892,7 @@ def describe_battle(
 
     if province is not None and battle_report.attacker_kingdom_id is not None and winner_side != "tie":
         commander = _side_commander(
-            state, battle_report.attacker_commander_leader_id, battle_report.attacker_kingdom_id, province, viewer_kingdom_id
+            state, _commander_leader_id(battle_report, "attacker"), battle_report.attacker_kingdom_id, province, viewer_kingdom_id
         )
         if battle_report.stayed_side == "attacker" or (winner_side == "attacker" and not battle_report.conquered):
             outcome.append(
@@ -18643,8 +18654,8 @@ def _invasion_opening_sentences(
             TERRAIN_NAME[province.effective_terrain()], owner_label, rng, is_sea=is_sea,
         ),
         *render_invasion_commanders(
-            _side_commander(state, battle_report.attacker_commander_leader_id, attacker_id, province, viewer_kingdom_id),
-            _side_commander(state, battle_report.defender_commander_leader_id, defender_id, province, viewer_kingdom_id),
+            _side_commander(state, _commander_leader_id(battle_report, "attacker"), attacker_id, province, viewer_kingdom_id),
+            _side_commander(state, _commander_leader_id(battle_report, "defender"), defender_id, province, viewer_kingdom_id),
             rng, is_sea=is_sea,
         ),
     ]
@@ -18661,12 +18672,12 @@ def _stalled_invasion_sentence(
     and prepared to fight for Ngara." ``commander`` is the attacking commander's name."""
 
     defender_id = battle_report.defender_kingdom_id
-    defender = _side_commander(state, battle_report.defender_commander_leader_id, defender_id, province, viewer_kingdom_id)
+    defender = _side_commander(state, _commander_leader_id(battle_report, "defender"), defender_id, province, viewer_kingdom_id)
     if battle_report.stayed_side == "attacker":
-        leader_id = battle_report.attacker_commander_leader_id
+        leader_id = _commander_leader_id(battle_report, "attacker")
         possessive = _possessive_for(state, leader_id) if leader_id is not None else "his"
         return render_invasion_stalled(defender, commander, possessive, province_name, rng)
-    leader_id = battle_report.defender_commander_leader_id
+    leader_id = _commander_leader_id(battle_report, "defender")
     possessive = _possessive_for(state, leader_id) if leader_id is not None else (
         "his" if defender_id is not None else "its"
     )
@@ -18688,7 +18699,7 @@ def describe_invasion_paragraph(
     is_sea = province.effective_terrain() == Terrain.SEA
     province_name = _province_label(state, coord)
     sentences = _invasion_opening_sentences(state, battle_report, rng, is_sea=is_sea, rebattle=rebattle)
-    commander = _side_commander(state, battle_report.attacker_commander_leader_id, attacker_id, province, None)
+    commander = _side_commander(state, _commander_leader_id(battle_report, "attacker"), attacker_id, province, None)
     if battle_report.stayed_side == "attacker" or (
         battle_report.battle_result.winner == "attacker" and not battle_report.conquered
     ):
@@ -18902,7 +18913,7 @@ def _battle_narrative_lines(
     else:
         defender_name = _battle_defender_display_name(state, None, coord)
     attacker_name = (
-        _side_commander(state, battle_report.attacker_commander_leader_id, battle_report.attacker_kingdom_id, province, viewer)
+        _side_commander(state, _commander_leader_id(battle_report, "attacker"), battle_report.attacker_kingdom_id, province, viewer)
         if province is not None
         else _kingdom_reference(state, battle_report.attacker_kingdom_id, viewer)
     )
@@ -19826,7 +19837,11 @@ def record_ordinary_move_world_events(
         result = entry.result
         if not getattr(result, "moved", None) or getattr(result, "conquered", False):
             continue
-        if getattr(result, "battle_report", None) is not None or getattr(result, "wind_walking", False):
+        # (a united invasion's result carries its battle as ``.battle``, not ``.battle_report``)
+        if (
+            getattr(result, "battle_report", None) is not None or getattr(result, "battle", None) is not None
+            or getattr(result, "wind_walking", False)
+        ):
             continue
         new_location = getattr(result, "new_location", None)
         leader = state.leaders.get(entry.leader_id)

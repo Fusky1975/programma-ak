@@ -60,6 +60,15 @@ from ak_engine.turn.strength import compute_effective_strength
 
 from _helpers import ScriptedRandom
 
+@pytest.fixture
+def no_direct_destruction():
+    """The retreat/pursuit tests are about what happens to the loser's armies *after* the columns: switch off the
+    armies a lost column destroys outright (rolled first, ``_destroy_armies_of_lost_columns``)."""
+
+    with patch("ak_engine.turn.battle_orchestrator._destroy_armies_of_lost_columns", return_value=set()):
+        yield
+
+
 FIELD = HexCoord(1, 1)
 DEFENDER_HOME = HexCoord(2, 1)  # a neighbor of FIELD on the odd-r grid
 
@@ -111,6 +120,7 @@ def no_luck_overwhelming_attacker_rng(win_roll=0.1, winner_quality_roll=0.99):
     )
 
 
+@pytest.mark.usefixtures("no_direct_destruction")
 def test_overwhelming_attacker_conquers_and_the_defender_is_pursuit_destroyed():
     # Phase 906: with this exact matchup (a solo front-line HVY_CAVALRY
     # attacker vs a solo GARRISON/GREEN defender), the real, byte-
@@ -653,6 +663,7 @@ def test_fight_battle_sorts_the_present_roster_by_leader_id():
     assert report.attacker_present_leader_ids == [10, 30]
 
 
+@pytest.mark.usefixtures("no_direct_destruction")
 def test_defender_disbands_when_no_friendly_province_to_retreat_to():
     state = GameState()
     state.add_kingdom(KingdomState(1, "Attackia", Race.HUMAN, Alignment.GOOD, HexCoord(0, 0)))
@@ -672,7 +683,8 @@ def test_defender_disbands_when_no_friendly_province_to_retreat_to():
     # roll, plus one .choice() draw for pursuit's sole target pick.
     rng = ScriptedRandom([0.9, 0.9, 0.9, 0.9, 0.1, 0.99, 0.99, 0.99], choice_indices=[0])
 
-    report = fight_battle(state, attacker_kingdom_id=1, province_coord=FIELD, attacker_army_ids=[101], rng=rng)
+    with patch("ak_engine.turn.battle_orchestrator.loser_stays", return_value=False):  # the Kingdom leaves, with nowhere to go
+        report = fight_battle(state, attacker_kingdom_id=1, province_coord=FIELD, attacker_army_ids=[101], rng=rng)
 
     assert 201 in report.disbanded_army_ids
     assert 201 not in state.armies
@@ -2339,6 +2351,7 @@ def test_build_battle_units_flags_thirst_and_phantasmal_armies_for_the_report():
     assert [unit.phantasmal_armies for unit in plains] == [True, False]
 
 
+@pytest.mark.usefixtures("no_direct_destruction")
 def test_fight_battle_records_who_pursued_whom_and_whether_the_target_was_destroyed():
     state = build_state()
     rng = no_luck_overwhelming_attacker_rng()
@@ -2955,6 +2968,7 @@ def test_fight_battle_reads_a_led_attackers_real_tactical_skill_end_to_end():
 # --- Pursuit (rulebook [7.3]) -------------------------------------------
 
 
+@pytest.mark.usefixtures("no_direct_destruction")
 def test_pursuit_destroys_a_caught_retreating_army():
     # Phase 906: this exact matchup (solo HVY_CAVALRY vs solo GARRISON/
     # GREEN) is exactly no_luck_overwhelming_attacker_rng()'s own
@@ -6271,6 +6285,7 @@ def _retreat_state(*, origin: HexCoord, neighbor_of_origin: HexCoord | None = No
 
 
 @patch("ak_engine.turn.battle_orchestrator._resolve_duel_death", new=lambda *args, **kwargs: None)  # incidental duel: keep the commander alive
+@pytest.mark.usefixtures("no_direct_destruction")
 def test_a_defeated_attacker_retreats_to_its_origin_with_its_commander():
     origin = HexCoord(0, 1)
     state = _retreat_state(origin=origin)
@@ -6333,6 +6348,7 @@ def test_a_defeated_attacker_and_its_commander_move_together_to_a_neighbor_of_a_
     assert state.leaders[7].location == safe
 
 
+@pytest.mark.usefixtures("no_direct_destruction")
 def test_the_army_of_a_dead_attacking_commander_retreats_with_another_hero():
     origin = HexCoord(0, 1)
     safe = HexCoord(0, 0)
@@ -6351,6 +6367,7 @@ def test_the_army_of_a_dead_attacking_commander_retreats_with_another_hero():
     assert state.leaders[8].location == safe
 
 
+@pytest.mark.usefixtures("no_direct_destruction")
 def test_the_army_of_a_dead_attacking_commander_without_a_hero_joins_the_garrison_of_a_friendly_province():
     origin = HexCoord(0, 1)
     state = _retreat_state(origin=origin)

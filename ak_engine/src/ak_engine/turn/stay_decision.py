@@ -13,9 +13,10 @@ With ``ratio = strength of the winning side / strength the losing side has left`
 loser stays if ``ratio < U``; a loser with nothing left, or an attacker with no leader, never does.
 
 ``U`` (``tax`` = the province's tax base; ``K`` = the losing side belongs to a real Kingdom; ``cap`` = ``K`` and
-the battlefield is that Kingdom's home province; ``d51`` = some attacking army has no movement left, so the
-attacker cannot force another battle -- ``AK.OVR`` 0x3441-0x35A9 sets it when an invading army's own movement
-points plus its commander's bonus are exactly 1 before it pays for the move):
+the battlefield is that Kingdom's home province; ``d51`` = some attacking army is left with no movement once it has
+paid for the move and the battle, so the attacker cannot force another battle -- ``AK.OVR`` 0x3441-0x35A9 sets it
+when an invading army's own movement points plus its commander's bonus come to exactly the one point that is left
+for the battle; here it is the test ``_dispatch_contested_rebattles`` makes afterwards):
 
 * losing **attacker**: ``-1`` (never stays) when ``d51``, else ``cap + 1.15 + 0.03 tax``;
 * losing **defender** of a Kingdom that has a retreat path: ``cap + 1.15 + 0.03 tax``, or ``4 cap + 1.15 +
