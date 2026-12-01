@@ -340,10 +340,12 @@ def test_fight_battle_records_contested_from_coord_on_a_mixed_result():
     state.add_army(ArmyState(202, 2, ArmyType.BOWMEN, Quality.AVERAGE, FIELD))
     state.add_army(ArmyState(203, 2, ArmyType.GARRISON, Quality.AVERAGE, FIELD))
 
-    fight_battle(
-        state, attacker_kingdom_id=1, province_coord=FIELD, attacker_army_ids=[101, 102, 103],
-        attacker_origin=origin, rng=random.Random(55),
-    )
+    # The loser regroups ([7.5], turn/stay_decision.py -- forced here so this test is about what a stay leaves behind).
+    with patch("ak_engine.turn.battle_orchestrator.loser_stays", return_value=True):
+        fight_battle(
+            state, attacker_kingdom_id=1, province_coord=FIELD, attacker_army_ids=[101, 102, 103],
+            attacker_origin=origin, rng=random.Random(55),
+        )
 
     assert state.provinces[FIELD].contested_by_kingdom_id == 1
     assert state.provinces[FIELD].contested_from_coord == origin
@@ -888,7 +890,8 @@ def test_defender_becomes_unhireable_mercenary_when_average_quality_and_no_retre
     state.add_army(ArmyState(201, 2, ArmyType.CHARIOTS, Quality.AVERAGE, FIELD))
     rng = ScriptedRandom([0.9, 0.9, 0.9, 0.9, 0.1, 0.99, 0.99, 0.99], choice_indices=[0])
 
-    report = fight_battle(state, attacker_kingdom_id=1, province_coord=FIELD, attacker_army_ids=[101], rng=rng)
+    with patch("ak_engine.turn.battle_orchestrator.loser_stays", return_value=False):  # the Kingdom leaves, with nowhere to go
+        report = fight_battle(state, attacker_kingdom_id=1, province_coord=FIELD, attacker_army_ids=[101], rng=rng)
 
     assert 201 in report.mercenary_army_ids
     assert state.armies[201].unhireable_this_turn is True
@@ -5433,7 +5436,9 @@ def test_fight_battle_destroys_a_non_clean_swept_defenders_front_line_column_los
         columns=[column], winner="attacker", total_bres=5, attacker_columns_won=1, defender_columns_won=1
     )
 
-    with patch("ak_engine.turn.battle_orchestrator.resolve_battle", return_value=battle_result):
+    with patch("ak_engine.turn.battle_orchestrator.resolve_battle", return_value=battle_result), patch(
+        "ak_engine.turn.battle_orchestrator.loser_stays", return_value=True
+    ), patch("ak_engine.turn.battle_orchestrator._apply_pursuit", return_value=set()):  # the pursuit is not what this test is about
         report = fight_battle(state, attacker_kingdom_id=1, province_coord=FIELD, attacker_army_ids=[101], rng=_generously_padded_rng())
 
     assert 201 in report.destroyed_army_ids
@@ -5453,7 +5458,9 @@ def test_fight_battle_falls_back_to_quality_change_when_direct_destruction_misse
         columns=[column], winner="defender", total_bres=-1, attacker_columns_won=1, defender_columns_won=1
     )
 
-    with patch("ak_engine.turn.battle_orchestrator.resolve_battle", return_value=battle_result):
+    with patch("ak_engine.turn.battle_orchestrator.resolve_battle", return_value=battle_result), patch(
+        "ak_engine.turn.battle_orchestrator.loser_stays", return_value=True
+    ):
         report = fight_battle(state, attacker_kingdom_id=1, province_coord=FIELD, attacker_army_ids=[101], rng=_generously_padded_rng())
 
     assert 101 not in report.destroyed_army_ids
@@ -5472,7 +5479,9 @@ def test_quality_changes_records_the_pre_battle_quality_alongside_the_post_battl
         columns=[column], winner="defender", total_bres=-1, attacker_columns_won=1, defender_columns_won=1
     )
 
-    with patch("ak_engine.turn.battle_orchestrator.resolve_battle", return_value=battle_result):
+    with patch("ak_engine.turn.battle_orchestrator.resolve_battle", return_value=battle_result), patch(
+        "ak_engine.turn.battle_orchestrator.loser_stays", return_value=True
+    ):
         report = fight_battle(state, attacker_kingdom_id=1, province_coord=FIELD, attacker_army_ids=[101], rng=_generously_padded_rng())
 
     change = report.quality_changes[101]

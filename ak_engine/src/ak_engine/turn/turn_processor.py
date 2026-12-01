@@ -3145,7 +3145,9 @@ def _dispatch_multi_attacker_lmove(
         battle = battle_by_leader[tl.leader.leader_id]
         conquered = battle.report.conquered
         cost = movement_cost_for_move(battle_occurred=True, conquered=conquered)
-        moved = conquered
+        # [7.6]: an invader who did not take the province but did not leave it either stays in the contested province.
+        contested_by = target_province.contested_by_kingdom_id
+        moved = conquered or (contested_by is not None and (contested_by == tl.kingdom_id or state.is_allied(contested_by, tl.kingdom_id)))
 
         bonus_kwargs = _movement_bonus_kwargs(state, state.leaders.get(tl.leader.leader_id))
         for army_id in army_ids:

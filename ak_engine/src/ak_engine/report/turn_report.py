@@ -3883,7 +3883,7 @@ def describe_battle(
         commander = _side_commander(
             state, battle_report.attacker_commander_leader_id, battle_report.attacker_kingdom_id, province, viewer_kingdom_id
         )
-        if winner_side == "attacker" and not battle_report.conquered:
+        if battle_report.stayed_side == "attacker" or (winner_side == "attacker" and not battle_report.conquered):
             outcome.append(
                 _stalled_invasion_sentence(state, battle_report, province, commander, province_name, viewer_kingdom_id, rng)
             )
@@ -18655,10 +18655,17 @@ def _stalled_invasion_sentence(
     state: GameState, battle_report: BattleReport, province: ProvinceState, commander: str, province_name: str,
     viewer_kingdom_id: int | None, rng: random.Random,
 ) -> str:
-    """``_LStays``: the defenders of a lost battle that did not cost them the province."""
+    """``_LStays``: the loser of a battle regrouped and stayed to contest the province -- the defenders of a lost battle
+    that did not cost them the province, or (``stayed_side == "attacker"``) the invader the defenders beat but who did
+    not leave: "Although the provincial garrison commander's host were victorious, Samantha regrouped her forces
+    and prepared to fight for Ngara." ``commander`` is the attacking commander's name."""
 
     defender_id = battle_report.defender_kingdom_id
     defender = _side_commander(state, battle_report.defender_commander_leader_id, defender_id, province, viewer_kingdom_id)
+    if battle_report.stayed_side == "attacker":
+        leader_id = battle_report.attacker_commander_leader_id
+        possessive = _possessive_for(state, leader_id) if leader_id is not None else "his"
+        return render_invasion_stalled(defender, commander, possessive, province_name, rng)
     leader_id = battle_report.defender_commander_leader_id
     possessive = _possessive_for(state, leader_id) if leader_id is not None else (
         "his" if defender_id is not None else "its"
@@ -18682,7 +18689,9 @@ def describe_invasion_paragraph(
     province_name = _province_label(state, coord)
     sentences = _invasion_opening_sentences(state, battle_report, rng, is_sea=is_sea, rebattle=rebattle)
     commander = _side_commander(state, battle_report.attacker_commander_leader_id, attacker_id, province, None)
-    if battle_report.battle_result.winner == "attacker" and not battle_report.conquered:
+    if battle_report.stayed_side == "attacker" or (
+        battle_report.battle_result.winner == "attacker" and not battle_report.conquered
+    ):
         sentences.append(_stalled_invasion_sentence(state, battle_report, province, commander, province_name, None, rng))
     elif battle_report.battle_result.winner == "attacker":
         sentences.append(render_invasion_won(commander, commander, province_name, rng, is_sea=is_sea))
