@@ -13,10 +13,10 @@ With ``ratio = strength of the winning side / strength the losing side has left`
 loser stays if ``ratio < U``; a loser with nothing left, or an attacker with no leader, never does.
 
 ``U`` (``tax`` = the province's tax base; ``K`` = the losing side belongs to a real Kingdom; ``cap`` = ``K`` and
-the battlefield is that Kingdom's home province; ``d51`` = some attacking army is left with no movement once it has
-paid for the move and the battle, so the attacker cannot force another battle -- ``AK.OVR`` 0x3441-0x35A9 sets it
-when an invading army's own movement points plus its commander's bonus come to exactly the one point that is left
-for the battle; here it is the test ``_dispatch_contested_rebattles`` makes afterwards):
+the battlefield is that Kingdom's home province; ``d51`` = some invading army whose leader is there has exactly one
+movement point left once it has paid for the step into the province -- its own points plus its commander's March bonus,
+the battle's point not yet paid; ``AK.OVR`` 0x3441-0x35A9 raises the byte at exactly ``1``, while an army with none
+left (``0`` or below) or one already in a contested province, marked ``-50``, belongs to other classes and does not):
 
 * losing **attacker**: ``-1`` (never stays) when ``d51``, else ``cap + 1.15 + 0.03 tax``;
 * losing **defender** of a Kingdom that has a retreat path: ``cap + 1.15 + 0.03 tax``, or ``4 cap + 1.15 +
@@ -41,7 +41,7 @@ class StayInputs:
     loser_is_kingdom: bool  # the losing side belongs to a real Kingdom (not an independent Hero/monster/garrison)
     loser_at_home: bool  # the battlefield is that Kingdom's home province
     loser_has_retreat_path: bool  # a legal retreat destination exists (only consulted for a Kingdom's defenders)
-    attacker_out_of_movement: bool  # "d51": the attacker can't force another battle next phase
+    attacker_one_point_left: bool  # "d51": an invading army has exactly one movement point left after the step
     attacker_has_leader: bool = True
 
 
@@ -50,7 +50,7 @@ def stay_threshold(inputs: StayInputs, rng: random.Random) -> float:
 
     kingdom = 1 if inputs.loser_is_kingdom else 0
     cap = 1 if (inputs.loser_is_kingdom and inputs.loser_at_home) else 0
-    d51 = 1 if inputs.attacker_out_of_movement else 0
+    d51 = 1 if inputs.attacker_one_point_left else 0
     ceiling = d51 + 2 + rng.random() / 2 + (cap + 1 if inputs.loser_is_kingdom else 0)
     if inputs.loser_is_attacker:
         threshold = -1.0 if d51 else cap + 1.15 + 0.03 * inputs.tax

@@ -3145,21 +3145,36 @@ def snapshot_army_types(state: GameState) -> dict[int, ArmyType]:
     return {army.army_id: army.army_type for army in state.armies.values()}
 
 
-def _attacker_out_of_movement(state: GameState, attacker_armies: list[ArmyState], commander_leader_id: int | None) -> bool:
-    """``AK.OVR`` 0x3441-0x35A9 ("d51"): an invading army would be left without movement -- its own points plus its
-    commander's flat March/Naval bonus, less what this move costs (the point for entering and the one for the battle) --
-    so the attacker cannot force another battle in the next phase ([7.6]: "at least 1 movement point for each army").
-    The same test ``_dispatch_contested_rebattles`` makes afterwards."""
+def _attacker_has_one_point_left(
+    state: GameState,
+    province: ProvinceState,
+    attacker_kingdom_id: int,
+    attacker_armies: list[ArmyState],
+    commander_leader_id: int | None,
+) -> bool:
+    """``AK.OVR`` 0x3441-0x35A9 (the byte ``D51``): while it gathers the armies of a province the original program takes,
+    for every invading army whose leader is there, its movement points *as they stand after the step into the province*
+    plus the commander's flat March/Naval bonus (function ``AK.EXE`` 2e5a:0x794), and raises ``D51`` when that is exactly
+    ``1``. Read straight from the code, so: not "out of movement" (an army that has none left, ``0`` or below, is
+    classified apart and does not raise it), and not counting the point a battle costs, which is paid afterwards.
+    Checked against the real reports: Kahn (turn 8, Bronzeleaf) has Legion and Bowmen of speed 2 and an effective March
+    of 2 (the two Sages' discoveries, Pony Express and Macadam Roads) -- 2 + 1 - 1 = 2 left, ``D51`` off, and he did
+    stay and force the second battle; with the battle's point already paid he would have had 1 and could not have.
 
-    from ak_engine.turn.conquest import movement_cost_for_move
+    A contested province's invaders (a forced rebattle) carry the ``-50`` marker the original gives the armies that
+    stayed (``AK.OVR`` 0x726C), which puts them in another class, so ``D51`` is never raised for them."""
+
+    from ak_engine.turn.conquest import BASE_MOVE_COST
     from ak_engine.turn.move_execution import _unclaimed_flat_movement_bonus
 
+    if province.contested_by_kingdom_id == attacker_kingdom_id:
+        return False
     leader = state.leaders.get(commander_leader_id) if commander_leader_id is not None else None
     march = effective_skill_level(state, leader, Ability.MARCH) if leader is not None else 0
     naval = effective_skill_level(state, leader, Ability.NAVAL) if leader is not None else 0
-    cost = movement_cost_for_move(battle_occurred=True)
     return any(
-        army.movement_points + _unclaimed_flat_movement_bonus(army, march, naval) - cost < 1 for army in attacker_armies
+        army.movement_points + _unclaimed_flat_movement_bonus(army, march, naval) - BASE_MOVE_COST == 1
+        for army in attacker_armies
     )
 
 
@@ -3232,7 +3247,9 @@ def _loser_stays_to_fight(
         loser_is_kingdom=loser_kingdom is not None,
         loser_at_home=loser_kingdom is not None and loser_kingdom.home_province == province_coord,
         loser_has_retreat_path=has_retreat_path,
-        attacker_out_of_movement=_attacker_out_of_movement(state, attacker_armies, attacker_commander_leader_id),
+        attacker_one_point_left=_attacker_has_one_point_left(
+            state, province, attacker_kingdom_id, attacker_armies, attacker_commander_leader_id
+        ),
         attacker_has_leader=attacker_commander_leader_id is not None,
     )
     # A stream of its own, so the battle's dice sequence is untouched (the same way the initiative ties are drawn).
