@@ -2346,13 +2346,11 @@ def _dispatch_contested_rebattles(state: GameState, rng: random.Random) -> list[
             army_types_before_battle=army_types_before_battle,
         )
 
-        # Phase 1192 bug fix: a battle has unconditionally just occurred
-        # above, so the real [7.7] extra-movement-point trigger always
-        # applies here (Phase 915, turn/conquest.py's own docstring) --
-        # reuse that shared, already-corrected formula directly instead
-        # of the removed contested_battle_movement_cost()'s stale
-        # "conquered-only" reading.
-        cost = movement_cost_for_move(battle_occurred=True, conquered=report.conquered)
+        # [7.6] (user ruling 2026-12-01, "andiamo col regolamento"): a forced rebattle costs the armies one movement
+        # point -- "your armies will use up a movement point to fight a battle" -- and one more if the province is
+        # conquered. Unlike a move into a defended province (turn/conquest.py's Phase 915 reading, where merely
+        # fighting owes the extra point), there is no step into the province here, so the battle is the one point.
+        cost = movement_cost_for_move(conquered=report.conquered)
         for army_id in army_ids:
             army = state.armies.get(army_id)
             if army is not None:

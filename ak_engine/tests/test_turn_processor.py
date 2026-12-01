@@ -1347,6 +1347,32 @@ def test_run_turn_deducts_movement_points_for_the_forced_rebattle():
     assert [r for r in results if r.phase_label == "forced-rebattle"] != []
 
 
+def test_a_forced_rebattle_costs_one_movement_point_and_one_more_when_the_province_is_conquered():
+    # [7.6] (user ruling 2026-12-01): the battle costs 1 point; conquering the province costs 1 more. run_turn() hands the
+    # points back at its end, so the dispatcher is called directly.
+    from unittest.mock import patch
+
+    from ak_engine.turn.turn_processor import _dispatch_contested_rebattles
+
+    def rebattle(*, stays: bool):
+        for seed in range(1, 80):
+            state = _base_state()
+            state.provinces[TARGET].contested_by_kingdom_id = 1
+            state.add_army(ArmyState(101, 1, ArmyType.HVY_CAVALRY, Quality.ELITE, TARGET, movement_points=5))
+            if stays:  # a defender strong enough to beat the attacker and then to stay
+                state.add_army(ArmyState(901, 2, ArmyType.LEGION, Quality.ELITE, TARGET))
+                state.add_army(ArmyState(902, 2, ArmyType.LEGION, Quality.ELITE, TARGET))
+            with patch("ak_engine.turn.battle_orchestrator.loser_stays", return_value=stays):
+                report = _dispatch_contested_rebattles(state, random.Random(seed))[0].result
+            army = state.armies.get(101)
+            if army is not None and army.location == TARGET and report.conquered == (not stays):
+                return army.movement_points
+        raise AssertionError("no suitable rebattle found")
+
+    assert rebattle(stays=False) == 3  # won and conquered: 1 for the battle + 1 for the province
+    assert rebattle(stays=True) == 4  # fought and no conquest: just the battle
+
+
 def test_run_turn_forced_rebattle_wires_battle_carrier_destruction():
     # Phase 716: same real-battle fixture as the test above, proving the
     # forced-rebattle continuation's own real fight_battle() call
