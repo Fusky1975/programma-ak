@@ -5735,3 +5735,22 @@ def test_a_lava_pool_cast_records_whether_the_victim_was_swallowed():
 
         assert result.cast_events[0].spell is Spell.LAVA_POOL
         assert result.cast_events[0].outcome == outcome
+
+
+def test_a_victim_of_a_lava_pool_melts_instead_of_being_pierced():
+    from ak_engine.report.turn_report import describe_encounter_combat
+
+    state = _base_state()
+    state.add_leader(LeaderState(1, kingdom_id=1, name="Teleko", location=FIELD, skills=_skills_with(Ability.ELEMENTAL, 5, 9)))
+    state.add_leader(LeaderState(2, kingdom_id=2, name="Kwoth", location=FIELD))
+    request = _cast_request(2, Spell.LAVA_POOL, Maneuver.MELEE)
+
+    with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
+        "ak_engine.turn.challenge_execution.resolve_lava_pool_escape", return_value=False
+    ), patch("ak_engine.turn.challenge_execution.resolve_melee_duel") as mock_melee:
+        mock_melee.return_value = EncounterCombatResult(winner="a", rounds=1)
+        result = execute_challenge(state, 1, request, rng=ScriptedRandom([0.5, 0.5, 0.5]))
+
+    text = " ".join(describe_encounter_combat(result, a_leader_id=1, a_name="Teleko", b_name="Kwoth", rng=random.Random(2), state=state))
+    assert "Kwoth melted into the molten lava and died screaming in immense agony." in text
+    assert "mortally pierced" not in text and "fatally pierced" not in text and "unseemly end" not in text

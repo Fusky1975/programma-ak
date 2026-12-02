@@ -6490,6 +6490,23 @@ _HORDEATH_TEMPLATES: list[str] = [
 ]
 
 
+def render_melted_in_lava(victim_name: str) -> str:
+    """How a Lava Pool ends its victim, instead of the sword's "dropped to the ground, mortally pierced" (project-original,
+    user-approved 2026-12-02)."""
+
+    return f"{victim_name} melted into the molten lava and died screaming in immense agony."
+
+
+def _lava_pool_victims(events, target_of) -> set[str]:
+    """The names a successful Lava Pool killed in a fight's cast events (``target_of`` says whom an event was aimed at)."""
+
+    return {
+        target_of(event)
+        for event in events or ()
+        if event.spell is Spell.LAVA_POOL and event.succeeded and getattr(event, "outcome", "") == "won"
+    }
+
+
 def render_character_death(character_name: str, rng: random.Random) -> str:
     """Renders HORDEATH.X's generic character-death closing sentence
     (Phase 607). Wired as of Phase 611 into ``describe_encounter_
@@ -9567,8 +9584,13 @@ def _describe_encounter_combat_lines(
     if result.loser_killed:
         loser_name = a_name if result.loser_leader_id == a_leader_id else b_name
         winner_name = b_name if loser_name == a_name else a_name
-        lines.append(render_mortally_wounded(loser_name, rng, is_sea=is_sea))
-        lines.append(render_character_death(loser_name, rng))
+        if loser_name in _lava_pool_victims(
+            cast_events, lambda event: a_name if getattr(event, "by_target", False) else b_name
+        ):
+            lines.append(render_melted_in_lava(loser_name))
+        else:
+            lines.append(render_mortally_wounded(loser_name, rng, is_sea=is_sea))
+            lines.append(render_character_death(loser_name, rng))
         # Phase 859: THATT.X/THFAIL.X (Phase 592) -- a real, tested,
         # zero-caller pair: THATT.X's own docstring already says it
         # "precedes either render_thief_search_failed() ... or one of
@@ -9689,16 +9711,23 @@ def describe_random_encounter_combat(
         _tell_shots(len(result.fire_arrow_shots))
         _tell_swings(len(result.melee_swings))
 
+    lava_victims = _lava_pool_victims(result.cast_events, lambda event: event.target_name)
     if result.leader_died:
-        lines.append(render_mortally_wounded(character_name, rng, is_sea=is_sea))
-        lines.append(render_character_death(character_name, rng))
+        if character_name in lava_victims:
+            lines.append(render_melted_in_lava(character_name))
+        else:
+            lines.append(render_mortally_wounded(character_name, rng, is_sea=is_sea))
+            lines.append(render_character_death(character_name, rng))
     else:
         if result.monster_fled:
             lines.append(render_monster_fled(opponent_name, character_name, rng))
         elif result.winner == "a":
             # The wandering monster fell ("The Chimera dropped to the ground, fatally pierced.").
-            death = render_mortally_wounded(opponent_name, rng, is_sea=is_sea)
-            lines.append(death[:1].upper() + death[1:])
+            if opponent_name in lava_victims:
+                lines.append(render_melted_in_lava(opponent_name))
+            else:
+                death = render_mortally_wounded(opponent_name, rng, is_sea=is_sea)
+                lines.append(death[:1].upper() + death[1:])
         if result.gold_found > 0:
             lines.append(render_gold_spoils(character_name, opponent_name, result.gold_found, rng))
 
@@ -14680,8 +14709,13 @@ def _describe_search_lines(
     # each treasure secured, before the gold.
     if result.combat_resolved and result.winner == "leader" and result.feature_looted:
         if not result.monster_fled:
-            death = render_mortally_wounded(foe, rng, is_sea=is_sea)
-            lines.append(death[:1].upper() + death[1:])
+            if foe in _lava_pool_victims(
+                result.cast_events, lambda event: foe if event.caster_name == "leader" else character_name
+            ):
+                lines.append(render_melted_in_lava(foe))
+            else:
+                death = render_mortally_wounded(foe, rng, is_sea=is_sea)
+                lines.append(death[:1].upper() + death[1:])
         if result.treasures_taken:
             if not result.monster_fled:
                 lines.append(render_treasure_spoils_from_corpse(character_name, foe, rng))
@@ -14696,8 +14730,13 @@ def _describe_search_lines(
         lines.append(render_gold_spoils(character_name, foe, result.gold_found, rng))
 
     if result.combat_resolved and result.winner == "monster" and result.leader_killed:
-        lines.append(render_mortally_wounded(character_name, rng, is_sea=is_sea))
-        lines.append(render_character_death(character_name, rng))
+        if character_name in _lava_pool_victims(
+            result.cast_events, lambda event: foe if event.caster_name == "leader" else character_name
+        ):
+            lines.append(render_melted_in_lava(character_name))
+        else:
+            lines.append(render_mortally_wounded(character_name, rng, is_sea=is_sea))
+            lines.append(render_character_death(character_name, rng))
         lines.extend(describe_rescued_items(result.rescued_items, state, character_name, rng))
 
     # Phase 672/673: the guardian's own pacification, if this encounter
