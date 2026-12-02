@@ -20818,3 +20818,19 @@ def test_the_five_secret_combat_spells_tell_what_they_did():
     assert told(Spell.ILLUS_HERO).endswith(", but no hero of Valhalla answered.")
     # the spells that already had a note are untouched
     assert "Spiritwrack" in told(Spell.SPIRITWRACK) and "quake and shiver" in told(Spell.SPIRITWRACK)
+
+
+def test_the_lava_pool_victims_are_found_in_the_cast_events_whoever_cast_it():
+    from ak_engine.report.turn_report import _lava_pool_victims, render_melted_in_lava
+    from ak_engine.turn.challenge_execution import CombatCastEvent
+
+    swallowed = CombatCastEvent("leader", "monster", Spell.LAVA_POOL, True, outcome="won")
+    escaped = CombatCastEvent("leader", "monster", Spell.LAVA_POOL, True, outcome="")
+    fizzled = CombatCastEvent("leader", "monster", Spell.LAVA_POOL, False)
+    fireball = CombatCastEvent("leader", "monster", Spell.FIREBALL, True, 9, outcome="won")
+    label = lambda event: "the Chimera" if event.caster_name == "leader" else "Garin"
+
+    assert _lava_pool_victims([swallowed], label) == {"the Chimera"}
+    assert _lava_pool_victims([escaped, fizzled, fireball], label) == set()
+    assert _lava_pool_victims(None, label) == set()
+    assert render_melted_in_lava("the Chimera") == "the Chimera melted into the molten lava and died screaming in immense agony."
