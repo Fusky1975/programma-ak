@@ -47,6 +47,7 @@ from ak_engine.turn.feature_power_execution import FeaturePowerAttemptResult
 from ak_engine.turn.movement import Direction, neighbor_in_direction_wrapped
 from ak_engine.turn.contested_province import IllegalMoveFromContestedError
 from ak_engine.turn.random_encounter_execution import RandomEncounterResult
+from ak_engine.report.layout import NEW_PARAGRAPH
 from ak_engine.report.turn_report import (
     _province_label,
     ALREADY_ALLIED_TEMPLATE,
@@ -109,6 +110,7 @@ from ak_engine.report.turn_report import (
     describe_home_province_neighbors,
     describe_letter_reports,
     describe_provinces_report,
+    SpyInventor,
     describe_aspy,
     _bluck_cluck_leader_id,
     _resolve_ctrl_a_markers,
@@ -382,7 +384,6 @@ from ak_engine.report.turn_report import (
     render_sneak_detected,
     render_espionage_discovery,
     render_spy_adjacent_forces,
-    render_spy_adjacent_owners,
     render_spy_army_type,
     render_spy_capital_province,
     render_spy_character_here,
@@ -392,7 +393,7 @@ from ak_engine.report.turn_report import (
     render_spy_leads,
     render_spy_no_characters,
     render_spy_no_characters_or_forces,
-    render_spy_owner,
+    render_spy_owner_and_surroundings,
     render_spy_report_closing,
     render_spy_report_opening,
     render_spy_tax_estimate,
@@ -5171,7 +5172,7 @@ def test_describe_turn_results_narrates_a_double_agent_report_sentinel():
 
     expected = describe_aspy(
         report, spy_name="Aldric", province_name="(0, 0)", owner_name=None,
-        adjacent_owner_names=[], rng=ScriptedRandom([0.1] * 20, choice_indices=[0]),
+        surroundings=[], rng=ScriptedRandom([0.1] * 20, choice_indices=[0]),
     )
     assert lines == expected
 
@@ -16058,6 +16059,12 @@ def test_compose_letter_report_imperial_office_report_moves_before_state_of_the_
     assert lines.count("IMPERIAL OFFICE REPORT") == 1
 
 
+def _aspy(*args, **kwargs):
+    """``describe_aspy()`` without the paragraph marks, to compare sentences."""
+
+    return [line.removeprefix(NEW_PARAGRAPH) for line in describe_aspy(*args, **kwargs)]
+
+
 # -- Phase 212: describe_aspy() -- real assembly of Phase 115/118's own SAY.PAS templates --
 
 
@@ -16065,8 +16072,8 @@ def test_describe_aspy_no_characters_or_forces():
     report = SpyReport(province=HexCoord(0, 0), owner_kingdom_id=1)
     rng = ScriptedRandom([0.1] * 20, choice_indices=[0])
 
-    lines = describe_aspy(
-        report, spy_name="Aldric", province_name="Greenfield", owner_name=None, adjacent_owner_names=[], rng=rng
+    lines = _aspy(
+        report, spy_name="Aldric", province_name="Greenfield", owner_name=None, surroundings=[], rng=rng
     )
 
     assert lines[0] == render_spy_report_opening("Aldric", "Greenfield", ScriptedRandom([0.1] * 4, choice_indices=[0]))
@@ -16086,8 +16093,8 @@ def test_describe_aspy_forces_but_no_characters():
     )
     rng = ScriptedRandom([0.1] * 20, choice_indices=[0])
 
-    lines = describe_aspy(
-        report, spy_name="Aldric", province_name="Greenfield", owner_name=None, adjacent_owner_names=[], rng=rng
+    lines = _aspy(
+        report, spy_name="Aldric", province_name="Greenfield", owner_name=None, surroundings=[], rng=rng
     )
 
     assert "the following elements are present in Greenfield:  " in lines
@@ -16114,8 +16121,8 @@ def test_describe_aspy_characters_with_and_without_armies():
     )
     rng = ScriptedRandom([0.1] * 30, choice_indices=[0])
 
-    lines = describe_aspy(
-        report, spy_name="Aldric", province_name="Greenfield", owner_name=None, adjacent_owner_names=[], rng=rng
+    lines = _aspy(
+        report, spy_name="Aldric", province_name="Greenfield", owner_name=None, surroundings=[], rng=rng
     )
 
     assert "Borin  is here." in lines
@@ -16128,8 +16135,8 @@ def test_describe_aspy_includes_capital_notice_when_capital():
     report = SpyReport(province=HexCoord(0, 0), owner_kingdom_id=1, is_capital=True)
     rng = ScriptedRandom([0.1] * 20, choice_indices=[0])
 
-    lines = describe_aspy(
-        report, spy_name="Aldric", province_name="Greenfield", owner_name=None, adjacent_owner_names=[], rng=rng
+    lines = _aspy(
+        report, spy_name="Aldric", province_name="Greenfield", owner_name=None, surroundings=[], rng=rng
     )
 
     assert "Greenfield is the kingdom's capital province." in lines
@@ -16139,117 +16146,124 @@ def test_describe_aspy_omits_capital_notice_when_not_capital():
     report = SpyReport(province=HexCoord(0, 0), owner_kingdom_id=1, is_capital=False)
     rng = ScriptedRandom([0.1] * 20, choice_indices=[0])
 
-    lines = describe_aspy(
-        report, spy_name="Aldric", province_name="Greenfield", owner_name=None, adjacent_owner_names=[], rng=rng
+    lines = _aspy(
+        report, spy_name="Aldric", province_name="Greenfield", owner_name=None, surroundings=[], rng=rng
     )
 
     assert "Greenfield is the kingdom's capital province." not in lines
 
 
-def test_describe_aspy_lists_recruitable_army_types_in_order():
+def test_describe_aspy_does_not_list_the_recruitable_army_types():
+    # None of the real Spy reports (SE3__T8.K3, SE3__T10.K3, SE3__T11.K7) has a "Province Army Type #:" line: the
+    # types of army show in the "leads approximately" lines.
     report = SpyReport(
         province=HexCoord(0, 0), owner_kingdom_id=1, recruitable_army_types=[ArmyType.BOWMEN, ArmyType.AXEMEN]
     )
     rng = ScriptedRandom([0.1] * 20, choice_indices=[0])
 
-    lines = describe_aspy(
-        report, spy_name="Aldric", province_name="Greenfield", owner_name=None, adjacent_owner_names=[], rng=rng
-    )
+    lines = _aspy(report, spy_name="Aldric", province_name="Greenfield", owner_name=None, surroundings=[], rng=rng)
 
-    assert "Province Army Type 1: Bowmen" in lines
-    assert "Province Army Type 2: Axemen" in lines
-    assert lines.index("Province Army Type 1: Bowmen") < lines.index("Province Army Type 2: Axemen")
+    assert not any("Province Army Type" in line for line in lines)
 
 
-def test_describe_aspy_renders_taxation_between_army_types_and_characters():
-    report = SpyReport(
-        province=HexCoord(0, 0), owner_kingdom_id=1, recruitable_army_types=[ArmyType.BOWMEN], tax_estimate=250
-    )
+def test_describe_aspy_renders_taxation_on_its_own_line_before_the_characters():
+    report = SpyReport(province=HexCoord(0, 0), owner_kingdom_id=1, tax_estimate=250)
     rng = ScriptedRandom([0.1] * 20, choice_indices=[0])
 
-    lines = describe_aspy(
-        report, spy_name="Aldric", province_name="Greenfield", owner_name=None, adjacent_owner_names=[], rng=rng
-    )
+    raw = describe_aspy(report, spy_name="Aldric", province_name="Greenfield", owner_name=None, surroundings=[], rng=rng)
 
-    assert "Approximate Taxation: 250" in lines
-    tax_index = lines.index("Approximate Taxation: 250")
-    assert lines.index("Province Army Type 1: Bowmen") < tax_index
-    assert tax_index < lines.index("there were no conspicuous characters or forces in Greenfield.")
+    assert NEW_PARAGRAPH + "Approximate Taxation: 250" in raw
+    assert raw.index(NEW_PARAGRAPH + "Approximate Taxation: 250") < raw.index(
+        NEW_PARAGRAPH + "there were no conspicuous characters or forces in Greenfield."
+    )
 
 
 def test_describe_aspy_omits_taxation_when_never_recorded():
     report = SpyReport(province=HexCoord(0, 0), owner_kingdom_id=1)  # tax_estimate defaults to None
     rng = ScriptedRandom([0.1] * 20, choice_indices=[0])
 
-    lines = describe_aspy(
-        report, spy_name="Aldric", province_name="Greenfield", owner_name=None, adjacent_owner_names=[], rng=rng
+    lines = _aspy(
+        report, spy_name="Aldric", province_name="Greenfield", owner_name=None, surroundings=[], rng=rng
     )
 
     assert not any("Taxation" in line for line in lines)
 
 
-# -- Phase 400: render_spy_owner / render_spy_adjacent_owners (project-original) --
+# -- _LOProv / _LSuOwn: the owner and the owners of the surrounding provinces (real reports SE3__T8.K3, T10.K3) --
 
 
-def test_render_spy_owner_present():
-    rng = ScriptedRandom([0.1] * 4, choice_indices=[0])
-    assert render_spy_owner("Greenfield", "Aldric (#3)", rng) == "Greenfield is owned by Aldric (#3)."
+def test_render_spy_owner_and_surroundings_names_every_surrounding_province_and_its_owner():
+    rng = ScriptedRandom([0.1] * 12, choice_indices=[0] * 12)
+    result = render_spy_owner_and_surroundings(
+        "Chirfa", "Shaman Uga-Buga Makumb Stuffy doll", [("Berga", "Uga-Buga Makumb"), ("Elkhome", None)], rng
+    )
+    assert result == (
+        "Chirfa belongs to Shaman Uga-Buga Makumb Stuffy doll.  Listening to the stories of "
+        "travellers, one can deduce the rulership of surrounding areas: "
+        "Berga- Uga-Buga Makumb; Elkhome- no one."
+    )
 
 
-def test_render_spy_owner_absent():
-    rng = ScriptedRandom([0.1] * 4, choice_indices=[0])
-    assert render_spy_owner("Greenfield", None, rng) == "Greenfield is not owned by any Kingdom."
+def test_render_spy_owner_of_an_unowned_province_and_without_surroundings():
+    rng = ScriptedRandom([0.1] * 8, choice_indices=[0] * 8)
+    assert render_spy_owner_and_surroundings("Elkhome", None, [], rng) == "Elkhome belongs to no one."
 
 
-def test_render_spy_adjacent_owners_present():
-    rng = ScriptedRandom([0.1] * 4, choice_indices=[0])
-    result = render_spy_adjacent_owners("Greenfield", ["Aldric (#3)", "Boru (#5)"], rng)
-    # report/prose.py's own ^L "X, Y and Z" conjunction join, Phase 118.
-    assert result == "The provinces adjacent to Greenfield are owned by Aldric (#3) and Boru (#5)."
-
-
-def test_render_spy_adjacent_owners_absent():
-    rng = ScriptedRandom([0.1] * 4, choice_indices=[0])
-    result = render_spy_adjacent_owners("Greenfield", [], rng)
-    assert result == "None of the provinces adjacent to Greenfield are owned by any Kingdom."
-
-
-def test_describe_aspy_renders_owner_and_adjacent_owners_right_after_opening():
+def test_describe_aspy_renders_owner_and_surroundings_in_one_line_right_after_opening():
     report = SpyReport(province=HexCoord(0, 0), owner_kingdom_id=1)
-    rng = ScriptedRandom([0.1] * 20, choice_indices=[0])
+    rng = ScriptedRandom([0.1] * 30, choice_indices=[0] * 30)
 
-    lines = describe_aspy(
+    lines = _aspy(
         report,
         spy_name="Aldric",
         province_name="Greenfield",
-        owner_name="Boru (#1)",
-        adjacent_owner_names=["Cedric (#2)"],
+        owner_name="Boru",
+        surroundings=[("Northfield", "Cedric")],
         rng=rng,
     )
 
-    assert lines[1] == "Greenfield is owned by Boru (#1)."
-    assert lines[2] == "The provinces adjacent to Greenfield are owned by Cedric (#2)."
-
-
-def test_describe_aspy_renders_no_owner_and_no_adjacent_owners_as_real_facts():
-    report = SpyReport(province=HexCoord(0, 0), owner_kingdom_id=None)
-    rng = ScriptedRandom([0.1] * 20, choice_indices=[0])
-
-    lines = describe_aspy(
-        report, spy_name="Aldric", province_name="Greenfield", owner_name=None, adjacent_owner_names=[], rng=rng
-    )
-
-    assert lines[1] == "Greenfield is not owned by any Kingdom."
-    assert lines[2] == "None of the provinces adjacent to Greenfield are owned by any Kingdom."
+    assert lines[1].startswith("Greenfield belongs to Boru.  Listening to the stories of travellers, one can deduce")
+    assert lines[1].endswith("surrounding areas: Northfield- Cedric.")
 
 
 # -- Phase 850: render_espionage_discovery / render_spy_adjacent_forces / render_spy_feature_knowledge (project-original) --
 
 
-def test_render_espionage_discovery():
-    rng = ScriptedRandom([0.1] * 4, choice_indices=[0])
-    result = render_espionage_discovery("Aldric", "Greenfield", Discovery.SEXTANT, rng)
-    assert result == "Through espionage in Greenfield, Aldric learned the secrets of the Sextant."
+def test_render_espionage_discovery_tells_it_the_way_the_real_report_does():
+    # SE3__T10.K3: "While assigned to spying, I heard about the Screw, an interesting invention used by Uga-Buga
+    # Makumb (#1)'s Kingdom.  The Screw's function is to somewhat increase Uga-Buga Makumb's tax base.  I easily
+    # deduced how to make the Screw.  Now, we can use it too!  The following benefits are conferred by the Screw:"
+    rng = ScriptedRandom([0.1] * 20, choice_indices=[0] * 20)
+    lines = render_espionage_discovery("Aldric", Discovery.SCREW, "Uga-Buga Makumb (#1)", "Uga-Buga Makumb", rng)
+
+    assert lines[0] == (
+        NEW_PARAGRAPH + "while engaged in espionage, Aldric heard about the Screw, an interesting invention used by "
+        "Uga-Buga Makumb (#1)'s Kingdom."
+    )
+    assert lines[1] == "The Screw's function is to somewhat raise Uga-Buga Makumb's revenue."
+    assert lines[2] == "Aldric cleverly deduced how to make the Screw.  Now, we can use it too!"
+    assert lines[3] == NEW_PARAGRAPH + "The following benefits are conferred by the Screw:"
+    assert lines[4] == NEW_PARAGRAPH + discovery_benefits_text(Discovery.SCREW)
+
+
+def test_render_espionage_discovery_names_the_inventor_by_the_category_of_the_invention():
+    rng = ScriptedRandom([0.1] * 60, choice_indices=[0] * 60)
+    battle = render_espionage_discovery("Aldric", Discovery.LAND_SHIP, "Boru (#1)", "Boru", rng)[0]
+    profession = render_espionage_discovery("Aldric", Discovery.SEXTANT, "Boru (#1)", "Boru", rng)[0]
+    formula = render_espionage_discovery("Aldric", Discovery.GREEK_FIRE, "Boru (#1)", "Boru", rng)[0]
+    assert battle.endswith("used by the forces of Boru (#1).")
+    assert profession.endswith("used by Boru (#1)'s leaders.")
+    assert formula.endswith("used by Boru (#1).")
+
+
+def test_render_espionage_discovery_function_sentence_follows_the_effect():
+    rng = ScriptedRandom([0.1] * 40, choice_indices=[0] * 40)
+    ability = render_espionage_discovery(
+        "Aldric", Discovery.PONY_EXPRESS, "Boru (#1)", "Boru", rng, objective="her", possessive="her"
+    )[1]
+    assert ability == "The Pony Express's function is to assist her and her compatriots when they use Marches."
+    antispell = render_espionage_discovery("Aldric", Discovery.OSTEOPATHIC_GERM_WARFARE, "Boru (#1)", "Boru", rng)[1]
+    assert antispell == "The Osteopathic Germ Warfare's function is to counteract the Skeletal Army spell."
 
 
 def test_render_spy_adjacent_forces():
@@ -16278,48 +16292,53 @@ def test_describe_aspy_renders_espionage_discoveries_right_before_closing():
     report = SpyReport(
         province=HexCoord(0, 0), owner_kingdom_id=1, discoveries_obtained=(Discovery.SEXTANT, Discovery.LAND_SHIP)
     )
-    rng = ScriptedRandom([0.1] * 30, choice_indices=[0])
+    rng = ScriptedRandom([0.1] * 60, choice_indices=[0])
 
-    lines = describe_aspy(
-        report, spy_name="Aldric", province_name="Greenfield", owner_name=None, adjacent_owner_names=[], rng=rng
+    lines = _aspy(
+        report,
+        spy_name="Aldric",
+        province_name="Greenfield",
+        owner_name=None,
+        surroundings=[],
+        inventor=SpyInventor("Boru (#1)", "Boru"),
+        rng=rng,
     )
 
-    assert "Through espionage in Greenfield, Aldric learned the secrets of the Sextant." in lines
-    assert "Through espionage in Greenfield, Aldric learned the secrets of the Land Ship." in lines
-    sextant_index = lines.index("Through espionage in Greenfield, Aldric learned the secrets of the Sextant.")
+    assert any("heard about the Sextant" in line for line in lines)
+    assert any("heard about the Land Ship" in line for line in lines)
     assert lines[-1] == (
         "Aldric also kept tabs on the characters in Greenfield and any "
         "further news is in the General Intelligence Report."
     )
-    assert sextant_index == len(lines) - 3
+    assert lines[-2] == discovery_benefits_text(Discovery.LAND_SHIP)
 
 
 def test_describe_aspy_omits_espionage_discoveries_when_none_obtained():
     report = SpyReport(province=HexCoord(0, 0), owner_kingdom_id=1)  # discoveries_obtained defaults to ()
     rng = ScriptedRandom([0.1] * 20, choice_indices=[0])
 
-    lines = describe_aspy(
-        report, spy_name="Aldric", province_name="Greenfield", owner_name=None, adjacent_owner_names=[], rng=rng
+    lines = _aspy(
+        report, spy_name="Aldric", province_name="Greenfield", owner_name=None, surroundings=[], rng=rng
     )
 
-    assert not any("espionage" in line for line in lines)
+    assert not any("heard about" in line for line in lines)
 
 
 def test_describe_aspy_renders_adjacent_forces_right_after_adjacent_owners_and_skips_empty_ones():
     report = SpyReport(province=HexCoord(0, 0), owner_kingdom_id=1)
     rng = ScriptedRandom([0.1] * 20, choice_indices=[0])
 
-    lines = describe_aspy(
+    lines = _aspy(
         report,
         spy_name="Aldric",
         province_name="Greenfield",
         owner_name=None,
-        adjacent_owner_names=[],
+        surroundings=[],
         adjacent_force_names={"Northfield": ("1st Bowmen",), "Emptyville": ()},
         rng=rng,
     )
 
-    assert lines[3] == "Animal scouts report 1st Bowmen near Northfield."
+    assert lines[2] == "Animal scouts report 1st Bowmen near Northfield."
     assert not any("Emptyville" in line for line in lines)
 
 
@@ -16327,8 +16346,8 @@ def test_describe_aspy_omits_adjacent_forces_line_when_not_supplied():
     report = SpyReport(province=HexCoord(0, 0), owner_kingdom_id=1)
     rng = ScriptedRandom([0.1] * 20, choice_indices=[0])
 
-    lines = describe_aspy(
-        report, spy_name="Aldric", province_name="Greenfield", owner_name=None, adjacent_owner_names=[], rng=rng
+    lines = _aspy(
+        report, spy_name="Aldric", province_name="Greenfield", owner_name=None, surroundings=[], rng=rng
     )
 
     assert not any("Animal scouts" in line for line in lines)
@@ -16344,8 +16363,8 @@ def test_describe_aspy_renders_feature_knowledge_between_taxation_and_characters
     )
     rng = ScriptedRandom([0.1] * 20, choice_indices=[0])
 
-    lines = describe_aspy(
-        report, spy_name="Aldric", province_name="Greenfield", owner_name=None, adjacent_owner_names=[], rng=rng
+    lines = _aspy(
+        report, spy_name="Aldric", province_name="Greenfield", owner_name=None, surroundings=[], rng=rng
     )
 
     low_id_index = lines.index(
@@ -16361,8 +16380,8 @@ def test_describe_aspy_omits_feature_knowledge_when_empty():
     report = SpyReport(province=HexCoord(0, 0), owner_kingdom_id=1)  # features_known_to_owner defaults to {}
     rng = ScriptedRandom([0.1] * 20, choice_indices=[0])
 
-    lines = describe_aspy(
-        report, spy_name="Aldric", province_name="Greenfield", owner_name=None, adjacent_owner_names=[], rng=rng
+    lines = _aspy(
+        report, spy_name="Aldric", province_name="Greenfield", owner_name=None, surroundings=[], rng=rng
     )
 
     assert not any("Regarding Feature" in line for line in lines)

@@ -210,7 +210,7 @@ def test_a_second_spy_order_by_the_same_spy_in_the_same_province_leaves_that_par
     assert again.spotted_characters == [] and again.garrison_estimate == ()
     assert again.owner_kingdom_id == 1  # the rest of the report is still made
     lines = describe_aspy(
-        again, spy_name="Agent", province_name="Hotspot", owner_name="Owneria", adjacent_owner_names=[],
+        again, spy_name="Agent", province_name="Hotspot", owner_name="Owneria", surroundings=[],
         rng=ScriptedRandom([0.1] * 30, choice_indices=[0]),
     )
     assert not any("conspicuous" in line or "elements are present" in line or "is here" in line for line in lines)

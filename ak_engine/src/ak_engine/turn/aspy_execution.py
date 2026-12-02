@@ -21,7 +21,12 @@ turn_report.py describe_aspy()`` (Phase 115/213/400), wired into
 **"A character may only Spy on a province he is actually in"** is read
 literally: this module always reports on the caster's own current
 ``LeaderState.location``, never on ``SpyProvinceRequest.target_province``.
-That raw field is deliberately *not* decoded or cross-checked here --
+That raw field only tells the report where the order was *given*: when the spy is no
+longer there (he fled, or was carried off, before the phase) ``SpyReport.ordered_province``
+names it and the report opens "<spy> wasn't in <ordered> so ..." (SAY.PAS ``_LExpDiff``, seen
+in real reports: "Samantha wasn't in the Buccaneer Sea so she ... in the Amazonian Sea").
+The field is decoded with the game's own ``board_width`` like every other order and is
+otherwise *not* cross-checked here --
 ``turn/aspy_defend_decode.py``'s own docstring already flags that no
 Pascal source confirms whether it shares ``turn/hex_numbering.py``'s
 empirically-inferred numbering space or the host's separate internal
@@ -202,6 +207,7 @@ from ak_engine.turn.aspy_defend_decode import SpyProvinceRequest
 from ak_engine.turn.discovery_effects import effective_skill_level
 from ak_engine.turn.experience import add_experience
 from ak_engine.turn.intelligence_estimate import estimate_alignment, estimate_temper
+from ak_engine.turn.hex_numbering import decode_hex_number
 from ak_engine.turn.movement import MapBounds, neighbors
 from ak_engine.turn.recruit import is_army_type_compatible_with_race
 from ak_engine.turn.spy_table import estimate_reported_value
@@ -383,12 +389,15 @@ class SpyReport:
     # military/characters report is made once per turn ([3.14]), so ``spotted_characters``/
     # the garrison are left empty and the report omits that block.
     forces_reported: bool = True
+    # The province the Spy order was given for, when the spy is no longer there (he fled or was carried away
+    # before the phase): the real reports open "<spy> wasn't in <ordered province> so ..." (SAY.PAS ``_LExpDiff``).
+    ordered_province: HexCoord | None = None
 
 
 def execute_aspy(
     state: GameState,
     leader_id: int,
-    request: SpyProvinceRequest,  # noqa: ARG001 -- see module docstring: target_province isn't trusted
+    request: SpyProvinceRequest,
     *,
     board_width: int | None = None,
     board_height: int | None = None,
@@ -445,7 +454,6 @@ def execute_aspy(
     back to ``state.board_width``/``.board_height``.
     """
 
-    del request  # see module docstring
     rng = rng if rng is not None else random.Random()
     leader = state.leaders.get(leader_id)
     if leader is None:
@@ -569,6 +577,12 @@ def execute_aspy(
             if level > 0:
                 features_known_to_owner[feature.feature_id] = level
 
+    ordered_province: HexCoord | None = None
+    if request.target_province > 0:
+        ordered = decode_hex_number(request.target_province, board_width)
+        if ordered != leader.location and ordered in state.provinces:
+            ordered_province = ordered
+
     return SpyReport(
         province=leader.location,
         owner_kingdom_id=province.owner_kingdom_id,
@@ -583,4 +597,5 @@ def execute_aspy(
         adjacent_military_forces=adjacent_military_forces,
         features_known_to_owner=features_known_to_owner,
         forces_reported=forces_reported,
+        ordered_province=ordered_province,
     )
