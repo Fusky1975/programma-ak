@@ -25,6 +25,9 @@ from collections.abc import Iterable
 REPORT_WIDTH = 77
 NBSP = " "
 PARAGRAPH_INDENT = "  "
+# A sentence that starts with this mark starts a new paragraph (a new indented line) instead of following the
+# previous sentence: the original's ``PR1``, e.g. the Spy report's "Approximate Taxation: 2" line.
+NEW_PARAGRAPH = "\u00b6"
 
 _SENTENCE_END = re.compile(r"([.!?][\"')]?)(?=[A-Z])")
 _SPACE_AFTER_SENTENCE = re.compile(r"([.!?][\"')]?) (?=[A-Z])")
@@ -97,15 +100,27 @@ def flow_sentences(sentences: Iterable[str], *, units: Iterable[str] = (), width
     """One paragraph from several sentence-sized strings: joined with the
     sentence spacing, names kept whole, flowed with the paragraph indent."""
 
-    parts: list[str] = []
+    units = list(units)
+    paragraphs: list[list[str]] = [[]]
     for sentence in (s.strip() for s in sentences if s and s.strip()):
+        if sentence.startswith(NEW_PARAGRAPH):
+            sentence = sentence[len(NEW_PARAGRAPH) :].strip()
+            if not sentence:
+                continue
+            if paragraphs[-1]:
+                paragraphs.append([])
+        parts = paragraphs[-1]
         # The original capitalizes the first letter of a unit that starts a
         # sentence or a paragraph (``YAK.PAS Spread``'s ``makeup``).
         if not parts or _ENDS_SENTENCE.search(parts[-1]):
             sentence = sentence[0].upper() + sentence[1:]
         parts.append(sentence)
-    text = protect_units(normalize_sentences(" ".join(parts)), units)
-    return flow_paragraph(text, width=width)
+    lines: list[str] = []
+    for parts in paragraphs:
+        if parts:
+            text = protect_units(normalize_sentences(" ".join(parts)), units)
+            lines.extend(flow_paragraph(text, width=width))
+    return lines
 
 
 _PROSE_LINE_MIN_LENGTH = 40

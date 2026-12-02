@@ -1376,7 +1376,10 @@ from ak_engine.models.race import (
 )
 from ak_engine.models.rumor import Rumor, RumorContent
 from ak_engine.models.discovery import (
+    DISCOVERY_ABILITY_BONUS,
+    DISCOVERY_ANTISPELL_TARGET,
     DISCOVERY_NAME,
+    DISCOVERY_SPREAD_CATEGORY,
     Discovery,
     describe_discovery_line,
     discovery_benefits_text,
@@ -1404,7 +1407,14 @@ from ak_engine.report.ascii_map import (
     paginate_known_columns,
     select_layout_tier,
 )
-from ak_engine.report.layout import flow_paragraph, flow_prose_in_lines, flow_sentences, looks_like_prose, normalize_sentences
+from ak_engine.report.layout import (
+    NEW_PARAGRAPH,
+    flow_paragraph,
+    flow_prose_in_lines,
+    flow_sentences,
+    looks_like_prose,
+    normalize_sentences,
+)
 from ak_engine.report.prose import render
 from ak_engine.turn.assassin_guild import GuildAssassinationOutcome
 from ak_engine.turn.army_quality import compute_army_modified_quality
@@ -2299,7 +2309,9 @@ def render_invasion_stalled(
     return (victory + regroup)[:1].upper() + (victory + regroup)[1:]
 
 
-def render_spy_report_opening(spy_name: str, province_name: str, rng: random.Random) -> str:
+def render_spy_report_opening(
+    spy_name: str, province_name: str, rng: random.Random, *, possessive: str | None = None
+) -> str:
     """Renders ASpy's report-opening sentence (SPY.X).
 
     **Phase 399 correction**: this docstring previously said "no sourced
@@ -2318,50 +2330,38 @@ def render_spy_report_opening(spy_name: str, province_name: str, rng: random.Ran
     """
 
     variant = pick_variant(_SPY_TEMPLATES, rng)
-    values = {"<": spy_name, "@": province_name, ">": f"{spy_name}'s", "^B": "", "^E": ""}
+    values = {"<": spy_name, "@": province_name, ">": possessive or f"{spy_name}'s", "^B": "", "^E": ""}
     return render(variant, values, rng=rng)
 
 
-# Phase 400 -- owner and adjacent-owners are the two ASpy facts
-# ``render_spy_report_opening()``'s own Phase 399 correction confirms
-# have no PROSE source anywhere in the available archive. These four
-# templates are **project-original**, written at the user's own direct
-# request ("Vorrei che le due frasi le creassi tu") after Phase 399
-# re-confirmed no source exists -- the same "data ready, no sourced
-# prose" situation Trail's own [3.17] payload had before the user
-# authorized project-original text for it (Phase 212, see
-# ``TRAIL_TEMPER_TEMPLATE`` and neighbors below). Each fact gets both a
-# present and an absent variant, matching this module's own "an empty
-# result is a fact, not silence" convention (e.g. ``TRAIL_NO_TREASURES_
-# TEMPLATE``) rather than skipping the line entirely.
-SPY_OWNER_TEMPLATE = "@ is owned by |."
-SPY_NO_OWNER_TEMPLATE = "@ is not owned by any Kingdom."
-SPY_ADJACENT_OWNERS_TEMPLATE = "The provinces adjacent to @ are owned by ^L^V."
-SPY_NO_ADJACENT_OWNERS_TEMPLATE = "None of the provinces adjacent to @ are owned by any Kingdom."
+# HostAK/TP/SAY.PAS ``_LOProv``/``_LSuOwn``/``_LSuOwn2``: the province's owner, then the owners of the surrounding
+# provinces. (Phase 400 had called these "project-original"; the Pascal source has them, and the real reports
+# show them: "Chirfa owes allegiance to Shaman Uga-Buga Makumb Stuffy doll.  Listening to the stories of wanderers,
+# one can deduce the ownership of surrounding areas: Berga- Uga-Buga Makumb; Limerick- Uga-Buga Makumb.")
+SPY_OWNER_TEMPLATE = "{the province of }@ belongs/Rowes_allegiance to |."
+SPY_SURROUNDINGS_TEMPLATE = (
+    "Listening to the stories/Rgossip of travellers/Rwanderers{ and merchants/Rmercenaries}, one can deduce the "
+    "rulership/Rownership of surrounding areas:/Rprovinces: "
+)
+# "no one" is what ``_LSuOwn`` prints for a province nobody rules ("Elkhome- no one.").
+SPY_NO_ONE = "no one"
 
 
-def render_spy_owner(province_name: str, owner_name: str | None, rng: random.Random) -> str:
-    """Renders ASpy's owner line item (project-original, Phase 400 -- see
-    module comment above). ``owner_name`` mirrors ``SpyReport.owner_
-    kingdom_id``'s own ``None`` = unowned convention.
-    """
+def render_spy_owner_and_surroundings(
+    province_name: str,
+    owner_name: str | None,
+    surroundings: list[tuple[str, str | None]],
+    rng: random.Random,
+) -> str:
+    """``_LOProv`` + one ``_LSuOwn`` per surrounding province (``_LSuOwn2`` for the last): ``owner_name`` is the
+    owner as ``[3`` names him (title and epithet, no number), ``None`` for a province nobody owns;
+    ``surroundings`` pairs each adjacent province's name with its owner's short name (``None`` = "no one")."""
 
-    if owner_name is None:
-        return render(SPY_NO_OWNER_TEMPLATE, {"@": province_name}, rng=rng)
-    return render(SPY_OWNER_TEMPLATE, {"@": province_name, "|": owner_name}, rng=rng)
-
-
-def render_spy_adjacent_owners(province_name: str, owner_names: list[str], rng: random.Random) -> str:
-    """Renders ASpy's adjacent-owners line item (project-original, Phase
-    400 -- see module comment above). ``owner_names`` is the list of
-    distinct owning Kingdoms' display names among the spied province's
-    neighbors (``SpyReport.adjacent_owners``'s own non-``None`` values,
-    already resolved by the caller); empty when none of them are owned.
-    """
-
-    if not owner_names:
-        return render(SPY_NO_ADJACENT_OWNERS_TEMPLATE, {"@": province_name}, rng=rng)
-    return render(SPY_ADJACENT_OWNERS_TEMPLATE, {"@": province_name}, rng=rng, lists={"^V": owner_names})
+    text = render(SPY_OWNER_TEMPLATE, {"@": province_name, "|": owner_name or SPY_NO_ONE}, rng=rng)
+    if not surroundings:
+        return text
+    entries = [f"{name}- {owner or SPY_NO_ONE}" for name, owner in surroundings]
+    return text + "  " + render(SPY_SURROUNDINGS_TEMPLATE, {}, rng=rng) + "; ".join(entries) + "."
 
 
 # HostAK/TP/SAY.PAS _LSTax -- a single, real, hardcoded template (no
@@ -2510,7 +2510,33 @@ def render_spy_garrison(army_names: list[str], rng: random.Random) -> str:
 # originale"), the same precedent already set for the owner/adjacent-
 # owners lines above (Phase 400) and Trail's own guessed-distance/
 # offices-held facts (Phase 832).
-SPY_ESPIONAGE_DISCOVERY_TEMPLATE = "Through espionage in @, < learned the secrets of the !."
+# The stolen invention is told as the real reports tell it (SAY.PAS ``_DCSpy`` + ``Inv_Say`` + ``_NBatt``/``_NForm``/
+# ``_NComm``/``_NProf``, then ``_DAUse``/``_DCSUse``/``_DRvUse``, ``_LFigI`` and ``Tell_Inv``; real sample SE3__T10.K3:
+# "While assigned to spying, I heard about the Screw, an interesting invention used by Uga-Buga Makumb (#1)'s
+# Kingdom.  The Screw's function is to somewhat increase Uga-Buga Makumb's tax base.  I easily deduced how to make
+# the Screw.  Now, we can use it too!  The following benefits are conferred by the Screw: ...").
+SPY_INVENTION_HEARD_TEMPLATE = (
+    "while engaged_in/Rassigned_to espionage/Rspying, < heard/Rfound_out about the !, an_interesting/Ra_fascinating "
+    "invention/Rdevice used by "
+)
+# Per ``DISCOVERY_SPREAD_CATEGORY`` (1 Batt, 2 Comm, 3 Prof, 4 Form): how the inventing Kingdom is named.
+_SPY_INVENTION_USER_TEMPLATES: dict[int, str] = {
+    1: "the forces of |.",
+    2: "|'s Kingdom.",
+    3: "|'s leaders.",
+    4: "|.",
+}
+SPY_INVENTION_ABILITY_TEMPLATE = (
+    "The !'s function/Reffect is to assist/Rhelp <2 and > compatriots/Rcomrades when they use ^."
+)
+SPY_INVENTION_ANTISPELL_TEMPLATE = (
+    "The !'s function/Reffect is to counteract/Ract_as_an_antidote_to the ~ spell."
+)
+SPY_INVENTION_REVENUE_TEMPLATE = "The !'s function/Reffect is to somewhat/Rslightly raise/Rincrease |'s revenue/Rtax_base."
+SPY_INVENTION_FIGURED_TEMPLATE = (
+    "< cleverly/Reasily deduced/Rascertained how to make/Rreproduce the !."
+)
+SPY_INVENTION_FIGURED_TAIL = "Now, we can use it too!"
 SPY_ADJACENT_FORCES_TEMPLATE = "Animal scouts report ^L^V near @."
 # ``level`` is ``models/feature.py Feature.discovery_level()``'s own
 # 1-3 tier (bare existence / identified / fully understood) -- this
@@ -2527,14 +2553,47 @@ _SPY_FEATURE_KNOWLEDGE_LEVEL_PHRASE: dict[int, str] = {
 SPY_FEATURE_KNOWLEDGE_TEMPLATE = "Regarding Feature # in @, the owner |."
 
 
-def render_espionage_discovery(spy_name: str, province_name: str, discovery: Discovery, rng: random.Random) -> str:
-    """Renders one entry of ``SpyReport.discoveries_obtained`` (Phase
-    267's real espionage-diffusion mechanic, project-original text --
-    see module comment above).
+def render_espionage_discovery(
+    spy_name: str,
+    discovery: Discovery,
+    inventor_label: str,
+    inventor_bare: str,
+    rng: random.Random,
+    *,
+    objective: str = "him",
+    possessive: str = "his",
+) -> list[str]:
+    """One entry of ``SpyReport.discoveries_obtained`` (Phase 267's espionage diffusion), told as the real reports tell
+    it: who invented it, what it does, how the spy worked it out, then the benefits it confers (``Tell_Inv``).
+
+    ``inventor_label`` is the inventing Kingdom's King as the first mention writes him ("Uga-Buga Makumb (#1)"),
+    ``inventor_bare`` the same without the number; ``objective``/``possessive`` are his pronouns (``<2``/``>``).
     """
 
-    values = {"<": spy_name, "@": province_name, "!": DISCOVERY_NAME[discovery]}
-    return render(SPY_ESPIONAGE_DISCOVERY_TEMPLATE, values, rng=rng)
+    name = DISCOVERY_NAME[discovery]
+    category = DISCOVERY_SPREAD_CATEGORY[discovery]
+    heard = render(SPY_INVENTION_HEARD_TEMPLATE, {"<": spy_name, "!": name}, rng=rng)
+    heard += render(_SPY_INVENTION_USER_TEMPLATES[category], {"|": inventor_label}, rng=rng)
+    ability = DISCOVERY_ABILITY_BONUS.get(discovery)
+    spell = DISCOVERY_ANTISPELL_TARGET.get(discovery)
+    if ability is not None:
+        function = render(
+            SPY_INVENTION_ABILITY_TEMPLATE,
+            {"!": name, "<2": objective, ">": possessive, "^": ABILITY_NAME[ability]},
+            rng=rng,
+        )
+    elif spell is not None:
+        function = render(SPY_INVENTION_ANTISPELL_TEMPLATE, {"!": name, "~": SPELL_NAME[spell]}, rng=rng)
+    else:
+        function = render(SPY_INVENTION_REVENUE_TEMPLATE, {"!": name, "|": inventor_bare}, rng=rng)
+    figured = render(SPY_INVENTION_FIGURED_TEMPLATE, {"<": spy_name, "!": name}, rng=rng)
+    return [
+        NEW_PARAGRAPH + heard,
+        function,
+        f"{figured}  {SPY_INVENTION_FIGURED_TAIL}",
+        NEW_PARAGRAPH + f"The following benefits are conferred by the {name}:",
+        NEW_PARAGRAPH + discovery_benefits_text(discovery),
+    ]
 
 
 def render_spy_adjacent_forces(province_name: str, army_names: list[str], rng: random.Random) -> str:
@@ -2566,130 +2625,166 @@ def _spy_estimate_phrases(estimate) -> list[str]:
     return [f"{count} {ARMY_TYPE_NAME[army_type]}" for army_type, count in estimate]
 
 
+class SpyInventor(NamedTuple):
+    """The Kingdom a stolen invention comes from, as the spy's report names its King: ``label`` with the
+    "(#n)" of a first mention, ``bare`` without, and the King's ``objective``/``possessive`` pronouns."""
+
+    label: str
+    bare: str
+    objective: str = "him"
+    possessive: str = "his"
+
+
 def describe_aspy(
     report: SpyReport,
     *,
     spy_name: str,
     province_name: str,
     owner_name: str | None,
-    adjacent_owner_names: list[str],
+    surroundings: list[tuple[str, str | None]] | None = None,
     adjacent_force_names: dict[str, tuple[str, ...]] | None = None,
+    character_descriptors: dict[int, str] | None = None,
+    ordered_province_name: str | None = None,
+    spy_pronouns: tuple[str, str] = ("they", "their"),
+    inventor: SpyInventor | None = None,
     rng: random.Random,
 ) -> list[str]:
-    """Assembles ASpy's full report body from an already-computed
-    ``SpyReport`` (``turn/aspy_execution.py execute_aspy()``, Phase 62,
-    extended Phase 212) -- the first real assembly of the ``SAY.PAS``
-    line items Phase 115/118 already built but never called from
-    anywhere (``render_spy_report_opening()`` was this module's only
-    real ASpy caller before this phase).
+    """Assembles ASpy's full report body from an already-computed ``SpyReport`` (``turn/aspy_execution.py
+    execute_aspy()``), in the shape of the real reports (SE3__T8.K3, SE3__T10.K3, SE3__T11.K7):
 
-    **The assembly order below is this project's own reasoned choice,
-    not a directly quoted ``REPORTS.PAS`` call sequence** -- the
-    available archive gives each line item's own template
-    (``SAY.PAS``'s ``CONST`` declarations, Phase 115's own docstring),
-    not the surrounding ``Imp_Code`` control flow that decides which
-    fire in what order. Opening sentence, then owner and adjacent
-    -owners (Phase 400, project-original -- see rulebook [3.14]'s own
-    "owner, owners of adjacent provinces, taxation ... army types ...
-    capital" order, quoted in full in ``turn/aspy_execution.py``'s own
-    module docstring), then the capital-province notice (if any), then
-    the province's recruitable Army Types, then Taxation (``_LSTax``,
-    Phase 253), then the characters/forces block (``_LSNone`` if
-    neither characters nor forces are present; ``_LSList`` + ``_LSNoCh``
-    if forces but no characters; ``_LSList`` + one ``_LSHere`` per
-    spotted character (``_LSLeads`` immediately after any character who
-    leads an army) + ``_LSGarr`` if there's an unled garrison), then the
-    closing line.
+    - the opening sentence (``SPY.X``), told "<spy> wasn't in <ordered province> so ..." when the spy is no
+      longer where the order was given (``_LExpDiff``);
+    - the owner and the owners of the surrounding provinces (``_LOProv``/``_LSuOwn``): "Chirfa owes allegiance to
+      Shaman Uga-Buga Makumb Stuffy doll.  Listening to the stories of wanderers, one can deduce the ownership of
+      surrounding areas: Berga- Uga-Buga Makumb; Limerick- Uga-Buga Makumb.", on a line of its own with
+    - "Approximate Taxation: N" (``_LSTax``) and the capital notice (``_LSCap``), each on a line of its own;
+    - what is in the province, once per turn: "The following elements are present in Maplehaven:  Giovanna (a
+      Human worshipped for White Magic) is here.  Giovanna leads approximately 3 Bowmen, 8 Legion.  ..."
+      (``_LSList``/``_LSHere``/``_LSLeads``/``_LSGarr``) or "There were no conspicuous characters or forces in
+      Chirfa." (``_LSNone``);
+    - an invention the spy worked out (``describe``: ``render_espionage_discovery``), with the benefits it confers;
+    - the closing line (``_LSEtc``).
 
-    **Owner and adjacent-owners (Phase 400)**: ``owner_name``/
-    ``adjacent_owner_names`` are already-resolved display-name strings
-    -- this module never looks up ``GameState`` itself (see module
-    docstring), so the caller resolves ``SpyReport.owner_kingdom_id``/
-    ``adjacent_owners`` into names first (e.g. via this module's own
-    ``_kingdom_display_name()``). Always rendered, present or absent, per
-    ``render_spy_owner()``/``render_spy_adjacent_owners()``'s own
-    "empty is a fact" convention.
+    The "Province Army Type #: |" lines (``_LSAT``) of the earlier assembly are no longer written: none of the real
+    reports with a Spy order has them (the types of army show in the "leads approximately" lines). The surroundings
+    are the provinces next to the spied one, each with its owner's short name, "no one" for an unowned one.
 
-    **Taxation (``_LSTax``, Phase 253)**: "Approximate Taxation: N"
-    renders right after the recruitable-Army-Type lines and before the
-    characters/forces block -- confirmed against the real Desktop
-    sample files (e.g. `SE3__T10.K3`/`SE3__T11.K7`), where that line
-    always follows the province's own ownership/adjacency narration and
-    always precedes "The following elements are present..."/"There
-    were no conspicuous characters or forces...". Omitted entirely when
-    ``report.tax_estimate is None`` (this province's base ``tax`` was
-    never recorded) -- the same "omit rather than guess" convention
-    every other optional line here already follows.
+    ``SpottedCharacter.estimated_alignment``/``estimated_temper`` (Phase 139) are not rendered: the real
+    ``_LSHere`` puts the character's best ability there ("(a Human worshipped for White Magic)"), which the caller
+    resolves into ``character_descriptors`` (leader id -> text).
 
-    ``SpottedCharacter.estimated_alignment``/``estimated_temper``
-    (Phase 139) are **not rendered here** -- ``_LSHere``'s own bare ``$``
-    marker has no confirmed ``PROSE.TXT`` meaning (Phase 115's own
-    docstring), so there is no sourced slot to put an alignment/temper
-    guess into; that estimated data remains available on the
-    ``SpyReport`` itself for a caller who wants it some other way.
-
-    **Phase 850 -- three more real, computed ``SpyReport`` facts, all
-    project-original text (see module comment above the 3 new render
-    functions)**: ``adjacent_force_names`` (``AdvancedAbility.DRUIDIC_
-    ANIMAL_SPIES``'s own already-resolved province-name -> army-names
-    map -- this module still never looks up ``GameState`` itself, so
-    the caller resolves ``SpyReport.adjacent_military_forces``'s own
-    ``HexCoord`` keys into names first, same convention as ``owner_
-    name``/``adjacent_owner_names``) renders right after the adjacent-
-    owners line, since both are about the spied province's own
-    neighbors; an empty army-names tuple for a given neighbor renders
-    nothing at all (silence, not an empty-province notice -- "only
-    military forces are reported"). ``SpyReport.features_known_to_
-    owner`` (``AdvancedAbility.SPY_EXPANDED_SPYING``) needs no extra
-    caller-side resolution (it's already a bare ``feature_id -> level``
-    map, and the caster's own current province is already ``province_
-    name``) -- renders right after Taxation, grouped with this
-    province's own other facts, sorted by ``feature_id`` for a
-    deterministic order. ``SpyReport.discoveries_obtained`` (Phase 267's
-    real espionage-diffusion mechanic -- already granted to the caster's
-    own kingdom by the time this report is built) renders right before
-    the closing line, as a "one more thing learned on this trip" fact,
-    one line per ``Discovery``.
+    Project-original lines (no sample or Pascal template): the owner of an unowned province ("belongs to no one"),
+    the Druidic animal scouts, Expanded Spying's feature knowledge.
     """
 
-    lines = [render_spy_report_opening(spy_name, province_name, rng)]
-    lines.append(render_spy_owner(province_name, owner_name, rng))
-    lines.append(render_spy_adjacent_owners(province_name, adjacent_owner_names, rng))
+    subject, _possessive = spy_pronouns
+    lines: list[str] = []
+    if ordered_province_name is not None:
+        prefix = render(EXPLORE_NOT_PRESENT_PREFIX, {"<": spy_name, "@": ordered_province_name}, rng=rng)
+        opening = render_spy_report_opening(subject, province_name, rng, possessive=spy_pronouns[1])
+        lines.append(prefix + opening)
+    else:
+        lines.append(render_spy_report_opening(spy_name, province_name, rng))
+    lines.append(render_spy_owner_and_surroundings(province_name, owner_name, list(surroundings or []), rng))
     for neighbor_name, army_names in (adjacent_force_names or {}).items():
         if army_names:
             lines.append(render_spy_adjacent_forces(neighbor_name, list(army_names), rng))
-    if report.is_capital:
-        lines.append(render_spy_capital_province(province_name, rng))
-    for index, army_type in enumerate(report.recruitable_army_types, start=1):
-        lines.append(render_spy_army_type(index, ARMY_TYPE_NAME[army_type], rng))
     if report.tax_estimate is not None:
-        lines.append(render_spy_tax_estimate(report.tax_estimate, rng))
+        lines.append(NEW_PARAGRAPH + render_spy_tax_estimate(report.tax_estimate, rng))
+    if report.is_capital:
+        lines.append(NEW_PARAGRAPH + render_spy_capital_province(province_name, rng))
     for feature_id, level in sorted(report.features_known_to_owner.items()):
-        lines.append(render_spy_feature_knowledge(province_name, feature_id, level, rng))
+        lines.append(NEW_PARAGRAPH + render_spy_feature_knowledge(province_name, feature_id, level, rng))
 
     has_characters = bool(report.spotted_characters)
     has_forces = bool(report.garrison_army_names) or any(c.army_names for c in report.spotted_characters)
     if not report.forces_reported:
         pass  # a repeat Spy order in the same province this turn: the closing line says where the rest is
     elif not has_characters and not has_forces:
-        lines.append(render_spy_no_characters_or_forces(province_name, rng))
+        lines.append(NEW_PARAGRAPH + render_spy_no_characters_or_forces(province_name, rng))
     else:
-        lines.append(render_spy_elements_intro(province_name, rng))
+        lines.append(NEW_PARAGRAPH + render_spy_elements_intro(province_name, rng))
         if not has_characters:
             lines.append(render_spy_no_characters(province_name, rng))
         else:
             for character in report.spotted_characters:
-                lines.append(render_spy_character_here(character.name, rng))
+                descriptor = (character_descriptors or {}).get(character.leader_id, "")
+                lines.append(render_spy_character_here(character.name, rng, title=descriptor))
                 if character.army_estimate:
                     lines.append(render_spy_leads(character.name, _spy_estimate_phrases(character.army_estimate), rng))
         if report.garrison_estimate:
             lines.append(render_spy_garrison(_spy_estimate_phrases(report.garrison_estimate), rng))
 
     for discovery in report.discoveries_obtained:
-        lines.append(render_espionage_discovery(spy_name, province_name, discovery, rng))
+        lines.extend(
+            render_espionage_discovery(
+                spy_name,
+                discovery,
+                inventor.label if inventor is not None else "its King",
+                inventor.bare if inventor is not None else "its King",
+                rng,
+                objective=inventor.objective if inventor is not None else "him",
+                possessive=inventor.possessive if inventor is not None else "his",
+            )
+        )
 
-    lines.append(render_spy_report_closing(spy_name, province_name, rng))
+    lines.append(NEW_PARAGRAPH + render_spy_report_closing(spy_name, province_name, rng))
     return lines
+
+
+def _king_pronouns(state: GameState, leader_id: int | None) -> tuple[str, str, str]:
+    """("he"/"she"/"they", "him"/"her"/"them", "his"/"her"/"their") of a leader."""
+
+    possessive = _possessive_for(state, leader_id)
+    return {"his": ("he", "him", "his"), "her": ("she", "her", "her")}.get(possessive, ("they", "them", "their"))
+
+
+def _describe_spy_report(
+    report: SpyReport, state: GameState, leader_id: int | None, spy_name: str, rng: random.Random
+) -> list[str]:
+    """One Spy report in the real reports' words: resolves the names ``describe_aspy`` needs from ``state``."""
+
+    province_name = _province_label(state, report.province)
+    owner_id = report.owner_kingdom_id
+    owner_name = _king_full_name(state, owner_id, with_number=False) if owner_id is not None else None
+    bounds = state.provinces
+    surroundings: list[tuple[str, str | None]] = []
+    for coord, kingdom_id in report.adjacent_owners.items():
+        if coord in bounds:
+            short = (
+                _kingdom_display_name(state, kingdom_id).rsplit(" (#", 1)[0] if kingdom_id is not None else None
+            )
+            surroundings.append((_province_label(state, coord), short))
+    adjacent_force_names = {
+        _province_label(state, coord): army_names for coord, army_names in report.adjacent_military_forces.items()
+    }
+    descriptors: dict[int, str] = {}
+    for spotted in report.spotted_characters:
+        leader = state.leaders.get(spotted.leader_id)
+        if leader is not None:
+            descriptors[spotted.leader_id] = _leader_ability_description(state, leader)
+    inventor = None
+    if report.discoveries_obtained and owner_id is not None:
+        label = _kingdom_display_name(state, owner_id)
+        king_id = _king_leader_id(state, owner_id)
+        _subject, objective, possessive = _king_pronouns(state, king_id)
+        inventor = SpyInventor(label, label.rsplit(" (#", 1)[0], objective, possessive)
+    spy_subject, _objective, spy_possessive = _king_pronouns(state, leader_id)
+    return describe_aspy(
+        report,
+        spy_name=spy_name,
+        province_name=province_name,
+        owner_name=owner_name,
+        surroundings=surroundings,
+        adjacent_force_names=adjacent_force_names,
+        character_descriptors=descriptors,
+        ordered_province_name=(
+            _province_label(state, report.ordered_province) if report.ordered_province is not None else None
+        ),
+        spy_pronouns=(spy_subject, spy_possessive),
+        inventor=inventor,
+        rng=rng,
+    )
 
 
 def build_battle_army_names(state: GameState, battle_report: BattleReport) -> dict[int, str]:
@@ -11247,63 +11342,13 @@ def describe_turn_results(
             )
             continue
         elif entry.action is ActionCode.ASPY and isinstance(entry.result, SpyReport):
-            province_name = _province_label(state, entry.result.province)
-            owner_name = (
-                _kingdom_display_name(state, entry.result.owner_kingdom_id)
-                if entry.result.owner_kingdom_id is not None
-                else None
-            )
-            adjacent_owner_names = [
-                _kingdom_display_name(state, kid) for kid in entry.result.adjacent_owners.values() if kid is not None
-            ]
-            adjacent_force_names = {
-                _province_label(state, coord): army_names
-                for coord, army_names in entry.result.adjacent_military_forces.items()
-            }
-            lines.extend(
-                describe_aspy(
-                    entry.result,
-                    spy_name=caster_name,
-                    province_name=province_name,
-                    owner_name=owner_name,
-                    adjacent_owner_names=adjacent_owner_names,
-                    adjacent_force_names=adjacent_force_names,
-                    rng=rng,
-                )
-            )
+            lines.extend(_describe_spy_report(entry.result, state, entry.leader_id, caster_name, rng))
             continue
         elif entry.phase_label == "double-agent-report" and isinstance(entry.result, SpyReport):
-            # Phase 729: AdvancedAbility.SPY_DOUBLE_AGENT's own end-of-
-            # turn intel grant (turn/turn_processor.py run_turn()'s own
-            # sentinel) -- `action=None`, so the real ActionCode.ASPY
-            # branch above never matches this; rendered identically via
-            # the same describe_aspy() composer, matching a real ASpy
-            # report's own shape exactly (no separate template exists
-            # or is described for this specific grant).
-            province_name = _province_label(state, entry.result.province)
-            owner_name = (
-                _kingdom_display_name(state, entry.result.owner_kingdom_id)
-                if entry.result.owner_kingdom_id is not None
-                else None
-            )
-            adjacent_owner_names = [
-                _kingdom_display_name(state, kid) for kid in entry.result.adjacent_owners.values() if kid is not None
-            ]
-            adjacent_force_names = {
-                _province_label(state, coord): army_names
-                for coord, army_names in entry.result.adjacent_military_forces.items()
-            }
-            lines.extend(
-                describe_aspy(
-                    entry.result,
-                    spy_name=caster_name,
-                    province_name=province_name,
-                    owner_name=owner_name,
-                    adjacent_owner_names=adjacent_owner_names,
-                    adjacent_force_names=adjacent_force_names,
-                    rng=rng,
-                )
-            )
+            # Phase 729: AdvancedAbility.SPY_DOUBLE_AGENT's own end-of-turn intel grant (turn/turn_processor.py
+            # run_turn()'s own sentinel) -- `action=None`, so the real ActionCode.ASPY branch above never matches
+            # this; rendered identically through the same composer, matching a real ASpy report's own shape.
+            lines.extend(_describe_spy_report(entry.result, state, entry.leader_id, caster_name, rng))
             continue
         elif entry.action is ActionCode.EXPLORE and isinstance(entry.result, ExploreResult):
             explore_coord = _leader_location(state, entry.leader_id)
@@ -18164,7 +18209,7 @@ def describe_letter_reports(
         letter_lines.append(f"From: {leader_name}")
         letter_lines.append(f"To: {king_name}" if king_name is not None else "To:")
         letter_lines.append(_LETTER_SALUTATION)
-        letter_lines.extend(story_lines)
+        letter_lines.extend(line.removeprefix(NEW_PARAGRAPH) for line in story_lines)
         letter_lines.append(f"Thy humble servant,   {leader_name}")
 
     if letter_lines:
@@ -20921,9 +20966,15 @@ def _to_first_person(sentence: str, name: str, units: Iterable[str] = ()) -> str
             sentence = sentence.replace(unit, token)
     escaped = re.escape(name)
     standalone = rf"(?<![\w-]){escaped}(?![\w-])"
+    # "Samantha wasn't in A so she conducted espionage in B" (SPY.X after ``_LExpDiff``): the writer's pronouns too.
+    sentence = re.sub(
+        r"(wasn't in [^.]*? so )(?:he|she|they)\b([^.]*)",
+        lambda m: m.group(1) + "I" + re.sub(r"\b(?:his|her|their)\b", "my", m.group(2)),
+        sentence,
+    )
     sentence = re.sub(rf"(?<![\w-]){escaped}'s(?![\w-])", "my", sentence)
     sentence = re.sub(
-        rf"(^|[.!?]  |, |; | and | but | or | while | as | when | if | that | then | because | after | before | for ){standalone}(?= (?!(?:{_FIRST_PERSON_OBJECT_WORDS})\b)[a-z])",
+        rf"(^|[.!?]  |, |; | and | but | or | while | as | when | if | that | then | because | after | before | for | so ){standalone}(?= (?!(?:{_FIRST_PERSON_OBJECT_WORDS})\b)[a-z])",
         lambda m: m.group(1) + "I",
         sentence,
     )
@@ -21075,9 +21126,14 @@ def _letter_paragraphs(
             sentences = describe_turn_results(
                 entries, state, rng, ability_names=ability_names, board_width=board_width
             )
-        if first_person:
-            return [_to_first_person(sentence, leader_name, units) for sentence in sentences]
-        return [_reflexive_possessive(sentence, leader_name, pronoun) for sentence in sentences]
+        # A sentence that starts a paragraph of its own (``NEW_PARAGRAPH``) keeps its mark through the rewriting.
+        convert = (lambda sentence: _to_first_person(sentence, leader_name, units)) if first_person else (
+            lambda sentence: _reflexive_possessive(sentence, leader_name, pronoun)
+        )
+        return [
+            NEW_PARAGRAPH + convert(sentence[len(NEW_PARAGRAPH) :]) if sentence.startswith(NEW_PARAGRAPH) else convert(sentence)
+            for sentence in sentences
+        ]
 
     paragraphs: list[str] = []
     consumed: set[int] = set()
