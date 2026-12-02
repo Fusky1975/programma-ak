@@ -20791,3 +20791,30 @@ def test_a_commander_tells_his_own_stay_in_the_first_person():
     # somebody else's stay keeps its pronoun
     (other,) = _first_person_battle(["Though Samantha's host were triumphant, King2 rallied his men and decided to contest Ngara."], "Samantha", [])
     assert "King2 rallied his men" in other
+
+
+def test_the_five_secret_combat_spells_tell_what_they_did():
+    # No Pascal text exists for them: the sentences are the project's own (user-approved 2026-12-02).
+    from ak_engine.report.turn_report import render_combat_spell_cast
+
+    def told(spell, **kwargs):
+        return render_combat_spell_cast("Teleko", "Kwoth", spell, 0, random.Random(1), **kwargs)
+
+    assert told(Spell.HEAL, healed=9).endswith(", and all of Teleko's wounds were healed.")
+    assert told(Spell.HEAL, healed=0).endswith(", but Teleko had no wounds to heal.")
+    assert told(Spell.LAVA_POOL, outcome="won").endswith(", and a pool of molten lava opened beneath Kwoth, swallowing Kwoth.")
+    assert told(Spell.LAVA_POOL, outcome="").endswith(", but Kwoth leaped clear of the molten pool.")
+    assert told(Spell.AUGUR_COMBAT, outcome="fled").endswith(", and, foreseeing defeat, Teleko fled.")
+    assert told(Spell.AUGUR_COMBAT).endswith(", and read the omens of the coming fight.")
+    assert told(Spell.GATE_DEMON, outcome="won", detail="Succubus").endswith(
+        ", and a gate to the nether worlds opened and a Succubus stepped through and slew Kwoth."
+    )
+    assert told(Spell.GATE_DEMON, detail="Imp").endswith("and an Imp stepped through to fight Kwoth, but Kwoth held out against it.")
+    assert told(Spell.GATE_DEMON, detail="refused").endswith(", and a gate to the nether worlds opened, but the demon refused to fight Kwoth.")
+    assert told(Spell.ILLUS_HERO, outcome="won", detail="Quintilian").endswith(
+        ", and the image of Quintilian rose to fight for Teleko and struck Kwoth down."
+    )
+    assert told(Spell.ILLUS_HERO, outcome="lost", detail="Quintilian").endswith("but it turned on its master.")
+    assert told(Spell.ILLUS_HERO).endswith(", but no hero of Valhalla answered.")
+    # the spells that already had a note are untouched
+    assert "Spiritwrack" in told(Spell.SPIRITWRACK) and "quake and shiver" in told(Spell.SPIRITWRACK)

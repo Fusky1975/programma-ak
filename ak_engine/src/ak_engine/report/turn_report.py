@@ -6591,6 +6591,47 @@ _DAMAGE_COMBAT_SPELLS = frozenset({Spell.FIREBALL, Spell.TELEK_STORM})
 _SELF_TARGET_NOTE_SPELLS = frozenset({Spell.MIRROR_IMAGE})
 
 
+def _secret_combat_spell_outcome(
+    spell: Spell, caster_name: str, target_name: str, outcome: str, healed: int, detail: str
+) -> str | None:
+    """What a Words of Healing, Gate Demon, Lava Pool, Augur Combat or Illusory Hero did in a personal combat. No Pascal text
+    survives for the five secret spells (they have no SPNOTE.X2 note), so the sentences are the project's own (user-approved
+    2026-12-02), in the style of the other spell notes. ``outcome`` is how the fight went for the caster ("won": the target
+    is dead; "lost": the caster is; "fled"; "": it goes on), ``healed`` the hit points Words of Healing gave back and
+    ``detail`` the demon that answered, "refused" when it would not fight, or the Valhalla hero shown."""
+
+    if spell is Spell.HEAL:
+        if healed > 0:
+            return f", and all of {caster_name}'s wounds were healed."
+        return f", but {caster_name} had no wounds to heal."
+    if spell is Spell.LAVA_POOL:
+        if outcome == "won":
+            return f", and a pool of molten lava opened beneath {target_name}, swallowing {target_name}."
+        return f", but {target_name} leaped clear of the molten pool."
+    if spell is Spell.AUGUR_COMBAT:
+        if outcome == "fled":
+            return f", and, foreseeing defeat, {caster_name} fled."
+        return f", and read the omens of the coming fight."
+    if spell is Spell.GATE_DEMON:
+        if detail == "refused":
+            return f", and a gate to the nether worlds opened, but the demon refused to fight {target_name}."
+        if not detail:
+            return ", and a gate to the nether worlds opened."
+        article = "an" if detail[:1].lower() in "aeiou" else "a"
+        if outcome == "won":
+            return f", and a gate to the nether worlds opened and {article} {detail} stepped through and slew {target_name}."
+        return f", and a gate to the nether worlds opened and {article} {detail} stepped through to fight {target_name}, but {target_name} held out against it."
+    if spell is Spell.ILLUS_HERO:
+        if not detail:
+            return ", but no hero of Valhalla answered."
+        if outcome == "won":
+            return f", and the image of {detail} rose to fight for {caster_name} and struck {target_name} down."
+        if outcome == "lost":
+            return f", and the image of {detail} rose to fight for {caster_name}, but it turned on its master."
+        return f", and the image of {detail} rose to fight for {caster_name}, but {target_name} did not believe in it."
+    return None
+
+
 def render_combat_spell_cast(
     caster_name: str,
     target_name: str,
@@ -6599,6 +6640,9 @@ def render_combat_spell_cast(
     rng: random.Random,
     *,
     is_sea: bool = False,
+    outcome: str = "",
+    healed: int = 0,
+    detail: str = "",
 ) -> str:
     """A spell that took effect in a personal combat, as the real reports tell it: the CCAST.X opening ("Lifting his
     hands high in the air, Teleko cast a Spiritwrack spell") followed by what it did -- the hit for Fireball and
@@ -6609,6 +6653,9 @@ def render_combat_spell_cast(
     if spell is Spell.HAND_OF_DEATH:
         return ""
     opening = render_cast_no_treasure(caster_name, SPELL_NAME[spell], rng, is_sea=is_sea)
+    secret = _secret_combat_spell_outcome(spell, caster_name, target_name, outcome, healed, detail)
+    if secret is not None:
+        return opening + secret
     if spell in _DAMAGE_COMBAT_SPELLS:
         if damage_dealt > 0:
             return opening + render_attack_hit(target_name, damage_dealt, rng)
@@ -9445,7 +9492,9 @@ def _describe_encounter_combat_lines(
                     lines.append(render_spell_disrupted(caster_label))
                 elif event.succeeded:
                     cast_line = render_combat_spell_cast(
-                        caster_label, target_label, event.spell, event.damage_dealt, rng, is_sea=is_sea
+                        caster_label, target_label, event.spell, event.damage_dealt, rng, is_sea=is_sea,
+                        outcome=getattr(event, "outcome", ""), healed=getattr(event, "healed", 0),
+                        detail=getattr(event, "detail", ""),
                     )
                     if cast_line:
                         lines.append(cast_line)
@@ -9578,7 +9627,9 @@ def describe_random_encounter_combat(
                 lines.append(render_spell_disrupted(event.caster_name))
             elif event.succeeded:
                 cast_line = render_combat_spell_cast(
-                    event.caster_name, event.target_name, event.spell, event.damage_dealt, rng, is_sea=is_sea
+                    event.caster_name, event.target_name, event.spell, event.damage_dealt, rng, is_sea=is_sea,
+                    outcome=getattr(event, "outcome", ""), healed=getattr(event, "healed", 0),
+                    detail=getattr(event, "detail", ""),
                 )
                 if cast_line:
                     lines.append(cast_line)
@@ -14484,7 +14535,9 @@ def _describe_search_lines(
                     lines.append(render_spell_disrupted(caster_name))
                 elif event.succeeded:
                     cast_line = render_combat_spell_cast(
-                        caster_name, target_name, event.spell, event.damage_dealt, rng, is_sea=is_sea
+                        caster_name, target_name, event.spell, event.damage_dealt, rng, is_sea=is_sea,
+                        outcome=getattr(event, "outcome", ""), healed=getattr(event, "healed", 0),
+                        detail=getattr(event, "detail", ""),
                     )
                     if cast_line:
                         lines.append(cast_line)

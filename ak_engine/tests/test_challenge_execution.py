@@ -5701,3 +5701,37 @@ def test_the_free_attack_rounds_of_a_spell_are_swings_the_report_can_tell():
     assert [(swing.attacker, swing.hit, swing.damage) for swing in outcome.melee_swings[:2]] == [("a", True, 3), ("a", True, 3)]
     bonus = [marker for marker in outcome.round_markers if marker[0] == "bonus"]
     assert len(bonus) == 1 and bonus[0][3] == 1 and bonus[0][5] == 0  # after one cast, before any swing
+
+
+def test_a_gate_demon_cast_records_the_demon_and_how_the_fight_went_for_the_report():
+    state = _base_state()
+    state.add_leader(LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.NECROMANCY, 5, 9)))
+    state.add_leader(LeaderState(2, kingdom_id=2, name="B", location=FIELD, alignment=Alignment.GOOD))
+    request = _cast_request(2, Spell.GATE_DEMON)
+
+    with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
+        "ak_engine.turn.challenge_execution.roll_gate_demon_type", return_value=Monster.SUCCUBUS
+    ), patch("ak_engine.turn.challenge_execution.resolve_melee_duel") as mock_melee:
+        mock_melee.return_value = EncounterCombatResult(winner="a", rounds=1)
+        result = execute_challenge(state, 1, request, rng=ScriptedRandom([0.5, 0.5, 0.5]))
+
+    (event,) = result.cast_events
+    assert event.spell is Spell.GATE_DEMON and event.succeeded
+    assert event.outcome == "won" and event.detail == "Succubus"
+
+
+def test_a_lava_pool_cast_records_whether_the_victim_was_swallowed():
+    for escaped, outcome in ((False, "won"), (True, "")):
+        state = _base_state()
+        state.add_leader(LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.ELEMENTAL, 5, 9)))
+        state.add_leader(LeaderState(2, kingdom_id=2, name="B", location=FIELD))
+        request = _cast_request(2, Spell.LAVA_POOL, Maneuver.MELEE)
+
+        with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
+            "ak_engine.turn.challenge_execution.resolve_lava_pool_escape", return_value=escaped
+        ), patch("ak_engine.turn.challenge_execution.resolve_melee_duel") as mock_melee:
+            mock_melee.return_value = EncounterCombatResult(winner="a", rounds=1)
+            result = execute_challenge(state, 1, request, rng=ScriptedRandom([0.5, 0.5, 0.5]))
+
+        assert result.cast_events[0].spell is Spell.LAVA_POOL
+        assert result.cast_events[0].outcome == outcome

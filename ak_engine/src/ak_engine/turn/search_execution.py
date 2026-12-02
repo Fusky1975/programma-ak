@@ -662,7 +662,7 @@ from ak_engine.turn.encounter import (
 )
 from ak_engine.models.item import ItemInstance
 from ak_engine.models.treasure import TREASURE_CATEGORY, TREASURE_NAME, TREASURE_WAND_SPELL, Treasure, TreasureCategory
-from ak_engine.turn.challenge_execution import CombatCastEvent, award_combat_cast_experience
+from ak_engine.turn.challenge_execution import COMBAT_CAST_DETAIL, CombatCastEvent, award_combat_cast_experience
 from ak_engine.turn.command_experience import award_talk_experience
 from ak_engine.turn.sickness import make_sick
 from ak_engine.turn.experience import add_experience
@@ -3338,6 +3338,7 @@ def _resolve_search_encounter_body(
                 # be met" convention as every other spell above.
                 return None
             hero_combatant = _leader_combatant(state, hero)
+            COMBAT_CAST_DETAIL.set(hero.name)
             if target_is_monster:
                 opponent_tier = MIRROR_IMAGE_MONSTER_INTELLIGENCE_TIER[monster_species]
                 opponent_disbelief_bonus = 0.0
@@ -3392,11 +3393,13 @@ def _resolve_search_encounter_body(
                 target_alignment is not None and ALIGNMENT_ORDINAL[target_alignment] >= ALIGNMENT_ORDINAL[Alignment.EVIL]
             )
             if opponent_eligible_for_refusal and resolve_gate_demon_refusal(rng):
+                COMBAT_CAST_DETAIL.set("refused")
                 return None  # the gate opened, but the demon refused to fight
             demon_species = roll_gate_demon_type(rng)
             demon_stats = MONSTER_COMBAT_STATS.get(demon_species)
             if demon_stats is None:
                 return None
+            COMBAT_CAST_DETAIL.set(MONSTER_NAMES.get(demon_species, "demon"))
             demon = Combatant(
                 name=MONSTER_NAMES.get(demon_species, "demon"),
                 hit_points=rng.randint(*demon_stats.hit_points_range),
@@ -3558,15 +3561,25 @@ def _resolve_search_encounter_body(
         target = monster_combatant if caster_is_leader else leader_combatant
         successes_before, fizzles_before = len(cast_success_spells), len(fizzled_spells)
         target_hit_points, caster_hit_points = target.hit_points, caster.hit_points
+        COMBAT_CAST_DETAIL.set("")
         outcome = _resolve_cast_tactic_inner(
             tactic, caster_is_leader=caster_is_leader, is_first_tactic=is_first_tactic, forced_level=forced_level,
         )
         side, other = ("leader", "monster") if caster_is_leader else ("monster", "leader")
         if len(cast_success_spells) > successes_before:
+            if outcome is None:
+                cast_outcome = ""
+            elif getattr(outcome, "fled", False):
+                cast_outcome = "fled"
+            else:
+                leader_died = bool(getattr(outcome, "leader_killed", False))
+                cast_outcome = "lost" if leader_died == caster_is_leader else "won"
             cast_events.append(
                 CombatCastEvent(
                     side, other, cast_success_spells[-1], True,
                     max(0, target_hit_points - target.hit_points), max(0, caster_hit_points - caster.hit_points),
+                    outcome=cast_outcome, healed=max(0, caster.hit_points - caster_hit_points),
+                    detail=COMBAT_CAST_DETAIL.get(),
                 )
             )
         elif len(fizzled_spells) > fizzles_before:
