@@ -8608,23 +8608,21 @@ def test_describe_locate_object_narrates_a_successful_find():
     assert lines == ["Aldric divined that the Wand of Fire was located in Capital City, held by Borin."]
 
 
-def test_describe_locate_object_returns_nothing_when_not_applied():
+def test_a_failed_locate_object_is_told_like_every_other_failed_cast():
     result = CastExecutionResult(request=CastRequest(spell=Spell.LOCATE_OBJECT, target=1), applied=False, reason="cast roll failed")
 
-    lines = describe_locate_object(result, caster_name="Aldric", state=GameState(), rng=ScriptedRandom([]))
+    lines = describe_locate_object(result, caster_name="Aldric", state=GameState(), rng=ScriptedRandom([0.1] * 60, [0] * 20))
 
-    assert lines == []
+    assert len(lines) == 1 and "Aldric" in lines[0] and "Locate Object" in lines[0]
 
 
-def test_describe_locate_object_returns_nothing_when_located_object_is_none():
-    # A real, successful cast against an item this project's data model
-    # can't answer (unknown, or feature/monster-guarded) -- "no data,
-    # don't guess", not an error.
+def test_a_locate_object_with_no_answer_says_so_instead_of_nothing():
+    # A real, successful cast against an item this project's data model can't answer (unknown, or feature/monster-guarded).
     result = CastExecutionResult(request=CastRequest(spell=Spell.LOCATE_OBJECT, target=999), applied=True, located_object=None)
 
     lines = describe_locate_object(result, caster_name="Aldric", state=GameState(), rng=ScriptedRandom([]))
 
-    assert lines == []
+    assert lines == ["Aldric cast a Locate Object spell, but could not tell where the object was."]
 
 
 def test_describe_locate_object_returns_nothing_when_the_holder_cannot_be_named():
@@ -8642,7 +8640,34 @@ def test_describe_locate_object_returns_nothing_when_the_holder_cannot_be_named(
 
     lines = describe_locate_object(result, caster_name="Aldric", state=state, rng=ScriptedRandom([]))
 
-    assert lines == []
+    assert lines == ["Aldric cast a Locate Object spell, but could not tell where the object was."]
+
+
+def test_a_gate_angel_cast_leaves_a_line_in_the_casters_report_whether_it_works_or_fails():
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Attackia", Race.HUMAN, Alignment.GOOD, HexCoord(0, 0)))
+    state.add_leader(LeaderState(1, kingdom_id=1, name="Aldric", location=HexCoord(0, 0)))
+    request = CastRequest(spell=Spell.GATE_ANGEL, target=0)
+
+    def told(result):
+        entry = PhaseDispatchResult(leader_id=1, segment_index=0, phase_label="P0", action=ActionCode.CAST, result=result, error=None)
+        return describe_turn_results([entry], state, ScriptedRandom([0.1] * 60, [0] * 20), board_width=18)
+
+    assert told(CastExecutionResult(request=request, applied=True)) == ["Aldric cast a Gate Angel spell and opened a gate to Valhalla."]
+    failed = told(CastExecutionResult(request=request, applied=False, reason="not this alignment's turn for a Valhalla visit"))
+    assert len(failed) == 1 and "Gate Angel" in failed[0]
+
+
+def test_a_failed_locate_object_cast_leaves_a_line_in_the_casters_report():
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Attackia", Race.HUMAN, Alignment.GOOD, HexCoord(0, 0)))
+    state.add_leader(LeaderState(1, kingdom_id=1, name="Aldric", location=HexCoord(0, 0)))
+    result = CastExecutionResult(request=CastRequest(spell=Spell.LOCATE_OBJECT, target=5), applied=False, reason="cast roll failed")
+    entry = PhaseDispatchResult(leader_id=1, segment_index=0, phase_label="P0", action=ActionCode.CAST, result=result, error=None)
+
+    lines = describe_turn_results([entry], state, ScriptedRandom([0.1] * 60, [0] * 20), board_width=18)
+
+    assert len(lines) == 1 and "Locate Object" in lines[0]
 
 
 # -- SAY.PAS _LTrack / Kill Enemy Berserk retaliation (Phase 612) ------------
@@ -10095,7 +10120,7 @@ def test_describe_feature_power_oracle_power_armies_two_armies_two_separate_line
 )
 def test_describe_feature_power_oracle_power_armies_returns_empty_for_every_ineligible_case(outcome_kwargs):
     outcome = FeaturePowerAttemptResult(**outcome_kwargs)
-    assert describe_feature_power_oracle_power_armies(outcome, _sa_state(), ScriptedRandom([0.1] * 5)) == []
+    assert describe_feature_power_oracle_power_armies(outcome, _sa_state(), ScriptedRandom([0.1] * 60, [0] * 20)) == []
 
 
 def test_describe_feature_power_oracle_power_armies_state_none_returns_empty():
@@ -19090,7 +19115,7 @@ def test_render_hand_of_death_abort_interrupted_narrates_the_squeezes_the_hit_an
 
 
 def test_render_hand_of_death_abort_with_no_interrupt_damage_says_the_target_is_beyond_reach():
-    lines = render_hand_of_death_abort("Bagmore", "Vampire", (), None, ScriptedRandom([0.1] * 5))
+    lines = render_hand_of_death_abort("Bagmore", "Vampire", (), None, ScriptedRandom([0.1] * 60, [0] * 20))
 
     assert lines == ["Bagmore squeezed Bagmore's fist in vain, for Vampire is beyond the reach of the Hand Of Death spell."]
 
