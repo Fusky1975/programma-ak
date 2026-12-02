@@ -5603,6 +5603,10 @@ def render_secret_spell_cast(
         return sentence
     if spell is Spell.ILLUS_FOG and province_name is not None:
         return f"{caster_name} cast an Illusory Fog spell and a dense fog blanketed {province_name}."
+    if spell is Spell.GATE_ANGEL:
+        # Project-original (no Pascal text survives; user-approved 2026-12-02): the cast itself used to leave no line, the
+        # caster only learning of it from the visit, if he won it.
+        return f"{caster_name} cast a Gate Angel spell and opened a gate to Valhalla."
     if spell is Spell.MYSTIC_WINDS and target_name is not None:
         if target_name == caster_name:
             return f"{caster_name} cast a Mystic Winds spell and the Wind Spirits carried {caster_name} into the sky."
@@ -5643,12 +5647,17 @@ def describe_locate_object(result: CastExecutionResult, *, caster_name: str, sta
     module already takes for a genuinely unanswerable case.
     """
 
-    if not result.applied or result.located_object is None:
-        return []
+    if not result.applied:
+        # A Locate Object that did not take effect is told like every other failed Cast (2026-12-02: it used to leave
+        # no trace, so the player could not tell the order had been carried out).
+        line = describe_cast(result, caster_name=caster_name, rng=rng)
+        return [line] if line is not None else []
     item = state.items.get(result.request.target)
-    holder_name = _leader_name(state, result.located_object.holder_leader_id)
-    if item is None or holder_name is None:
-        return []
+    holder_name = _leader_name(state, result.located_object.holder_leader_id) if result.located_object is not None else None
+    if result.located_object is None or item is None or holder_name is None:
+        # The spell worked but has no answer (an unknown item, or one guarded by a feature or a monster): project-original
+        # (user-approved 2026-12-02), instead of saying nothing at all.
+        return [f"{caster_name} cast a Locate Object spell, but could not tell where the object was."]
     province_name = _province_label(state, result.located_object.location)
     return [render_locate_object(caster_name, TREASURE_NAME[item.treasure], province_name, holder_name, rng)]
 
@@ -10729,6 +10738,11 @@ def describe_turn_results(
                 coord = decode_hex_number(entry.result.request.target, board_width)
                 province_name = _province_label(state, coord)
                 line = describe_cast(entry.result, caster_name=caster_name, rng=rng, province_name=province_name)
+                if line is not None:
+                    lines.append(line)
+                continue
+            if spell is Spell.GATE_ANGEL:
+                line = render_secret_spell_cast(spell, caster_name)
                 if line is not None:
                     lines.append(line)
                 continue
