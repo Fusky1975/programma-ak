@@ -280,6 +280,8 @@ module's own Phase 719 addendum.
 
 from __future__ import annotations
 
+from contextvars import ContextVar
+
 from collections.abc import Callable
 
 import random
@@ -864,6 +866,7 @@ def _resolve_personal_combat_cast(
     successes_before = len(successes) if successes is not None else 0
     fizzles_before = len(fizzles) if fizzles is not None else 0
     target_hit_points, caster_hit_points = target.hit_points, caster.hit_points
+    COMBAT_CAST_DETAIL.set("")
     result = _resolve_personal_combat_cast_inner(
         caster, caster_leader, target, target_leader, tactic, state, rng, **kwargs
     )
@@ -877,6 +880,9 @@ def _resolve_personal_combat_cast(
                 caster.name, target.name, spell, True,
                 max(0, target_hit_points - target.hit_points), max(0, caster_hit_points - caster.hit_points),
                 by_target=bool(kwargs.get("is_defensive")),
+                outcome={"a": "won", "b": "lost", "fled": "fled"}.get(result, ""),
+                healed=max(0, caster.hit_points - caster_hit_points),
+                detail=COMBAT_CAST_DETAIL.get(),
             )
         )
     elif fizzles is not None and len(fizzles) > fizzles_before:
@@ -1489,6 +1495,7 @@ def _resolve_personal_combat_cast_inner(
         if hero is None:
             return None
         hero_combatant = _leader_combatant(hero, state)
+        COMBAT_CAST_DETAIL.set(hero.name)
         opponent_tier, opponent_disbelief_bonus = _mirror_image_opponent(state, target_leader, target_monster)
         turns_on_master = (
             hero.alignment is not None
@@ -1522,11 +1529,13 @@ def _resolve_personal_combat_cast_inner(
             target_alignment is not None and ALIGNMENT_ORDINAL[target_alignment] >= ALIGNMENT_ORDINAL[Alignment.EVIL]
         )
         if opponent_eligible_for_refusal and resolve_gate_demon_refusal(rng):
+            COMBAT_CAST_DETAIL.set("refused")
             return None  # the gate opened, but the demon refused to fight
         demon_species = roll_gate_demon_type(rng)
         demon_stats = MONSTER_COMBAT_STATS.get(demon_species)
         if demon_stats is None:
             return None
+        COMBAT_CAST_DETAIL.set(MONSTER_NAMES.get(demon_species, "demon"))
         demon = Combatant(
             name=MONSTER_NAMES.get(demon_species, "demon"),
             hit_points=rng.randint(*demon_stats.hit_points_range),
@@ -1832,6 +1841,18 @@ class CombatCastEvent:
     by_target: bool = False
     # The damage taken just before dissolved the spell the character was about to cast ([5.1]); ``succeeded`` is False.
     disrupted: bool = False
+    # What the five secret combat spells did, for the report (they have no Pascal text): how the fight went for the
+    # caster -- "won" (the target is dead), "lost" (the caster is), "fled", "" (it goes on) --, the hit points a Words
+    # of Healing gave back, and ``detail`` (the demon that answered a Gate Demon, "refused" when it would not fight, the
+    # Valhalla hero an Illusory Hero showed).
+    outcome: str = ""
+    healed: int = 0
+    detail: str = ""
+
+
+# Set by the combat-spell resolvers for the report (see ``CombatCastEvent.detail``); read and cleared by the wrapper that
+# builds the event.
+COMBAT_CAST_DETAIL: ContextVar[str] = ContextVar("combat_cast_detail", default="")
 
 
 @dataclass(slots=True)
