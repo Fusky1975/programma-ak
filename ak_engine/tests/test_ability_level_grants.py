@@ -167,3 +167,25 @@ def test_a_rise_committed_after_the_phase_is_noted_for_that_phase():
     commit_pending_skill_advancements(state, "P1")
 
     assert [(n[1], n[2], n[3]) for n in state.ability_grant_notes] == [("P1", Ability.THIEF, 5)]
+
+
+def test_an_ability_item_that_lifts_the_skill_to_a_high_level_grants_the_ability():
+    state = _state(thief_skill=4)
+    state.add_item(Treasure.ABILITY_THIEF, owner_leader_id=20)
+
+    commit_pending_skill_advancements(state, "P2")
+
+    assert _level_five_ability(state) in state.leaders[20].advanced_abilities
+    assert [(n[1], n[2], n[3]) for n in state.ability_grant_notes] == [("P2", Ability.THIEF, 5)]
+
+
+def test_the_ability_stays_when_the_item_is_lost():
+    state = _state(thief_skill=4)
+    item = state.add_item(Treasure.ABILITY_THIEF, owner_leader_id=20)
+    commit_pending_skill_advancements(state, "P0")
+
+    state.remove_item(item.item_id)
+    commit_pending_skill_advancements(state, "P1")
+
+    assert _level_five_ability(state) in state.leaders[20].advanced_abilities
+    assert len(state.ability_grant_notes) == 1

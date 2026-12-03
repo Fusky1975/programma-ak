@@ -836,7 +836,7 @@ def commit_pending_skill_advancements(state: GameState, phase_label: str | None 
 
     Reaching a high level (5 and up) grants the Advanced Ability of that level whatever raised the skill, so
     anything not granted at the moment of the rise (experience earned outside a dispatched phase) is granted here, and
-    a skill that a Discovery's "+1 skill" lifts to a high level (``sync_advanced_abilities_with_discoveries()``)
+    a skill that a "+1 skill" (Discovery, ability item) lifts to a high level (``sync_advanced_abilities_with_bonuses()``)
     too. ``phase_label`` is the phase those rises were earned in (the one that just ended; ``None`` when unknown, e.g.
     the previous turn's): the abilities granted here are noted for that phase so its narration can congratulate.
     """
@@ -854,27 +854,29 @@ def commit_pending_skill_advancements(state: GameState, phase_label: str | None 
                 for level in range(max(5, raised_from + 1), new_skill + 1):
                     grant_advanced_ability_for_level(state, leader, ability, level)
             leader.pending_skill_advancement = {}
-        sync_advanced_abilities_with_discoveries(state)
+        sync_advanced_abilities_with_bonuses(state)
     if phase_label is not None:
         for leader_id, talent, level, granted in grants:
             state.ability_grant_notes.append((leader_id, phase_label, talent, level, granted))
 
 
-def sync_advanced_abilities_with_discoveries(state: GameState) -> None:
-    """A Discovery's "+1 skill in <ability>" that lifts a hero's skill to a high level (5 and up) grants the
-    Advanced Ability of that level as a rise would (user-confirmed, 2026-12-03). Only the levels above his own skill
-    count: the ones his skill reached itself were granted when it rose."""
+def sync_advanced_abilities_with_bonuses(state: GameState) -> None:
+    """A "+1 skill" from a Discovery of the hero's Kingdom, from an ability item he holds (or from an Arcane Valor
+    artifact) that lifts his skill to a high level (5 and up) grants the Advanced Ability of that level as a rise
+    would (user-confirmed, 2026-12-03). Only the levels above his own skill count: the ones his skill reached itself
+    were granted when it rose. Once granted an ability stays, whatever happens to the item."""
 
-    from ak_engine.models.discovery import DISCOVERY_ABILITY_BONUS
-    from ak_engine.turn.discovery_effects import ability_bonus_from_discoveries
+    from ak_engine.models.enums import Ability as _Ability
+    from ak_engine.turn.discovery_effects import effective_skill_level
 
-    boosted = set(DISCOVERY_ABILITY_BONUS.values())
     for leader in state.leaders.values():
-        if leader.kingdom_id is None or leader.skills is None or leader.is_comatose:
+        if leader.skills is None or leader.is_comatose:
             continue
-        for ability in boosted:
+        for ability in _Ability:
             stored = leader.skills.pair_for_ability(ability)[0]
-            effective = min(MAX_SKILL_LEVEL, stored + ability_bonus_from_discoveries(state, leader, ability))
+            if stored >= MAX_SKILL_LEVEL:
+                continue
+            effective = effective_skill_level(state, leader, ability)
             for level in range(max(5, stored + 1), effective + 1):
                 grant_advanced_ability_for_level(state, leader, ability, level)
 
