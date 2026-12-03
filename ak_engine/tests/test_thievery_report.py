@@ -149,3 +149,39 @@ def test_the_practiced_ability_itself_is_not_told_twice():
     _practice_thievery(state)
 
     assert all(note[2] is not Ability.THIEF for note in state.experience_notes)
+
+
+def test_reaching_level_five_in_thievery_is_congratulated_in_the_letter_and_at_the_end(monkeypatch):
+    # SE3__T11.K5: "Congratulations!  You have reached level 5 in Thievery. ..." inside the letter, and again
+    # after the report's "END MOVES REPORT" with the announcement of the new Advanced Ability.
+    monkeypatch.setattr("ak_engine.turn.practice_execution.roll_practice_aptitude_gate", lambda *args, **kwargs: True)
+    state = _state(abilities=frozenset())
+    state.leaders[20].skills = _skills(thief=4)
+    state.leaders[20].experience_credit = 200
+
+    results = _practice_thievery(state)
+
+    practice = results[0].result
+    assert practice.skill_rose is True and practice.new_skill == 5
+    assert practice.advanced_ability_granted is not None
+    lines = compose_letter_report(
+        results, state, 1, random.Random(0), board_width=WIDTH, ability_names=ABILITY_NAME, pascal_layout=True
+    )
+    text = "\n".join(lines)
+    flat = " ".join(text.split())
+    assert flat.count("Congratulations!") == 2  # once in the letter, once after the report
+    assert "level 5 in Thievery." in flat
+    assert "At levels 5 and up, the usual 15% per level increase in stealing ability is discontinued." in flat
+    assert text.rstrip().endswith("END MOVES REPORT")
+    assert lines.count("END MOVES REPORT") == 2
+
+
+def test_a_treasury_raid_is_told_with_the_gold_it_took(monkeypatch):
+    from ak_engine.report.turn_report import describe_steal
+    from ak_engine.turn.challenge_execution import ChallengeExecutionResult
+
+    result = ChallengeExecutionResult(accepted=True, steal_outcome="success", gold_raided=443)
+
+    line = describe_steal(result, thief_name="Mortimer", victim_name="King2", rng=random.Random(0))
+
+    assert line is not None and "443 gold" in line and "Mortimer" in line and "King2" in line

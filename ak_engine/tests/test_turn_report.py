@@ -353,7 +353,7 @@ from ak_engine.report.turn_report import (
     render_practice_already_maxed,
     render_quest_visit_done,
     render_practice_tutored,
-    render_practice_advanced_ability_granted,
+    describe_advanced_ability_congratulations,
     render_practice_army_trained,
     render_practice_bandit_raid,
     render_practice_gems_made,
@@ -6608,10 +6608,45 @@ def test_render_practice_army_trained():
     assert line == "Aldric drilled 1st Pikemen in training maneuvers, and it is now rated as an Average unit."
 
 
-def test_render_practice_advanced_ability_granted():
-    rng = ScriptedRandom([])
-    line = render_practice_advanced_ability_granted("Aldric", ADVANCED_ABILITY_NAME[AdvancedAbility.MAKE_GEMS_TALENT], rng)
-    assert line == f"Aldric has gained a new Advanced Ability: {ADVANCED_ABILITY_NAME[AdvancedAbility.MAKE_GEMS_TALENT]}."
+def test_congratulations_at_level_five_tells_what_changes_and_announces_the_ability():
+    # SE3__T11.K5: "Congratulations!  You have reached level 5 in Thievery.  At levels 5 and up, the usual 15% per
+    # level increase in stealing ability is discontinued.  Instead, your characters of this high level gain a new
+    # Advanced Ability: THIEF MASTERY:  The Thief adds 15% to his chance to Steal (however, the maximum chance is
+    # always 95%)."
+    rng = ScriptedRandom([0.1] * 12, choice_indices=[1] * 12)
+    lines = describe_advanced_ability_congratulations(Ability.THIEF, 5, AdvancedAbility.THIEF_MASTERY_I, rng)
+
+    text = " ".join(line.removeprefix(NEW_PARAGRAPH) for line in lines).strip().replace("\u00a0", " ")
+    assert text.startswith("Congratulations!")
+    assert "level 5 in Thievery." in text
+    assert "At levels 5 and up, the usual 15% per level increase in stealing ability is discontinued.Instead," in text
+    assert "characters of this" in text and "Advanced Ability:" in text
+    assert text.endswith(
+        "THIEF MASTERY:  The Thief adds 15% to his chance to Steal (however, the maximum chance is always 95%)."
+    )
+    assert lines[0].startswith(NEW_PARAGRAPH)  # its own paragraph
+    assert lines[-1] == NEW_PARAGRAPH  # what follows starts a new paragraph
+
+
+def test_congratulations_above_level_five_has_no_level_five_note():
+    rng = ScriptedRandom([0.1] * 12, choice_indices=[0] * 12)
+    lines = describe_advanced_ability_congratulations(Ability.SPY, 6, AdvancedAbility.SPY_SUPER_SLEUTH, rng)
+
+    text = " ".join(line.removeprefix(NEW_PARAGRAPH) for line in lines).replace("\u00a0", " ")
+    assert "At levels 5 and up" not in text
+    assert "level 6 in Spying" in text
+    assert "SPY- SUPER SLEUTH:" in text
+
+
+def test_congratulations_uses_the_announcement_text_of_the_real_reports():
+    # SE3__T11.K5 prints Blackmail as "When the Spy Trails a foreign king ...", not the engine's "(TR command)" variant.
+    rng = ScriptedRandom([0.1] * 12, choice_indices=[0] * 12)
+    lines = describe_advanced_ability_congratulations(Ability.SPY, 5, AdvancedAbility.SPY_BLACKMAIL, rng)
+
+    assert any(
+        "SPY- BLACKMAIL:  When the Spy Trails a foreign king and ends any phase" in line.replace("\u00a0", " ")
+        for line in lines
+    )
 
 
 def test_render_practice_society_maps_received_singular():
@@ -6668,11 +6703,16 @@ def test_describe_practice_side_effects_skips_an_army_id_no_longer_in_state():
 
 
 def test_describe_practice_side_effects_renders_the_advanced_ability_grant():
-    result = PracticeExecutionResult(ability=Ability.ELEMENTAL, advanced_ability_granted=AdvancedAbility.MAKE_GEMS_TALENT)
-    lines = describe_practice_side_effects(result, character_name="Aldric", state=GameState(), rng=ScriptedRandom([]))
-    assert lines == [
-        f"Aldric has gained a new Advanced Ability: {ADVANCED_ABILITY_NAME[AdvancedAbility.MAKE_GEMS_TALENT]}."
-    ]
+    result = PracticeExecutionResult(
+        ability=Ability.ELEMENTAL, new_skill=6, advanced_ability_granted=AdvancedAbility.MAKE_GEMS_TALENT
+    )
+    lines = describe_practice_side_effects(
+        result, character_name="Aldric", state=GameState(), rng=ScriptedRandom([0.1] * 12, choice_indices=[0] * 12)
+    )
+    text = " ".join(line.removeprefix(NEW_PARAGRAPH) for line in lines)
+    assert "Congratulations!" in text
+    assert "level 6 in Element Magic" in text
+    assert "MAKE GEMS" in text.upper()
 
 
 def test_describe_practice_side_effects_renders_the_society_maps_outcome():
@@ -6717,6 +6757,7 @@ def test_describe_practice_side_effects_renders_every_independent_effect_togethe
     state = _army_training_state()
     result = PracticeExecutionResult(
         ability=Ability.TACTICAL,
+        new_skill=5,
         trained_army_ids=(1,),
         advanced_ability_granted=AdvancedAbility.MAKE_GEMS_TALENT,
         society_maps_revealed=(HexCoord(1, 1),),
@@ -6724,15 +6765,16 @@ def test_describe_practice_side_effects_renders_every_independent_effect_togethe
         gold_looted_as_bandit=15,
     )
     lines = describe_practice_side_effects(
-        result, character_name="Aldric", state=state, province_name="Sageleaf", is_sea=False, rng=ScriptedRandom([])
+        result, character_name="Aldric", state=state, province_name="Sageleaf", is_sea=False,
+        rng=ScriptedRandom([0.1] * 20, choice_indices=[0] * 20),
     )
-    assert lines == [
-        "Aldric drilled 1st Garrison in training maneuvers, and it is now rated as an Average unit.",
-        f"Aldric has gained a new Advanced Ability: {ADVANCED_ABILITY_NAME[AdvancedAbility.MAKE_GEMS_TALENT]}.",
-        "Aldric received 1 map of unexplored provinces from the Explorers' Society.",
-        "Aldric made gems worth 2 gold as a byproduct of Aldric's researches.",
-        "Aldric raided Sageleaf as a bandit and brought back 15 gold to the treasury.",
-    ]
+    text = [line.removeprefix(NEW_PARAGRAPH) for line in lines]
+    drill = text.index("Aldric drilled 1st Garrison in training maneuvers, and it is now rated as an Average unit.")
+    congratulations = next(i for i, line in enumerate(text) if line.startswith("Congratulations!"))
+    maps = text.index("Aldric received 1 map of unexplored provinces from the Explorers' Society.")
+    assert drill < congratulations < maps
+    assert "Aldric made gems worth 2 gold as a byproduct of Aldric's researches." in text
+    assert "Aldric raided Sageleaf as a bandit and brought back 15 gold to the treasury." in text
 
 
 def test_describe_turn_results_practice_renders_only_the_discovery_line_when_describe_practice_has_none():

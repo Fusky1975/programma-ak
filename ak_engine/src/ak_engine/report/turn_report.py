@@ -1407,6 +1407,7 @@ from ak_engine.report.ascii_map import (
     paginate_known_columns,
     select_layout_tier,
 )
+from ak_engine.models.advanced_ability_prose import advanced_ability_announcement, level_five_note
 from ak_engine.report.layout import (
     NEW_PARAGRAPH,
     flow_paragraph,
@@ -2785,6 +2786,48 @@ def _describe_spy_report(
         inventor=inventor,
         rng=rng,
     )
+
+
+def _advanced_ability_closing_notices(
+    results: list[PhaseDispatchResult],
+    state: GameState,
+    kingdom_id: int,
+    rng: random.Random,
+    *,
+    pascal_layout: bool,
+) -> list[str]:
+    """After the letter's closing "END MOVES REPORT" the real reports repeat, for the King, every Advanced Ability his
+    heroes earned this turn: "Congratulations!  You have reached level 5 in Thievery.  At levels 5 and up, ..." and
+    its announcement, each block followed by a new "END MOVES REPORT" (SE3__T11.K5). One block per skill and level."""
+
+    seen: set[tuple[Ability, int]] = set()
+    lines: list[str] = []
+    for entry in results:
+        result = entry.result
+        if not isinstance(result, PracticeExecutionResult) or result.advanced_ability_granted is None:
+            continue
+        if result.new_skill is None or not isinstance(result.ability, Ability):
+            continue
+        leader = state.leaders.get(entry.leader_id) or state.dead_leaders.get(entry.leader_id)
+        if leader is None or leader.kingdom_id != kingdom_id:
+            continue
+        key = (result.ability, result.new_skill)
+        if key in seen:
+            continue
+        seen.add(key)
+        sentences = describe_advanced_ability_congratulations(
+            result.ability, result.new_skill, result.advanced_ability_granted, rng
+        )
+        if pascal_layout:
+            paragraph = flow_sentences(sentences)
+        else:
+            paragraph = [
+                line.removeprefix(NEW_PARAGRAPH).replace("\u00a0", " ")
+                for line in sentences
+                if line.removeprefix(NEW_PARAGRAPH)
+            ]
+        lines.extend(["", *paragraph, "", "", "END MOVES REPORT"])
+    return lines
 
 
 def build_battle_army_names(state: GameState, battle_report: BattleReport) -> dict[int, str]:
@@ -11802,7 +11845,13 @@ def describe_sage_discovery(
 # explicit choice, asked directly: project-original text for all 5
 # rather than leaving them silent.
 PRACTICE_ARMY_TRAINED_TEMPLATE = "< drilled = in training maneuvers, and it is now rated as ^A ^Q unit."
-PRACTICE_ADVANCED_ABILITY_GRANTED_TEMPLATE = "< has gained a new Advanced Ability: \\."
+# SAY.PAS ``_LCong``: "Congratulations!  You have reached level 5 in Thievery.  At levels 5 and up, the usual 15% per
+# level increase in stealing ability is discontinued.  Instead, your characters of this high level gain a new
+# Advanced Ability:" and, on a paragraph of its own, the ability's announcement (``PROSE/SA.X2``).
+CONGRATULATIONS_LEVEL_TEMPLATE = "Your_kingdom_has/RYou_have reached/Rattained {skill }level # in ^."
+CONGRATULATIONS_AWARD_TEMPLATE = (
+    "all/Ryour characters of this high/Rexalted level are_awarded/Rgain the_following/Ra_new Advanced Ability: "
+)
 # "#" carries the full "N map"/"N maps" phrase (computed in Python, not
 # via this template language's own "{...}" -- that's a *random* 50%
 # inclusion roll, per _resolve_optional_inclusion()'s own docstring, not
@@ -11818,9 +11867,26 @@ def render_practice_army_trained(leader_name: str, army_name: str, quality_name:
     return render(PRACTICE_ARMY_TRAINED_TEMPLATE, values, rng=rng)
 
 
-def render_practice_advanced_ability_granted(leader_name: str, ability_name: str, rng: random.Random) -> str:
-    values = {"<": leader_name, "\\": ability_name}
-    return render(PRACTICE_ADVANCED_ABILITY_GRANTED_TEMPLATE, values, rng=rng)
+def describe_advanced_ability_congratulations(
+    ability: Ability, level: int, granted: AdvancedAbility, rng: random.Random
+) -> list[str]:
+    """``_LCong``: the "Congratulations!" paragraph a skill reaching ``level`` (5 or more) earns, with the Advanced
+    Ability it grants announced on its own paragraph. At level 5 the paragraph also tells what changes from then on
+    in that skill (``PROSE/SAL.X2``). A bare paragraph mark at the end makes whatever follows start a paragraph."""
+
+    skill_name = ABILITY_NAME[ability]
+    first = "Congratulations!" + render(
+        CONGRATULATIONS_LEVEL_TEMPLATE, {"#": str(level), "^": skill_name}, rng=rng
+    )
+    sentences = [NEW_PARAGRAPH + first]
+    if level == 5:
+        note = level_five_note(ability, skill_name).strip()
+        if note:
+            sentences.append(note)
+    sentences.append(render(CONGRATULATIONS_AWARD_TEMPLATE, {}, rng=rng).strip())
+    sentences.append(NEW_PARAGRAPH + advanced_ability_announcement(granted))
+    sentences.append(NEW_PARAGRAPH)
+    return sentences
 
 
 def render_practice_society_maps_received(leader_name: str, count: int, rng: random.Random) -> str:
@@ -11871,9 +11937,12 @@ def describe_practice_side_effects(
         army_name = _trail_army_name(state, army)
         quality_name = QUALITY_NAME[army.quality]
         lines.append(render_practice_army_trained(character_name, army_name, quality_name, rng))
-    if result.advanced_ability_granted is not None:
-        ability_name = ADVANCED_ABILITY_NAME[result.advanced_ability_granted]
-        lines.append(render_practice_advanced_ability_granted(character_name, ability_name, rng))
+    if result.advanced_ability_granted is not None and result.new_skill is not None:
+        lines.extend(
+            describe_advanced_ability_congratulations(
+                result.ability, result.new_skill, result.advanced_ability_granted, rng
+            )
+        )
     if result.society_maps_revealed:
         lines.append(render_practice_society_maps_received(character_name, len(result.society_maps_revealed), rng))
     if result.gems_gold_gained > 0:
@@ -12194,8 +12263,9 @@ def describe_steal(
       dispatched purely on ``len(result.stolen_item_ids)``: exactly 1
       item uses ``render_treasure_theft_tense()`` (the single-named-
       Treasure family), 2+ uses ``render_group_theft_tense()`` (the
-      ``^L\\``-list family); 0 items (an empty-handed success, or a
-      Treasury Raid's own gold-not-items branch) renders nothing, same
+      ``^L\\``-list family); a Treasury Raid's own gold (``gold_raided``) is told
+      with TAKEG.X (``render_take_gold()``, "stole # gold from [");
+      0 items and no gold (an empty-handed success) renders nothing, same
       "no source, no guess" stance as every other undocumented case
       below. **User-confirmed directly (2026-09-09)**: always the M
       ("tense") variant, never the L (victim-referencing) one -- neither
@@ -12216,6 +12286,9 @@ def describe_steal(
     if result.steal_outcome == "combat" and result.steal_capture_range is not None:
         range_suffix = _STEAL_CAPTURE_RANGE_SUFFIX[result.steal_capture_range]
         return render_sneak_detected(thief_name, victim_name, range_suffix, rng)
+    if result.steal_outcome == "success" and getattr(result, "gold_raided", 0) > 0:
+        # A Treasury Raid takes gold, not items: TAKEG.X, "< stole # gold from [." (a real, sourced gold theft).
+        return render_take_gold(thief_name, victim_name, result.gold_raided, rng)
     if result.steal_outcome == "success" and result.stolen_item_ids:
         item_names = _item_display_names(state, result.stolen_item_ids)
         if not item_names:
@@ -22435,5 +22508,6 @@ def compose_letter_report(
         lines.append("")
         lines.append("")
     lines.append("END MOVES REPORT")
+    lines.extend(_advanced_ability_closing_notices(results, state, kingdom_id, rng, pascal_layout=pascal_layout))
 
     return lines
