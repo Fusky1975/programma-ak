@@ -39,6 +39,10 @@ def note_spy_watch(state: GameState, leader_id: int, phase: PlanPhase, result: o
     action = phase.action
     if action is ActionCode.ASPY:
         coord = getattr(result, "province", None)
+    elif action is ActionCode.PRACTICE:
+        # A bandit/pirate raid "counts as a normal Spy action in all respects".
+        report = getattr(result, "spy_report", None)
+        coord = getattr(report, "province", None)
     elif action is ActionCode.TRAIL:
         if getattr(result, "spied_on", False):
             from ak_engine.turn.trail_decode import decode_trail_phase

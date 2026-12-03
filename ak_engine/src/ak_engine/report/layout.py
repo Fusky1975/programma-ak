@@ -102,11 +102,16 @@ def flow_sentences(sentences: Iterable[str], *, units: Iterable[str] = (), width
 
     units = list(units)
     paragraphs: list[list[str]] = [[]]
+    break_pending = False
     for sentence in (s.strip() for s in sentences if s and s.strip()):
         if sentence.startswith(NEW_PARAGRAPH):
             sentence = sentence[len(NEW_PARAGRAPH) :].strip()
             if not sentence:
+                break_pending = True  # a bare mark: whatever comes next starts a paragraph
                 continue
+            break_pending = True
+        if break_pending:
+            break_pending = False
             if paragraphs[-1]:
                 paragraphs.append([])
         parts = paragraphs[-1]

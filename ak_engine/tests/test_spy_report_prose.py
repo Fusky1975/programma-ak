@@ -138,3 +138,8 @@ def test_nothing_is_stolen_from_an_invention_the_spys_kingdom_already_has(monkey
 def test_a_new_paragraph_mark_starts_a_new_indented_line():
     lines = flow_sentences(["I spied on Chirfa.", NEW_PARAGRAPH + "Approximate Taxation: 2", NEW_PARAGRAPH + "There were none."])
     assert lines == ["  I spied on Chirfa.", "  Approximate Taxation: 2", "  There were none."]
+
+
+def test_a_bare_paragraph_mark_makes_the_next_sentence_start_a_new_paragraph():
+    lines = flow_sentences(["I spied on Chirfa.", NEW_PARAGRAPH, "I rode on."])
+    assert lines == ["  I spied on Chirfa.", "  I rode on."]

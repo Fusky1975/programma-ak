@@ -421,7 +421,7 @@ from ak_engine.turn.exploration import (
     receive_society_maps,
     resolve_explore,
 )
-from ak_engine.turn.hex_numbering import decode_hex_number
+from ak_engine.turn.hex_numbering import decode_hex_number, encode_hex_number
 from ak_engine.turn.hire_fire_decode import FireRequest, HireRequest, decode_fire_phase, decode_hire_phase
 from ak_engine.turn.hire_pay import RARE_ALIGNMENT_EXCEPTION_PAY, required_pay, roll_rare_alignment_exception
 from ak_engine.models.map import Terrain
@@ -597,9 +597,23 @@ def dispatch_phase(
                 board_width=board_width, explorer_skill=explorer_skill, rng=rng,
             )
         finally:
-            if phase.action is not ActionCode.PRACTICE:
-                for lid, ability, kind in log:
+            # A Practice narrates the rise of the ability it trains itself; any other ability that rose in the phase
+            # (the Spy experience of a bandit raid) is told like any other experience.
+            practiced = _practiced_ability(phase)
+            for lid, ability, kind in log:
+                if ability is not practiced:
                     state.experience_notes.append((lid, phase.label, ability, kind))
+
+
+def _practiced_ability(phase: PlanPhase) -> Ability | None:
+    """The ability a Practice phase trains (``None`` for any other action)."""
+
+    if phase.action is not ActionCode.PRACTICE:
+        return None
+    try:
+        return decode_practice_phase(phase).ability
+    except (ValueError, KeyError):
+        return None
 
 
 def _dispatch_phase_inner(
@@ -944,6 +958,17 @@ def _dispatch_practice(
     result = execute_practice(state, leader_id, request.ability, rng)
     if request.ability is Ability.SAGE:
         award_sage_practice_experience(state, leader_id, phase.label)
+    if result.acted_as_bandit:
+        # Banditry/Piracy "also counts as a normal 'Spy' action in all respects": the Spy report of the province.
+        leader = state.leaders.get(leader_id)
+        if leader is not None:
+            spy_phase = PlanPhase(
+                label=phase.label,
+                action=ActionCode.ASPY,
+                obj=encode_hex_number(leader.location, state.board_width),
+                extra=[0],
+            )
+            result.spy_report = _dispatch_aspy(spy_phase, state, leader_id, rng)
     return result
 
 
