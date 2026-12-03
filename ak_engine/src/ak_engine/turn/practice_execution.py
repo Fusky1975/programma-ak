@@ -840,7 +840,12 @@ def commit_pending_skill_advancements(state: GameState) -> None:
             continue
         skills = _get_or_create_skills(leader)
         for ability, (new_skill, new_aptitude) in leader.pending_skill_advancement.items():
+            raised_from = skills.pair_for_ability(ability)[0]
             skills.set_pair_for_ability(ability, new_skill, new_aptitude)
+            # Whatever raised the skill (experience in a battle or a duel, ...), reaching a high level grants the
+            # Advanced Ability of that level; granted already, it is not granted again.
+            for level in range(max(5, raised_from + 1), new_skill + 1):
+                grant_advanced_ability_for_level(state, leader, ability, level)
         leader.pending_skill_advancement = {}
 
 
@@ -898,6 +903,28 @@ def _maybe_grant_advanced_ability(
 
     if granted is not None:
         grant_advanced_ability(leader, granted, ability, new_skill)
+    return granted
+
+
+def grant_advanced_ability_for_level(
+    state: GameState, leader: LeaderState, ability: Ability, level: int
+) -> AdvancedAbility | None:
+    """The Advanced Ability a skill reaching ``level`` grants, whatever raised it (a Practice, experience, a skill
+    book, a feature's power, a wish): the real ``spabord`` slot of that level, including Naval and March, whose
+    schedules are their own. Granted at most once per slot (``grant_advanced_ability()``); returns what the level
+    holds (``None`` if nothing)."""
+
+    from ak_engine.worldgen.march_ability_level_schedule import build_march_ability_level_schedule
+    from ak_engine.worldgen.naval_ability_level_schedule import build_naval_ability_level_schedule
+
+    if ability is Ability.NAVAL:
+        granted = build_naval_ability_level_schedule(state.game_number).get(level)
+    elif ability is Ability.MARCH:
+        granted = build_march_ability_level_schedule(state.game_number).get(level)
+    else:
+        return _maybe_grant_advanced_ability(state, leader, ability, True, level)
+    if granted is not None:
+        grant_advanced_ability(leader, granted, ability, level)
     return granted
 
 

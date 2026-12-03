@@ -569,6 +569,16 @@ class FeaturePowerAttemptResult:
 _SCOUT_CONSENT_CONDITIONS = (PowerCondition.PAY_UP, PowerCondition.DRAIN_SKILL, PowerCondition.DRAIN_COURAGE)
 
 
+def _grant_for_new_level(state: GameState | None, leader: LeaderState, ability: Ability, level: int) -> None:
+    """A skill raised by a feature's power to a high level (5 and up) grants the Advanced Ability of that level, as
+    one raised by experience or practice does."""
+
+    if state is not None and level >= 5:
+        from ak_engine.turn.practice_execution import grant_advanced_ability_for_level
+
+        grant_advanced_ability_for_level(state, leader, ability, level)
+
+
 def _apply_condition_gate(
     state: GameState,
     leader_id: int,
@@ -743,7 +753,7 @@ def _resolve_feature_power_attempt_effect(
         if power is Power.RECHARGE:
             return _resolve_recharge(state, leader_id, sa_argument)
         if power is Power.GRANT_WISH:
-            return _resolve_grant_wish(leader, sa_argument)
+            return _resolve_grant_wish(leader, sa_argument, state)
         # Power.GAMBLE
         return _resolve_gamble(state, leader, sa_argument, rng)
 
@@ -789,6 +799,7 @@ def _resolve_feature_power_attempt_effect(
             if rng.random() >= (0.5**deficiency):
                 return FeaturePowerAttemptResult(power=power, applied=False, reason="the roll failed", ability=ability)
             leader.skills.set_pair_for_ability(ability, skill + 1, aptitude)
+            _grant_for_new_level(state, leader, ability, skill + 1)
             return FeaturePowerAttemptResult(power=power, applied=True, ability=ability, new_skill_level=skill + 1)
 
         if power is Power.UP_APT:
@@ -1058,7 +1069,9 @@ def _resolve_recharge(state: GameState, leader_id: int, item_id: int) -> Feature
     return FeaturePowerAttemptResult(power=Power.RECHARGE, applied=True, recharged_item_id=item_id)
 
 
-def _resolve_grant_wish(leader: LeaderState, ability_ordinal: int) -> FeaturePowerAttemptResult:
+def _resolve_grant_wish(
+    leader: LeaderState, ability_ordinal: int, state: GameState | None = None
+) -> FeaturePowerAttemptResult:
     """`GRANT_WISH` (section 5.6): "SA-y the ability number... `skill <
     min(4, aptitude)` -> skill+1", a deterministic grant distinct from
     `UP_SKILL`'s own probabilistic roll. POWMSG choice 31 (can't grant,
@@ -1088,6 +1101,7 @@ def _resolve_grant_wish(leader: LeaderState, ability_ordinal: int) -> FeaturePow
     if not (skill < min(MAX_SKILL_LEVEL, aptitude)):
         return FeaturePowerAttemptResult(power=Power.GRANT_WISH, applied=True, at_limit=True, ability=ability)
     leader.skills.set_pair_for_ability(ability, skill + 1, aptitude)
+    _grant_for_new_level(state, leader, ability, skill + 1)
     return FeaturePowerAttemptResult(power=Power.GRANT_WISH, applied=True, ability=ability, new_skill_level=skill + 1)
 
 
@@ -1290,6 +1304,7 @@ def _resolve_chance(
                     power=sub_power, applied=False, reason="the roll failed", ability=ability
                 )
             leader.skills.set_pair_for_ability(ability, skill + 1, aptitude)
+            _grant_for_new_level(state, leader, ability, skill + 1)
             return FeaturePowerAttemptResult(power=sub_power, applied=True, ability=ability, new_skill_level=skill + 1)
 
         # Power.DN_SKILL
