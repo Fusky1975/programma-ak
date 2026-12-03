@@ -2212,6 +2212,9 @@ class GameState:
     # blackmail_narratives()`, the same "before any `compose_letter_
     # report()` call" contract as that sibling dict.
     blackmail_narratives_by_kingdom: dict[int, list[str]] = field(default_factory=dict)
+    # What a thief took from this Kingdom (a Treasury Raid's gold, the taxes a bandit or pirate looted from one of its
+    # provinces), already rendered, for its ACTION REPORT: ``report/turn_report.py record_theft_victim_notices()``.
+    theft_victim_notices_by_kingdom: dict[int, list[str]] = field(default_factory=dict)
     # 2026-11-24 -- SAY.PAS `_MInc`/`_MDec`/`_MSplut`: a free mercenary band's own quality change or
     # dissolution, told (in their ACTION REPORT) to the Kingdom that owns the province it stands in.
     # Populated once per turn by `report/turn_report.py record_mercenary_quality_narratives()`.
@@ -2820,6 +2823,7 @@ class GameState:
         self.battle_blocks.clear()
         self.illusory_terrain_reveals_by_kingdom.clear()
         self.blackmail_narratives_by_kingdom.clear()
+        self.theft_victim_notices_by_kingdom.clear()
         self.mercenary_quality_notices_by_kingdom.clear()
         self.tornado_victim_notices_by_kingdom.clear()
         self.plague_victim_notices_by_kingdom.clear()

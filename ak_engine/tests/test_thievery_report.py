@@ -231,3 +231,66 @@ def test_every_hero_reaching_the_level_is_congratulated_even_if_another_already_
         results, state, 1, random.Random(0), board_width=WIDTH, ability_names=ABILITY_NAME, pascal_layout=True
     )
     assert lines.count("END MOVES REPORT") == 3  # the report's own, then one per hero
+
+
+def test_the_province_owner_is_told_how_much_a_bandit_looted():
+    from ak_engine.report.turn_report import record_theft_victim_notices
+
+    state = _state()
+    results = _practice_thievery(state)
+    looted = results[0].result.gold_looted_as_bandit
+    assert looted > 0
+
+    record_theft_victim_notices(state, results, random.Random(0))
+
+    notices = state.theft_victim_notices_by_kingdom[2]
+    assert len(notices) == 1
+    assert f"{looted} gold" in notices[0] and "Mortimer (#20)" in notices[0] and "Target" in notices[0]
+    assert 1 not in state.theft_victim_notices_by_kingdom  # the thief's own Kingdom reads nothing of the kind
+
+
+def test_a_pirate_raid_is_told_to_the_owner_of_the_sea_province():
+    from ak_engine.report.turn_report import record_theft_victim_notices
+
+    state = _state(sea=True)
+    results = _practice_thievery(state)
+
+    record_theft_victim_notices(state, results, random.Random(0))
+
+    assert "pirate captain" in state.theft_victim_notices_by_kingdom[2][0]
+
+
+def test_the_robbed_king_is_told_how_much_a_treasury_raid_took():
+    from ak_engine.report.turn_report import record_theft_victim_notices
+    from ak_engine.turn.challenge_execution import ChallengeExecutionResult
+    from ak_engine.turn.challenge_pursue_decode import ChallengeRequest
+    from ak_engine.turn.plan_dispatch import PhaseDispatchResult
+
+    state = _state()
+    result = ChallengeExecutionResult(
+        accepted=True,
+        steal_outcome="success",
+        gold_raided=443,
+        request=ChallengeRequest(target_character_id=2, unconfirmed_extra0=0),
+    )
+    results = [PhaseDispatchResult(20, 0, "P0", ActionCode.CHALLENGE, result, None)]
+
+    record_theft_victim_notices(state, results, random.Random(0))
+
+    assert state.theft_victim_notices_by_kingdom[2] == [
+        "Mortimer (#20), a thief in the service of Realm1 (#1), slipped into the royal treasury and stole 443 gold."
+    ]
+
+
+def test_the_victims_action_report_carries_the_notice():
+    from ak_engine.report.turn_report import record_theft_victim_notices
+
+    state = _state()
+    results = _practice_thievery(state)
+    record_theft_victim_notices(state, results, random.Random(0))
+
+    lines = compose_letter_report(
+        results, state, 2, random.Random(0), board_width=WIDTH, ability_names=ABILITY_NAME, pascal_layout=True
+    )
+
+    assert "bandit chief in the service of" in " ".join("\n".join(lines).split())
