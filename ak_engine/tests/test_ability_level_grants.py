@@ -179,13 +179,55 @@ def test_an_ability_item_that_lifts_the_skill_to_a_high_level_grants_the_ability
     assert [(n[1], n[2], n[3]) for n in state.ability_grant_notes] == [("P2", Ability.THIEF, 5)]
 
 
-def test_the_ability_stays_when_the_item_is_lost():
+def test_the_ability_goes_when_the_item_that_lifted_the_skill_is_lost():
+    # User: "se si perde l'oggetto, si perde il livello addizionale e si perde anche l'abilita'".
     state = _state(thief_skill=4)
     item = state.add_item(Treasure.ABILITY_THIEF, owner_leader_id=20)
     commit_pending_skill_advancements(state, "P0")
+    assert _level_five_ability(state) in state.leaders[20].advanced_abilities
 
     state.remove_item(item.item_id)
     commit_pending_skill_advancements(state, "P1")
 
+    assert _level_five_ability(state) not in state.leaders[20].advanced_abilities
+    assert (Ability.THIEF, 5) not in state.leaders[20].advanced_abilities.slots
+
+
+def test_the_ability_comes_back_with_the_item_and_is_announced_again():
+    state = _state(thief_skill=4)
+    item = state.add_item(Treasure.ABILITY_THIEF, owner_leader_id=20)
+    commit_pending_skill_advancements(state, "P0")
+    state.remove_item(item.item_id)
+    commit_pending_skill_advancements(state, "P1")
+
+    state.add_item(Treasure.ABILITY_THIEF, owner_leader_id=20)
+    commit_pending_skill_advancements(state, "P2")
+
     assert _level_five_ability(state) in state.leaders[20].advanced_abilities
-    assert len(state.ability_grant_notes) == 1
+    assert [n[1] for n in state.ability_grant_notes] == ["P0", "P2"]
+
+
+def test_a_level_the_skill_reached_itself_is_kept_when_the_item_goes():
+    state = _state(thief_skill=4)
+    item = state.add_item(Treasure.ABILITY_THIEF, owner_leader_id=20)
+    commit_pending_skill_advancements(state, "P0")
+    # The skill itself now rises to 5 (a Practice): the ability is the skill's, not the item's.
+    state.leaders[20].pending_skill_advancement[Ability.THIEF] = (5, 9)
+    commit_pending_skill_advancements(state, "P1")
+    grant_advanced_ability_for_level(state, state.leaders[20], Ability.THIEF, 5)
+
+    state.remove_item(item.item_id)
+    commit_pending_skill_advancements(state, "P2")
+
+    assert _level_five_ability(state) in state.leaders[20].advanced_abilities
+
+
+def test_a_discovery_lifting_the_skill_is_not_lost_while_the_kingdom_has_it():
+    from ak_engine.models.discovery import Discovery
+
+    state = _state(thief_skill=4)
+    state.kingdoms[1].discoveries.add(Discovery.TRAP_FINDING_DUST)
+    for label in ("P0", "P1", "P2"):
+        commit_pending_skill_advancements(state, label)
+
+    assert _level_five_ability(state) in state.leaders[20].advanced_abilities
