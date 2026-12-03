@@ -19243,6 +19243,66 @@ def record_battle_narratives(state: GameState, results: list[PhaseDispatchResult
         )
 
 
+# Project-original (no text survives for the victim's side of a theft; the user asked for one, 2026-12-03, "in cui
+# viene indicato anche quanti pezzi d'oro vengono rubati"): what a Treasury Raid or a bandit/pirate raid takes from a
+# Kingdom is told, with the gold, in the ACTION REPORT of the one robbed.
+THEFT_TREASURY_RAID_VICTIM_TEMPLATE = "<, a thief in the service of [3, slipped into the royal treasury and stole # gold."
+THEFT_BANDIT_VICTIM_TEMPLATE = "<, a bandit chief in the service of [3, ravaged @ and looted # gold of its taxes."
+THEFT_PIRATE_VICTIM_TEMPLATE = (
+    "<, a pirate captain in the service of [3, plundered the seaborne commerce of @ and snared # gold of its taxes."
+)
+
+
+def record_theft_victim_notices(state: GameState, results: list[PhaseDispatchResult], rng: random.Random) -> None:
+    """Fills ``state.theft_victim_notices_by_kingdom``: for every Treasury Raid that took gold (a successful Steal
+    with ``gold_raided``) the Kingdom of the King robbed, for every bandit/pirate raid that looted gold the owner of
+    the province, each told with the amount. Called once per turn, before any ``compose_letter_report()``."""
+
+    def thief_label(leader_id: int) -> tuple[str, str] | None:
+        thief = state.leaders.get(leader_id) or state.dead_leaders.get(leader_id)
+        if thief is None:
+            return None
+        kingdom = (
+            _kingdom_display_name(state, thief.kingdom_id) if thief.kingdom_id in state.kingdoms else "no Kingdom"
+        )
+        return f"{thief.name} (#{thief.leader_id})", kingdom
+
+    for entry in results:
+        result = entry.result
+        if result is None:
+            continue
+        gold = getattr(result, "gold_raided", 0)
+        if getattr(result, "steal_outcome", None) == "success" and gold > 0:
+            request = getattr(result, "request", None)
+            target = state.leaders.get(request.target_character_id) or state.dead_leaders.get(request.target_character_id) if request else None
+            label = thief_label(entry.leader_id)
+            if target is None or target.kingdom_id is None or label is None:
+                continue
+            line = render(
+                THEFT_TREASURY_RAID_VICTIM_TEMPLATE,
+                {"<": label[0], "[3": label[1], "#": str(gold)},
+                rng=rng,
+            )
+            state.theft_victim_notices_by_kingdom.setdefault(target.kingdom_id, []).append(line)
+        elif isinstance(result, PracticeExecutionResult) and result.acted_as_bandit and result.gold_looted_as_bandit > 0:
+            label = thief_label(entry.leader_id)
+            if label is None or result.raided_kingdom_id is None or result.raided_province is None:
+                continue
+            province = state.provinces.get(result.raided_province)
+            is_sea = province is not None and province.effective_terrain() is Terrain.SEA
+            line = render(
+                THEFT_PIRATE_VICTIM_TEMPLATE if is_sea else THEFT_BANDIT_VICTIM_TEMPLATE,
+                {
+                    "<": label[0],
+                    "[3": label[1],
+                    "@": _province_label(state, result.raided_province),
+                    "#": str(result.gold_looted_as_bandit),
+                },
+                rng=rng,
+            )
+            state.theft_victim_notices_by_kingdom.setdefault(result.raided_kingdom_id, []).append(line)
+
+
 def record_blackmail_narratives(state: GameState, results: list[PhaseDispatchResult], rng: random.Random) -> None:
     """Phase 713 -- populates ``state.blackmail_narratives_by_kingdom``
     with the real AKPROSE demand-delivery message (``render_blackmail_
@@ -22336,6 +22396,8 @@ def compose_letter_report(
     # notice -- same "both sides carry the identical, already-rendered
     # lines here" shape as the battle narrative right above.
     story_lines = story_lines + state.blackmail_narratives_by_kingdom.get(kingdom_id, [])
+    # What a thief took from this Kingdom, with the gold (Treasury Raid, bandit or pirate raid).
+    story_lines = story_lines + state.theft_victim_notices_by_kingdom.get(kingdom_id, [])
     # 2026-11-24: a free mercenary band's quality change/dissolution in this Kingdom's own province
     # (SAY.PAS `_MInc`/`_MDec`/`_MSplut`) -- already rendered at record time.
     story_lines = story_lines + state.mercenary_quality_notices_by_kingdom.get(kingdom_id, [])

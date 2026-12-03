@@ -780,6 +780,9 @@ class PracticeExecutionResult:
     # credits the Spy experience and lets his Kingdom watch the province.
     acted_as_bandit: bool = False
     spy_report: object | None = None
+    # Whose province was raided (its owner reads about it) and which one, when ``acted_as_bandit``.
+    raided_kingdom_id: int | None = None
+    raided_province: HexCoord | None = None
     # Phase 853: the real, already-computed "selected teacher" for a
     # genuine group-practice skill rise (`_select_teacher()`, Phase 446,
     # `AKGEN_reverse_engineering_report (2).md` SS20.2) -- previously
@@ -1401,6 +1404,7 @@ def execute_practice(
     gems_gold_gained = _maybe_make_gems(state, leader, ability, rng)
     gold_looted_as_bandit = _maybe_raid_as_bandit(state, leader, ability, rng)
     acted_as_bandit = _acts_as_bandit(state, leader, ability)
+    raided_province = state.provinces.get(leader.location) if acted_as_bandit else None
 
     device_discovered = False
     discovery_granted: Discovery | None = None
@@ -1424,6 +1428,8 @@ def execute_practice(
         gems_gold_gained=gems_gold_gained,
         gold_looted_as_bandit=gold_looted_as_bandit,
         acted_as_bandit=acted_as_bandit,
+        raided_kingdom_id=raided_province.owner_kingdom_id if raided_province is not None else None,
+        raided_province=leader.location if raided_province is not None else None,
         trained_army_ids=trained_army_ids,
     )
 
