@@ -6564,7 +6564,8 @@ def test_describe_sage_discovery_empty_for_a_non_sage_ability():
 _COMPASS_LINES = lambda rng_values: [  # noqa: E731
     render_sage_discovery("Aldric", Discovery.COMPASS, ScriptedRandom(rng_values)),
     "The following benefits are conferred by the Compass:",
-    discovery_benefits_text(Discovery.COMPASS),
+    NEW_PARAGRAPH + discovery_benefits_text(Discovery.COMPASS),
+    NEW_PARAGRAPH,
 ]
 
 
@@ -16284,8 +16285,9 @@ def test_render_espionage_discovery_tells_it_the_way_the_real_report_does():
     )
     assert lines[1] == "The Screw's function is to somewhat raise Uga-Buga Makumb's revenue."
     assert lines[2] == "Aldric cleverly deduced how to make the Screw.  Now, we can use it too!"
-    assert lines[3] == NEW_PARAGRAPH + "The following benefits are conferred by the Screw:"
+    assert lines[3] == "The following benefits are conferred by the Screw:"  # in the paragraph of "Now, we can use it too!"
     assert lines[4] == NEW_PARAGRAPH + discovery_benefits_text(Discovery.SCREW)
+    assert lines[5] == NEW_PARAGRAPH  # what follows starts a paragraph
 
 
 def test_render_espionage_discovery_names_the_inventor_by_the_category_of_the_invention():
@@ -16352,7 +16354,7 @@ def test_describe_aspy_renders_espionage_discoveries_right_before_closing():
         "Aldric also kept tabs on the characters in Greenfield and any "
         "further news is in the General Intelligence Report."
     )
-    assert lines[-2] == discovery_benefits_text(Discovery.LAND_SHIP)
+    assert lines[-3] == discovery_benefits_text(Discovery.LAND_SHIP)
 
 
 def test_describe_aspy_omits_espionage_discoveries_when_none_obtained():
