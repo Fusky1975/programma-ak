@@ -609,7 +609,7 @@ def _run_turn_inner(
         # effect starting now -- before anything else this phase reads
         # a skill level. See LeaderState.pending_skill_advancement's own
         # docstring and commit_pending_skill_advancements()'s.
-        commit_pending_skill_advancements(state)
+        commit_pending_skill_advancements(state, PHASE_LABELS[phase_index - 1] if phase_index > 0 else None)
 
         if phase_index > 0:
             results.extend(_dispatch_contested_rebattles(state, rng))
@@ -1122,7 +1122,7 @@ def _run_turn_inner(
     state.idle_searches_this_phase = {}
     # A skill/aptitude rise earned in the last phase takes effect "from the next phase" ([3.13]) -- nothing else reads
     # it before next turn's P0, but the report of this turn (CHARACTERS) must already show it.
-    commit_pending_skill_advancements(state)
+    commit_pending_skill_advancements(state, PHASE_LABELS[-1])
     note_quest_visits(state)  # a hero who ended the turn in his quest's province (chases, retreats, ...)
     # A King who made the pact of the Undead is gone by the end of the turn; the heir comes next, as for any King.
     for pact_king in [leader for leader in state.leaders.values() if leader.undead_pact]:
