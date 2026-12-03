@@ -863,22 +863,33 @@ def commit_pending_skill_advancements(state: GameState, phase_label: str | None 
 def sync_advanced_abilities_with_bonuses(state: GameState) -> None:
     """A "+1 skill" from a Discovery of the hero's Kingdom, from an ability item he holds (or from an Arcane Valor
     artifact) that lifts his skill to a high level (5 and up) grants the Advanced Ability of that level as a rise
-    would (user-confirmed, 2026-12-03). Only the levels above his own skill count: the ones his skill reached itself
-    were granted when it rose. Once granted an ability stays, whatever happens to the item."""
+    would (user-confirmed, 2026-12-03) -- and takes it away again when the bonus goes (the item is lost): "si perde il
+    livello addizionale e si perde anche l'abilita'". Only the levels above his own skill count, the ones his skill
+    reached itself were granted when it rose and stay."""
 
+    from ak_engine.models.advanced_ability import AdvancedAbilities
     from ak_engine.models.enums import Ability as _Ability
     from ak_engine.turn.discovery_effects import effective_skill_level
 
     for leader in state.leaders.values():
-        if leader.skills is None or leader.is_comatose:
+        if leader.skills is None:
             continue
+        abilities = leader.advanced_abilities
         for ability in _Ability:
             stored = leader.skills.pair_for_ability(ability)[0]
-            if stored >= MAX_SKILL_LEVEL:
+            effective = 0 if leader.is_comatose else effective_skill_level(state, leader, ability)
+            if isinstance(abilities, AdvancedAbilities):
+                for talent, level in sorted(abilities.__dict__.get("bonus_slots", ())):
+                    if talent is ability and level > max(effective, stored):
+                        abilities.revoke(talent, level)
+            if leader.is_comatose or stored >= MAX_SKILL_LEVEL:
                 continue
-            effective = effective_skill_level(state, leader, ability)
             for level in range(max(5, stored + 1), effective + 1):
+                owned = isinstance(abilities, AdvancedAbilities) and (ability, level) in abilities.slots
                 grant_advanced_ability_for_level(state, leader, ability, level)
+                if not owned and isinstance(leader.advanced_abilities, AdvancedAbilities):
+                    leader.advanced_abilities.mark_bonus(ability, level)
+                abilities = leader.advanced_abilities
 
 
 def _maybe_grant_advanced_ability(

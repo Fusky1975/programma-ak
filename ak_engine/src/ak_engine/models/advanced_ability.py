@@ -1546,11 +1546,31 @@ class AdvancedAbilities(set):
     def __init__(self, *args) -> None:
         super().__init__(*args)
         self.slots: dict[tuple[Ability, int], AdvancedAbility] = {}
+        # Slots held only thanks to a "+1 skill" (a Discovery, an ability item): lost with it. (A state pickled
+        # before this field existed has none: ``bonus_slots`` below creates it on first use.)
+        self.bonus_slots: set[tuple[Ability, int]] = set()
 
     def grant(self, ability: AdvancedAbility, talent: Ability | None = None, level: int | None = None) -> None:
         self.add(ability)
         if talent is not None and level is not None:
             self.slots[(talent, level)] = ability
+            # Reached by the skill itself now: no longer on loan.
+            self.__dict__.setdefault("bonus_slots", set()).discard((talent, level))
+
+    def mark_bonus(self, talent: Ability, level: int) -> None:
+        """The slot ``(talent, level)`` was granted by a bonus that lifts the skill, not by the skill itself."""
+
+        if (talent, level) in self.slots:
+            self.__dict__.setdefault("bonus_slots", set()).add((talent, level))
+
+    def revoke(self, talent: Ability, level: int) -> None:
+        """Takes the slot back (the bonus that lifted the skill to ``level`` is gone); the ability itself goes too
+        unless another slot grants it."""
+
+        ability = self.slots.pop((talent, level), None)
+        self.__dict__.setdefault("bonus_slots", set()).discard((talent, level))
+        if ability is not None and ability not in self.slots.values():
+            self.discard(ability)
 
     def count(self, ability: AdvancedAbility) -> int:  # type: ignore[override]
         if ability not in self:
