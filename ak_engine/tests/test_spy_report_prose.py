@@ -118,8 +118,8 @@ def test_a_stolen_invention_is_told_and_granted(monkeypatch):
     assert "heard about the Screw" in text or "found out about the Screw" in text
     assert "Uga-Buga (#1)'s Kingdom" in text
     assert "Now, we can use it too!" in text
-    assert "The following benefits are conferred by the Screw:" in story[-3].removeprefix(NEW_PARAGRAPH)
-    assert story[-2] == NEW_PARAGRAPH + discovery_benefits_text(Discovery.SCREW)
+    assert "The following benefits are conferred by the Screw:" in story[-4].removeprefix(NEW_PARAGRAPH)
+    assert story[-3] == NEW_PARAGRAPH + discovery_benefits_text(Discovery.SCREW)
     assert story[-1].removeprefix(NEW_PARAGRAPH).startswith("Agent also kept tabs on the characters in Hotspot")
 
 

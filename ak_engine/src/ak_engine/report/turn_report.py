@@ -2592,8 +2592,11 @@ def render_espionage_discovery(
         NEW_PARAGRAPH + heard,
         function,
         f"{figured}  {SPY_INVENTION_FIGURED_TAIL}",
-        NEW_PARAGRAPH + f"The following benefits are conferred by the {name}:",
+        # The header stays in the paragraph of "Now, we can use it too!", the benefits are a paragraph of their own,
+        # and what follows starts another (SE3__T10.K3).
+        f"The following benefits are conferred by the {name}:",
         NEW_PARAGRAPH + discovery_benefits_text(discovery),
+        NEW_PARAGRAPH,
     ]
 
 
@@ -11831,7 +11834,8 @@ def describe_sage_discovery(
         return [
             render_sage_discovery(character_name, discovery, rng),
             f"The following benefits are conferred by the {DISCOVERY_NAME[discovery]}:",
-            discovery_benefits_text(discovery),
+            NEW_PARAGRAPH + discovery_benefits_text(discovery),
+            NEW_PARAGRAPH,
         ]
     return [render_sage_no_discovery(character_name, rng)]
 
