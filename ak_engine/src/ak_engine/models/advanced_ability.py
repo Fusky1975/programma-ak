@@ -133,6 +133,9 @@ Discovery`` (Phase 91/93).
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from enum import IntEnum
 
 from ak_engine.models.discovery import Discovery
@@ -1555,6 +1558,24 @@ class AdvancedAbilities(set):
         return max(1, sum(1 for granted in self.slots.values() if granted is ability))
 
 
+# While a ``record_ability_grants()`` block is open, every Advanced Ability a skill level grants is appended here as
+# ``(leader id, talent, level, ability)`` so a phase's narration can tell "Congratulations!  You have reached level 5
+# in Thievery ..." whatever raised the skill (a Practice, experience from a Move, a battle, a Steal ...).
+_GRANT_LOG: ContextVar[list[tuple[int, Ability, int, AdvancedAbility]] | None] = ContextVar("ability_grant_log", default=None)
+
+
+@contextmanager
+def record_ability_grants() -> Iterator[list[tuple[int, Ability, int, AdvancedAbility]]]:
+    """Collects the Advanced Abilities granted by ``grant_advanced_ability()`` inside the ``with`` block."""
+
+    log: list[tuple[int, Ability, int, AdvancedAbility]] = []
+    token = _GRANT_LOG.set(log)
+    try:
+        yield log
+    finally:
+        _GRANT_LOG.reset(token)
+
+
 def grant_advanced_ability(leader, ability: AdvancedAbility, talent: Ability | None = None, level: int | None = None) -> None:
     """Records ``ability`` on ``leader`` from slot ``level`` of ``talent`` (a state saved before slots were tracked,
     holding a plain ``set``, is upgraded in place)."""
@@ -1562,6 +1583,9 @@ def grant_advanced_ability(leader, ability: AdvancedAbility, talent: Ability | N
     if not isinstance(leader.advanced_abilities, AdvancedAbilities):
         leader.advanced_abilities = AdvancedAbilities(leader.advanced_abilities)
     leader.advanced_abilities.grant(ability, talent, level)
+    log = _GRANT_LOG.get()
+    if log is not None and talent is not None and level is not None:
+        log.append((leader.leader_id, talent, level, ability))
 
 
 def advanced_ability_count(abilities: "set[AdvancedAbility]", ability: AdvancedAbility) -> int:

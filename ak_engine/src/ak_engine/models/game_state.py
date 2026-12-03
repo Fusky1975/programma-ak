@@ -2160,6 +2160,9 @@ class GameState:
     # Skills/aptitudes raised by experience while the turn's phases were carried out, for the report:
     # ``(leader id, label of the phase, ability, "skill"|"aptitude")``. Filled by ``turn/plan_dispatch.py dispatch_phase()``.
     experience_notes: list[tuple[int, str, Ability, str]] = field(default_factory=list)
+    # ``(leader id, phase label, skill, level, Advanced Ability)``: every Advanced Ability a skill level granted in a
+    # phase (Practice aside, which narrates its own), for the "Congratulations!" paragraph of that phase's narration.
+    ability_grant_notes: list[tuple[int, str, Ability, int, "AdvancedAbility"]] = field(default_factory=list)
     # (spy leader id, province) pairs whose military/characters report was already made this
     # turn: "Una volta per turno di gioco, la spia farà anche un rapporto concernente le forze
     # militari e i personaggi" ([3.14]).
@@ -2810,6 +2813,7 @@ class GameState:
         self.spy_watches.clear()
         self.quest_visits.clear()
         self.experience_notes.clear()
+        self.ability_grant_notes.clear()
         self.spy_force_reports.clear()
         self.sunk_cargo_events.clear()
         self.battle_narratives_by_kingdom.clear()

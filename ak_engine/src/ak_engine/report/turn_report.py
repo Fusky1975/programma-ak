@@ -2798,26 +2798,27 @@ def _advanced_ability_closing_notices(
 ) -> list[str]:
     """After the letter's closing "END MOVES REPORT" the real reports repeat, for the King, every Advanced Ability his
     heroes earned this turn: "Congratulations!  You have reached level 5 in Thievery.  At levels 5 and up, ..." and
-    its announcement, each block followed by a new "END MOVES REPORT" (SE3__T11.K5). One block per skill and level."""
+    its announcement, each block followed by a new "END MOVES REPORT" (SE3__T11.K5). One block for every time a hero
+    reached such a level -- also when another hero of the Kingdom already had it (user-confirmed)."""
 
-    seen: set[tuple[Ability, int]] = set()
-    lines: list[str] = []
+    earned: list[tuple[int, Ability, int, AdvancedAbility]] = []
     for entry in results:
         result = entry.result
-        if not isinstance(result, PracticeExecutionResult) or result.advanced_ability_granted is None:
-            continue
-        if result.new_skill is None or not isinstance(result.ability, Ability):
-            continue
-        leader = state.leaders.get(entry.leader_id) or state.dead_leaders.get(entry.leader_id)
+        if (
+            isinstance(result, PracticeExecutionResult)
+            and result.advanced_ability_granted is not None
+            and result.new_skill is not None
+            and isinstance(result.ability, Ability)
+        ):
+            earned.append((entry.leader_id, result.ability, result.new_skill, result.advanced_ability_granted))
+    earned.extend((note[0], note[2], note[3], note[4]) for note in state.ability_grant_notes)
+
+    lines: list[str] = []
+    for leader_id, ability, level, granted in earned:
+        leader = state.leaders.get(leader_id) or state.dead_leaders.get(leader_id)
         if leader is None or leader.kingdom_id != kingdom_id:
             continue
-        key = (result.ability, result.new_skill)
-        if key in seen:
-            continue
-        seen.add(key)
-        sentences = describe_advanced_ability_congratulations(
-            result.ability, result.new_skill, result.advanced_ability_granted, rng
-        )
+        sentences = describe_advanced_ability_congratulations(ability, level, granted, rng)
         if pascal_layout:
             paragraph = flow_sentences(sentences)
         else:
@@ -10646,11 +10647,12 @@ def describe_turn_results(
 
     lines: list[str] = []
     pending_notes = list(state.experience_notes) if state is not None else []
+    pending_grants = list(state.ability_grant_notes) if state is not None else []
     previous_entry = None
 
     def _flush_experience(done) -> None:
         # Skills/aptitudes that rose from what a phase did, told right after that phase's own narration.
-        if done is None or done.error is not None or done.action is None or not pending_notes:
+        if done is None or done.error is not None or done.action is None:
             return
         mine = [note for note in pending_notes if note[0] == done.leader_id and note[1] == done.phase_label]
         for note in mine:
@@ -10659,6 +10661,12 @@ def describe_turn_results(
             lines.append(
                 render_experience_raised(who, _possessive_for(state, note[0]), ABILITY_NAME[note[2]], aptitude=note[3] == "aptitude", rng=rng)
             )
+        # ... and the Advanced Ability a skill level reached then granted ("Congratulations!  You have reached level
+        # 5 in Thievery ..."), every time a hero reaches such a level.
+        mine_grants = [note for note in pending_grants if note[0] == done.leader_id and note[1] == done.phase_label]
+        for note in mine_grants:
+            pending_grants.remove(note)
+            lines.extend(describe_advanced_ability_congratulations(note[2], note[3], note[4], rng))
 
     for entry in results:
         _flush_experience(previous_entry)

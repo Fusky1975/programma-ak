@@ -185,3 +185,49 @@ def test_a_treasury_raid_is_told_with_the_gold_it_took(monkeypatch):
     line = describe_steal(result, thief_name="Mortimer", victim_name="King2", rng=random.Random(0))
 
     assert line is not None and "443 gold" in line and "Mortimer" in line and "King2" in line
+
+
+def test_dispatch_phase_notes_every_advanced_ability_a_skill_level_grants(monkeypatch):
+    from ak_engine.models.advanced_ability import grant_advanced_ability
+    from ak_engine.turn import plan_dispatch as plan_dispatch_module
+    from ak_engine.turn.plan_dispatch import dispatch_phase
+
+    state = _state(abilities=frozenset())
+
+    def fake_inner(phase, state_, kingdom_id, leader_id, army_ids=None, **kwargs):
+        grant_advanced_ability(state_.leaders[leader_id], AdvancedAbility.THIEF_MASTERY_I, Ability.THIEF, 5)
+
+    monkeypatch.setattr(plan_dispatch_module, "_dispatch_phase_inner", fake_inner)
+
+    dispatch_phase(PlanPhase("P1", ActionCode.EXPLORE, 0, [0]), state, kingdom_id=1, leader_id=20)
+
+    assert state.ability_grant_notes == [(20, "P1", Ability.THIEF, 5, AdvancedAbility.THIEF_MASTERY_I)]
+
+
+def test_a_level_reached_by_experience_is_congratulated_inline_and_at_the_end():
+    state = _state(abilities=frozenset())
+    state.ability_grant_notes.append((20, "P0", Ability.THIEF, 5, AdvancedAbility.THIEF_MASTERY_I))
+
+    results = _practice_thievery(state)
+
+    lines = compose_letter_report(
+        results, state, 1, random.Random(0), board_width=WIDTH, ability_names=ABILITY_NAME, pascal_layout=True
+    )
+    flat = " ".join("\n".join(lines).split())
+    assert flat.count("Congratulations!") == 2  # inside the letter, then after the report
+
+
+def test_every_hero_reaching_the_level_is_congratulated_even_if_another_already_had_it():
+    # User-confirmed: the paragraph comes each time a hero reaches a high level, and again after the report, also
+    # when that skill was already reached by another hero of the Kingdom.
+    state = _state(abilities=frozenset())
+    state.add_leader(LeaderState(21, kingdom_id=1, name="Second", location=HOME))
+    state.ability_grant_notes.append((20, "P0", Ability.THIEF, 5, AdvancedAbility.THIEF_MASTERY_I))
+    state.ability_grant_notes.append((21, "P0", Ability.THIEF, 5, AdvancedAbility.THIEF_MASTERY_I))
+
+    results = _practice_thievery(state)
+
+    lines = compose_letter_report(
+        results, state, 1, random.Random(0), board_width=WIDTH, ability_names=ABILITY_NAME, pascal_layout=True
+    )
+    assert lines.count("END MOVES REPORT") == 3  # the report's own, then one per hero
