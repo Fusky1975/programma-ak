@@ -1,0 +1,112 @@
+"""Reaching a high skill level grants the Advanced Ability of that level whatever raised the skill (user-confirmed,
+2026-12-03): experience, a skill book, a feature's power, a wish -- not only a Practice."""
+
+from __future__ import annotations
+
+import random
+
+from ak_engine.models.enums import Ability, ActionCode
+from ak_engine.models.game_state import GameState, KingdomState, LeaderState, ProvinceState
+from ak_engine.models.alignment import Alignment
+from ak_engine.models.kingdom import SkillTable
+from ak_engine.models.map import HexCoord, Terrain
+from ak_engine.models.plan import PlanPhase
+from ak_engine.models.race import Race
+from ak_engine.models.treasure import Treasure
+from ak_engine.turn.plan_dispatch import dispatch_phase
+from ak_engine.turn.practice_execution import commit_pending_skill_advancements, grant_advanced_ability_for_level
+from ak_engine.turn.use_mi_execution import UseMIRequest, execute_use_mi
+from ak_engine.worldgen.thief_ability_level_schedule import build_thief_ability_level_schedule
+
+HERE = HexCoord(3, 2)
+
+
+def _state(thief_skill: int = 4) -> GameState:
+    state = GameState()
+    state.board_width = 18
+    state.add_kingdom(KingdomState(1, "Realm1", Race.HUMAN, Alignment.EVIL, HERE))
+    state.add_province(ProvinceState(HERE, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=1, name="Home"))
+    raw = [0] * 30
+    raw[Ability.THIEF.value * 2] = thief_skill
+    raw[Ability.THIEF.value * 2 + 1] = 9
+    state.add_leader(LeaderState(20, kingdom_id=1, name="Mortimer", location=HERE, skills=SkillTable(raw_values=raw)))
+    return state
+
+
+def _level_five_ability(state: GameState):
+    return build_thief_ability_level_schedule(state.game_number).get(5)
+
+
+def test_the_helper_grants_the_ability_of_the_level_once():
+    state = _state()
+    leader = state.leaders[20]
+
+    granted = grant_advanced_ability_for_level(state, leader, Ability.THIEF, 5)
+
+    assert granted is not None and granted is _level_five_ability(state)
+    assert granted in leader.advanced_abilities
+    assert grant_advanced_ability_for_level(state, leader, Ability.THIEF, 5) is granted  # idempotent
+
+
+def test_a_skill_book_that_brings_the_skill_to_level_five_grants_the_ability():
+    state = _state(thief_skill=4)
+    item = state.add_item(Treasure.BOOK_THIEF, owner_leader_id=20)
+
+    result = execute_use_mi(state, 1, 20, UseMIRequest(item_instance_id=item.item_id, target=0))
+
+    assert result.applied is True
+    assert state.leaders[20].skills.pair_for_ability(Ability.THIEF)[0] == 5
+    assert _level_five_ability(state) in state.leaders[20].advanced_abilities
+
+
+def test_a_skill_book_below_level_five_grants_nothing():
+    state = _state(thief_skill=2)
+    item = state.add_item(Treasure.BOOK_THIEF, owner_leader_id=20)
+
+    execute_use_mi(state, 1, 20, UseMIRequest(item_instance_id=item.item_id, target=0))
+
+    assert not state.leaders[20].advanced_abilities
+
+
+def test_a_book_phase_is_noted_so_the_letter_can_congratulate(monkeypatch):
+    state = _state(thief_skill=4)
+    item = state.add_item(Treasure.BOOK_THIEF, owner_leader_id=20)
+
+    dispatch_phase(
+        PlanPhase("P1", ActionCode.USE_MI, item.item_id, [0]), state, kingdom_id=1, leader_id=20, board_width=18
+    )
+
+    assert [(note[0], note[1], note[2], note[3]) for note in state.ability_grant_notes] == [
+        (20, "P1", Ability.THIEF, 5)
+    ]
+
+
+def test_experience_that_reaches_level_five_in_any_phase_grants_the_ability(monkeypatch):
+    from ak_engine.turn import plan_dispatch as plan_dispatch_module
+    from ak_engine.turn.experience import add_experience
+
+    state = _state(thief_skill=4)
+    monkeypatch.setattr("ak_engine.turn.experience.roll_practice_aptitude_gate", lambda *a, **k: True)
+
+    def fake_inner(phase, state_, kingdom_id, leader_id, army_ids=None, **kwargs):
+        leader = state_.leaders[leader_id]
+        leader.experience_credit = 99
+        add_experience(leader, Ability.THIEF, 15, random.Random(1))
+
+    monkeypatch.setattr(plan_dispatch_module, "_dispatch_phase_inner", fake_inner)
+
+    dispatch_phase(PlanPhase("P2", ActionCode.EXPLORE, 0, [0]), state, kingdom_id=1, leader_id=20)
+
+    assert _level_five_ability(state) in state.leaders[20].advanced_abilities
+    assert [(n[1], n[2], n[3]) for n in state.ability_grant_notes] == [("P2", Ability.THIEF, 5)]
+
+
+def test_a_pending_rise_committed_later_still_grants_the_ability():
+    # Experience earned outside a dispatched phase (an end-of-turn battle) reaches the skill table when the pending
+    # advancements are committed: the ability of the level reached comes with it.
+    state = _state(thief_skill=4)
+    state.leaders[20].pending_skill_advancement[Ability.THIEF] = (5, 9)
+
+    commit_pending_skill_advancements(state)
+
+    assert _level_five_ability(state) in state.leaders[20].advanced_abilities

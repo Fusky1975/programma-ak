@@ -439,7 +439,11 @@ from ak_engine.turn.move_execution import (
 from ak_engine.turn.movement import MapBounds
 from ak_engine.turn.office_holder import resolve_office_holder
 from ak_engine.turn.practice_decode import decode_practice_phase
-from ak_engine.turn.practice_execution import PracticeExecutionResult, execute_practice
+from ak_engine.turn.practice_execution import (
+    PracticeExecutionResult,
+    execute_practice,
+    grant_advanced_ability_for_level,
+)
 from ak_engine.turn.pursue_execution import PursueExecutionResult, execute_pursue
 from ak_engine.turn.random_encounter_execution import dispatch_random_encounter_after_phase
 from ak_engine.turn.recruit_decode import decode_recruit_phase
@@ -604,6 +608,13 @@ def dispatch_phase(
             for lid, ability, kind in log:
                 if ability is not practiced:
                     state.experience_notes.append((lid, phase.label, ability, kind))
+                if kind == "skill":
+                    # Reaching a high level by experience grants the Advanced Ability of that level, whichever
+                    # action earned the experience (the paths that grant it themselves have done so already).
+                    leader = state.leaders.get(lid)
+                    pending = leader.pending_skill_advancement.get(ability) if leader is not None else None
+                    if pending is not None and pending[0] >= 5:
+                        grant_advanced_ability_for_level(state, leader, ability, pending[0])
             for lid, talent, level, granted in grants:
                 if talent is not practiced:
                     state.ability_grant_notes.append((lid, phase.label, talent, level, granted))

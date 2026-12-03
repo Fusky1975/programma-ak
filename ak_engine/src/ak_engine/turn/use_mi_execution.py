@@ -83,6 +83,7 @@ from dataclasses import dataclass
 
 from ak_engine.models.enums import Ability
 from ak_engine.models.game_state import GameState
+from ak_engine.turn.practice_execution import grant_advanced_ability_for_level
 from ak_engine.models.kingdom import SkillTable
 from ak_engine.models.treasure import (
     TREASURE_BOOK_ABILITY,
@@ -225,6 +226,8 @@ def execute_use_mi(
 
         skill, aptitude = leader.skills.pair_for_ability(ability)
         leader.skills.set_pair_for_ability(ability, min(skill + 1, MAX_SKILL_LEVEL), aptitude)
+        if skill + 1 >= 5 and skill + 1 <= MAX_SKILL_LEVEL:
+            grant_advanced_ability_for_level(state, leader, ability, skill + 1)  # a high level grants its ability
         book_treasure = item.treasure
         state.remove_item(item.item_id)
         return UseMIExecutionResult(applied=True, ability_boosted=ability, book_treasure=book_treasure)

@@ -1582,9 +1582,11 @@ def grant_advanced_ability(leader, ability: AdvancedAbility, talent: Ability | N
 
     if not isinstance(leader.advanced_abilities, AdvancedAbilities):
         leader.advanced_abilities = AdvancedAbilities(leader.advanced_abilities)
+    first_time = talent is None or level is None or (talent, level) not in leader.advanced_abilities.slots
     leader.advanced_abilities.grant(ability, talent, level)
     log = _GRANT_LOG.get()
-    if log is not None and talent is not None and level is not None:
+    if log is not None and talent is not None and level is not None and first_time:
+        # A slot is granted once, however many times its level is reached: it is told once too.
         log.append((leader.leader_id, talent, level, ability))
 
 
