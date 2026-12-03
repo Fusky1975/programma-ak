@@ -588,9 +588,10 @@ def dispatch_phase(
     tell. Practice is left out: it already narrates its own raise.
     """
 
+    from ak_engine.models.advanced_ability import record_ability_grants
     from ak_engine.turn.experience import record_experience
 
-    with record_experience() as log:
+    with record_experience() as log, record_ability_grants() as grants:
         try:
             return _dispatch_phase_inner(
                 phase, state, kingdom_id, leader_id, army_ids,
@@ -603,6 +604,9 @@ def dispatch_phase(
             for lid, ability, kind in log:
                 if ability is not practiced:
                     state.experience_notes.append((lid, phase.label, ability, kind))
+            for lid, talent, level, granted in grants:
+                if talent is not practiced:
+                    state.ability_grant_notes.append((lid, phase.label, talent, level, granted))
 
 
 def _practiced_ability(phase: PlanPhase) -> Ability | None:
