@@ -2528,16 +2528,29 @@ def test_what_a_pirate_raided_is_no_longer_collected_by_the_provinces_owner():
     assert province_tax_yield(province, include_raids=False) == 100
 
 
-def test_maybe_raid_as_bandit_credits_spy_experience_on_a_real_loot():
+def test_maybe_raid_as_bandit_leaves_the_spy_experience_to_the_spy_report():
+    # The raid only moves the gold; the Spy experience comes with the Spy report the dispatcher gives the thief
+    # ("counts as a normal Spy action in all respects").
     state = _state_for_banditry(abilities={AdvancedAbility.THIEF_BANDITRY}, terrain=Terrain.PLAINS, tax=100)
     _maybe_raid_as_bandit(state, state.leaders[1], Ability.THIEF, ScriptedRandom([0.5, 0.5]))
-    assert state.leaders[1].experience_credit == 10  # round(10*(1+0.5-0.5))
-
-
-def test_maybe_raid_as_bandit_credits_no_experience_on_a_zero_loot_attempt():
-    state = _state_for_banditry(abilities={AdvancedAbility.THIEF_BANDITRY}, terrain=Terrain.PLAINS, tax=0)
-    _maybe_raid_as_bandit(state, state.leaders[1], Ability.THIEF, ScriptedRandom([0.5]))
     assert state.leaders[1].experience_credit == 0
+
+
+def test_execute_practice_marks_a_raid_even_when_nothing_is_looted():
+    state = _state_for_banditry(abilities={AdvancedAbility.THIEF_BANDITRY}, terrain=Terrain.PLAINS, tax=0)
+
+    result = execute_practice(state, leader_id=1, ability=Ability.THIEF, rng=random.Random(0))
+
+    assert result.gold_looted_as_bandit == 0
+    assert result.acted_as_bandit is True
+
+
+def test_execute_practice_is_no_raid_without_the_advanced_ability():
+    state = _state_for_banditry(abilities=set(), terrain=Terrain.PLAINS, tax=100)
+
+    result = execute_practice(state, leader_id=1, ability=Ability.THIEF, rng=random.Random(0))
+
+    assert result.acted_as_bandit is False
 
 
 def test_execute_practice_threads_gold_looted_as_bandit_through_the_result():

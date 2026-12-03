@@ -10732,6 +10732,9 @@ def describe_turn_results(
                     entry.result, character_name=caster_name, state=state, province_name=province_name, is_sea=is_sea, rng=rng
                 )
             )
+            # Banditry/Piracy "also counts as a normal 'Spy' action": the province's Spy report follows the raid.
+            if isinstance(entry.result.spy_report, SpyReport):
+                lines.extend(_describe_spy_report(entry.result.spy_report, state, entry.leader_id, caster_name, rng))
             continue
         elif entry.action is ActionCode.CAST and isinstance(entry.result, CastExecutionResult):
             spell = entry.result.request.spell

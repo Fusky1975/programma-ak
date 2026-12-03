@@ -774,6 +774,12 @@ class PracticeExecutionResult:
     # (foreign province, matching Advanced Ability, real loot) don't
     # all hold.
     gold_looted_as_bandit: int = 0
+    # Banditry/Piracy "also counts as a normal 'Spy' action in all respects": the thief acted as a bandit/pirate
+    # this phase (a foreign province, the matching Advanced Ability), loot or none -- ``turn/plan_dispatch.py`` then
+    # gives him the Spy report of the province (``spy_report``, a ``turn/aspy_execution.py SpyReport``), which also
+    # credits the Spy experience and lets his Kingdom watch the province.
+    acted_as_bandit: bool = False
+    spy_report: object | None = None
     # Phase 853: the real, already-computed "selected teacher" for a
     # genuine group-practice skill rise (`_select_teacher()`, Phase 446,
     # `AKGEN_reverse_engineering_report (2).md` SS20.2) -- previously
@@ -965,6 +971,21 @@ PIRACY_TAX_PERCENT = 0.50
 PIRACY_ZERO_TAX_GOLD_FLOOR = 1
 
 
+def _acts_as_bandit(state: GameState, leader: LeaderState, ability: Ability) -> bool:
+    """Whether a Practice of ``ability`` by ``leader`` is a bandit/pirate raid: Thievery, in another king's province
+    (land: Banditry, sea: Piracy), with the matching Advanced Ability."""
+
+    if ability is not Ability.THIEF or leader.kingdom_id is None:
+        return False
+    province = state.provinces.get(leader.location)
+    if province is None or province.owner_kingdom_id is None or province.owner_kingdom_id == leader.kingdom_id:
+        return False
+    needed = (
+        AdvancedAbility.THIEF_PIRACY if province.effective_terrain() is Terrain.SEA else AdvancedAbility.THIEF_BANDITRY
+    )
+    return needed in leader.advanced_abilities
+
+
 def _maybe_raid_as_bandit(state: GameState, leader: LeaderState, ability: Ability, rng: random.Random) -> int:
     """Thief Banditry/Piracy (Advanced Ability, Phase 692): "Whenever he
     practices thievery (the '(PR) TH' action) in another king's land
@@ -990,14 +1011,10 @@ def _maybe_raid_as_bandit(state: GameState, leader: LeaderState, ability: Abilit
     a turn-scoped accumulator bridging into ``turn/tax_base.py
     apply_turn_revenue()``'s own once-per-turn credit pass.
 
-    Deliberately narrow reading of "counts as a normal Spy action in
-    all respects": credits ``Ability.SPY`` experience on a real loot
-    (the fourth member of the real ``Add_Experience`` Spy/Trail/Pursue
-    trigger set, ``AKGEN_reverse_engineering_report (2).md`` SS3.4;
-    Trail/Pursue are already wired identically) -- does NOT generate a
-    full ``SpyReport`` (``turn/aspy_execution.py execute_aspy()``'s own
-    much larger scope), a deliberate, documented scope boundary, not a
-    silently-dropped feature.
+    "Counts as a normal 'Spy' action in all respects": ``turn/plan_dispatch.py _dispatch_practice()`` gives the
+    thief the Spy report of the province whenever ``_acts_as_bandit()`` holds (loot or none), which also credits the
+    Spy experience (``execute_aspy()``) and lets his Kingdom watch the province (``turn/spy_watch.py``). This
+    function only moves the gold.
 
     Looted amount is capped at the victim kingdom's own current
     treasury (never driven negative), the same guard every comparable
@@ -1006,18 +1023,11 @@ def _maybe_raid_as_bandit(state: GameState, leader: LeaderState, ability: Abilit
     Returns the real amount looted (``0`` when nothing qualifies).
     """
 
-    if ability is not Ability.THIEF or leader.kingdom_id is None:
+    if not _acts_as_bandit(state, leader, ability):
         return 0
 
-    province = state.provinces.get(leader.location)
-    if province is None or province.owner_kingdom_id is None or province.owner_kingdom_id == leader.kingdom_id:
-        return 0
-
+    province = state.provinces[leader.location]
     is_sea = province.effective_terrain() is Terrain.SEA
-    if is_sea and AdvancedAbility.THIEF_PIRACY not in leader.advanced_abilities:
-        return 0
-    if not is_sea and AdvancedAbility.THIEF_BANDITRY not in leader.advanced_abilities:
-        return 0
 
     # The share is taken from the province's own tax income ("the province owner's taxation will be
     # reduced accordingly"): the thief gets it whatever the owner's treasury holds, the owner collects that
@@ -1038,10 +1048,6 @@ def _maybe_raid_as_bandit(state: GameState, leader: LeaderState, ability: Abilit
     else:
         looted = 0
     state.kingdoms[leader.kingdom_id].treasury += looted
-    if looted > 0:
-        from ak_engine.turn.experience import add_experience
-
-        add_experience(leader, Ability.SPY, 10, rng)
     return looted
 
 
@@ -1394,6 +1400,7 @@ def execute_practice(
     society_maps_revealed = _maybe_receive_society_maps(state, leader, ability, rng)
     gems_gold_gained = _maybe_make_gems(state, leader, ability, rng)
     gold_looted_as_bandit = _maybe_raid_as_bandit(state, leader, ability, rng)
+    acted_as_bandit = _acts_as_bandit(state, leader, ability)
 
     device_discovered = False
     discovery_granted: Discovery | None = None
@@ -1416,6 +1423,7 @@ def execute_practice(
         society_maps_revealed=society_maps_revealed,
         gems_gold_gained=gems_gold_gained,
         gold_looted_as_bandit=gold_looted_as_bandit,
+        acted_as_bandit=acted_as_bandit,
         trained_army_ids=trained_army_ids,
     )
 

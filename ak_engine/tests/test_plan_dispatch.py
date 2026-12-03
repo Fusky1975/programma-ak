@@ -3510,7 +3510,9 @@ def test_dispatch_phase_records_experience_raises_for_the_report(monkeypatch):
     assert state.experience_notes == [(LEADER_ID, "P2", Ability.MELEE, "skill"), (LEADER_ID, "P2", Ability.ARCHERY, "aptitude")]
 
 
-def test_dispatch_phase_leaves_practice_raises_out_of_the_notes(monkeypatch):
+def test_dispatch_phase_leaves_the_practiced_abilitys_own_raise_out_of_the_notes(monkeypatch):
+    # A Practice narrates the rise of the ability it trains itself; a raise of any other ability in the same
+    # phase (the Spy experience of a bandit raid) is noted like any other experience.
     from ak_engine.models.enums import Ability
     from ak_engine.turn import experience as experience_module
     from ak_engine.turn import plan_dispatch as plan_dispatch_module
@@ -3519,9 +3521,13 @@ def test_dispatch_phase_leaves_practice_raises_out_of_the_notes(monkeypatch):
 
     def fake_inner(phase, state_, kingdom_id, leader_id, army_ids=None, **kwargs):
         experience_module._EXPERIENCE_LOG.get().append((leader_id, Ability.MELEE, "skill"))
+        experience_module._EXPERIENCE_LOG.get().append((leader_id, Ability.SPY, "skill"))
 
     monkeypatch.setattr(plan_dispatch_module, "_dispatch_phase_inner", fake_inner)
 
-    dispatch_phase(PlanPhase(label="P0", action=ActionCode.PRACTICE, obj=0), state, kingdom_id=1, leader_id=LEADER_ID)
+    dispatch_phase(
+        PlanPhase(label="P0", action=ActionCode.PRACTICE, obj=Ability.MELEE.value),
+        state, kingdom_id=1, leader_id=LEADER_ID,
+    )
 
-    assert state.experience_notes == []
+    assert state.experience_notes == [(LEADER_ID, "P0", Ability.SPY, "skill")]
