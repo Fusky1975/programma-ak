@@ -110,3 +110,60 @@ def test_a_pending_rise_committed_later_still_grants_the_ability():
     commit_pending_skill_advancements(state)
 
     assert _level_five_ability(state) in state.leaders[20].advanced_abilities
+
+
+def test_a_discovery_that_lifts_the_skill_to_a_high_level_grants_the_ability():
+    # "Trap Finding Dust (+1 skill in Thievery)": a Thief of level 4 reads 5 and takes the level-5 ability.
+    from ak_engine.models.discovery import Discovery
+
+    state = _state(thief_skill=4)
+    state.kingdoms[1].discoveries.add(Discovery.TRAP_FINDING_DUST)
+
+    commit_pending_skill_advancements(state, "P3")
+
+    assert _level_five_ability(state) in state.leaders[20].advanced_abilities
+    assert [(n[0], n[1], n[2], n[3]) for n in state.ability_grant_notes] == [(20, "P3", Ability.THIEF, 5)]
+
+
+def test_a_discovery_grants_only_the_levels_above_the_heros_own_skill():
+    from ak_engine.models.discovery import Discovery
+
+    state = _state(thief_skill=5)
+    state.kingdoms[1].discoveries.add(Discovery.TRAP_FINDING_DUST)
+
+    commit_pending_skill_advancements(state, "P0")
+
+    assert [(n[2], n[3]) for n in state.ability_grant_notes] == [(Ability.THIEF, 6)]
+
+
+def test_no_discovery_no_grant_below_level_five():
+    from ak_engine.models.discovery import Discovery
+
+    state = _state(thief_skill=2)
+    state.kingdoms[1].discoveries.add(Discovery.TRAP_FINDING_DUST)
+
+    commit_pending_skill_advancements(state, "P0")
+
+    assert state.ability_grant_notes == []
+
+
+def test_the_grant_is_told_once_not_every_phase():
+    from ak_engine.models.discovery import Discovery
+
+    state = _state(thief_skill=4)
+    state.kingdoms[1].discoveries.add(Discovery.TRAP_FINDING_DUST)
+
+    commit_pending_skill_advancements(state, "P0")
+    commit_pending_skill_advancements(state, "P1")
+    commit_pending_skill_advancements(state, "P2")
+
+    assert len(state.ability_grant_notes) == 1
+
+
+def test_a_rise_committed_after_the_phase_is_noted_for_that_phase():
+    state = _state(thief_skill=4)
+    state.leaders[20].pending_skill_advancement[Ability.THIEF] = (5, 9)
+
+    commit_pending_skill_advancements(state, "P1")
+
+    assert [(n[1], n[2], n[3]) for n in state.ability_grant_notes] == [("P1", Ability.THIEF, 5)]
