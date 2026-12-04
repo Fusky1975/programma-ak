@@ -375,6 +375,47 @@ def test_victorious_attackers_with_no_leader_turn_back_when_the_defenders_would_
     assert state.armies[101].location == ORIGIN  # the attackers went back
 
 
+def test_victorious_leaderless_attackers_with_nowhere_to_turn_back_to_take_the_province():
+    # User ruling 2026-12-04: no friendly province to go back to -> they do not linger beside the defenders, they conquer
+    # (the defenders leave) and are left to the Garrison Commander, since no Hero of their Kingdom is there.
+    for seed in range(1, 40):
+        state = _state(attacker_mp=3)
+        state.provinces[ORIGIN].owner_kingdom_id = None  # Kingdom 1 owns nothing: no friendly province at all
+        state.remove_leader(10)
+        state.armies[101].commanded_by = None
+        with patch("ak_engine.turn.battle_orchestrator.loser_stays", return_value=True):
+            report = fight_battle(state, 1, FIELD, [101], attacker_origin=ORIGIN, rng=random.Random(seed))
+        if report.battle_result.winner != "attacker":
+            continue
+        assert not report.leaderless_attackers_turned_back
+        assert report.conquered
+        assert state.provinces[FIELD].owner_kingdom_id == 1
+        assert state.provinces[FIELD].contested_by_kingdom_id is None
+        assert state.armies[101].commanded_by is None
+        assert not [a for a in state.armies_at(FIELD) if a.kingdom_id == 2]  # the defenders are gone from the province
+        return
+    raise AssertionError("no victory found")
+
+
+def test_leaderless_conquerors_are_left_to_a_hero_of_their_kingdom_standing_in_the_province():
+    from ak_engine.turn.battle_orchestrator import _leave_leaderless_conquerors_to_a_hero
+
+    state = _state()
+    state.remove_leader(10)
+    state.armies[101].commanded_by = 10  # dead commander
+    state.add_leader(LeaderState(12, kingdom_id=1, name="Hero", location=FIELD))
+    state.add_leader(LeaderState(11, kingdom_id=1, name="King", location=FIELD, is_king=True))
+    state.add_leader(LeaderState(13, kingdom_id=2, name="Foreign", location=FIELD))
+
+    _leave_leaderless_conquerors_to_a_hero(state, [state.armies[101]], FIELD)
+
+    assert state.armies[101].commanded_by == 11  # the King first
+    state.armies[101].commanded_by = None
+    state.leaders[11].location = ORIGIN
+    _leave_leaderless_conquerors_to_a_hero(state, [state.armies[101]], FIELD)
+    assert state.armies[101].commanded_by == 12
+
+
 def test_attackers_with_a_leader_do_not_turn_back():
     state = _state(attacker_mp=3)
     with patch("ak_engine.turn.battle_orchestrator.loser_stays", return_value=True):
