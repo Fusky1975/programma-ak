@@ -3866,6 +3866,7 @@ def fight_battle(
         )
 
     attacker_turned_back = False
+    leaderless_conquerors = False
     attacker_has_leader = _attackers_have_a_leader(
         state, attacker_armies, duel.attacker_commander_leader_id, province_coord
     )
@@ -3892,14 +3893,21 @@ def fight_battle(
         if loser_stays_in_province and not loser_is_attacker and not attacker_has_leader:
             # ``AK.OVR`` 0x7338 (``_LNLRet``): the defenders would stay, but nobody leads the attackers -- it is the
             # attackers, victorious as they are, who turn back; the defenders keep the province and nothing is contested.
-            loser_stays_in_province = False
-            report.leaderless_attackers_turned_back = True
-            attacker_turned_back = True
-            attacker_retreat_plan = _plan_retreat_destinations(
+            turn_back_plan = _plan_retreat_destinations(
                 [a for a in attacker_survivors if not _whale_forced_retreat_applies(a, terrain)],
                 state, retreat_bounds, province_coord, attacker_origin=attacker_origin,
             )
-            defender_retreat_plan = _RetreatPlan()
+            loser_stays_in_province = False
+            if any(destination is None for destination in turn_back_plan.destinations.values()):
+                # User ruling 2026-12-04: leaderless attackers with no friendly province to turn back to do not
+                # linger beside the defenders -- as the victors they take the province (the defenders go, as in any
+                # clean sweep) and are left to a Hero of their Kingdom there, or else to the Garrison Commander.
+                leaderless_conquerors = True
+            else:
+                report.leaderless_attackers_turned_back = True
+                attacker_turned_back = True
+                attacker_retreat_plan = turn_back_plan
+                defender_retreat_plan = _RetreatPlan()
         attacker_clean_swept = attacker_loses and not loser_stays_in_province
         defender_clean_swept = defender_loses and not loser_stays_in_province and not attacker_turned_back
         if loser_stays_in_province:
@@ -4030,6 +4038,9 @@ def fight_battle(
     _move_retreating_commanders(state, attacker_retreat_plan, report)
     _move_retreating_commanders(state, defender_retreat_plan, report)
 
+    if leaderless_conquerors:
+        _leave_leaderless_conquerors_to_a_hero(state, attacker_armies, province_coord)
+
     if defender_clean_swept:
         province.owner_kingdom_id = attacker_kingdom_id
         province.contested_by_kingdom_id = None
@@ -4049,6 +4060,24 @@ def fight_battle(
         province.contested_from_coord = attacker_origin
 
     return report
+
+
+def _leave_leaderless_conquerors_to_a_hero(state: GameState, armies: list[ArmyState], province_coord: HexCoord) -> None:
+    """Victorious attackers with nobody to lead them (user ruling 2026-12-04): once the province is theirs they are
+    left to a Hero of their own Kingdom standing in it -- the King first, else the lowest id -- or, with none, to the
+    Garrison Commander (``commanded_by = None``)."""
+
+    for army in armies:
+        if army.army_id not in state.armies or army.kingdom_id is None:
+            continue
+        if army.commanded_by is not None and army.commanded_by in state.leaders:
+            continue
+        heroes = [
+            leader for leader in state.leaders.values()
+            if leader.kingdom_id == army.kingdom_id and leader.location == province_coord
+        ]
+        heroes.sort(key=lambda leader: (not leader.is_king, leader.leader_id))
+        army.commanded_by = heroes[0].leader_id if heroes else None
 
 
 @dataclass(slots=True)
