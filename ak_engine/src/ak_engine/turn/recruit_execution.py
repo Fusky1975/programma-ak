@@ -287,6 +287,9 @@ from ak_engine.turn.recruit import (
 )
 from ak_engine.turn.recruit_decode import RecruitRequest
 
+# ILLEG.X2 record 81: "(worldwide, 250 armies are in service)".
+WORLD_ARMY_CAP = 250
+
 # Phase 691: Druid skill required for full Dinosaur quality
 # (`AdvancedAbility.DRUIDIC_DINOSAURS`'s own real description --
 # "For full quality, Druid level 5 is required"). Below this, a
@@ -349,6 +352,31 @@ class RecruitExecutionResult:
     # one-field-per-distinct-block-reason convention.
     non_native_type_not_owned: list[ArmyType] = field(default_factory=list)
     total_gold_spent: int = 0
+    # ILLEG.X2 / SAY.PAS ``_LRNoCo`` ("could not recruit armies for [ because they were in different provinces"): the
+    # leader the units were meant for is not in the province, so the whole order is refused (nothing is recruited).
+    commander_elsewhere: bool = False
+    # ILLEG.X2 record 81: "no men to spare from the fields and guilds (worldwide, 250 armies are in service)".
+    world_cap_blocked: list[ArmyType] = field(default_factory=list)
+    # Types asked for that a mercenary of the same type was hired instead because the province's people could not
+    # field them (the real reports tell "could find no soldiers in X for the requested Y troops" first).
+    levy_refused_then_hired: list[ArmyType] = field(default_factory=list)
+
+    @property
+    def carried_out(self) -> bool:
+        """False when the order recruited nothing although something was asked for: the original then has the character
+        do an alternative order instead (rulebook [2], "il computer genererà automaticamente un ordine alternativo")."""
+
+        if self.recruited:
+            return True
+        return not self.has_refusals
+
+    @property
+    def has_refusals(self) -> bool:
+        return bool(
+            self.commander_elsewhere or self.limit_blocked or self.gold_blocked or self.incompatible or self.treat_blocked
+            or self.territory_blocked or self.province_locked or self.elven_slot_required or self.non_native_type_not_owned
+            or self.world_cap_blocked
+        )
 
 
 # Units that have a levy allowance of their own, outside the shared one below.
@@ -399,11 +427,10 @@ def execute_recruit(state: GameState, kingdom_id: int, leader_id: int, request: 
     character in the province may lead the armies, or they can be
     placed under the garrison commander"). A ``request.leader_id`` that
     doesn't exist as a ``LeaderState`` at all, or exists but is in a
-    different province, falls back to unled/garrison command
-    (``commanded_by=None``) instead -- the same silent "skip, don't
-    raise" convention already used for Disband/Fire/Pick_Up's own
-    co-location checks (Phase 40), rather than assigning command to a
-    character who couldn't plausibly have issued this order.
+    different province, refuses the whole order (``commander_elsewhere``,
+    SAY.PAS ``_LRNoCo``: "could not recruit armies for [ because they were
+    in different provinces") -- it used to fall back silently to the
+    garrison commander (2026-12-04, the original's own behaviour).
 
     **Phase 825 bug fix**: the *acting* leader (the one issuing this
     Recruit order) was resolved via a bare ``state.leaders[leader_id]``
@@ -443,6 +470,11 @@ def execute_recruit(state: GameState, kingdom_id: int, leader_id: int, request: 
 
     target_leader = state.leaders.get(request.leader_id) if request.leader_id is not None else None
     commanded_by = request.leader_id if target_leader is not None and target_leader.location == location else None
+    if request.leader_id is not None and commanded_by is None and request.army_types:
+        # SAY.PAS ``_LRNoCo``: the leader the units were for is not here (or does not exist): the order is refused.
+        refused = RecruitExecutionResult(request=request)
+        refused.commander_elsewhere = True
+        return refused
 
     at_own_former_home = location == kingdom.home_province
     in_ally_territory = (
@@ -651,6 +683,11 @@ def execute_recruit(state: GameState, kingdom_id: int, leader_id: int, request: 
             result.territory_blocked.append(army_type)
             continue
 
+        # ILLEG.X2 record 81: "there were no men to spare from the fields and guilds (worldwide, 250 armies are in service)".
+        if mercenary is None and sum(1 for army in state.armies.values() if not army.is_mercenary) >= WORLD_ARMY_CAP:
+            result.world_cap_blocked.append(army_type)
+            continue
+
         # Phase 663: Neutral King's own real "recruit mercenaries for
         # just one gold" flat override -- names mercenaries specifically
         # ("although maintenance costs remain normal"), so it only
@@ -670,6 +707,12 @@ def execute_recruit(state: GameState, kingdom_id: int, leader_id: int, request: 
             state.kingdoms[province.owner_kingdom_id].treasury += resolution.ally_fee_per_unit
 
         if mercenary is not None:
+            if not is_army_type_compatible_with_race(army_type, province.race) or (
+                not is_native and not commander_already_has_type
+            ):
+                # The people could not have fielded them: the real reports first say "could find no soldiers in X for the
+                # requested Y troops", then tell the mercenaries being hired.
+                result.levy_refused_then_hired.append(army_type)
             mercenary.kingdom_id = kingdom_id
             mercenary.commanded_by = commanded_by
             # Bug fix (2026-10-25): a hired mercenary transitions out of

@@ -408,7 +408,7 @@ def test_describe_turn_results_renders_recruit():
     lines = describe_turn_results(results, state, ScriptedRandom([0.1, 0.1], choice_indices=[0]))
 
     assert lines == [
-        "Aldric recruited Bowmen from among the people of Numenor, to serve under "
+        "Aldric recruited the 100th Bowmen from among the people of Numenor, to serve under "
         "the provincial garrison commander."
     ]
 
@@ -442,7 +442,7 @@ def test_describe_turn_results_renders_leave():
 
     lines = describe_turn_results(results, state, ScriptedRandom([], choice_indices=[0]))
 
-    assert lines == ["Aldric left Bowmen with the provincial garrison commander in Numenor."]
+    assert lines == ["Aldric left the 100th Bowmen with the provincial garrison commander in Numenor."]
 
 
 def test_describe_turn_results_renders_pick_up():
@@ -458,7 +458,7 @@ def test_describe_turn_results_renders_pick_up():
 
     lines = describe_turn_results(results, state, ScriptedRandom([], choice_indices=[0]))
 
-    assert lines == ["Aldric picked up Bowmen in Numenor."]
+    assert lines == ["Aldric picked up the 100th Bowmen in Numenor."]
 
 
 def test_describe_turn_results_renders_disband():
@@ -471,7 +471,7 @@ def test_describe_turn_results_renders_disband():
 
     lines = describe_turn_results(results, state, ScriptedRandom([]))
 
-    assert lines == ["Aldric disbanded Bowmen."]
+    assert lines == ["Aldric disbanded the 100th Bowmen."]
 
 
 def test_describe_turn_results_renders_defend():
