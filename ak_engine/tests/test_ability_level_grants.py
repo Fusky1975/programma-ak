@@ -231,3 +231,24 @@ def test_a_discovery_lifting_the_skill_is_not_lost_while_the_kingdom_has_it():
         commit_pending_skill_advancements(state, label)
 
     assert _level_five_ability(state) in state.leaders[20].advanced_abilities
+
+
+def test_a_hero_with_bonus_slots_of_two_different_talents_does_not_crash_the_turn():
+    # ``sync_advanced_abilities_with_bonuses`` used to sort the (talent, level) pairs: two different talents are not
+    # orderable (``Ability`` is a plain Enum), so any hero holding two bonus slots at once stopped the whole turn.
+    from ak_engine.models.advanced_ability import AdvancedAbilities
+    from ak_engine.turn.practice_execution import sync_advanced_abilities_with_bonuses
+
+    state = _state(thief_skill=0)
+    leader = state.leaders[20]
+    from ak_engine.models.advanced_ability import AdvancedAbility
+
+    leader.advanced_abilities = AdvancedAbilities()
+    leader.advanced_abilities.grant(AdvancedAbility.THIEF_BANDITRY, Ability.THIEF, 5)
+    leader.advanced_abilities.grant(AdvancedAbility.SPY_ASSASSINATE, Ability.SPY, 6)
+    leader.advanced_abilities.mark_bonus(Ability.THIEF, 5)
+    leader.advanced_abilities.mark_bonus(Ability.SPY, 6)
+
+    sync_advanced_abilities_with_bonuses(state)  # must not raise
+
+    assert not leader.advanced_abilities.slots  # no skill reaches those levels: both bonus slots are taken back
