@@ -6530,3 +6530,45 @@ def test_commander_combatant_carries_the_leaders_real_name_for_the_duel_narratio
     state.add_leader(LeaderState(1, kingdom_id=1, name="Fusky", location=FIELD))
 
     assert _commander_combatant(Commander(leader_id=1, contingent_size=1, tactical_ability=0), state).name == "Fusky"
+
+
+# --- Two hostile groups invading one province in the same phase (rulebook [7.6]) -----------------------------------
+
+
+def _two_hostile_groups_state() -> GameState:
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Firstia", Race.HUMAN, Alignment.GOOD, HexCoord(5, 5)))
+    state.add_kingdom(KingdomState(3, "Secondia", Race.HUMAN, Alignment.EVIL, HexCoord(9, 9)))
+    state.add_province(ProvinceState(FIELD, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=None))
+    state.add_province(ProvinceState(HexCoord(5, 5), Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=1))
+    state.add_province(ProvinceState(HexCoord(9, 9), Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=3))
+    # Both armies still stand in their own province of origin, as when the real caller dispatches them.
+    state.add_army(ArmyState(101, 1, ArmyType.GARRISON, Quality.GREEN, HexCoord(5, 5)))
+    state.add_army(ArmyState(301, 3, ArmyType.HVY_CAVALRY, Quality.ELITE, HexCoord(9, 9)))
+    return state
+
+
+def test_a_second_hostile_group_fights_the_group_that_has_just_taken_the_province():
+    # Before: the first group's armies were still at home, so the second group found "no defenders", took the province
+    # over their heads and the caller then carried both into it -- two non-allied kingdoms standing side by side.
+    parties = [
+        MultiAttackerParty(leader_id=10, kingdom_id=1, army_ids=[101], origin_province=HexCoord(5, 5)),
+        MultiAttackerParty(leader_id=30, kingdom_id=3, army_ids=[301], origin_province=HexCoord(9, 9)),
+    ]
+    for seed in range(8):
+        state = _two_hostile_groups_state()
+
+        battles = fight_multi_attacker_battle(state, FIELD, parties, rng=random.Random(seed))
+
+        assert len(battles) == 2
+        first, second = battles
+        assert first.report.conquered and first.stationed
+        # The second group really fought for it (a battle with casualties on the loser's side), and won.
+        assert second.report.conquered is True
+        assert state.provinces[FIELD].owner_kingdom_id == 3
+        beaten = state.armies.get(101)
+        assert beaten is None or beaten.location != FIELD or beaten.kingdom_id is None
+        assert 101 in (
+            *second.report.destroyed_army_ids, *second.report.retreated_army_ids, *second.report.disbanded_army_ids,
+            *second.report.mercenary_army_ids, *second.report.pursuit_destroyed_army_ids,
+        )

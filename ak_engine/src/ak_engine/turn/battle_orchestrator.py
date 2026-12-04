@@ -4074,6 +4074,10 @@ class MultiAttackerBattle:
 
     leader_ids: list[int]
     report: BattleReport
+    # True when the group took the province and ``fight_multi_attacker_battle`` already moved its armies and leaders
+    # in (so that a later, hostile group had them to fight): they may since have been driven out again, and the caller
+    # must not carry them back in.
+    stationed: bool = False
 
 
 def fight_multi_attacker_battle(
@@ -4332,6 +4336,29 @@ def fight_multi_attacker_battle(
                     target_province.contested_by_kingdom_id = None
                     target_province.contested_from_coord = None
             report = BattleReport(battle_result=BattleResult(winner="attacker"), conquered=needs_conquest)
-        reports.append(MultiAttackerBattle(leader_ids=[member.leader_id for member in group], report=report))
+        stationed = report.conquered
+        if stationed:
+            # The group now holds the province: from here on a later, hostile group meets it as a defender
+            # (``turn_processor._dispatch_multi_attacker_lmove`` still finds them moved and skips them).
+            _station_group_in_province(state, [parties_by_leader[member.leader_id] for member in group], province_coord)
+        reports.append(
+            MultiAttackerBattle(leader_ids=[member.leader_id for member in group], report=report, stationed=stationed)
+        )
 
     return reports
+
+
+def _station_group_in_province(state: GameState, parties: list[MultiAttackerParty], province_coord: HexCoord) -> None:
+    """Move the armies and leaders of a group that has just conquered ``province_coord`` into it, ahead of the
+    caller's own relocation: a second, non-allied group invading the same province in the same phase must find
+    them there and fight them (rulebook [7.6]: whoever fights first "se vince conquista la provincia"), not claim the
+    province over their heads and end up standing in it beside them."""
+
+    for party in parties:
+        for army_id in party.army_ids:
+            army = state.armies.get(army_id)
+            if army is not None and army.location == party.origin_province:
+                army.location = province_coord
+        leader = state.leaders.get(party.leader_id)
+        if leader is not None and leader.location == party.origin_province:
+            leader.location = province_coord

@@ -3159,7 +3159,7 @@ def _dispatch_multi_attacker_lmove(
             # invasions get them like a lone invader does.
             grant_movement_bonuses(army, **bonus_kwargs)
             army.movement_points -= cost
-            if moved and army.location == origin:
+            if moved and not battle.stationed and army.location == origin:
                 army.location = target
 
         if moved:
@@ -3175,7 +3175,7 @@ def _dispatch_multi_attacker_lmove(
             )
 
         leader_state = state.leaders.get(tl.leader.leader_id)
-        if moved and leader_state is not None and leader_state.location == origin:
+        if moved and not battle.stationed and leader_state is not None and leader_state.location == origin:
             leader_state.location = target
 
         result = MultiAttackerMoveResult(

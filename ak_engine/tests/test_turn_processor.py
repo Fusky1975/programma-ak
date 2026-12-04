@@ -4263,3 +4263,25 @@ def test_run_turn_registers_the_characters_who_search_with_no_encounter_plan_in_
 
     assert seen[0] == {10: 7}  # P0: a Search of feature 7 with no tactics
     assert state.idle_searches_this_phase == {}  # cleared at the end of the turn
+
+
+def test_run_turn_two_hostile_kingdoms_invading_the_same_province_fight_each_other():
+    # Two non-allied kingdoms march into the same defended province in the same phase. The one that fights first
+    # beats the garrison and takes it; the second then has to fight *its* armies, and whoever loses is no longer
+    # standing in the province afterwards (it used to be carried in beside the winner, two enemies sharing a province).
+    for seed in range(6):
+        state = _base_state()
+        state.add_kingdom(KingdomState(3, "Secondia", Race.HUMAN, Alignment.EVIL, HexCoord(9, 9)))
+        state.provinces[ORIGIN2].owner_kingdom_id = 3
+        state.add_leader(LeaderState(10, kingdom_id=1, name="A", location=ORIGIN))
+        state.add_leader(LeaderState(30, kingdom_id=3, name="C", location=ORIGIN2))
+        state.add_army(ArmyState(101, 1, ArmyType.HVY_CAVALRY, Quality.ELITE, ORIGIN, movement_points=5, commanded_by=10))
+        state.add_army(ArmyState(301, 3, ArmyType.HVY_CAVALRY, Quality.ELITE, ORIGIN2, movement_points=5, commanded_by=30))
+        leader_a = _leader_with_phase(10, "A", "P0", _lmove_phase("P0", TARGET))
+        leader_c = _leader_with_phase(30, "C", "P0", _lmove_phase("P0", TARGET))
+
+        run_turn([TurnLeader(leader_a, 1), TurnLeader(leader_c, 3)], state, board_width=BOARD_WIDTH, rng=random.Random(seed))
+
+        occupants = {a.kingdom_id for a in state.armies_at(TARGET) if a.kingdom_id is not None}
+        assert len(occupants) <= 1, (seed, [(a.army_id, a.kingdom_id) for a in state.armies_at(TARGET)])
+        assert occupants <= {state.provinces[TARGET].owner_kingdom_id}

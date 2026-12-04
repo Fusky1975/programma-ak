@@ -45,12 +45,11 @@ project already established, confirming it again here, that `{$IFDEF
 Moderator}` marks the game-master/world-generation-side build, never
 the player-facing host/turn-processor this project reconstructs (see
 `models/feature.py MONSTER_GUARDED_FEATURE_TYPES`'s own Phase 79 note).
-`ordinal_suffix()` below is therefore the plain `{$ELSE}` branch --
-which has a real, confirmed quirk of its own: **no 11/12/13 exception
-at all**, so army 11 is genuinely "11st", not "11th", in the real host
-engine. Transcribed as-is, the same "don't silently fix a confirmed
-source oddity" stance already taken for `CONTROL_UNDEAD`'s truncation
-(Phase 122) and the Mermen "air-transport" wording (Phase 127).
+`ordinal_suffix()` below is therefore the `{$ELSE}` branch on paper, which has no 11/12/13 exception -- **but the
+real reports disagree** (2026-12-04): all 119 army names ending in 11, 12 or 13 in the real SE3 reports are "th"
+("13th Garrison", "212th Camel Corps", "311th Legion", "111th Fleet"), none "11st"/"12nd"/"13rd". The suffix rule
+below therefore applies the exception, as ``turn/army_naming.py make_army_ordinal()`` (the one the battle reports
+use) always did, so one army has one name everywhere.
 
 **`an` is the army's own array-slot index**, not a per-kingdom or
 per-race counter -- confirmed by `Make_AName`'s own body indexing
@@ -149,12 +148,11 @@ RACE_SHORT_TAG: dict[Race, str] = _ShortTagTable({
 
 def ordinal_suffix(n: int) -> str:
     """Renders ``YAK.PAS Make_Des``'s own non-Moderator (real host-engine) body:
-    ``n`` followed by 'st'/'nd'/'rd'/'th' keyed purely on ``n MOD 10`` --
-    see the module docstring for the confirmed "no 11/12/13 exception"
-    quirk this carries into values like 11, 111, 211...
+    ``n`` followed by 'st'/'nd'/'rd'/'th' keyed on ``n MOD 10``, except that 11, 12
+    and 13 (and 111, 212, 313...) are always "th" -- see the module docstring: the real reports show it.
     """
 
-    suffix = {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    suffix = "th" if n % 100 in (11, 12, 13) else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
     return f"{n}{suffix}"
 
 
