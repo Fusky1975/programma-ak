@@ -81,7 +81,7 @@ LEVEL_FIVE_NOTE: dict[Ability, str] = {
     ),
     Ability.SAGE: (
         'At levels 5 and up, there is not necessarily an increase in the chance to invent '
-        'something.Instead, the Sage attracts a company of philosphers and builds a University in his '
+        'something.Instead, the Sage attracts a company of philosophers and builds a University in his '
         'province of birth.'
     ),
 }
@@ -497,7 +497,7 @@ _SA_ENTRIES: dict[int, str] = {
     74: (
         "EXPLORER- EXPLORER'S SOCIETY MAPS:  The Explorer starts receiving maps from the Explorer's "
         'Society.Each time he Practices Exploration, he receives 1-3 maps telling about new provinces not '
-        'yet found by your kingdom.If he Exploresa province, 0-2 maps are received.'
+        'yet found by your kingdom.If he Explores a province, 0-2 maps are received.'
     ),
     75: (
         'EXPLORER- LONG-RANGE TRADE ROUTES:  With Long-Range Trade Routes, for each explorer of this '

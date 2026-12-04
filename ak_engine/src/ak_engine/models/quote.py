@@ -192,7 +192,7 @@ QUOTES: tuple[tuple[str, str], ...] = (
         '"Our country!  In her intercourse with foreign nations, may she always be in the right; but our country, right or wrong."',
     ),
     (
-        'Giuseppe Garibaldi, Italion revolutionary general, 1854:',
+        'Giuseppe Garibaldi, Italian revolutionary general, 1854:',
         '"England is a great and powerful nation, foremost in human progress, enemy to despotism, friend of the oppressed.  If ever England should... require the help of an ally, cursed be the Italian who would not step forward with me in her defence."',
     ),
     (
@@ -216,7 +216,7 @@ QUOTES: tuple[tuple[str, str], ...] = (
         '"Russia has been made by bayonets, not by diplomacy; and we must decide the questions at issue with China and Japan through bayonets and not through the pens of diplomats... Russia needs a nice little victorious war."',
     ),
     (
-        'Giuseppe Garibaldi, Italion revolutionary general, 1849:',
+        'Giuseppe Garibaldi, Italian revolutionary general, 1849:',
         '"I offer neither pay, nor quarters, nor food; I offer only hunger, thirst, forced marches, battles and death.  Let him who loves his country with his heart, and not merely with his lips, follow me."',
     ),
     (
@@ -261,7 +261,7 @@ QUOTES: tuple[tuple[str, str], ...] = (
     ),
     (
         'Antoine de Saint Just, French revolutionary, 1792:',
-        '"What common foundation of justice is there between humanity and kings?... It is impossible to reign innocently... Every citizen posseses the same right over a king that Brutus had over Caesar."',
+        '"What common foundation of justice is there between humanity and kings?... It is impossible to reign innocently... Every citizen possesses the same right over a king that Brutus had over Caesar."',
     ),
     (
         'Saladin, Moslem Sultan and General, 1188:',
@@ -277,7 +277,7 @@ QUOTES: tuple[tuple[str, str], ...] = (
     ),
     (
         'John Zizka, Czech rebel, 1421:',
-        '"Defend youselves bravely against the misdeeds which those Germans commit against you, follow the example of the Czechs of old who, their pikes firmly propped, defended not only God\'s cause but their own also."',
+        '"Defend yourselves bravely against the misdeeds which those Germans commit against you, follow the example of the Czechs of old who, their pikes firmly propped, defended not only God\'s cause but their own also."',
     ),
     (
         'Oliver Goldsmith, English writer, 1760:',
@@ -349,7 +349,7 @@ QUOTES: tuple[tuple[str, str], ...] = (
     ),
     (
         'Francesco Capello, Venetian Ambassador to England, 1502:',
-        '"The English do not believe that there are any other people than themselves, or any other world than England:  and whenever they see some handsome foreigner, they say \'he looks like an Englishmnan\' and \'What a pity he is not English.\'"',
+        '"The English do not believe that there are any other people than themselves, or any other world than England:  and whenever they see some handsome foreigner, they say \'he looks like an Englishman\' and \'What a pity he is not English.\'"',
     ),
     (
         'Hugh Peters, independent English preacher, upon his return from the American colonies in 1646:',
