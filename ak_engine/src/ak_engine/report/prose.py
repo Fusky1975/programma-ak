@@ -166,6 +166,8 @@ import random
 import re
 from collections.abc import Sequence
 
+_ONE_POINT_OF = re.compile(r"(?<![\d.,])1 points\b")
+_ONE_DAMAGE_POINT = re.compile(r"(?<![\d.,])1 (damage|hit) points\b")
 _DOUBLED_THE = re.compile(r"\b([Tt]he) the\b")
 _STOP_CHARACTERS = frozenset(" {},.!?")
 _VOWELS = frozenset("aeiouAEIOU")
@@ -381,4 +383,6 @@ def render(
     s = _substitute_placeholders(s, values or {})
     s = _resolve_indefinite_articles(s)
     # A name that already carries its article ("the Daedalus Sea") dropped into a template that adds one ("entered the &").
-    return _DOUBLED_THE.sub(r"\1", s)
+    s = _DOUBLED_THE.sub(r"\1", s)
+    # "1 points of damage" / "1 damage points" (the original writes the plural whatever the number)
+    return _ONE_DAMAGE_POINT.sub(r"1 \1 point", _ONE_POINT_OF.sub("1 point", s))

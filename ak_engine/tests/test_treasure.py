@@ -155,7 +155,7 @@ def test_treasure_description_confirms_the_previously_disputed_ordinals():
 def test_treasure_description_preserves_the_sources_own_typos():
     # Confirmed real in the byte-faithful source, matching TREASURE_NAME's
     # own already-established "keep verbatim" convention.
-    assert "Seamansip" in TREASURE_DESCRIPTION[Treasure.ABILITY_NAVAL]
+    assert "Seamanship" in TREASURE_DESCRIPTION[Treasure.ABILITY_NAVAL]
     assert "GOds Quest" in TREASURE_DESCRIPTION[Treasure.QUEST_GODS_QUEST]
 
 

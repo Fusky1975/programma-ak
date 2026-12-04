@@ -126,3 +126,17 @@ def test_the_guardian_that_runs_away_starts_its_sentence_with_a_capital():
 
     for seed in range(20):
         assert render_monster_fled("the Bigfoot", "King2", random.Random(seed))[0].isupper()
+
+
+def test_one_point_is_singular_and_other_numbers_are_not():
+    assert render("x doing 1 points of damage.", {}) == "x doing 1 point of damage."
+    assert render("x scored 1 damage points on y", {}) == "x scored 1 damage point on y"
+    assert render("x 11 points of damage, 2 points, 1.1 points, 21 damage points", {}) == "x 11 points of damage, 2 points, 1.1 points, 21 damage points"
+
+
+def test_the_text_the_original_got_wrong_is_corrected():
+    from ak_engine.models.monster import MONSTER_DESCRIPTION, Monster
+    from ak_engine.models.treasure import TREASURE_NAME, Treasure
+
+    assert "an strong" not in MONSTER_DESCRIPTION[Monster.MINOTAUR]
+    assert TREASURE_NAME[Treasure.QUEST_GODS_FULFILL] == "The Fulfilled Gods Quest"

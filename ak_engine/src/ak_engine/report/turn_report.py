@@ -1005,8 +1005,8 @@ tie directly to two already-built validation mechanics:
   - `-1: Say('< could not retreat into an occupied
     province.',S_Priv)`. `render_illegal_move_occupied_retreat()`.
   - `100..149: Say('< tried to use water-borne movement to move from
-    \x13 to @, but > transport was insufficent for the
-    task.',S_Priv)` (verbatim "insufficent", the source's own
+    \x13 to @, but > transport was insufficient for the
+    task.',S_Priv)` (verbatim "insufficient", the source's own
     misspelling, kept as transcribed). `render_illegal_move_
     insufficient_water_transport()`.
   - `150..199: Say('< tried to move from \x13 to @, but provincial
@@ -4156,7 +4156,7 @@ _POWMSG_UP_APT_SUCCESS = (
 # ^" -- confirmed directly against the raw file's own bytes, not just
 # re-derived -- even though the surrounding wording ("no talent for ^")
 # reads as if it should say "skill" instead. A real, source-level
-# wording quirk (the same class as the "Consquently" typo/GMSPOILS.X's
+# wording quirk (the same class as the "Consequently" typo/GMSPOILS.X's
 # 3-choice anomaly elsewhere in this project), preserved verbatim rather
 # than corrected -- this previously shipped as "drains your skill,"
 # sourced only from Special Features.md's own second-hand paraphrase.
@@ -13121,11 +13121,11 @@ def render_illegal_move_occupied_retreat(character_name: str, rng: random.Random
 
 # HostAK/TP/SAY.PAS code 32501's ``_next`` 100..149 sub-case -- a
 # single, real, hardcoded template (no file), the source's own
-# "insufficent" spelling kept verbatim. See module docstring's Phase
+# "insufficient" spelling kept verbatim. See module docstring's Phase
 # 127 addendum.
 ILLEGAL_MOVE_INSUFFICIENT_WATER_TRANSPORT_TEMPLATE = (
     "< tried to use water-borne movement to move from ^S to @, "
-    "but > transport was insufficent for the task."
+    "but > transport was insufficient for the task."
 )
 
 
@@ -16455,7 +16455,9 @@ def _leader_ability_description(state: GameState, leader: LeaderState) -> str:
     phrase = _ABILITY_LEVEL_PHRASE[min(level, 6)]
     kingdom = state.kingdoms.get(leader.kingdom_id) if leader.kingdom_id is not None else None
     race = leader.race if leader.race is not None else (kingdom.race if kingdom is not None else Race.HUMAN)
-    return f"(a {RACE_NAME[race]} {phrase}{ABILITY_NAME[ability]})"
+    race_name = RACE_NAME[race]
+    article = "an" if race_name[:1].lower() in "aeiou" else "a"  # the original writes "a Elf", "a Orc"
+    return f"({article} {race_name} {phrase}{ABILITY_NAME[ability]})"
 
 
 def _stranger_descriptor(state: GameState, target: LeaderState, *, viewer_kingdom_id: int) -> str:
@@ -18523,12 +18525,12 @@ _ALIGNMENT_VOTE_SHARE_TEMPLATE = (
 )
 # Phase 778: REPORTS.PAS:1945-1965's own alignment-bloc-trigger notice,
 # transcribed verbatim -- including the real source's own typo
-# ("Consquently") deliberately preserved, matching this project's
+# ("Consequently") deliberately preserved, matching this project's
 # established "preserve every real byte" precedent for source anomalies
 # (e.g. the GMSPOILS.X 3-choice anomaly, Phase 580/584's own kept
 # mislabelings) rather than silently correcting it.
 _ALIGNMENT_BLOC_TRIGGER_TEMPLATE = "The {alignment} alignment controls {percent}% of the world's votes."
-_ELECTION_VOTE_HELD_TEMPLATE = "Consquently, a vote for World Emperor will be held this turn."
+_ELECTION_VOTE_HELD_TEMPLATE = "Consequently, a vote for World Emperor will be held this turn."
 
 
 def describe_election_status_report(

@@ -648,7 +648,7 @@ def test_render_cluck_narration_uses_the_secondary_catalog_on_an_even_parity_sum
     result = render_cluck_narration(column, "144th Legion", rng, **_SECONDARY_CATALOG_KWARGS)
     assert result == (
         "144th Legion expected to have the upper hand because they had "
-        "constructed prepared defenses, but were suprised to discover "
+        "constructed prepared defenses, but were surprised to discover "
         "that their opponents had done the same."
     )
 
@@ -1724,7 +1724,7 @@ def test_describe_battle_prepends_bluck_and_interleaves_cluck_when_phase_is_supp
         "No luck of great significance altered the battle.",
         "As the battle developed, the tactical wit of Defendia and Attackia seemed evenly matched.",
         "Across the entire front, the 10th Garrison faced the 20th Legion.",
-        "The 10th Garrison expected to have the upper hand because they had constructed prepared defenses, but were suprised to discover that their opponents had done the same.",
+        "The 10th Garrison expected to have the upper hand because they had constructed prepared defenses, but were surprised to discover that their opponents had done the same.",
         "The 10th Garrison fought the 20th Legion and advanced at will.",
         "The forces of Attackia broke through and were victorious.",
     ]
@@ -7486,7 +7486,7 @@ def test_render_illegal_move_insufficient_water_transport():
     assert result == (
         "Aldric tried to use water-borne movement to move from "
         "Greenfield to Redhaven, but Aldric's transport was "
-        "insufficent for the task."
+        "insufficient for the task."
     )
 
 
@@ -7545,7 +7545,7 @@ def test_describe_transport_illegal_move_insufficient_water_transport():
     assert lines == [
         "Aldric attempted an illegal move.",
         "Aldric tried to use water-borne movement to move from Greenfield to "
-        "Redhaven, but Aldric's transport was insufficent for the task.",
+        "Redhaven, but Aldric's transport was insufficient for the task.",
     ]
 
 
@@ -7618,7 +7618,7 @@ def test_describe_turn_results_narrates_a_transport_illegal_move():
     assert lines == [
         "Arthur attempted an illegal move.",
         "Arthur tried to use water-borne movement to move from Numenor to "
-        "Deepwater, but Arthur's transport was insufficent for the task.",
+        "Deepwater, but Arthur's transport was insufficient for the task.",
     ]
 
 
@@ -13478,7 +13478,7 @@ def test_leader_ability_description_race_falls_back_to_the_leaders_own_kingdom()
     state.add_kingdom(KingdomState(2, "Otherland", Race.ELVEN, Alignment.NEUTRAL, HexCoord(1, 1)))
     leader = LeaderState(9, 2, "Kwoth", HexCoord(1, 1), skills=_skills_with(ARCHERY=2))
 
-    assert _leader_ability_description(state, leader) == "(a Elf famous for Archery)"
+    assert _leader_ability_description(state, leader) == "(an Elf famous for Archery)"
 
 
 def test_stranger_descriptor_dead_leader_shows_named_province():
@@ -13782,7 +13782,7 @@ def test_describe_characters_report_impulse2_known_stranger_appears_with_ability
 
     stranger_row = next(line for line in lines if line.startswith("Kwoth"))
     assert ": Roderick's Hero" in stranger_row
-    assert "a Elf famous for Archery" in stranger_row
+    assert "an Elf famous for Archery" in stranger_row
     assert not any('Rod senses' in line for line in lines)  # no Priest resolved
 
 
@@ -15409,7 +15409,7 @@ def test_describe_election_status_report_alignment_bloc_trigger_renders_both_lin
     lines = describe_election_status_report(state, 1, outcome)
 
     assert "The Good alignment controls 100% of the world's votes." in lines
-    assert "Consquently, a vote for World Emperor will be held this turn." in lines
+    assert "Consequently, a vote for World Emperor will be held this turn." in lines
 
 
 def test_describe_election_status_report_alignment_bloc_trigger_omits_the_controls_line_once_the_share_has_shrunk():
@@ -15433,7 +15433,7 @@ def test_describe_election_status_report_alignment_bloc_trigger_omits_the_contro
     # -- only the trigger-specific "alignment controls X%." sentence
     # (no "now") is gated on the 55% threshold.
     assert not any(line.startswith("The Good alignment controls") for line in lines)
-    assert "Consquently, a vote for World Emperor will be held this turn." in lines
+    assert "Consequently, a vote for World Emperor will be held this turn." in lines
 
 
 def test_describe_election_status_report_alignment_bloc_trigger_none_still_renders_the_vote_held_line():
@@ -15445,7 +15445,7 @@ def test_describe_election_status_report_alignment_bloc_trigger_none_still_rende
 
     lines = describe_election_status_report(state, 1, outcome)
 
-    assert lines == ["ELECTION STATUS", "Consquently, a vote for World Emperor will be held this turn."]
+    assert lines == ["ELECTION STATUS", "Consequently, a vote for World Emperor will be held this turn."]
 
 
 def test_describe_election_status_report_no_vote_held_line_without_a_real_tally():
@@ -15526,7 +15526,7 @@ def test_describe_election_status_report_caller_percentage_line_precedes_the_ali
         "Note: Kings owning 60% of the world's tax base called for an election.",
         "The Good alignment now controls 100% of the world's votes (taxbase + (5 x office/treasure points)).",
         "The Good alignment controls 100% of the world's votes.",
-        "Consquently, a vote for World Emperor will be held this turn.",
+        "Consequently, a vote for World Emperor will be held this turn.",
     ]
 
 
@@ -15665,7 +15665,7 @@ def test_compose_letter_report_threads_election_outcome_to_the_status_section_to
 
     lines = compose_letter_report([], state, 1, ScriptedRandom([]), election_outcome=outcome)
 
-    assert "Consquently, a vote for World Emperor will be held this turn." in lines
+    assert "Consequently, a vote for World Emperor will be held this turn." in lines
 
 
 def test_compose_letter_report_includes_final_standings_once_emperor_elected():

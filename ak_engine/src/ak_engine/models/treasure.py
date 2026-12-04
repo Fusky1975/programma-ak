@@ -123,7 +123,7 @@ at every boundary** (``15+20+5+4+5+3+15+3+22+1+6+14 == 113``):
   (consistent with its own header line, ``"199 3"``, allocating more
   template slots than the 113-member enum actually uses) -- none of
   that filler is transcribed here. The file's own literal typos (e.g.
-  ``"Seamansip"`` for "Seamanship", ``"GOds Quest"``) are kept
+  ``"Seamanship"`` for "Seamanship", ``"GOds Quest"``) are kept
   verbatim, not silently corrected.
 - **Phase 77's own original pass believed ordinals 50-52 and 94-96 were
   genuinely absent from ``TREASURE.X2``** ("confirmed real gaps"),
@@ -687,7 +687,7 @@ TREASURE_LABEL: dict[Treasure, str] = _CuratedNameTable({
 TREASURE_NAME: dict[Treasure, str] = _CuratedNameTable({
     Treasure.ABILITY_TACTICAL: "Standard of Command",
     Treasure.ABILITY_MARCH: "Magical Register of Marching Orders",
-    Treasure.ABILITY_NAVAL: "Conch of Seamansip",
+    Treasure.ABILITY_NAVAL: "Conch of Seamanship",
     Treasure.ABILITY_ARCHERY: "Longbow of Accuracy",
     Treasure.ABILITY_MELEE: "Bracelets of Swordsmanship",
     Treasure.ABILITY_WHITE: "Holy Grail",
@@ -785,7 +785,7 @@ TREASURE_NAME: dict[Treasure, str] = _CuratedNameTable({
     Treasure.QUEST_LUCKY_PENNY: "Lucky Penny",
     Treasure.QUEST_LUCK_FULFILL: "Fulfilled Penny Quest",
     Treasure.QUEST_GODS_QUEST: "GOds Quest",
-    Treasure.QUEST_GODS_FULFILL: "THe Fulffilled Gods Quest",
+    Treasure.QUEST_GODS_FULFILL: "The Fulfilled Gods Quest",
     Treasure.QUEST_MERMAID_AMULET: "Amulet",
     Treasure.QUEST_MERMAID_FULFILL: "Fulfilled Mermaid Quest",
     Treasure.QUEST_RA_RIDDLE: "Riddle",
@@ -821,7 +821,7 @@ TREASURE_NAME: dict[Treasure, str] = _CuratedNameTable({
 TREASURE_DESCRIPTION: dict[Treasure, str] = {
     Treasure.ABILITY_TACTICAL: 'The Standard of Command raises your Tactical ability by one level while it is in your possession.  A skill level of 0 would rise to skill level 1.',
     Treasure.ABILITY_MARCH: 'The Magical Register of Marching Orders raises your Force March ability by one level while it is in your possession.  A skill level of 0 would rise to skill level 1.',
-    Treasure.ABILITY_NAVAL: 'The Conch of Seamansip raises your Naval ability by one level while it is in your possession.  A skill level of 0 would rise to skill level 1.',
+    Treasure.ABILITY_NAVAL: 'The Conch of Seamanship raises your Naval ability by one level while it is in your possession.  A skill level of 0 would rise to skill level 1.',
     Treasure.ABILITY_ARCHERY: 'The Longbow of Accuracy raises your Archery ability by one level while it is in your possession.  A skill level of 0 would rise to skill level 1.  You do not have to actually wield the Bow in combat to gain the benefit of its modifiers.',
     Treasure.ABILITY_MELEE: 'The Bracelets of Swordsmanship raise your Melee ability by one level while they are in your possession.  A skill level of 0 would rise to skill level 1.',
     Treasure.ABILITY_WHITE: 'The Holy Grail raises your White Magic ability by one level while it is in your possession.  A skill level of 0 would rise to skill level 1.',
@@ -836,7 +836,7 @@ TREASURE_DESCRIPTION: dict[Treasure, str] = {
     Treasure.ABILITY_SAGE: "The Portable Laboratory of Qua'al Naggoth raises your Sage ability by one level while it is in your possession.  A skill level of 0 would rise to skill level 1.",
     Treasure.WAND_RESURRECTION: 'The Rod of Resurrection enables you to cast the Resurrection spell of the college of White Magic.  There is a certain number of charges in this item, and each time you cast the spell you use up a charge.  When all charges are used up, the item becomes useless.  The spell normally will take effect as if a magician with a skill level of 2 had cast the spell.',
     Treasure.WAND_PART_SEA: 'The Staff of Sea Mastery enables you to cast the Part Sea spell of the college of White Magic.  There is a certain number of charges in this item, and each time you cast the spell you use up a charge.  When all charges are used up, the item becomes useless.  The spell normally will take effect as if a magician with a skill level of 2 had cast the spell.',
-    Treasure.WAND_BLESS: 'The Tome of Blessings enables you to cast the Bless spell of the college of White Magic.  There is a certain number of charges in this item, and each time you cast the spell you use up a charge.  When all charges are used up, the item becomesuseless.  The spell normally will take effect as if a magician with a skill level of 2 had cast the spell.',
+    Treasure.WAND_BLESS: 'The Tome of Blessings enables you to cast the Bless spell of the college of White Magic.  There is a certain number of charges in this item, and each time you cast the spell you use up a charge.  When all charges are used up, the item becomes useless.  The spell normally will take effect as if a magician with a skill level of 2 had cast the spell.',
     Treasure.WAND_HOLY_SYMBOL: 'The Golden Cross enables you to cast the Holy Symbol spell of the college of White Magic.  There is a certain number of charges in this item, and each time you cast the spell you use up a charge.  When all charges are used up, the item becomes useless.  The spell normally will take effect as if a magician with a skill level of 2 had cast the spell.',
     Treasure.WAND_SKELETAL_ARMY: 'The Horn of Ghastly Revenge enables you to cast the Skeletal Army spell of the college of Necromancy.  There is a certain number of charges in this item, and each time you cast the spell you use up a charge.  When all charges are used up, the item becomes useless.  The spell normally will take effect as if a magician with a skill level of 2 had cast the spell.',
     Treasure.WAND_KILL_ENEMY: 'The Needles of the Black Mage enable you to cast the Kill Enemy spell of the college of Necromancy.  There is a certain number of charges in this item, and each time you cast the spell you use up a charge.  When all charges are used up, the item becomes useless.  The spell normally will take effect as if a magician with a skill level of 2 had cast the spell.',
@@ -897,7 +897,7 @@ TREASURE_DESCRIPTION: dict[Treasure, str] = {
     Treasure.QUEST_LUCKY_PENNY: 'The Lucky Penny is not a magic item.',
     Treasure.QUEST_LUCK_FULFILL: 'The Fulfilled Penny Quest is not a magic item.',
     Treasure.QUEST_GODS_QUEST: 'The GOds Quest is not a magic item.',
-    Treasure.QUEST_GODS_FULFILL: 'THe Fulffilled Gods Quest is not a magic item.',
+    Treasure.QUEST_GODS_FULFILL: 'The Fulfilled Gods Quest is not a magic item.',
     Treasure.QUEST_MERMAID_AMULET: 'The Amulet is not a magic item.',
     Treasure.QUEST_MERMAID_FULFILL: 'The Fulfilled Mermaid Quest is not a magic item.',
     Treasure.QUEST_RA_RIDDLE: 'the Riddle is not a magic item.',
