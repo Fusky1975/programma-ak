@@ -2221,7 +2221,7 @@ def test_render_recruit_unit_third_variant():
     rng = ScriptedRandom([0.1, 0.1, 0.1], choice_indices=[2])
     result = render_recruit_unit("Arthur", "Numenor", "Bowmen", "Cedric", rng)
     assert result == (
-        "Arthur announced  plea for volunteers in Numenor and was able to form Bowmen to fight for Cedric."
+        "Arthur announced a plea for volunteers in Numenor and was able to form Bowmen to fight for Cedric."
     )
 
 
@@ -2279,7 +2279,7 @@ def test_describe_recruit_commanded_unit():
     rng = ScriptedRandom([0.1, 0.1], choice_indices=[0])
     lines = describe_recruit(result, state, recruiter_name="Arthur", province=state.provinces[HexCoord(3, 9)], rng=rng)
 
-    assert lines == ["Arthur recruited Bowmen from among the people of Numenor, to serve under Cedric."]
+    assert lines == ["Arthur recruited the 100th Bowmen from among the people of Numenor, to serve under Cedric."]
 
 
 def test_describe_recruit_unled_humanoid_province_uses_garrison_commander():
@@ -2293,7 +2293,7 @@ def test_describe_recruit_unled_humanoid_province_uses_garrison_commander():
     lines = describe_recruit(result, state, recruiter_name="Arthur", province=state.provinces[HexCoord(3, 9)], rng=rng)
 
     assert lines == [
-        "Arthur recruited Bowmen from among the people of Numenor, to serve under "
+        "Arthur recruited the 100th Bowmen from among the people of Numenor, to serve under "
         "the provincial garrison commander."
     ]
 
@@ -2309,7 +2309,7 @@ def test_describe_recruit_unled_monstrous_province_uses_race_chieftain():
     lines = describe_recruit(result, state, recruiter_name="Arthur", province=state.provinces[HexCoord(3, 9)], rng=rng)
 
     assert lines == [
-        "Arthur recruited Dragons from among the people of Numenor, to serve under "
+        "Arthur recruited the 100th Dragons from among the people of Numenor, to serve under "
         "the provincial Dragon chieftain."
     ]
 
@@ -2324,7 +2324,7 @@ def test_describe_recruit_hired_unit_uses_hiremerc_not_recruit():
     rng = ScriptedRandom([0.1] * 5, choice_indices=[0])
     lines = describe_recruit(result, state, recruiter_name="Arthur", province=state.provinces[HexCoord(3, 9)], rng=rng)
 
-    assert lines == ["Arthur hired Bowmen, a mercenary army which had made its way to Numenor."]
+    assert lines == ["Arthur hired the 100th Bowmen, a mercenary army which had made its way to Numenor."]
 
 
 # -- Phase 645: RUMORS.PAS _AAPay (ally-territory recruiting fee) --
@@ -2363,7 +2363,7 @@ def test_describe_recruit_appends_aapay_line_after_a_freshly_levied_unit():
 
     assert len(lines) == 2
     assert lines[0] == (
-        "Arthur recruited Bowmen from among the people of Numenor, to serve under "
+        "Arthur recruited the 100th Bowmen from among the people of Numenor, to serve under "
         "the provincial garrison commander."
     )
     assert lines[1] == "Arthur paid 1 gold to Bors for the privilege of recruiting these troops."
@@ -2381,7 +2381,7 @@ def test_describe_recruit_appends_aapay_line_after_a_hired_unit():
     lines = describe_recruit(result, state, recruiter_name="Arthur", province=state.provinces[HexCoord(3, 9)], rng=rng)
 
     assert len(lines) == 2
-    assert lines[0] == "Arthur hired Bowmen, a mercenary army which had made its way to Numenor."
+    assert lines[0] == "Arthur hired the 100th Bowmen, a mercenary army which had made its way to Numenor."
     assert lines[1] == "Arthur paid 1 gold to Bors for the privilege of recruiting these troops."
 
 
@@ -2400,7 +2400,7 @@ def test_describe_recruit_own_territory_has_no_aapay_line():
     assert len(lines) == 1
 
 
-def test_describe_recruit_multiple_units_render_one_line_each():
+def test_describe_recruit_tells_everything_levied_in_one_sentence_like_the_real_reports():
     state = _recruit_state()
     state.add_army(ArmyState(100, 1, ArmyType.BOWMEN, Quality.AVERAGE, HexCoord(3, 9), commanded_by=None))
     state.add_army(ArmyState(101, 1, ArmyType.AXEMEN, Quality.AVERAGE, HexCoord(3, 9), commanded_by=None))
@@ -2415,9 +2415,8 @@ def test_describe_recruit_multiple_units_render_one_line_each():
     rng = ScriptedRandom([0.1] * 4, choice_indices=[0, 0])
     lines = describe_recruit(result, state, recruiter_name="Arthur", province=state.provinces[HexCoord(3, 9)], rng=rng)
 
-    assert len(lines) == 2
-    assert "Bowmen" in lines[0]
-    assert "Axemen" in lines[1]
+    # "Teleko levied the 240th Bowmen and the 241st Bowmen in the Dolphin Sea to serve ..." (real SE3 report)
+    assert lines == ["Arthur recruited the 100th Bowmen and the 101st Axemen from among the people of Numenor, to serve under the provincial garrison commander."]
 
 
 # -- Phase 420: render_leave_unit (LEAVE.X) + describe_leave --
@@ -2482,7 +2481,7 @@ def test_describe_leave_commanded_unit():
     rng = ScriptedRandom([], choice_indices=[0])
     lines = describe_leave(result, state, leader_name="Arthur", province=state.provinces[HexCoord(3, 9)], rng=rng)
 
-    assert lines == ["Arthur left Bowmen with Cedric in Numenor."]
+    assert lines == ["Arthur left the 100th Bowmen with Cedric in Numenor."]
 
 
 def test_describe_leave_unled_humanoid_uses_garrison_commander():
@@ -2493,7 +2492,7 @@ def test_describe_leave_unled_humanoid_uses_garrison_commander():
     rng = ScriptedRandom([], choice_indices=[0])
     lines = describe_leave(result, state, leader_name="Arthur", province=state.provinces[HexCoord(3, 9)], rng=rng)
 
-    assert lines == ["Arthur left Bowmen with the provincial garrison commander in Numenor."]
+    assert lines == ["Arthur left the 100th Bowmen with the provincial garrison commander in Numenor."]
 
 
 # -- Phase 647: SAY.PAS _ADig -- Skeletal Army "digs its own grave" --
@@ -2516,7 +2515,7 @@ def test_describe_leave_appends_adig_line_for_a_lost_skeletal_army():
     lines = describe_leave(result, state, leader_name="Arthur", province=state.provinces[HexCoord(3, 9)], rng=rng)
 
     assert lines == [
-        "Bowmen dug graves for themselves, unwilling to serve anyone but their "
+        "The 100th Skeletal Bowmen dug graves for themselves, unwilling to serve anyone but their "
         "master, unless given to an Undead leader like themselves."
     ]
 
@@ -2531,8 +2530,8 @@ def test_describe_leave_adig_line_follows_ordinary_leave_sentences():
     lines = describe_leave(result, state, leader_name="Arthur", province=state.provinces[HexCoord(3, 9)], rng=rng)
 
     assert lines == [
-        "Arthur left Bowmen with Cedric in Numenor.",
-        "Axemen dug graves for themselves, unwilling to serve anyone but their "
+        "Arthur left the 100th Bowmen with Cedric in Numenor.",
+        "The 200th Skeletal Axemen dug graves for themselves, unwilling to serve anyone but their "
         "master, unless given to an Undead leader like themselves.",
     ]
 
@@ -2593,7 +2592,7 @@ def test_describe_pick_up_resolves_sea_marker_from_army_type():
     rng = ScriptedRandom([], choice_indices=[3])
     lines = describe_pick_up(result, state, leader_name="Arthur", province=state.provinces[HexCoord(3, 9)], rng=rng)
 
-    assert lines == ["Arthur added Fleet to Arthur's fleet in Numenor."]
+    assert lines == ["Arthur added the 100th Fleet to Arthur's fleet in Numenor."]
 
 
 def test_describe_pick_up_skips_army_not_found():
@@ -2615,14 +2614,14 @@ def test_render_disband_unit():
     assert result == "Arthur disbanded Bowmen."
 
 
-def test_describe_disband_renders_one_line_per_succeeded_army():
+def test_describe_disband_names_the_army_the_way_the_real_reports_do():
     state = _leave_state()
     state.add_army(ArmyState(100, None, ArmyType.BOWMEN, Quality.AVERAGE, HexCoord(3, 9), commanded_by=None))
     result = ArmyListExecutionResult(request=None, succeeded=[100])
 
     lines = describe_disband(result, state, leader_name="Arthur", rng=ScriptedRandom([]))
 
-    assert lines == ["Arthur disbanded Bowmen."]
+    assert lines == ["Arthur disbanded the 100th Bowmen."]
 
 
 def test_describe_disband_says_why_a_disband_did_nothing_and_narrates_a_skeleton_grave():
@@ -2636,9 +2635,9 @@ def test_describe_disband_says_why_a_disband_did_nothing_and_narrates_a_skeleton
 
     lines = describe_disband(result, state, leader_name="Arthur", rng=ScriptedRandom([]))
 
-    assert lines[0].startswith("Bowmen dug graves for themselves")
+    assert lines[0].startswith("The 70th Skeletal Bowmen dug graves for themselves")
     assert lines[1:] == [
-        "Arthur could not disband Bowmen: it is not in the same province.",
+        "Arthur could not disband the 100th Bowmen: it is not in the same province.",
         "Arthur could not disband army #999: there is no such army.",
     ]
 
@@ -19309,8 +19308,8 @@ def test_describe_recruit_explains_a_request_that_could_not_be_carried_out():
 
     lines = describe_recruit(result, state, recruiter_name="Teleko", province=province, rng=ScriptedRandom([0.1] * 10))
 
-    assert any("Teleko could not recruit Axemen in Santiago" in line and "no mercenary" in line for line in lines)
-    assert any("Phalanx" in line and "treasury" in line for line in lines)
+    assert "Teleko could find no soldiers in Santiago for the requested Axemen troops." in lines
+    assert "Teleko couldn't recruit Phalanx in Santiago because there wasn't enough gold." in lines
 
 
 # -- Scar Terrain, Mystic Winds and Illusory Fog tell the caster what happened --

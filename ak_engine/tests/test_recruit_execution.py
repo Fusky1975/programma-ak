@@ -76,20 +76,21 @@ def test_new_army_commanded_by_requested_leader():
     assert state.armies[result.recruited[0].army_id].commanded_by == 2
 
 
-def test_recruit_falls_back_to_unled_when_requested_leader_does_not_exist():
-    # Rulebook [3.4]: "Any character in the province may lead the
-    # armies" -- a target leader id with no LeaderState at all can't
-    # plausibly have issued this order, so command falls back to the
-    # garrison instead of pointing at a nonexistent leader.
+def test_recruit_for_a_leader_who_does_not_exist_is_refused():
+    # SAY.PAS ``_LRNoCo``: "< could not recruit armies for [ because they were in different provinces." -- the order is
+    # refused outright, nothing recruited and no gold spent (it used to fall back to the garrison commander).
     state = build_state()
+    treasury = state.kingdoms[1].treasury
     request = RecruitRequest(leader_id=999, army_types=[ArmyType.BOWMEN])
 
     result = execute_recruit(state, kingdom_id=1, leader_id=LEADER_ID, request=request)
 
-    assert state.armies[result.recruited[0].army_id].commanded_by is None
+    assert result.recruited == [] and result.commander_elsewhere
+    assert not result.carried_out
+    assert state.kingdoms[1].treasury == treasury
 
 
-def test_recruit_falls_back_to_unled_when_requested_leader_is_elsewhere():
+def test_recruit_for_a_leader_who_is_elsewhere_is_refused():
     state = build_state()
     state.add_province(ProvinceState(HexCoord(5, 5), Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=1))
     state.add_leader(LeaderState(2, 1, "Elsewhere Leader", HexCoord(5, 5)))
@@ -97,20 +98,50 @@ def test_recruit_falls_back_to_unled_when_requested_leader_is_elsewhere():
 
     result = execute_recruit(state, kingdom_id=1, leader_id=LEADER_ID, request=request)
 
-    assert state.armies[result.recruited[0].army_id].commanded_by is None
+    assert result.recruited == [] and result.commander_elsewhere
 
 
-def test_recruit_falls_back_to_unled_leaves_a_colocated_mercenary_unaffected_by_a_bad_target():
-    # Same "nonexistent target -> garrison" fallback, exercised through
-    # the mercenary-hiring branch instead of the fresh-levy branch.
+def test_recruit_for_a_leader_who_is_elsewhere_hires_no_mercenary_either():
     state = build_state()
     state.add_army(ArmyState(50, None, ArmyType.BOWMEN, Quality.AVERAGE, LOCATION, is_mercenary=True))
     request = RecruitRequest(leader_id=999, army_types=[ArmyType.BOWMEN])
 
     result = execute_recruit(state, kingdom_id=1, leader_id=LEADER_ID, request=request)
 
-    assert result.recruited[0].hired is True
-    assert state.armies[50].commanded_by is None
+    assert result.recruited == [] and state.armies[50].is_mercenary
+
+
+def test_recruit_for_the_garrison_commander_is_an_order_like_any_other():
+    state = build_state()
+    request = RecruitRequest(leader_id=None, army_types=[ArmyType.BOWMEN])
+
+    result = execute_recruit(state, kingdom_id=1, leader_id=LEADER_ID, request=request)
+
+    assert state.armies[result.recruited[0].army_id].commanded_by is None and not result.commander_elsewhere
+
+
+def test_a_recruit_that_recruited_nothing_is_not_carried_out_and_one_that_recruited_something_is():
+    state = build_state(is_home_province=False)
+    state.kingdoms[1].treasury = 0
+    broke = execute_recruit(state, 1, LEADER_ID, RecruitRequest(leader_id=None, army_types=[ArmyType.BOWMEN]))
+    assert broke.gold_blocked and not broke.carried_out
+
+    state.kingdoms[1].treasury = 50
+    partly = execute_recruit(state, 1, LEADER_ID, RecruitRequest(leader_id=None, army_types=[ArmyType.BOWMEN, ArmyType.BOWMEN]))
+    assert partly.recruited and partly.limit_blocked and partly.carried_out
+
+
+def test_no_levy_when_the_world_already_has_250_armies_in_service():
+    from ak_engine.turn.recruit_execution import WORLD_ARMY_CAP
+
+    state = build_state()
+    for i in range(WORLD_ARMY_CAP):
+        state.add_army(ArmyState(1000 + i, 2 if False else 1, ArmyType.GARRISON, Quality.AVERAGE, LOCATION))
+    request = RecruitRequest(leader_id=None, army_types=[ArmyType.BOWMEN])
+
+    result = execute_recruit(state, kingdom_id=1, leader_id=LEADER_ID, request=request)
+
+    assert result.recruited == [] and result.world_cap_blocked == [ArmyType.BOWMEN]
 
 
 def test_per_type_limit_blocks_excess_within_one_request_non_home():

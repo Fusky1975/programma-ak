@@ -8383,7 +8383,7 @@ def describe_fire(
 RECRUIT_TEMPLATES: list[str] = [
     "< recruited/Rlevied = from among the people/Rpopulation of @, to serve under [.",
     "< levied/Renlisted = in @ to serve [.",
-    "< announced  plea/Rcall for volunteers/Rrecruits in @ and was able to form/Renlist = to fight for [.",
+    "< announced ^A plea/Rcall for volunteers/Rrecruits in @ and was able to form/Renlist = to fight for [.",
     "< enlisted/Rrecruited enough men in @ to create/Rform = for the army of [.",
 ]
 
@@ -8492,6 +8492,31 @@ def _ally_fee_recipient_name(state: GameState, owner_kingdom_id: int) -> str:
     return name if name is not None else state.kingdoms[owner_kingdom_id].name
 
 
+def _army_label(army_id: int, army_type: ArmyType, *, skeletal: bool = False) -> str:
+    """"the 296th Fleet", "the 26th Were-Beasts": how the real reports name an army in the prose of Recruit, Leave, Pick
+    Up and Disband -- its ordinal and the full name of its type, whatever its race."""
+
+    return f"the {make_army_ordinal(army_id)} {'Skeletal ' if skeletal else ''}{ARMY_TYPE_NAME[army_type]}"
+
+
+def _army_labels(state: GameState, army_ids: Sequence[int]) -> list[str]:
+    labels = []
+    for army_id in army_ids:
+        army = state.armies.get(army_id)
+        if army is not None:
+            labels.append(_army_label(army.army_id, army.army_type, skeletal=army.is_skeletal))
+    return labels
+
+
+def _list_of(items: Sequence[str]) -> str:
+    """"A", "A and B", "A, B and C": the ``^L`` list of the original (no comma before the last "and")."""
+
+    items = list(items)
+    if len(items) <= 1:
+        return "".join(items)
+    return ", ".join(items[:-1]) + " and " + items[-1]
+
+
 def describe_recruit(
     result: RecruitExecutionResult,
     state: GameState,
@@ -8499,6 +8524,8 @@ def describe_recruit(
     recruiter_name: str,
     province: ProvinceState,
     rng: random.Random,
+    recruiter_kingdom_id: int | None = None,
+    include_refusals: bool = True,
 ) -> list[str]:
     """Assembles one RECRUIT.X sentence per ``result.recruited`` unit
     (Phase 419) -- the blocked-request lists (``limit_blocked``,
@@ -8555,43 +8582,75 @@ def describe_recruit(
     lines: list[str] = []
     province_name = _province_label(state, province.coord)
     is_sea = province.effective_terrain() is Terrain.SEA
-    for unit in result.recruited:
-        army_type_name = ARMY_TYPE_DESIGNATION[unit.army_type]
-        if unit.hired:
-            lines.append(render_recruit_hired_mercenary(recruiter_name, province_name, army_type_name, rng, is_sea=is_sea))
-        else:
-            army = state.armies.get(unit.army_id)
-            commander_id = army.commanded_by if army is not None else None
-            commander_name = _leader_name(state, commander_id)
-            if commander_name is None:
-                commander_name = _unled_army_commander_name(province)
-            lines.append(render_recruit_unit(recruiter_name, province_name, army_type_name, commander_name, rng))
-        if unit.ally_fee_paid and province.owner_kingdom_id is not None:
+    # The real reports tell one sentence for everything levied in the order ("Teleko levied the 240th Bowmen and the
+    # 241st Bowmen in the Dolphin Sea to serve Uga-Buga Makumb") and one for the mercenaries hired ("Teleko hired the
+    # 209th Warg Riders, a mercenary army which had arrived in the Dolphin Sea").
+    levied = [unit for unit in result.recruited if not unit.hired]
+    hired = [unit for unit in result.recruited if unit.hired]
+    if levied:
+        army = state.armies.get(levied[0].army_id)
+        commander_name = _leader_name(state, army.commanded_by if army is not None else None)
+        if commander_name is None:
+            commander_name = _unled_army_commander_name(province)
+        names = _army_labels(state, [unit.army_id for unit in levied])
+        lines.append(render_recruit_unit(recruiter_name, province_name, _list_of(names), commander_name, rng))
+        total_fee = sum(unit.ally_fee_paid for unit in levied)
+        if total_fee and province.owner_kingdom_id is not None:
             ally_king_name = _ally_fee_recipient_name(state, province.owner_kingdom_id)
-            lines.append(render_recruit_ally_fee(recruiter_name, unit.ally_fee_paid, ally_king_name, rng))
+            lines.append(render_recruit_ally_fee(recruiter_name, total_fee, ally_king_name, rng))
+    if hired:
+        if include_refusals:
+            for army_type in dict.fromkeys(unit.army_type for unit in hired):
+                if army_type in result.levy_refused_then_hired:
+                    # "I could find no soldiers in Bam Yanga for the requested Trolls troops.  I recruited a rough band of
+                    # mercenary soldiers ..."
+                    lines.append(_recruit_no_soldiers_line(recruiter_name, province_name, army_type))
+        names = _army_labels(state, [unit.army_id for unit in hired])
+        lines.append(render_recruit_hired_mercenary(recruiter_name, province_name, _list_of(names), rng, is_sea=is_sea))
+        hired_fee = sum(unit.ally_fee_paid for unit in hired)
+        if hired_fee and province.owner_kingdom_id is not None:
+            lines.append(render_recruit_ally_fee(recruiter_name, hired_fee, _ally_fee_recipient_name(state, province.owner_kingdom_id), rng))
     # 2026-11-21, user-reported (a Recruit of a mercenary band that had
     # already left produced no line at all, so the order looked ignored):
     # project-original one-line reason per request that could not be
     # carried out -- no sourced template exists for these rejections.
-    for blocked, reason in _recruit_blocked_reasons(result, province_name):
-        for army_type in blocked:
-            lines.append(f"{recruiter_name} could not recruit {ARMY_TYPE_DESIGNATION[army_type]} in {province_name}: {reason}.")
+    if not include_refusals:
+        return lines
+    if result.commander_elsewhere:
+        # SAY.PAS _LRNoCo
+        target = _leader_name(state, result.request.leader_id)
+        lines.append(f"{recruiter_name} could not recruit armies for {target or 'that leader'} because they were in different provinces.")
+        return lines
+    king_name = (
+        _plain_king_name(state, recruiter_kingdom_id) if recruiter_kingdom_id in state.kingdoms else "the recruiter's King"
+    )
+    for blocked, template in _recruit_blocked_templates():
+        for army_type in blocked(result):
+            lines.append(
+                template.format(
+                    who=recruiter_name, type=ARMY_TYPE_NAME[army_type], where=province_name, king=king_name
+                )
+            )
     return lines
 
 
-def _recruit_blocked_reasons(result: RecruitExecutionResult, province_name: str) -> list[tuple[list[ArmyType], str]]:
+def _recruit_no_soldiers_line(recruiter_name: str, province_name: str, army_type: ArmyType) -> str:
+    # ILLEG.X2 record 6
+    return f"{recruiter_name} could find no soldiers in {province_name} for the requested {ARMY_TYPE_NAME[army_type]} troops."
+
+
+# ILLEG.X2, the records of a Recruit that could not be carried out (the original's own words; the last three have no
+# original record: the Treat order, the Dinosaurs' province lock and slot).
+def _recruit_blocked_templates() -> list[tuple[Callable[[RecruitExecutionResult], list[ArmyType]], str]]:
     return [
-        (
-            result.non_native_type_not_owned,
-            "no mercenary of that type was there, and the province does not train that kind of unit",
-        ),
-        (result.territory_blocked, f"{province_name} is not theirs to levy from, and no mercenary of that type was there"),
-        (result.gold_blocked, "the treasury could not pay for it"),
-        (result.limit_blocked, "the limit on that unit type for this turn had already been reached"),
-        (result.incompatible, f"the people of {province_name} cannot field that kind of unit"),
-        (result.treat_blocked, f"the owner of {province_name} has not granted permission to recruit there"),
-        (result.province_locked, f"no further units could be recruited in {province_name} this turn"),
-        (result.elven_slot_required, "that unit can only take the place of an elven Elephants, Light or Heavy Cavalry slot"),
+        (lambda r: [*r.non_native_type_not_owned, *r.incompatible], "{who} could find no soldiers in {where} for the requested {type} troops."),
+        (lambda r: r.limit_blocked, "{who} could not recruit more {type} in {where} because the provincial maximum had already been recruited."),
+        (lambda r: r.gold_blocked, "{who} couldn't recruit {type} in {where} because there wasn't enough gold."),
+        (lambda r: r.territory_blocked, "{who} could not recruit {type} in {where} because {king} does not own that province, and mercenaries weren't available."),
+        (lambda r: r.world_cap_blocked, "{who} could not recruit {type} in {where} because there were no men to spare from the fields and guilds (worldwide, 250 armies are in service)!"),
+        (lambda r: r.treat_blocked, "{who} could not recruit {type} in {where} because the owner of the province had not issued a Treat order allowing it."),
+        (lambda r: r.province_locked, "{who} could not recruit {type} in {where} because no further units could be recruited there this turn."),
+        (lambda r: r.elven_slot_required, "{who} could not recruit {type} in {where} because that unit can only take the place of an elven Elephants, Light or Heavy Cavalry slot."),
     ]
 
 
@@ -8649,7 +8708,8 @@ def render_skeletal_army_dug_grave(army_type_name: str, rng: random.Random) -> s
     """Renders ``_ADig``'s sentence for a Skeletal Army left uncommanded
     or handed to anyone but an Undead King (Phase 647)."""
 
-    return render(ADIG_TEMPLATE, {"=": army_type_name}, rng=rng)
+    text = render(ADIG_TEMPLATE, {"=": army_type_name}, rng=rng)
+    return text[:1].upper() + text[1:]  # "the 108th Skeletal Bowmen dug graves ..." opens the sentence
 
 
 def describe_leave(
@@ -8679,6 +8739,9 @@ def describe_leave(
     lines: list[str] = []
     province_name = _province_label(state, province.coord)
     is_sea = province.effective_terrain() is Terrain.SEA
+    # "dropped off the 108th Skeletal Bowmen, the 109th ... in Plumwood": one sentence for the units that went to the same
+    # commander (the real reports list them).
+    by_commander: dict[str, list[int]] = {}
     for army_id in result.succeeded:
         army = state.armies.get(army_id)
         if army is None:
@@ -8686,12 +8749,15 @@ def describe_leave(
         commander_name = _leader_name(state, army.commanded_by)
         if commander_name is None:
             commander_name = _unled_army_commander_name(province)
-        army_type_name = ARMY_TYPE_DESIGNATION[army.army_type]
+        by_commander.setdefault(commander_name, []).append(army_id)
+    for commander_name, army_ids in by_commander.items():
         lines.append(
-            render_leave_unit(leader_name, province_name, army_type_name, commander_name, rng, is_sea=is_sea)
+            render_leave_unit(
+                leader_name, province_name, _list_of(_army_labels(state, army_ids)), commander_name, rng, is_sea=is_sea
+            )
         )
-    for _army_id, army_type in result.skeletal_army_lost:
-        lines.append(render_skeletal_army_dug_grave(ARMY_TYPE_DESIGNATION[army_type], rng))
+    for army_id, army_type in result.skeletal_army_lost:
+        lines.append(render_skeletal_army_dug_grave(_army_label(army_id, army_type, skeletal=True), rng))
     return lines
 
 
@@ -8733,14 +8799,11 @@ def describe_pick_up(
 
     lines: list[str] = []
     province_name = _province_label(state, province.coord)
-    for army_id in result.succeeded:
-        army = state.armies.get(army_id)
-        if army is None:
-            continue
-        is_sea = army.army_type is ArmyType.FLEET
-        lines.append(
-            render_pickup_unit(leader_name, province_name, ARMY_TYPE_DESIGNATION[army.army_type], rng, is_sea=is_sea)
-        )
+    armies = [state.armies[army_id] for army_id in result.succeeded if army_id in state.armies]
+    if armies:
+        is_sea = all(army.army_type is ArmyType.FLEET for army in armies)
+        names = _army_labels(state, [army.army_id for army in armies])
+        lines.append(render_pickup_unit(leader_name, province_name, _list_of(names), rng, is_sea=is_sea))
     return lines
 
 
@@ -8766,18 +8829,16 @@ def describe_disband(
     """
 
     lines: list[str] = []
-    for army_id in result.succeeded:
-        army = state.armies.get(army_id)
-        if army is None:
-            continue
-        lines.append(render_disband_unit(leader_name, ARMY_TYPE_DESIGNATION[army.army_type], rng))
-    for _army_id, army_type in result.skeletal_army_lost:
-        lines.append(render_skeletal_army_dug_grave(ARMY_TYPE_DESIGNATION[army_type], rng))
+    disbanded = _army_labels(state, [army_id for army_id in result.succeeded])
+    if disbanded:
+        lines.append(render_disband_unit(leader_name, _list_of(disbanded), rng))
+    for army_id, army_type in result.skeletal_army_lost:
+        lines.append(render_skeletal_army_dug_grave(_army_label(army_id, army_type, skeletal=True), rng))
     # Project-original reasons for a request that could not be carried out (no sourced template), so
     # a Disband order that did nothing no longer vanishes silently from the report.
     for army_id, reason in result.skipped_reasons.items():
         army = state.armies.get(army_id)
-        designation = ARMY_TYPE_DESIGNATION[army.army_type] if army is not None else f"army #{army_id}"
+        designation = _army_label(army.army_id, army.army_type, skeletal=army.is_skeletal) if army is not None else f"army #{army_id}"
         lines.append(f"{leader_name} could not disband {designation}: {reason}.")
     return lines
 
@@ -10765,12 +10826,17 @@ def describe_turn_results(
                 if entry.result.teacher_leader_id is not None
                 else None
             )
+            practice_start = len(lines)
             lines.extend(
                 describe_practice(
                     entry.result, character_name=caster_name, ability_name=ability_name, teacher_name=teacher_name,
                     possessive=_possessive_for(state, entry.leader_id), rng=rng,
                 )
             )
+            if entry.alternate and len(lines) > practice_start:
+                # The Practice the computer gave instead of an order that could not be carried out ([2.2]): "..., and
+                # mercenaries weren't available.  So, Marlboro worked hard on his Navigation but was thwarted."
+                lines[practice_start] = "So, " + lines[practice_start]
             # Phase 772: the Sage device-discovery roll is independent of
             # the skill-rise outcome just narrated above -- can
             # co-occur with any of `describe_practice()`'s own branches.
@@ -11462,7 +11528,7 @@ def describe_turn_results(
             if province is None:
                 continue
             lines.extend(
-                describe_recruit(entry.result, state, recruiter_name=caster_name, province=province, rng=rng)
+                describe_recruit(entry.result, state, recruiter_name=caster_name, province=province, rng=rng, recruiter_kingdom_id=_kingdom_of_leader(state, entry.leader_id))
             )
             continue
         elif entry.action is ActionCode.LEAVE and isinstance(entry.result, ArmyListExecutionResult):
@@ -15282,6 +15348,11 @@ def describe_diplomacy_change_notices(
             continue
         lines.append(template.format(name=_kingdom_display_name(state, other_kingdom_id)))
     return lines
+
+
+def _kingdom_of_leader(state: GameState, leader_id: int) -> int | None:
+    leader = state.leaders.get(leader_id) or state.dead_leaders.get(leader_id)
+    return leader.kingdom_id if leader is not None else None
 
 
 def _plain_king_name(state: GameState, kingdom_id: int) -> str:
@@ -20320,7 +20391,7 @@ def record_recruit_world_events(
         name = _gir_name(state, entry.leader_id, announced)
         if province is None or name is None:
             continue
-        lines = describe_recruit(entry.result, state, recruiter_name=name, province=province, rng=rng)
+        lines = describe_recruit(entry.result, state, recruiter_name=name, province=province, rng=rng, include_refusals=False)
         if lines:
             state.record_world_event(
                 coord, [_season_phrase_for_phase_label(entry.phase_label) + lines[0], *lines[1:]], phase=entry.phase_label
