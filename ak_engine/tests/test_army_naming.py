@@ -18,11 +18,16 @@ def test_ordinal_suffix_1_2_3_4():
     assert ordinal_suffix(4) == "4th"
 
 
-def test_ordinal_suffix_has_no_11_12_13_exception():
-    # Real host-engine (non-Moderator) Make_Des quirk -- see module docstring.
-    assert ordinal_suffix(11) == "11st"
-    assert ordinal_suffix(12) == "12nd"
-    assert ordinal_suffix(13) == "13rd"
+def test_ordinal_suffix_has_the_11_12_13_exception():
+    # The real reports (SE3, 119 names ending in 11/12/13): "13th Garrison", "212th Camel Corps", "311th Legion".
+    assert ordinal_suffix(11) == "11th"
+    assert ordinal_suffix(12) == "12th"
+    assert ordinal_suffix(13) == "13th"
+    assert ordinal_suffix(111) == "111th"
+    assert ordinal_suffix(212) == "212th"
+    assert ordinal_suffix(313) == "313th"
+    assert ordinal_suffix(21) == "21st" and ordinal_suffix(22) == "22nd" and ordinal_suffix(23) == "23rd"
+    assert ordinal_suffix(101) == "101st" and ordinal_suffix(1012) == "1012th"
 
 
 def test_make_army_name_matches_rulebook_example_bowmen():
