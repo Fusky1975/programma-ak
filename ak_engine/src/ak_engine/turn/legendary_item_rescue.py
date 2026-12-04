@@ -1,7 +1,9 @@
-"""What becomes of the legendary items of a hero who dies to a monster.
+"""What becomes of the legendary items of a hero who dies to a wandering monster.
 
-A monster that kills a hero (a wandering one, or a feature's guardian) has no use for what he carried
-and is not a leader who could loot it. A minor magic item may be lost with its owner, but one of the
+A wandering monster that kills a hero has no use for what he carried, is not a leader who could loot it, and
+vanishes from the game even when it wins -- so what the hero carried would vanish with it. (User ruling
+2026-12-04: this holds for wandering monsters only; the guardian of a feature stays in its lair, and a hero
+who falls to a guardian is not covered. Between two heroes the winner simply takes everything.) A minor magic item may be lost with its owner, but one of the
 ten legendary items worth a share of the final 10% merit pool (``turn/merit_points.py
 LEGENDARY_ITEM_BONUS_TREASURES``: Excalibur, the Horn of Neptune, the Holy Sword...) must not leave the
 game. User ruling (2026-11-25):
