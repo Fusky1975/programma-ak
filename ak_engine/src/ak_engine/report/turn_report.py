@@ -14870,7 +14870,6 @@ def _describe_search_lines(
         else:
             lines.append(render_mortally_wounded(character_name, rng, is_sea=is_sea))
             lines.append(render_character_death(character_name, rng))
-        lines.extend(describe_rescued_items(result.rescued_items, state, character_name, rng))
 
     # Phase 672/673: the guardian's own pacification, if this encounter
     # triggered one -- real, sourced `SAY.PAS` text as of Phase 673, see
