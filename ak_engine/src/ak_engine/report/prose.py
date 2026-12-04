@@ -163,8 +163,10 @@ documents but this module doesn't implement yet**:
 from __future__ import annotations
 
 import random
+import re
 from collections.abc import Sequence
 
+_DOUBLED_THE = re.compile(r"\b([Tt]he) the\b")
 _STOP_CHARACTERS = frozenset(" {},.!?")
 _VOWELS = frozenset("aeiouAEIOU")
 _SUPPORTED_CHOICE_MARKERS = frozenset({"R", "S", "F"})
@@ -378,4 +380,5 @@ def render(
     s = _resolve_list_insertion(s, lists or {})
     s = _substitute_placeholders(s, values or {})
     s = _resolve_indefinite_articles(s)
-    return s
+    # A name that already carries its article ("the Daedalus Sea") dropped into a template that adds one ("entered the &").
+    return _DOUBLED_THE.sub(r"\1", s)

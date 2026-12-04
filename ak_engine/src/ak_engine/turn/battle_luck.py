@@ -249,7 +249,7 @@ CLUCK2_TEMPLATE: dict[int, str] = {
     30: '^A captain/Rofficer of = noticed/Rperceived ^A gap/Ropening in the enemy lines which had opened/Rappeared when they moved_around/Rskirted a large/Rwide rock outcropping/Rformation.{By }charging into the gap, = gained a considerable advantage.',
     31: 'the leader/Rcommander of = engaged his opposite number in single/Rpersonal combat.{After a prolonged/Rhard-fought duel, }he unhorsed/Sdisarmed him{ and buried his spear/Rsword in his heart/Rbrain}, and = exultantly/Rjubilantly charged ahead.',
     32: "= sprayed_oil/Rsquirted_tallow on their enemy's weapons/Sdecks to make them slip_off/Ralmost_impossible_to_handle.",
-    33: 'the supreme_commander/Rarmy_general appeared/Rcondescended to personally/Ractually lead/Rride_with {the troops/Ssquadrons of }= at/Rin the front{ lines}, inspiring/Rrallying them to a {truly }surpassing/Rexcellent effort/Rperformance.',
+    33: 'the supreme_commander/Rarmy_general appeared/Rcondescended to personally/Ractually lead/Rride_with {the troops/Ssquadrons of }= at/Rin the front{ lines}, inspiring/Rrallying them to ^A {truly }surpassing/Rexcellent effort/Rperformance.',
     34: '= had coated/Rtreated their weapons/Rswords with a poison extracted_from_a_rare_local_plant/Rbought_from_a_shadowy_master-assassin.this gave/Rbestowed_upon = a definite_advantage/Rbig_edge.',
     35: "= used wide-headed/Rscythed arrows/Rcatapult_missiles to cut_down/Rslash_apart the enemy's catapult_engines/Srigging.",
     36: 'the commander of = had_infiltrated/Rsneaked a {hemp-smoking, }fanatical{ly religous} assassin behind enemy lines.he killed/Rmurdered the opposing {regimental }commander in a {frenzied }{headlong }rush, then was_himself_killed/Rcommitted_suicide.',
@@ -523,7 +523,8 @@ def render_cluck_event(index: int, army_name: str, rng: random.Random, *, second
     """
 
     template = CLUCK2_TEMPLATE if secondary else CLUCK_TEMPLATE
-    return render(template[index], {"=": army_name}, rng=rng)
+    # ``>`` is the possessive of the (anonymous) commander the sentence talks about: the real reports read "picked up his pike".
+    return render(template[index], {"=": army_name, ">": "his"}, rng=rng)
 
 
 def column_narration_eligible(attacker_strength: float, defender_strength: float) -> bool:

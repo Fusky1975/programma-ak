@@ -7843,8 +7843,8 @@ def test_render_guardian_poses_riddle_resolves_the_ctrl_a_marker():
         'the Sphinx poses a riddle: "\'I am a monster, strange and alien.A band '
         "of hunters follows behind me looking for the tracks made by my feet."
         "They desire greatly to put me to an end, yet they seek no meat, only "
-        "knowledge.i inhabit the darkest places, and if I pass from the shadows "
-        "into the bright light my soul quickly slips away.What am I?'"
+        "knowledge.I inhabit the darkest places, and if I pass from the shadows "
+        "into the bright light my soul quickly slips away.What am I?'\""
     )
 
 
@@ -7858,7 +7858,7 @@ def test_render_guardian_poses_riddle_leaves_plain_entries_untouched():
     # QUEST_RA_BRIDGE/MAN carry no CTRL-byte markers at all -- the
     # sourced text passes straight through, verbatim.
     assert render_guardian_poses_riddle("the Troll", Treasure.QUEST_RA_BRIDGE) == (
-        f"the Troll poses a riddle: {QUEST_RIDDLE_TEXT[Treasure.QUEST_RA_BRIDGE]}"
+        f"the Troll poses a riddle: {QUEST_RIDDLE_TEXT[Treasure.QUEST_RA_BRIDGE]}\""
     )
 
 

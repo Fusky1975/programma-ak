@@ -4074,7 +4074,7 @@ def describe_battle(
 # Feature. See the module docstring's Phase 96 addendum for the header
 # (20 choices, 1 line each) vs. the file's real 21 content lines.
 _MAGFEAT_NOTHING_TEMPLATE = "< saw nothing special while scouting out the &."
-_MAGFEAT_FOUND_TEMPLATE = "While scouting the &, < saw a $\\ which seemed to be of a magical nature."
+_MAGFEAT_FOUND_TEMPLATE = "While scouting the &, < saw ^A $\\ which seemed to be of a magical nature."
 _MAGFEAT_ITSELF_TEMPLATE = (
     "While scouting the &, < noticed that the & itself seems to be imbued with magical qualities."
 )
@@ -5654,6 +5654,8 @@ def describe_cast(
     Tornado from the identical shared Pascal label).
     """
 
+    if result.request.spell not in SPELL_NAME:
+        return None  # ``NOSPELL`` (or a raw number no spell has): a malformed order -- nothing sensible to tell, and never a crash
     if not result.applied:
         # 2026-11-19 bug fix, user-confirmed: the one real, sourced
         # exception to this function's own "every rejection reason is
@@ -7100,7 +7102,7 @@ _GMSTEAL_TEMPLATES: list[str] = [
     "in and stole/Rsecured the ^L\\.",
     "like walking on ^A razor's_edge/Rtightrope, < {carefully/Rslowly "
     "}curled/Rslipped > fingers around the ^L\\.",
-    "< grabbed/Rgrasped the ^L\\, > {> narrow }eyes glittering/Rshining "
+    "< grabbed/Rgrasped the ^L\\, > {narrow }eyes glittering/Rshining "
     "with {uncontrolled/Rnaked }avarice/Rgreed.",
 ]
 
@@ -10249,6 +10251,13 @@ def _trail_army_name(state: GameState, army: ArmyState) -> str:
     kingdom = state.kingdoms.get(army.kingdom_id) if army.kingdom_id is not None else None
     race = MONSTROUS_ARMY_RACE.get(army.army_type, kingdom.race if kingdom is not None else Race.HUMAN)
     return make_army_name(army.army_id, army.army_type, race)
+
+
+def _with_the(name: str) -> str:
+    """``"the Sixth Sea"`` stays as it is, ``"Cave"`` becomes ``"the Cave"``: a name that already carries its article
+    (the sea provinces' own) must not get a second one."""
+
+    return name if name.lower().startswith("the ") else f"the {name}"
 
 
 def _province_label(state: GameState, coord: HexCoord) -> str:
@@ -13557,7 +13566,7 @@ QUEST_RIDDLE_ANSWER_TEXT: dict[Treasure, str] = {
 _CTRL_A_MARKER = "⟦CTRL-A:a/an⟧ "
 
 
-def _resolve_ctrl_a_markers(text: str) -> str:
+def _resolve_ctrl_a_markers(text: str, *, defer: bool = False) -> str:
     """Resolves ``RIDDLE.X2``'s own ``⟦CTRL-A:a/an⟧`` "a"-vs-"an" pronoun
     marker for ``render_guardian_poses_riddle()``'s own one call site --
     a plain, deterministic English grammar rule (vowel-initial word ->
@@ -13569,6 +13578,10 @@ def _resolve_ctrl_a_markers(text: str) -> str:
     ``QUEST_RIDDLE_TEXT``'s own 7 entries alone.
     """
 
+    if defer:
+        # A text that is rendered afterwards (its "/R" choices not made yet): ``render()`` resolves ``^A`` last, once the
+        # word that follows is known ("a terrible/Rexcruciating pain" must not become "a excruciating pain").
+        return text.replace(_CTRL_A_MARKER, "^A ")
     pieces = text.split(_CTRL_A_MARKER)
     resolved = pieces[0]
     for piece in pieces[1:]:
@@ -13625,6 +13638,9 @@ def render_guardian_poses_riddle(monster_name: str, riddle: Treasure) -> str:
     while "  " in text:
         text = text.replace("  ", " ")
     text = _resolve_ctrl_a_markers(text.strip())
+    text = re.sub(r"(?<=[.!?])i(?= )", "I", text)  # "...only knowledge.i inhabit the darkest places"
+    if text.count('"') % 2:
+        text += '"'  # RIDDLE.X2 opens the quotation and never closes it
     return f"{monster_name} poses a riddle: {text}"
 
 
@@ -13689,6 +13705,8 @@ def render_guardian_proposes_quest_location(monster_name: str, quest_location: T
 
     text = QUEST_VISIT_TEXT[quest_location].replace(_CTRL_X_MARKER, province_name if province_name is not None else _CTRL_X_PLACEHOLDER)
     text = _resolve_ctrl_a_markers(text)
+    # SAPPHIRE RING: "[1 slipped ] ring off a finger" -- the monster and its possessive.
+    text = text.replace("[1", monster_name).replace(" ] ", " its ")
     return f"{monster_name} proposes a quest: {text}"
 
 
@@ -13699,7 +13717,7 @@ def render_quest_visit_done(
     Cosmic Snowball into the volcano, cast the Sapphire Ring into the lake, tossed the Lucky Penny into the well, wrote
     down the strange gods, charmed a mermaid with the amulet. ``<`` the hero, ``@`` the province, ``>`` his possessive."""
 
-    text = _resolve_ctrl_a_markers(QUEST_VISIT_FULFILLED_TEXT[quest_item])
+    text = _resolve_ctrl_a_markers(QUEST_VISIT_FULFILLED_TEXT[quest_item], defer=True)
     rendered = render(text, {"<": character_name, "@": province_name, ">": possessive}, rng=rng).strip()
     rendered = re.sub(r'([.!?]"?)(?=[A-Za-z(])', r"\1 ", rendered)
     rendered = _tidy_sentences(rendered)
@@ -13935,7 +13953,7 @@ _FRUMOR_ITEM_TEMPLATES: list[str] = [
     "< heard a rumor telling of a{ perilous} feature in  $#{ previously unknown to us},  the § is reputed to "
     "contain the \\.",
     "{while }talking/Rspeaking to some {friendly }locals/Rfarmers, < heard a rumor about  & in  $#. "
-    "They/Rsome say/Rmaintain that the § holds the \\.",
+    "They/RSome say/Rmaintain that the § holds the \\.",
 ]
 
 
@@ -14307,7 +14325,7 @@ def render_guardian_quest_fulfilled(
     for source in (MONSTER_TALK_FULFILL_TEXT[reply], MONSTER_TALK_ACCEPT_TEXT[reply]):
         if not source:
             continue
-        text = _resolve_ctrl_a_markers(source).replace("⟦CTRL-K:king-title⟧", king_name)
+        text = _resolve_ctrl_a_markers(source, defer=True).replace("⟦CTRL-K:king-title⟧", king_name)
         if target_name is not None:
             text = text.replace("⟦CTRL-C:quest-character⟧", target_name)
         if required_name is not None:
@@ -14378,7 +14396,7 @@ def render_guardian_talk_offer(
     sourced pronoun/place/item markers resolved from real data.
     """
 
-    text = _resolve_ctrl_a_markers(MONSTER_TALK_OFFER_TEXT[reply])
+    text = _resolve_ctrl_a_markers(MONSTER_TALK_OFFER_TEXT[reply], defer=True)
     if target_name is not None:
         text = text.replace("⟦CTRL-C:quest-character⟧", target_name)
     if required_name is not None:
@@ -14401,6 +14419,7 @@ def render_guardian_talk_offer(
     offer = render(text, values, rng=rng).strip()
     # The sourced text runs sentences together ("...provinces.Explore").
     offer = re.sub(r'([.!?]"?)(?=[A-Za-z(])', r"\1 ", offer)
+    offer = _tidy_sentences(offer)  # "...plan.he will be thrust" -> "...plan. He will be thrust"
     offer = offer[0].upper() + offer[1:]
     return [f"{character_name} spoke with {monster_name}.", offer]
 
@@ -14421,7 +14440,8 @@ def render_monster_fled(monster_name: str, opponent_name: str, rng: random.Rando
 
     variant = pick_variant(_FLED_TEMPLATES, rng)
     values = {"<": monster_name, "<2": "it", ">": "its", "[": opponent_name, "[1": opponent_name}
-    return render(variant, values, rng=rng)
+    text = render(variant, values, rng=rng)
+    return text[:1].upper() + text[1:]  # "the Bigfoot fled ..." opens a sentence
 
 
 def describe_search(
@@ -14591,7 +14611,7 @@ def _describe_search_lines(
         if result.reason == "refused to face the guardian":
             # Project-original (no sourced template): a Cautious/Cowardly searcher declined the order.
             guardian = MONSTER_NAMES.get(result.guardian_monster, "guardian") if result.guardian_monster is not None else "guardian"
-            return [f"{character_name} lost heart and would not face the {guardian} of the {feature_name}."]
+            return [f"{character_name} lost heart and would not face the {guardian} of {_with_the(feature_name)}."]
         return []
 
     if result.scouted_dead_guardian_feature:
@@ -21093,6 +21113,42 @@ def _reflexive_possessive(sentence: str, name: str, pronoun: str) -> str:
 
 
 _FIRST_PERSON_OBJECT_WORDS = "to|with|by|of|at|in|on|for|from|into|and|but|or|the|a|an|as|than|before|after"
+_NOT_A_VERB = frozenset({"was", "has", "is", "does", "thus", "as", "this", "his", "its", "us", "yes", "always", "perhaps", "pass", "miss", "guess"})
+_AND_VERBS = frozenset({"returns", "kills", "finds", "comes", "brings", "takes", "slays", "undertakes", "fulfills", "goes", "reaches"})
+
+
+def _third_to_first_person_verb(word: str) -> str:
+    if word.endswith("ies"):
+        return word[:-3] + "y"
+    if word.endswith(("ches", "shes", "xes", "sses", "oes")):
+        return word[:-2]
+    return word[:-1]
+
+
+def _first_person_verbs(sentence: str) -> str:
+    """"I leads" -> "I lead", "if I finds and kills X and returns" -> "if I find and kill X and return": the writer's
+    name has just become "I", and a template's third-person verb ("<name> estimates") has to agree with it."""
+
+    def one(match: re.Match) -> str:
+        word = match.group(2)
+        if word in _NOT_A_VERB or word.endswith("ss") or len(word) < 4:
+            return match.group(0)
+        converted = _third_to_first_person_verb(word)
+        # "... and kills ... and returns": the verbs that share the subject agree too.
+        tail = re.sub(
+            r"(\band )(\w+s)\b",
+            lambda m: m.group(1) + (_third_to_first_person_verb(m.group(2)) if m.group(2) in _AND_VERBS else m.group(2)),
+            match.group(3),
+        )
+        return f"{match.group(1)}{converted}{tail}"
+
+    return re.sub(r"(\bI )(\w+s)\b([^.!?]*)", one, sentence)
+
+
+_WRITER_POSSESSIVE = re.compile(
+    r"(\bI\b[^.!?\"]*?)\b(?:his|her|its|their) "
+    r"((?:vaunted |fearsome |hated |feared )?(?:nemesis|enemy|foe)\b|courage\b|wits\b|weapon\b|will\b|strength\b|aim\b|(?:unseemly|tragic) end\b)"
+)
 _FIRST_PERSON_VERBS = ((re.compile(r"\bI has\b"), "I have"), (re.compile(r"\bI is\b"), "I am"), (re.compile(r"\bI does\b"), "I do"), (re.compile(r"\bI doesn't\b"), "I don't"))
 
 
@@ -21119,7 +21175,12 @@ def _to_first_person(sentence: str, name: str, units: Iterable[str] = ()) -> str
         lambda m: m.group(1) + "I" + re.sub(r"\b(?:his|her|their)\b", "my", m.group(2)),
         sentence,
     )
-    sentence = re.sub(rf"(?<![\w-]){escaped}'s(?![\w-])", "my", sentence)
+    # "Kahn's forces took Rejaf" at the start of a sentence becomes "My forces took Rejaf", not "my forces".
+    sentence = re.sub(
+        rf"(^|[.!?][\"')]?\s+)?(?<![\w-]){escaped}'s(?![\w-])",
+        lambda m: f"{m.group(1) or ''}{'My' if m.group(1) is not None or m.start() == 0 else 'my'}",
+        sentence,
+    )
     sentence = re.sub(
         rf"(^|[.!?]  |, |; | and | but | or | while | as | when | if | that | then | because | after | before | for | so ){standalone}(?= (?!(?:{_FIRST_PERSON_OBJECT_WORDS})\b)[a-z])",
         lambda m: m.group(1) + "I",
@@ -21129,6 +21190,12 @@ def _to_first_person(sentence: str, name: str, units: Iterable[str] = ()) -> str
     sentence = re.sub(r"\bhimself\b|\bherself\b", "myself", sentence)
     for pattern, replacement in _FIRST_PERSON_VERBS:
         sentence = pattern.sub(replacement, sentence)
+    sentence = _first_person_verbs(sentence)
+    # The pronoun of a template's ``>`` ("gathered her courage", "met her tragic end") is the writer's own: "my" in his letter.
+    while True:
+        sentence, replaced = _WRITER_POSSESSIVE.subn(r"\1my \2", sentence)
+        if not replaced:
+            break
     for token, unit in masked.items():
         sentence = sentence.replace(token, unit)
     return sentence

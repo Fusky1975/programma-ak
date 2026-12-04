@@ -879,7 +879,7 @@ def sync_advanced_abilities_with_bonuses(state: GameState) -> None:
             stored = leader.skills.pair_for_ability(ability)[0]
             effective = 0 if leader.is_comatose else effective_skill_level(state, leader, ability)
             if isinstance(abilities, AdvancedAbilities):
-                for talent, level in sorted(abilities.__dict__.get("bonus_slots", ())):
+                for talent, level in sorted(abilities.__dict__.get("bonus_slots", ()), key=lambda slot: (slot[0].value, slot[1])):
                     if talent is ability and level > max(effective, stored):
                         abilities.revoke(talent, level)
             if leader.is_comatose or stored >= MAX_SKILL_LEVEL:
