@@ -123,3 +123,70 @@ def test_mercenaries_hired_after_the_people_could_not_field_the_type_are_told_in
 
     assert lines[0] == "Marlboro could find no soldiers in Chirfa for the requested Warg Riders troops."
     assert lines[1].startswith("Marlboro recruited a") and "183rd Warg Riders" in lines[1]
+
+
+# -- the same alternative order after a Move that cannot be carried out, and the promotion sentence --
+
+
+def _move_plan(target: HexCoord) -> Leader:
+    from ak_engine.turn.hex_numbering import encode_hex_number
+
+    phase = PlanPhase("P0", ActionCode.LMOVE, encode_hex_number(target, 18), [0])
+    return Leader(1, "Marlboro", ActionPlan(1, [PlanSegment(0, 0, (), {"P0": phase})]))
+
+
+def test_a_move_the_army_cannot_make_for_want_of_transport_becomes_a_practice():
+    state = _state()
+    far = HexCoord(4, 2)
+    state.add_province(ProvinceState(far, Terrain.SEA, Race.HUMAN, owner_kingdom_id=None, name="the Wide Sea"))
+    state.add_army(ArmyState(50, 1, ArmyType.BOWMEN, Quality.AVERAGE, HERE, commanded_by=1, movement_points=3))
+
+    results = run_leader_plan(_move_plan(far), state, 1, board_width=18, rng=random.Random(2))
+
+    assert results[0].action is ActionCode.LMOVE and results[0].error is not None
+    assert results[1].action is ActionCode.PRACTICE and results[1].alternate in ("So,", "Instead,")
+    lines = describe_turn_results(results, state, random.Random(1), ability_names={a: a.name.title() for a in Ability})
+    assert any(line.startswith(("So, Marlboro", "Instead, Marlboro")) for line in lines), lines
+
+
+def test_a_legal_move_has_no_alternative_order():
+    state = _state()
+    near = HexCoord(3, 3)
+    state.add_province(ProvinceState(near, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=1, name="Nearby"))
+
+    results = run_leader_plan(_move_plan(near), state, 1, board_width=18, rng=random.Random(2))
+
+    assert all(not r.alternate for r in results)
+
+
+def test_paid_green_levies_gain_a_rank_and_the_report_says_so():
+    from ak_engine.models.game_state import MaintenanceResult
+    from ak_engine.report.turn_report import describe_army_promotions
+
+    state = _state()
+    state.add_army(ArmyState(187, 1, ArmyType.BOWMEN, Quality.AVERAGE, HERE))
+    state.add_army(ArmyState(188, 1, ArmyType.GARRISON, Quality.AVERAGE, HERE))
+    state.add_army(ArmyState(189, 1, ArmyType.LEGION, Quality.GREEN, HERE))
+    result = MaintenanceResult(debited=0)
+    result.promoted_armies = {
+        187: (int(Quality.GREEN), int(Quality.AVERAGE)),
+        188: (int(Quality.GREEN), int(Quality.AVERAGE)),
+        189: (int(Quality.DEPLETED), int(Quality.GREEN)),
+    }
+
+    assert describe_army_promotions(result, state) == [
+        "The 187th Bowmen and the 188th Garrison gained experience and became Average.",
+        "The 189th Legion recovered from their losses and became Green.",
+    ]
+
+
+def test_the_end_of_turn_records_who_was_promoted():
+    from ak_engine.turn.expenses import apply_turn_maintenance
+
+    state = _state(treasury=50)
+    state.add_army(ArmyState(187, 1, ArmyType.BOWMEN, Quality.GREEN, HERE))
+
+    outcome = apply_turn_maintenance(state, random.Random(1))
+
+    assert outcome[1].promoted_armies == {187: (int(Quality.GREEN), int(Quality.AVERAGE))}
+    assert state.armies[187].quality is Quality.AVERAGE

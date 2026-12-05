@@ -401,6 +401,8 @@ class MaintenanceResult:
     deserted_army_ids: list[int] = field(default_factory=list)  # ... that walked out and became a mercenary band
     disbanded_army_ids: list[int] = field(default_factory=list)  # ... Green/Depleted: dissolved into the population
     army_names: dict[int, str] = field(default_factory=dict)  # the unpaid armies' names (some leave the state)
+    # Paid armies that gained a rank at the end of the turn ([6.1]: Depleted -> Green, Green -> Average): id -> (old, new).
+    promoted_armies: dict[int, tuple[int, int]] = field(default_factory=dict)
 
 
 @dataclass(slots=True)

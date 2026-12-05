@@ -42,5 +42,28 @@ def alternate_practice_ability(state: GameState, leader_id: int, label: str) -> 
     return stream.choice(candidates)
 
 
+def alternate_word(state: GameState, leader_id: int, label: str, action: ActionCode) -> str:
+    """The word the real reports put before the substitute Practice: always "So," after a Recruit, "Instead," or "So," after a
+    Move ("...thwarted the move.  Instead, I practiced my Tactics diligently", "...  So, I worked hard on my Archery")."""
+
+    if action is not ActionCode.LMOVE:
+        return "So,"
+    stream = random.Random(f"alternate-word:{state.game_number}:{state.turn_number}:{leader_id}:{label}")
+    return stream.choice(("Instead,", "So,"))
+
+
+def move_could_not_be_carried_out(error: Exception | None, result: object | None) -> bool:
+    """A Move the original refuses with an ILLMOVE sentence the character then practices instead of ("it is illegal to
+    move ... from one non-sea province to another", "a non-adjacent province", "had no transport", "owned by a Neutral
+    player-King"). Not the move from a contested province: that leader stays to fight for it."""
+
+    from ak_engine.turn.move_execution import TransportIllegalMoveError
+    from ak_engine.turn.movement import NonAdjacentMoveError
+
+    if error is not None:
+        return isinstance(error, (NonAdjacentMoveError, TransportIllegalMoveError))
+    return bool(getattr(result, "blocked_by_neutral_relations", False))
+
+
 def alternate_practice_phase(state: GameState, leader_id: int, label: str) -> PlanPhase:
     return PlanPhase(label=label, action=ActionCode.PRACTICE, obj=alternate_practice_ability(state, leader_id, label).value, extra=[])

@@ -391,7 +391,7 @@ from typing import Any
 from ak_engine.models.advanced_ability import AdvancedAbility
 from ak_engine.models.alignment import Alignment
 from ak_engine.models.army_type import ArmyType
-from ak_engine.turn.alternate_order import alternate_practice_phase
+from ak_engine.turn.alternate_order import alternate_practice_phase, alternate_word, move_could_not_be_carried_out
 from ak_engine.turn.sickness import apply_sickness
 from ak_engine.turn.spy_watch import note_spy_watch
 from ak_engine.turn.command_experience import (
@@ -574,9 +574,9 @@ class PhaseDispatchResult:
     action: Any
     result: Any | None
     error: Exception | None
-    # True for the Practice the computer gave the character instead of an order that could not be carried out
-    # ([2.2]; ``turn/alternate_order.py``).
-    alternate: bool = False
+    # Set (to the word the report puts in front of it: "So," or "Instead,") for the Practice the computer gave the character
+    # instead of an order that could not be carried out ([2.2]; ``turn/alternate_order.py``).
+    alternate: str | None = None
 
 
 def dispatch_phase(
@@ -1896,21 +1896,15 @@ def run_leader_plan(
                     rng=rng,
                 )
                 results.append(PhaseDispatchResult(leader.leader_id, segment_index, label, phase.action, result, None))
-                if isinstance(result, RecruitExecutionResult) and not result.carried_out and leader.leader_id in state.leaders:
-                    # [2.2]: a Recruit that recruited nothing becomes a Practice.
-                    alternate_phase = alternate_practice_phase(state, leader.leader_id, label)
-                    try:
-                        alternate_result = dispatch_phase(
-                            alternate_phase, state, kingdom_id, leader.leader_id, army_ids,
-                            board_width=board_width, explorer_skill=explorer_skill, rng=rng,
+                if (
+                    isinstance(result, RecruitExecutionResult) and not result.carried_out
+                ) or (phase.action is ActionCode.LMOVE and move_could_not_be_carried_out(None, result)):
+                    # [2.2]: an order that could not be carried out becomes a Practice.
+                    results.extend(
+                        _alternate_practice(
+                            state, kingdom_id, leader, segment_index, label, phase.action, army_ids, board_width, explorer_skill, rng
                         )
-                        results.append(
-                            PhaseDispatchResult(leader.leader_id, segment_index, label, ActionCode.PRACTICE, alternate_result, None, alternate=True)
-                        )
-                    except Exception as exc:  # noqa: BLE001 -- same broad-catch convention as the dispatch above
-                        results.append(
-                            PhaseDispatchResult(leader.leader_id, segment_index, label, ActionCode.PRACTICE, None, exc, alternate=True)
-                        )
+                    )
                 for rumor in state.rumors.values():
                     if rumor.phase_label is None and rumor.leader_id == leader.leader_id:
                         rumor.phase_label = label
@@ -1918,6 +1912,12 @@ def run_leader_plan(
                 note_quest_visits(state, leader.leader_id, label)
             except Exception as exc:  # noqa: BLE001 -- intentionally broad, see docstring
                 results.append(PhaseDispatchResult(leader.leader_id, segment_index, label, phase.action, None, exc))
+                if phase.action is ActionCode.LMOVE and move_could_not_be_carried_out(exc, None):
+                    results.extend(
+                        _alternate_practice(
+                            state, kingdom_id, leader, segment_index, label, phase.action, army_ids, board_width, explorer_skill, rng
+                        )
+                    )
                 continue
 
             # Phase 766 -- Naval Hug Coastline's own real "unboarded
@@ -1962,6 +1962,34 @@ def run_leader_plan(
                         )
                     )
     return results
+
+
+def _alternate_practice(
+    state: GameState,
+    kingdom_id: int,
+    leader: Leader,
+    segment_index: int,
+    label: str,
+    failed_action: Any,
+    army_ids: list[int] | None,
+    board_width: int | None,
+    explorer_skill: int,
+    rng: random.Random | None,
+) -> list[PhaseDispatchResult]:
+    """The Practice the computer gives a character whose order could not be carried out ([2.2], ``turn/alternate_order.py``)."""
+
+    if leader.leader_id not in state.leaders:
+        return []
+    word = alternate_word(state, leader.leader_id, label, failed_action)
+    phase = alternate_practice_phase(state, leader.leader_id, label)
+    try:
+        practice = dispatch_phase(
+            phase, state, kingdom_id, leader.leader_id, army_ids,
+            board_width=board_width, explorer_skill=explorer_skill, rng=rng,
+        )
+    except Exception as exc:  # noqa: BLE001 -- same broad-catch convention as run_leader_plan()
+        return [PhaseDispatchResult(leader.leader_id, segment_index, label, ActionCode.PRACTICE, None, exc, alternate=word)]
+    return [PhaseDispatchResult(leader.leader_id, segment_index, label, ActionCode.PRACTICE, practice, None, alternate=word)]
 
 
 def _nested_plan_triggered(action: Any, result: Any) -> bool:
