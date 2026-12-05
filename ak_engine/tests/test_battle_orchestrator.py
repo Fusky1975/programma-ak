@@ -6572,3 +6572,13 @@ def test_a_second_hostile_group_fights_the_group_that_has_just_taken_the_provinc
             *second.report.destroyed_army_ids, *second.report.retreated_army_ids, *second.report.disbanded_army_ids,
             *second.report.mercenary_army_ids, *second.report.pursuit_destroyed_army_ids,
         )
+
+
+def test_the_battle_report_keeps_the_numbers_of_the_stay_or_retreat_decision_for_the_gm_log():
+    import random as _random
+
+    state = build_state()
+    report = fight_battle(state, attacker_kingdom_id=1, province_coord=FIELD, attacker_army_ids=[101], rng=_random.Random(3))
+
+    assert report.stay_decision_note
+    assert "retreats" in report.stay_decision_note or "stays" in report.stay_decision_note or "no stay" in report.stay_decision_note

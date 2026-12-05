@@ -262,7 +262,7 @@ from ak_engine.turn.sea_transport import (
     disembark_army,
 )
 from ak_engine.turn.search_decode import SearchTactic
-from ak_engine.turn.stay_decision import StayInputs, loser_stays
+from ak_engine.turn.stay_decision import StayInputs, loser_stays, stay_threshold
 from ak_engine.turn.sep_decode import sep_accepts_challenge, sep_is_aggressive
 from ak_engine.turn.strength import (
     PHANTASMAL_ARMIES_BONUS_PER_LEVEL,
@@ -316,6 +316,9 @@ class BattleReport:
     # The loser that regrouped and stayed to contest the province ("attacker"/"defender") instead of retreating
     # ([7.5], SAY.PAS `_LStays`); None when the loser left (or the battle was a tie).
     stayed_side: str | None = None
+    # For the GM's log: how the loser's "stay or retreat" decision came out ("the defender could stay if the winners'
+    # strength / its remaining strength is under the threshold: 17.50 / 3.50 = 5.00 vs 2.31 -> retreats").
+    stay_decision_note: str = ""
     # The defenders lost and would have stayed, but the attackers had no leader left (their commander was killed in the
     # duel with no other leader of his side there, or the Valhalla hero who led them is gone): the attackers, though
     # victorious, turned back ("The leaderless attacking armies turned back", SAY.PAS ``_LNLRet``).
@@ -3252,6 +3255,7 @@ def _loser_stays_to_fight(
     attacker_commander_leader_id: int | None,
     attacker_has_leader: bool,
     defender_retreat_plan: _RetreatPlan,
+    report: BattleReport,
 ) -> bool:
     """Does the loser regroup and contest the province instead of retreating? The original program's rule, read from
     ``AK.OVR`` -- see ``turn/stay_decision.py``. The strength a side has left is the sum of its units' strengths, the
@@ -3285,7 +3289,23 @@ def _loser_stays_to_fight(
     stay_rng = random.Random(
         f"stay:{state.turn_number}:{province_coord.x},{province_coord.y}:{round(winner_strength, 3)}:{round(loser_remaining, 3)}"
     )
-    return loser_stays(inputs, stay_rng)
+    stays = loser_stays(inputs, stay_rng)
+    # The same stream again, so the note shows the very threshold the decision used.
+    note_rng = random.Random(
+        f"stay:{state.turn_number}:{province_coord.x},{province_coord.y}:{round(winner_strength, 3)}:{round(loser_remaining, 3)}"
+    )
+    side = "attacker" if loser_is_attacker else "defender"
+    if loser_remaining <= 0:
+        report.stay_decision_note = f"the {side} has nothing left: no stay"
+    elif loser_is_attacker and not attacker_has_leader:
+        report.stay_decision_note = "the attackers have no leader: no stay"
+    else:
+        threshold = stay_threshold(inputs, note_rng)
+        report.stay_decision_note = (
+            f"the beaten {side} stays if winners' strength {winner_strength:.2f} / its remaining {loser_remaining:.2f} "
+            f"= {winner_strength / loser_remaining:.2f} is under {threshold:.2f}: {'stays' if stays else 'retreats'}"
+        )
+    return stays
 
 
 def fight_battle(
@@ -3889,6 +3909,7 @@ def fight_battle(
             attacker_commander_leader_id=duel.attacker_commander_leader_id,
             attacker_has_leader=attacker_has_leader,
             defender_retreat_plan=defender_retreat_plan,
+            report=report,
         )
         if loser_stays_in_province and not loser_is_attacker and not attacker_has_leader:
             # ``AK.OVR`` 0x7338 (``_LNLRet``): the defenders would stay, but nobody leads the attackers -- it is the

@@ -20961,3 +20961,49 @@ def test_all_orders_with_nothing_to_act_on_say_so():
     assert describe_army_order_refusals(nothing, state, "pick up", leader_name="Arthur", leader_id=1, province_name="Numenor") == [
         "Arthur found no unled armies in Numenor, so Arthur didn't execute his order to Pickup All."
     ]
+
+
+def test_turn_zero_characters_report_numbers_each_hero_with_a_hash():
+    state = _leave_state()
+    state.add_leader(LeaderState(72, 1, "Teleko", HexCoord(3, 9)))
+
+    plain = describe_characters_report(state, 1)
+    numbered = describe_characters_report(state, 1, numbered_with_hash=True)
+
+    assert any(line.startswith("Arthur (#1)") for line in numbered)
+    assert any(line.startswith("Teleko (#72)") for line in numbered)
+    assert not any("(#" in line for line in plain)
+
+
+def test_battle_tells_the_fate_of_beaten_armies_that_could_not_retreat():
+    from types import SimpleNamespace
+
+    from ak_engine.report.turn_report import _battle_disbandment_sentences
+
+    report = SimpleNamespace(mercenary_army_ids=[16, 18], disbanded_army_ids=[19])
+    names = {16: "the 16th Heavy Cavalry", 18: "the 18th Axemen", 19: "the 19th Legion"}
+
+    lines = _battle_disbandment_sentences(report, names, ScriptedRandom([0.9] * 8, choice_indices=[0] * 8))
+
+    assert lines[0].startswith("the 16th Heavy Cavalry and the 18th Axemen ") and lines[0].endswith("mercenaries.")
+    assert "retreat" in lines[0]
+    assert lines[1].startswith("the 19th Legion ") and "population." in lines[1]
+    assert _battle_disbandment_sentences(SimpleNamespace(mercenary_army_ids=[], disbanded_army_ids=[]), names, ScriptedRandom([])) == []
+
+
+def test_search_that_stole_the_treasure_tells_the_theft_and_does_not_kill_the_guardian():
+    from ak_engine.models.monster import Monster
+    from ak_engine.models.treasure import Treasure
+    from ak_engine.turn.search_execution import SearchExecutionResult
+
+    result = SearchExecutionResult(
+        accepted=True, combat_resolved=False, theft_succeeded=True, guardian_monster=Monster.ARCHER,
+        stolen_treasures=(Treasure.AMULET_ANTI_WHITE,), treasures_taken=(Treasure.AMULET_ANTI_WHITE,),
+    )
+
+    text = " ".join(
+        describe_search(result, character_name="Prova", feature_name="Impfondo", rng=ScriptedRandom([0.9] * 40, choice_indices=[0] * 40))
+    )
+
+    assert "treasure" in text.lower()
+    assert "mortal" not in text and "staggered" not in text and "sacked" not in text

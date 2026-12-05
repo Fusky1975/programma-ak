@@ -3520,6 +3520,29 @@ def _battle_retreat_sentences(
     return sentences
 
 
+# SAY.PAS ``_BMercs`` / ``_BQuit``: the beaten armies that had nowhere to retreat -- the middle-quality ones turn into
+# mercenaries, the Green and Depleted ones are paroled into the population (and leave the game).
+_BMERCS_TEMPLATE = "= were_unable_to/Rhad_no_path_of retreat and became/Rdisbanded_into mercenaries."
+_BQUIT_TEMPLATE = "= were_unable_to/Rcould_not retreat/Rescape and were paroled/Rdisbanded into the {general }population."
+
+
+def _battle_disbandment_sentences(
+    battle_report: BattleReport, names: dict[int, str], rng: random.Random
+) -> list[str]:
+    """What became of the beaten armies that could not retreat (and were not destroyed): so no unit of the battle just
+    disappears from the report."""
+
+    sentences: list[str] = []
+    for army_ids, template in (
+        (battle_report.mercenary_army_ids, _BMERCS_TEMPLATE),
+        (battle_report.disbanded_army_ids, _BQUIT_TEMPLATE),
+    ):
+        named = [names[army_id] for army_id in sorted(army_ids) if army_id in names]
+        if named:
+            sentences.append(render(template, {"=": _list_of(named)}, rng=rng))
+    return sentences
+
+
 def _dedupe_numbers(text: str) -> str:
     """A character is named with his "(#n)" once in a paragraph; the later mentions are the bare name ("Giovanna (#7)
     used magic ... Giovanna drew out her Sword", the real reports). Characters and Kings never share a number."""
@@ -4072,6 +4095,7 @@ def describe_battle(
     outcome.extend(
         _battle_retreat_sentences(state, battle_report, names, viewer_kingdom_id, rng, is_sea=is_sea)
     )
+    outcome.extend(_battle_disbandment_sentences(battle_report, names, rng))
     if outcome:
         lines.append(_BATTLE_PARAGRAPH + _battle_paragraph(outcome))
 
@@ -15031,6 +15055,14 @@ def _describe_search_lines(
     # pierced.  I sacked the treasure room of the Chimera.  I walked over to a mound of treasure and secured the Huge
     # Hoard of Gold.  I found 38 gold in the treasure of the Chimera."): its death, the sacking of its treasure room and
     # each treasure secured, before the gold.
+    # A Steal that came off ([5.5]: the thief gets away with gold or an item; the guardian is not touched): told before
+    # whatever else the plan did, the treasure (if any) secured, the gold below.
+    if result.theft_succeeded:
+        lines.append(render_treasure_theft_tense(character_name, rng))
+        for treasure in result.stolen_treasures:
+            lines.append(
+                render_treasure_secured(character_name, GOLD_HOARD_DISPLAY_NAME.get(treasure) or TREASURE_NAME[treasure], rng)
+            )
     if result.combat_resolved and result.winner == "leader" and result.feature_looted:
         if not result.monster_fled:
             if foe in _lava_pool_victims(
@@ -15040,10 +15072,11 @@ def _describe_search_lines(
             else:
                 death = render_mortally_wounded(foe, rng, is_sea=is_sea)
                 lines.append(death[:1].upper() + death[1:])
-        if result.treasures_taken:
+        killed_for = [t for t in result.treasures_taken if t not in result.stolen_treasures]
+        if killed_for:
             if not result.monster_fled:
                 lines.append(render_treasure_spoils_from_corpse(character_name, foe, rng))
-            for treasure in result.treasures_taken:
+            for treasure in killed_for:
                 lines.append(
                     render_treasure_secured(
                         character_name, GOLD_HOARD_DISPLAY_NAME.get(treasure) or TREASURE_NAME[treasure], rng
@@ -16761,7 +16794,9 @@ def _clairvoyance_watch_targets(owned: list[LeaderState]) -> set[int]:
     }
 
 
-def _characters_report_display_name(state: GameState, leader: LeaderState, *, with_id: bool = False) -> str:
+def _characters_report_display_name(
+    state: GameState, leader: LeaderState, *, with_id: bool = False, hash_sign: bool = False
+) -> str:
     """``Get_HName(ldr,14,s)`` (Phase 555/639): substitutes "Royal Heir"
     for the stored name whenever this leader is still an unfinalized
     Royal Heir (`turn/cast_execution.py is_unfinalized_royal_heir()`)
@@ -16775,7 +16810,8 @@ def _characters_report_display_name(state: GameState, leader: LeaderState, *, wi
         return name
     # ``Get_HName`` in the original: "Name (id)", the name cut short when
     # name and number would not fit in the 14-column field.
-    ident = f"({leader.leader_id})"
+    # The start-of-game (Turn 0) report writes the number with a "#", like the provinces: "Fusky (#1)".
+    ident = f"(#{leader.leader_id})" if hash_sign else f"({leader.leader_id})"
     if len(name) + 1 + len(ident) <= 14:
         return f"{name} {ident}"
     return name[: 14 - len(ident)] + ident
@@ -16984,7 +17020,9 @@ def _special_abilities_lines(leader: LeaderState, offices: list[Office]) -> list
     return lines
 
 
-def describe_characters_report(state: GameState, kingdom_id: int, *, pascal_layout: bool = False) -> list[str]:
+def describe_characters_report(
+    state: GameState, kingdom_id: int, *, pascal_layout: bool = False, numbered_with_hash: bool = False
+) -> list[str]:
     """Assembles the "CHARACTERS" section (Phase 221) -- a deliberately
     much narrower slice of `REPORTS.PAS Rep_Leaders`, one of the largest
     procedures in the available Pascal archive (`compose_letter_report()`'s
@@ -17249,7 +17287,9 @@ def describe_characters_report(state: GameState, kingdom_id: int, *, pascal_layo
         pay = leader_pay(state, leader, king)
 
         skill_row = _skill_row_with_item_ticks(state, leader)
-        display_name = _characters_report_display_name(state, leader, with_id=pascal_layout)
+        display_name = _characters_report_display_name(
+            state, leader, with_id=pascal_layout or numbered_with_hash, hash_sign=numbered_with_hash and not pascal_layout
+        )
         lines.append(
             f"{display_name:<14}{loc:>4}{alignment_label:>6}{temper_label:>6}{sex_label:>3}{race_label:>7}{pay:>3} {skill_row}"
         )
@@ -22768,7 +22808,9 @@ def compose_letter_report(
     if lines:
         lines.extend(describe_map_report(state, kingdom_id))
 
-    characters_lines = describe_characters_report(state, kingdom_id, pascal_layout=pascal_layout)
+    characters_lines = describe_characters_report(
+        state, kingdom_id, pascal_layout=pascal_layout, numbered_with_hash=include_home_province_narrative
+    )
     if characters_lines:
         _emit_section(characters_lines[0], characters_lines[1:])
 
