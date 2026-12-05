@@ -260,6 +260,24 @@ def _order_outcome_note(result: object) -> str:
     return f" (had no effect{prefix}: {body})" if body else f" (had no effect{prefix})"
 
 
+def _battle_log_notes(result: object) -> list[str]:
+    """For the GM's log: under the order that started a battle, who won and how the loser's "stay or retreat" came out, so
+    a battle that was or was not contested can be checked against the numbers."""
+
+    from ak_engine.report.turn_report import _battle_report_of
+
+    report = _battle_report_of(result)
+    if report is None or report.province_coord is None or report.battle_result is None:
+        return []
+    where = f"({report.province_coord.x * 100 + report.province_coord.y:04d})"
+    note = f"    battle at {where}: {report.battle_result.winner} won"
+    if report.stay_decision_note:
+        note += f"; {report.stay_decision_note}"
+    if report.stayed_side:
+        note += f" -> the {report.stayed_side} stayed: province contested"
+    return [note]
+
+
 def format_turn_processing_log(results: list[PhaseDispatchResult], state: GameState) -> list[str]:
     """2026-11-18 (user-requested): one line per real ``run_turn()``
     dispatch attempt (every ``PhaseDispatchResult``, in the exact order
@@ -299,6 +317,7 @@ def format_turn_processing_log(results: list[PhaseDispatchResult], state: GameSt
         if entry.error is None:
             status += _order_outcome_note(entry.result)
         lines.append(f"{kingdom_label} / {leader_label} / {entry.phase_label} / {action_label}: {status}")
+        lines.extend(_battle_log_notes(entry.result))
     return lines
 
 

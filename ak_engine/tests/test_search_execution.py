@@ -4546,9 +4546,14 @@ def test_execute_search_steal_gold_consolation_kingdomless_leader_is_a_documente
     assert state.leaders[LEADER_ID].merit_tally.successful_thefts == 1
 
 
-def test_execute_search_steal_success_loots_the_feature():
+def test_execute_search_steal_success_takes_the_treasure_but_does_not_kill_the_guardian():
+    # [5.5]: the thief "gets away with some gold or magic item(s)" -- the guardian is not fought, not killed, and the
+    # Defender merit for slain monsters is not earned (user-reported 2026-12-05: a Steal counted as a kill).
     state = _state_with_leader()
-    feature = Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER)
+    feature = Feature(
+        feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER,
+        treasure=Treasure.AMULET_ANTI_WHITE,
+    )
     state.add_feature(feature)
     request = _steal_request(1)
 
@@ -4557,9 +4562,34 @@ def test_execute_search_steal_success_loots_the_feature():
     ), patch("ak_engine.turn.search_execution.resolve_steal_monster_item_transfer", return_value=True):
         result = execute_search(state, LEADER_ID, request, random.Random(0))
 
-    assert result.winner == "leader"
-    assert result.feature_looted is True
-    assert feature.looted is True
+    assert result.winner is None
+    assert result.feature_looted is False and feature.looted is False  # the guardian lives
+    assert result.theft_succeeded is True
+    assert result.stolen_treasures == (Treasure.AMULET_ANTI_WHITE,)
+    assert [item.treasure for item in state.items_held_by(LEADER_ID)] == [Treasure.AMULET_ANTI_WHITE]
+    assert feature.treasure is None
+    merit = state.leaders[LEADER_ID].merit_tally
+    assert merit.monster_hp_defeated == 0 and merit.successful_thefts == 1
+    assert result.guardian_monster is Monster.ARCHER  # the report names it
+
+
+def test_execute_search_cast_invisibility_then_steal_keeps_the_cast_for_the_report():
+    # The spell cast before the Steal was lost: a plan that ended without a fight returned a result with no cast_events.
+    leader = _skilled_leader(Ability.ILLUSION, 5)
+    state = GameState()
+    state.add_leader(leader)
+    state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
+    request = _cast_request(1, Spell.INVISIBILITY, Maneuver.STEAL)
+
+    with patch("ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=()), patch(
+        "ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True
+    ), patch("ak_engine.turn.search_execution.resolve_steal_attempt", return_value=True), patch(
+        "ak_engine.turn.search_execution.resolve_steal_monster_item_transfer", return_value=False
+    ):
+        result = execute_search(state, LEADER_ID, request, random.Random(0))
+
+    assert result.theft_succeeded is True
+    assert [event.spell for event in result.cast_events] == [Spell.INVISIBILITY]
 
 
 def test_execute_search_steal_success_credits_the_thief_prince_merit_tally():

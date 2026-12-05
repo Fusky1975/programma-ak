@@ -1011,6 +1011,10 @@ class SearchExecutionResult:
     # Every treasure the Search took from the feature (a magic item or a Hoard of Gold), for the report's "secured the
     # Flaming Scimitar" (real SE3 reports).
     treasures_taken: tuple[Treasure, ...] = ()
+    # What a successful Steal got away with ([5.5]: "gold or magic item(s)"): the guardian is NOT killed by it. The treasures
+    # taken that way (also in ``treasures_taken``) and whether the theft only paid gold.
+    stolen_treasures: tuple[Treasure, ...] = ()
+    theft_succeeded: bool = False
     leader_killed: bool = False
     fled: bool = False
     # 2026-11-24 -- [3.3]: "You can Search a feature to Scout it even after you've killed the monster": a
@@ -2206,6 +2210,8 @@ GOLD_HOARD_PAYOUT: dict[Treasure, tuple[int, int]] = {
 
 # The treasures ``_grant_search_treasure()`` hands over while one Search runs (set by ``_resolve_search_encounter()``).
 _TREASURES_TAKEN: ContextVar[list[Treasure] | None] = ContextVar("search_treasures_taken", default=None)
+# The part of those taken by a Steal (the guardian lives on): see ``_resolve_steal()``.
+_TREASURES_STOLEN: ContextVar[list[Treasure] | None] = ContextVar("search_treasures_stolen", default=None)
 
 
 def _grant_search_treasure(
@@ -2273,13 +2279,22 @@ def _resolve_search_encounter(
     gold_log: list[int] = []
     quest_log: list[tuple[QuestNote, MonsterTalkReply]] = []
     taken: list[Treasure] = []
+    stolen: list[Treasure] = []
     token = _TREASURES_TAKEN.set(taken)
+    stolen_token = _TREASURES_STOLEN.set(stolen)
     try:
         result = _resolve_search_encounter_body(state, leader_id, request, rng, gold_log, quest_log)
     finally:
         _TREASURES_TAKEN.reset(token)
+        _TREASURES_STOLEN.reset(stolen_token)
     result.gold_found = sum(gold_log)
     result.treasures_taken = tuple(taken)
+    result.stolen_treasures = tuple(stolen)
+    if result.guardian_monster is None:
+        # The report names the guardian ("the Giant Scorpion"), whatever way the encounter ended.
+        searched = state.features.get(request.feature_id)
+        if searched is not None:
+            result.guardian_monster = searched.guardian_monster
     if quest_log:
         result.quest_notes = tuple(note for note, _ in quest_log)
         result.quest_reply = quest_log[-1][1]
@@ -3816,6 +3831,7 @@ def _resolve_search_encounter_body(
                 return outcome
 
     combat_attempted = False
+    theft_succeeded = False
     fire_arrow_resolved = False
     fire_arrow_shots: tuple[FireArrowShot, ...] = ()
     # Phase 415: accumulates across every round actually fought at melee
@@ -4226,7 +4242,7 @@ def _resolve_search_encounter_body(
         stays scoped to a real combat win, unchanged.
         """
 
-        nonlocal combat_attempted
+        nonlocal combat_attempted, theft_succeeded
         level = effective_skill_level(state, leader, Ability.THIEF)
         has_thief_mastery = bool(leader.advanced_abilities & STEAL_THIEF_MASTERY_ABILITIES)
         has_enhanced_invisibility = AdvancedAbility.ENHANCED_INVISIBILITY in leader.advanced_abilities
@@ -4248,6 +4264,7 @@ def _resolve_search_encounter_body(
             # identically regardless of whether the item-transfer roll
             # below passes or fails (see this function's own docstring).
             leader.merit_tally.successful_thefts += 1
+            theft_succeeded = True
             # Phase 457: the same real Add_Experience credit (base 15,
             # AKGEN_reverse_engineering_report (2).md SS3.3's own Thief
             # row) turn/challenge_execution.py _apply_successful_theft()
@@ -4255,12 +4272,23 @@ def _resolve_search_encounter_body(
             # that function's own Phase 457 addendum for why this and
             # that are the two real "qualifying theft event" triggers.
             add_experience(leader, Ability.THIEF, 15, rng)
-            if not item_transferred:
-                gold = MONSTER_STEAL_GOLD_IF_NO_ITEM.get(feature.guardian_monster, 0)
-                if leader.kingdom_id is not None:
-                    state.kingdoms[leader.kingdom_id].treasury += gold
-                return None  # gold taken, but the feature itself isn't looted -- plan continues
-            return _outcome_from(EncounterCombatResult(winner="a", rounds=0))
+            if item_transferred and feature.treasure is not None:
+                # [5.5]: the thief "get[s] away with some gold or magic item(s)" -- the guardian is neither fought
+                # nor killed (2026-12-05, user-reported: a Steal used to count as a kill, with the Defender merit and
+                # the feature sacked). Its treasure is taken and the plan goes on; the monster lives.
+                stolen_treasure = feature.treasure
+                feature.treasure = None
+                _grant_search_treasure(state, leader_id, stolen_treasure, rng, gold_log)
+                stolen_log = _TREASURES_STOLEN.get()
+                if stolen_log is not None:
+                    stolen_log.append(stolen_treasure)
+                return None
+            gold = MONSTER_STEAL_GOLD_IF_NO_ITEM.get(feature.guardian_monster, 0)
+            paid_kingdom = state.kingdoms.get(leader.kingdom_id) if leader.kingdom_id is not None else None
+            if paid_kingdom is not None:
+                paid_kingdom.treasury += gold
+                gold_log.append(gold)
+            return None  # gold taken, but the feature itself isn't looted -- plan continues
         if resolve_steal_evasion(level, rng):
             return None  # failed, but not caught -- plan continues
         # Caught. Spell range has no resolvable outcome (no spell-effect
@@ -5145,4 +5173,9 @@ def _resolve_search_encounter_body(
         accepted=True,
         combat_resolved=False,
         reason="no Melee or Fire Arrow tactic in encounter plan -- see module docstring for what's wired",
+        # What was done before the plan ran out (an Invisibility cast, a theft) still reaches the report.
+        cast_events=tuple(cast_events),
+        fizzled_spells=tuple(fizzled_spells),
+        round_markers=tuple(round_markers),
+        theft_succeeded=theft_succeeded,
     )
