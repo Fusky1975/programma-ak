@@ -1499,6 +1499,14 @@ from ak_engine.turn.office_holder import (
     resolve_office_holder,
 )
 from ak_engine.turn.plan_dispatch import (
+    ARMY_ORDER_AT_SEA,
+    ARMY_ORDER_CARRIES_UNITS,
+    ARMY_ORDER_JUST_RECRUITED,
+    ARMY_ORDER_LEADER_NOT_ALLIED,
+    ARMY_ORDER_NO_SUCH_ARMY,
+    ARMY_ORDER_OTHER_KINGDOM,
+    ARMY_ORDER_OTHER_PROVINCE,
+    ARMY_ORDER_OTHER_PROVINCE_NOT_LED,
     ArmyListExecutionResult,
     FireExecutionResult,
     HireExecutionResult,
@@ -8712,6 +8720,65 @@ def render_skeletal_army_dug_grave(army_type_name: str, rng: random.Random) -> s
     return text[:1].upper() + text[1:]  # "the 108th Skeletal Bowmen dug graves ..." opens the sentence
 
 
+# ILLEG.X2, the records of a Leave / Pick Up / Disband that could not be carried out (the original's own words; ``{n}`` is
+# the army number the order gave, ``{possessive}`` "his"/"her", ``{king}`` the acting leader's King). The three reasons
+# with no original record are the project's own: a Pick Up of an army recruited this very turn, a Disband of a carrier
+# with units aboard and of a unit carried at sea.
+_ARMY_ORDER_REFUSALS: dict[str, dict[str, str]] = {
+    "leave": {
+        ARMY_ORDER_NO_SUCH_ARMY: "{who} was confused with your Leave order. There was no army {n} in the game.",
+        ARMY_ORDER_OTHER_PROVINCE_NOT_LED: "{who} could not leave army {n} because those soldiers were in a different province, and weren't led by {who}.",
+        ARMY_ORDER_OTHER_KINGDOM: "{who} could not leave army {n} because those soldiers weren't owned by {possessive} kingdom.",
+        ARMY_ORDER_LEADER_NOT_ALLIED: "{who} could not leave army {n} to {target} because {target} was not in {king}'s service nor an ally.",
+    },
+    "pick up": {
+        ARMY_ORDER_NO_SUCH_ARMY: "{who} was confused with your Pick Up order. There was no army {n} in the game.",
+        ARMY_ORDER_OTHER_KINGDOM: "{who} could not Pick Up army {n} because it belongs to another Kingdom.",
+        ARMY_ORDER_OTHER_PROVINCE: "{who} could not pick up army {n} because those soldiers weren't in the same province.",
+        ARMY_ORDER_JUST_RECRUITED: "{who} could not pick up army {n} because those soldiers had only just been recruited.",
+    },
+    "disband": {
+        ARMY_ORDER_NO_SUCH_ARMY: "{who} was confused with your disband-order. There was no army {n} in the game!",
+        ARMY_ORDER_OTHER_KINGDOM: "{who} could not disband army {n} because it isn't employed by {king}'s kingdom.",
+        ARMY_ORDER_OTHER_PROVINCE: "{who} could not disband army {n} because it was located in another province.",
+        ARMY_ORDER_CARRIES_UNITS: "{who} could not disband army {n} because units were still aboard it.",
+        ARMY_ORDER_AT_SEA: "{who} could not disband army {n} because it was at sea aboard a ship.",
+    },
+}
+_ARMY_ORDER_NOTHING_TO_DO = {
+    "leave": "{who} led no armies, so {who} didn't execute {possessive} order to Leave All.",
+    "pick up": "{who} found no unled armies in {where}, so {who} didn't execute {possessive} order to Pickup All.",
+    "disband": "{who} led no armies, so {who} didn't execute {possessive} order to Disband All.",
+}
+
+
+def describe_army_order_refusals(
+    result: ArmyListExecutionResult,
+    state: GameState,
+    action: str,
+    *,
+    leader_name: str,
+    leader_id: int | None = None,
+    province_name: str = "",
+) -> list[str]:
+    """One ILLEG.X2 sentence per army a Leave / Pick Up / Disband could not act on (``action``: "leave", "pick up" or
+    "disband"), or the "led no armies" one when an "All" order found nothing -- so the order no longer vanishes silently."""
+
+    possessive = _possessive_for(state, leader_id)
+    kingdom_id = _kingdom_of_leader(state, leader_id) if leader_id is not None else None
+    king = _plain_king_name(state, kingdom_id) if kingdom_id in state.kingdoms else "the King"
+    if result.nothing_to_do:
+        return [_ARMY_ORDER_NOTHING_TO_DO[action].format(who=leader_name, possessive=possessive, where=province_name)]
+    target_id = result.request.target_leader_id if result.request is not None else None
+    target = (_leader_name(state, target_id) if target_id is not None else None) or "that leader"
+    lines = []
+    for army_id, reason in result.skipped_reasons.items():
+        template = _ARMY_ORDER_REFUSALS[action].get(reason)
+        if template is not None:
+            lines.append(template.format(who=leader_name, n=army_id, possessive=possessive, king=king, target=target))
+    return lines
+
+
 def describe_leave(
     result: ArmyListExecutionResult,
     state: GameState,
@@ -8719,6 +8786,7 @@ def describe_leave(
     leader_name: str,
     province: ProvinceState,
     rng: random.Random,
+    leader_id: int | None = None,
 ) -> list[str]:
     """Assembles one LEAVE.X sentence per ``result.succeeded`` army id
     (Phase 420) -- ``result.skipped`` (army not found) has no sourced
@@ -8758,6 +8826,7 @@ def describe_leave(
         )
     for army_id, army_type in result.skeletal_army_lost:
         lines.append(render_skeletal_army_dug_grave(_army_label(army_id, army_type, skeletal=True), rng))
+    lines.extend(describe_army_order_refusals(result, state, "leave", leader_name=leader_name, leader_id=leader_id))
     return lines
 
 
@@ -8790,7 +8859,13 @@ def render_pickup_unit(
 
 
 def describe_pick_up(
-    result: ArmyListExecutionResult, state: GameState, *, leader_name: str, province: ProvinceState, rng: random.Random
+    result: ArmyListExecutionResult,
+    state: GameState,
+    *,
+    leader_name: str,
+    province: ProvinceState,
+    rng: random.Random,
+    leader_id: int | None = None,
 ) -> list[str]:
     """Assembles one PICKUP.X sentence per ``result.succeeded`` army id
     (Phase 420) -- ``result.skipped`` (not found / not co-located) has
@@ -8804,6 +8879,11 @@ def describe_pick_up(
         is_sea = all(army.army_type is ArmyType.FLEET for army in armies)
         names = _army_labels(state, [army.army_id for army in armies])
         lines.append(render_pickup_unit(leader_name, province_name, _list_of(names), rng, is_sea=is_sea))
+    lines.extend(
+        describe_army_order_refusals(
+            result, state, "pick up", leader_name=leader_name, leader_id=leader_id, province_name=province_name
+        )
+    )
     return lines
 
 
@@ -8820,7 +8900,12 @@ def render_disband_unit(leader_name: str, army_type_name: str, rng: random.Rando
 
 
 def describe_disband(
-    result: ArmyListExecutionResult, state: GameState, *, leader_name: str, rng: random.Random
+    result: ArmyListExecutionResult,
+    state: GameState,
+    *,
+    leader_name: str,
+    rng: random.Random,
+    leader_id: int | None = None,
 ) -> list[str]:
     """Assembles one ``_ADisb`` sentence per ``result.succeeded`` army id
     (Phase 420). Unlike Leave/Pick_Up, Disband's own template needs no
@@ -8834,12 +8919,7 @@ def describe_disband(
         lines.append(render_disband_unit(leader_name, _list_of(disbanded), rng))
     for army_id, army_type in result.skeletal_army_lost:
         lines.append(render_skeletal_army_dug_grave(_army_label(army_id, army_type, skeletal=True), rng))
-    # Project-original reasons for a request that could not be carried out (no sourced template), so
-    # a Disband order that did nothing no longer vanishes silently from the report.
-    for army_id, reason in result.skipped_reasons.items():
-        army = state.armies.get(army_id)
-        designation = _army_label(army.army_id, army.army_type, skeletal=army.is_skeletal) if army is not None else f"army #{army_id}"
-        lines.append(f"{leader_name} could not disband {designation}: {reason}.")
+    lines.extend(describe_army_order_refusals(result, state, "disband", leader_name=leader_name, leader_id=leader_id))
     return lines
 
 
@@ -11539,7 +11619,7 @@ def describe_turn_results(
             province = state.provinces.get(_leader_location(state, entry.leader_id))
             if province is None:
                 continue
-            lines.extend(describe_leave(entry.result, state, leader_name=caster_name, province=province, rng=rng))
+            lines.extend(describe_leave(entry.result, state, leader_name=caster_name, province=province, rng=rng, leader_id=entry.leader_id))
             continue
         elif entry.action is ActionCode.PICK_UP and isinstance(entry.result, ArmyListExecutionResult):
             # Phase 827 bug fix: same alive-or-dead fallback as Recruit
@@ -11547,10 +11627,10 @@ def describe_turn_results(
             province = state.provinces.get(_leader_location(state, entry.leader_id))
             if province is None:
                 continue
-            lines.extend(describe_pick_up(entry.result, state, leader_name=caster_name, province=province, rng=rng))
+            lines.extend(describe_pick_up(entry.result, state, leader_name=caster_name, province=province, rng=rng, leader_id=entry.leader_id))
             continue
         elif entry.action is ActionCode.DISBAND and isinstance(entry.result, ArmyListExecutionResult):
-            lines.extend(describe_disband(entry.result, state, leader_name=caster_name, rng=rng))
+            lines.extend(describe_disband(entry.result, state, leader_name=caster_name, rng=rng, leader_id=entry.leader_id))
             continue
         elif entry.action is ActionCode.DEFEND and isinstance(entry.result, DefendRequest):
             # Phase 827 bug fix: same alive-or-dead fallback as Recruit
