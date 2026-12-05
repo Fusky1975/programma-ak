@@ -78,6 +78,7 @@ from ak_engine.turn.diplomacy import sync_treat_orders_from_kingdom_headers
 from ak_engine.turn.emperor_election import ElectionCallOutcome, ElectionResult, process_election_turn
 from ak_engine.turn.final_standings import FinalStandingsReport, compose_final_standings_report
 from ak_engine.turn.kingdom_bridge import KingdomBridgeReport, sync_leaders_from_kingdom
+from ak_engine.turn.move_execution import reveal_east_west_seam_neighbors
 from ak_engine.turn.movement import MapBounds
 from ak_engine.turn.office_holder import commit_army_office_holders, commit_office_holders
 from ak_engine.turn.turn_processor import (
@@ -284,6 +285,7 @@ def process_turn(
     state.reset_turn_report_scratch()
     state.reset_turn_spell_effects()
 
+    reveal_east_west_seam_neighbors(state)
     results = run_turn(turn_leaders, state, board_width=board_width, rng=rng)
 
     # Phase 614: the Grandfather of Assassins title's own free attempt,

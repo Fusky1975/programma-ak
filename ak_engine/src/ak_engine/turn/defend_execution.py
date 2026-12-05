@@ -96,12 +96,13 @@ def defend_radius_for_leader(state: GameState, leader_id: int) -> int:
 
 def _hexes_within_radius(center: HexCoord, radius: int, bounds: MapBounds) -> set[HexCoord]:
     result: set[HexCoord] = set()
+    width = bounds.width if bounds.wrap_x else None
     for x in range(center.x - radius, center.x + radius + 1):
         for y in range(center.y - radius, center.y + radius + 1):
-            candidate = HexCoord(x, y)
-            if candidate == center or not bounds.contains(candidate):
+            candidate = bounds.wrap(HexCoord(x, y))
+            if candidate is None or candidate == center:
                 continue
-            if hex_distance(center, candidate) <= radius:
+            if hex_distance(center, candidate, width) <= radius:
                 result.add(candidate)
     return result
 

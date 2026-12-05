@@ -335,7 +335,7 @@ def execute_trail(
 
     target_armies = state.armies_commanded_by(target.leader_id)
     same_kingdom = trailer.kingdom_id is not None and trailer.kingdom_id == target.kingdom_id
-    distance = hex_distance(trailer.location, target.location)
+    distance = hex_distance(trailer.location, target.location, state.board_width)
     chance = pursue_catch_up_chance(
         _spy_skill_of(state, trailer),
         target_leads_army=bool(target_armies),

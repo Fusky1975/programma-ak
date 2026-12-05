@@ -933,6 +933,30 @@ def reveal_adjacent_provinces(state: GameState, province: ProvinceState, kingdom
                 record_newly_known_column(kingdom, neighbor.x, state.board_width)
 
 
+def reveal_east_west_seam_neighbors(state: GameState) -> None:
+    """The world is round: a province in the first column borders the last one. A game saved before that adjacency
+    existed never revealed the provinces across the seam to a Kingdom that had explored the near side, so, once per
+    turn, every province a Kingdom has explored beyond the "known" floor reveals the neighbors it has across the
+    east/west seam (never lowering what is already known). Ordinary neighbors are not touched: they were revealed when
+    the province was entered."""
+
+    bounds = MapBounds(state.board_width, state.board_height)
+    for coord, province in state.provinces.items():
+        if coord.x not in (0, state.board_width - 1):
+            continue
+        for kingdom_id, percent in province.explored_percent_by_kingdom.items():
+            if percent <= KNOWN_PROVINCE_MIN_PERCENT:
+                continue
+            for neighbor in neighbors(coord, bounds):
+                if abs(neighbor.x - coord.x) <= 1:
+                    continue
+                neighbor_province = state.provinces.get(neighbor)
+                kingdom = state.kingdoms.get(kingdom_id)
+                if neighbor_province is not None and kingdom is not None and not neighbor_province.known_to_kingdom(kingdom_id):
+                    neighbor_province.explored_percent_by_kingdom[kingdom_id] = KNOWN_PROVINCE_MIN_PERCENT
+                    record_newly_known_column(kingdom, neighbor.x, state.board_width)
+
+
 # Phase 754: the base per-hex movement cost `Apply_Move`'s own real
 # routine consumes from a following mercenary -- `MOVE.md` section 18
 # confirms the wrapper's own base-cost argument is `1` for an ordinary

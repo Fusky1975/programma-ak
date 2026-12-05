@@ -42,6 +42,7 @@ from _helpers import ScriptedRandom
 FIELD = HexCoord(1, 1)
 DEFENDER_HOME = HexCoord(2, 1)  # a neighbor of FIELD on the odd-r grid
 FAR_AWAY = HexCoord(20, 10)
+WIDTH = NORMAL_MAP_BOUNDS[0]  # the world wraps east-west: the short way to FAR_AWAY crosses the seam
 
 
 def _skills_with(ability: Ability, skill: int, aptitude: int) -> SkillTable:
@@ -658,10 +659,10 @@ _BOUNDS = MapBounds(*NORMAL_MAP_BOUNDS)
 
 
 def test_step_toward_target_reduces_distance_by_exactly_one():
-    before = hex_distance(FIELD, FAR_AWAY)
+    before = hex_distance(FIELD, FAR_AWAY, WIDTH)
     stepped = step_toward_target(FIELD, FAR_AWAY, _BOUNDS)
 
-    assert hex_distance(stepped, FAR_AWAY) == before - 1
+    assert hex_distance(stepped, FAR_AWAY, WIDTH) == before - 1
 
 
 def test_step_toward_target_is_a_no_op_when_already_there():
@@ -680,7 +681,7 @@ def test_advance_pursuit_moves_the_pursuer_and_commanded_armies_one_step():
 
     assert result.caught_up is False
     assert state.leaders[1].location != FIELD
-    assert hex_distance(state.leaders[1].location, FAR_AWAY) == hex_distance(FIELD, FAR_AWAY) - 1
+    assert hex_distance(state.leaders[1].location, FAR_AWAY, WIDTH) == hex_distance(FIELD, FAR_AWAY, WIDTH) - 1
     assert state.armies[101].location == state.leaders[1].location
 
 
@@ -987,7 +988,7 @@ def test_execute_pursue_spy_super_sleuth_bypasses_the_catch_up_roll():
     )
 
     assert result.caught_up is True
-    assert result.guessed_distance == hex_distance(FIELD, FAR_AWAY)
+    assert result.guessed_distance == hex_distance(FIELD, FAR_AWAY, WIDTH)
 
 
 def test_execute_pursue_spy_super_sleuth_guessed_distance_can_be_off_by_one():

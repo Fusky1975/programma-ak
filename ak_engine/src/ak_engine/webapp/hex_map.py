@@ -11,10 +11,9 @@ row's upper neighbors are ``(x, y-1)`` and ``(x+1, y-1)``, so an even row
 sits half a hex to the right of the odd rows around it. (Until 2026-11-28
 this drew the odd rows shifted instead, so the map showed Couatlia, not
 Kalabo, next to a Home the engine -- and every report -- puts Kalabo beside;
-``tests/test_hex_map.py`` now checks every engine neighbor is drawn touching.) The map's own real horizontal
-wraparound (``turn/movement.py hex_distance_wrapped()``) is not drawn
-specially here -- same "flat rectangle" convention the existing ASCII
-map (``report/ascii_map.py``) already uses, not a cylinder projection.
+``tests/test_hex_map.py`` now checks every engine neighbor is drawn touching.) The world is round (the first and last
+columns are neighbors, ``turn/movement.py neighbors()``) but the map is not drawn specially for that -- same "flat
+rectangle" convention the existing ASCII map (``report/ascii_map.py``) already uses, not a cylinder projection.
 """
 
 from __future__ import annotations

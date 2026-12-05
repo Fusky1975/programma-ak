@@ -4245,7 +4245,7 @@ def fight_multi_attacker_battle(
         )
         for p in parties
     ]
-    groups = group_attackers_into_battles(attackers, state.allied_kingdoms, rng)
+    groups = group_attackers_into_battles(attackers, state.allied_kingdoms, rng, state.board_width)
     parties_by_leader = {p.leader_id: p for p in parties}
 
     # Phase 311: a truly neutral province (owner_kingdom_id is None --
