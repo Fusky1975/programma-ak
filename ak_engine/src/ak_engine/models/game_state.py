@@ -2162,6 +2162,11 @@ class GameState:
     # Skills/aptitudes raised by experience while the turn's phases were carried out, for the report:
     # ``(leader id, label of the phase, ability, "skill"|"aptitude")``. Filled by ``turn/plan_dispatch.py dispatch_phase()``.
     experience_notes: list[tuple[int, str, Ability, str]] = field(default_factory=list)
+    # For the GM's log: every experience point earned while the turn was processed, ``(leader id, phase label, ability,
+    # source, points, credit after, result)`` (``turn/experience.py note_experience()``), and what each leader's accumulator
+    # held when the turn began.
+    experience_ledger: list[tuple[int, str, Ability, str, int, int, str]] = field(default_factory=list)
+    experience_start_credit: dict[int, int] = field(default_factory=dict)
     # ``(leader id, phase label, skill, level, Advanced Ability)``: every Advanced Ability a skill level granted in a
     # phase (Practice aside, which narrates its own), for the "Congratulations!" paragraph of that phase's narration.
     ability_grant_notes: list[tuple[int, str, Ability, int, "AdvancedAbility"]] = field(default_factory=list)
@@ -2818,6 +2823,8 @@ class GameState:
         self.spy_watches.clear()
         self.quest_visits.clear()
         self.experience_notes.clear()
+        self.experience_ledger.clear()
+        self.experience_start_credit.clear()
         self.ability_grant_notes.clear()
         self.spy_force_reports.clear()
         self.sunk_cargo_events.clear()

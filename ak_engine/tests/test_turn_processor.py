@@ -866,12 +866,12 @@ def test_run_turn_groups_co_located_same_ability_practicers():
     leader_b = _leader_with_phase(20, "B", "P0", _practice_phase("P0", Ability.NECROMANCY))
 
     results = run_turn(
-        [TurnLeader(leader_a, 1), TurnLeader(leader_b, 1)], state, board_width=BOARD_WIDTH, rng=ScriptedRandom([0.01, 0.0])
+        [TurnLeader(leader_a, 1), TurnLeader(leader_b, 1)], state, board_width=BOARD_WIDTH, rng=ScriptedRandom([0.01, 0.01, 0.0])
     )
 
     by_leader = {r.leader_id: r for r in results}
     # Lower-skill leader 10 gets the guaranteed (subject to aptitude) roll;
-    # leader 20 (already higher) gets nothing this phase -- only reachable
+    # leader 20 (already higher) earns credit, not a level -- only reachable
     # if they were actually grouped together, not resolved independently.
     assert by_leader[10].result.skill_rose is True
     assert by_leader[10].result.new_skill == 2
@@ -980,7 +980,7 @@ def test_run_turn_groups_three_co_located_same_ability_practicers():
         [TurnLeader(leaders[0], 1), TurnLeader(leaders[1], 1), TurnLeader(leaders[2], 1)],
         state,
         board_width=BOARD_WIDTH,
-        rng=ScriptedRandom([0.01, 0.01, 0.0]),
+        rng=ScriptedRandom([0.01, 0.01, 0.01, 0.0]),
     )
 
     by_leader = {r.leader_id: r for r in results}

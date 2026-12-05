@@ -408,3 +408,32 @@ def test_the_gm_log_shows_the_alignment_an_undead_kings_charm_bent():
     )
 
     assert _order_outcome_note(result) == " (CHARM on #61: prob. 60% rolled 8; alignment Evil -> Undead)"
+
+
+def test_processing_log_shows_the_starting_experience_and_what_each_order_earned():
+    from ak_engine.models.alignment import Alignment
+    from ak_engine.models.enums import Ability
+    from ak_engine.models.game_state import KingdomState, LeaderState
+    from ak_engine.models.map import HexCoord
+    from ak_engine.models.race import Race
+    from ak_engine.turn.plan_dispatch import PhaseDispatchResult
+    from ak_engine.webapp.turn_processing import format_turn_processing_log
+
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Testia", Race.HUMAN, Alignment.GOOD, HexCoord(0, 0)))
+    state.add_leader(LeaderState(1, 1, "Arthur", HexCoord(0, 0), is_king=True))
+    state.add_leader(LeaderState(2, 1, "Merlin", HexCoord(0, 0)))
+    state.leaders[1].experience_credit, state.leaders[2].experience_credit = 64, 17
+    state.experience_start_credit = {1: 52, 2: 17}
+    state.experience_ledger = [
+        (1, "P1", Ability.MELEE, "experience (base 10)", 12, 64, "skill rose to 3"),
+        (2, "P1", Ability.TACTICAL, "experience (base 10)", 0, 17, ""),
+    ]
+    results = [PhaseDispatchResult(leader_id=1, segment_index=0, phase_label="P1", action=ActionCode.LMOVE, result=None, error=None)]
+
+    text = "\n".join(format_turn_processing_log(results, state))
+
+    assert "Testia / Arthur (#1): 52" in text and "Testia / Merlin (#2): 17" in text  # the starting accumulators
+    assert "P1 / LMOVE: OK | experience: Melee +12 (experience (base 10)) -> 64 [skill rose to 3]" in text
+    assert "P1 / Merlin (#2): Tactical +0" in text  # earned outside his own order: listed apart
+    assert "Testia / Arthur (#1): 64 (from 52)" in text  # and the end of the turn

@@ -260,6 +260,54 @@ def _order_outcome_note(result: object) -> str:
     return f" (had no effect{prefix}: {body})" if body else f" (had no effect{prefix})"
 
 
+def _experience_event_text(event: tuple) -> str:
+    """``Melee +12 (experience (base 10)) -> 64 [skill rose to 3]``: the ability, the points earned, what earned them, the
+    accumulator afterwards (the 100 of a level is already taken off) and any rise."""
+
+    _leader_id, _phase, ability, source, points, credit_after, result = event
+    name = ability.name.replace("_", " ").title()
+    text = f"{name} +{points} ({source}) -> {credit_after}"
+    return f"{text} [{result}]" if result else text
+
+
+def _own_leaders(state: GameState) -> list[tuple[str, str, int]]:
+    """(kingdom label, leader label, leader id) of every leader of a Kingdom, in Kingdom then leader order."""
+
+    rows = []
+    for leader_id, leader in sorted(state.leaders.items()):
+        if leader.kingdom_id is None:
+            continue
+        kingdom_label, leader_label = _processing_log_leader_label(state, leader_id)
+        rows.append((kingdom_label, leader_label, leader_id))
+    return sorted(rows, key=lambda row: (row[0], row[2]))
+
+
+def _experience_start_lines(state: GameState) -> list[str]:
+    """The accumulator each Kingdom leader started the turn with (a level is earned at 100)."""
+
+    if not state.experience_start_credit:
+        return []
+    lines = ["Experience at the start of the turn (accumulator 0-99; at 100 a level is tried):"]
+    for kingdom_label, leader_label, leader_id in _own_leaders(state):
+        if leader_id in state.experience_start_credit:
+            lines.append(f"  {kingdom_label} / {leader_label}: {state.experience_start_credit[leader_id]}")
+    lines.append("")
+    return lines
+
+
+def _experience_end_lines(state: GameState) -> list[str]:
+    if not state.experience_start_credit:
+        return []
+    lines = ["", "Experience at the end of the turn (accumulator, change from the start):"]
+    for kingdom_label, leader_label, leader_id in _own_leaders(state):
+        leader = state.leaders[leader_id]
+        start = state.experience_start_credit.get(leader_id)
+        if start is None:
+            continue
+        lines.append(f"  {kingdom_label} / {leader_label}: {leader.experience_credit} (from {start})")
+    return lines
+
+
 def _battle_log_notes(result: object) -> list[str]:
     """For the GM's log: under the order that started a battle, who won and how the loser's "stay or retreat" came out, so
     a battle that was or was not contested can be checked against the numbers."""
@@ -310,14 +358,33 @@ def format_turn_processing_log(results: list[PhaseDispatchResult], state: GameSt
     if not results:
         lines.append("No orders were dispatched this turn (no Kingdom had a real move file, or no leader had any).")
         return lines
+    lines.extend(_experience_start_lines(state))
+    ledger = list(state.experience_ledger)
     for entry in results:
         kingdom_label, leader_label = _processing_log_leader_label(state, entry.leader_id)
         action_label = entry.action.name if isinstance(entry.action, ActionCode) else "(none)"
         status = "OK" if entry.error is None else f"ERROR: {entry.error}"
         if entry.error is None:
             status += _order_outcome_note(entry.result)
+        # The experience the leader earned in this phase (battles, spells, Practice ...), told on the order's own line.
+        is_practice = entry.action is ActionCode.PRACTICE
+        mine = [
+            event for event in ledger
+            if event[0] == entry.leader_id and event[1] == entry.phase_label and (event[3] == "practice") == is_practice
+        ]
+        for event in mine:
+            ledger.remove(event)
+        if mine:
+            status += " | experience: " + "; ".join(_experience_event_text(event) for event in mine)
         lines.append(f"{kingdom_label} / {leader_label} / {entry.phase_label} / {action_label}: {status}")
         lines.extend(_battle_log_notes(entry.result))
+    if ledger:
+        lines.append("")
+        lines.append("Experience earned by leaders outside their own order of the phase (battles they were in, a teacher's Practice ...):")
+        for event in ledger:
+            _kingdom_label, leader_label = _processing_log_leader_label(state, event[0])
+            lines.append(f"  {event[1] or '-'} / {leader_label}: {_experience_event_text(event)}")
+    lines.extend(_experience_end_lines(state))
     return lines
 
 

@@ -230,7 +230,7 @@ def test_resolve_practice_pair_immediate_rise_for_the_lower_skill_partner():
     # aptitude), no credit involved; b gets nothing this action -- 0 rng
     # calls for b confirmed via the single-value scripted queue
     # underflowing if b were rolled too.
-    rng = ScriptedRandom([0.01])
+    rng = ScriptedRandom([0.01] * 6)
     outcome_a, outcome_b = resolve_practice_pair(
         skill_a=1, aptitude_a=9, credit_a=0, skill_b=3, aptitude_b=9, credit_b=0, rng=rng
     )
@@ -243,7 +243,7 @@ def test_resolve_practice_pair_immediate_rise_for_the_lower_skill_partner():
 
 
 def test_resolve_practice_pair_reverse_order_still_favors_the_lower_skill_partner():
-    rng = ScriptedRandom([0.01])
+    rng = ScriptedRandom([0.01] * 6)
     outcome_a, outcome_b = resolve_practice_pair(
         skill_a=5, aptitude_a=9, credit_a=0, skill_b=2, aptitude_b=9, credit_b=0, rng=rng
     )
@@ -290,7 +290,7 @@ def test_resolve_practice_group_only_the_minimum_skill_members_roll():
     # Two tied at the group minimum (1), one strictly higher (4) -- only
     # the two at the minimum get an immediate-rise (aptitude-permitting)
     # attempt; the higher-skill member gets nothing, no rng consumed.
-    rng = ScriptedRandom([0.01, 0.01])
+    rng = ScriptedRandom([0.01] * 6)
     outcomes = resolve_practice_group([(1, 9, 0), (4, 9, 0), (1, 9, 0)], rng=rng)
 
     assert outcomes[0].skill_rose is True
@@ -308,11 +308,11 @@ def test_resolve_practice_group_aptitude_bonuses_thread_into_the_gate_roll():
     # Phase 473: same 0.6 gate roll as the direct roll_practice_aptitude_
     # gate test above -- unboosted (bonus 0) it fails the minimum-skill
     # member's own gate; boosted (bonus 1) it succeeds.
-    rng = ScriptedRandom([0.6, 0.99])  # second value: the failing member's own aptitude-rise fallback
+    rng = ScriptedRandom([0.6, 0.99, 0.01])  # 2nd: the failing member's aptitude-rise fallback; 3rd: the teacher's own gate
     outcomes = resolve_practice_group([(1, 1, 0), (4, 9, 0)], rng=rng, aptitude_bonuses=[0, 0])
     assert outcomes[0].skill_rose is False
 
-    outcomes = resolve_practice_group([(1, 1, 0), (4, 9, 0)], rng=ScriptedRandom([0.6]), aptitude_bonuses=[1, 0])
+    outcomes = resolve_practice_group([(1, 1, 0), (4, 9, 0)], rng=ScriptedRandom([0.6, 0.01]), aptitude_bonuses=[1, 0])
     assert outcomes[0].skill_rose is True
 
 
@@ -1014,7 +1014,7 @@ def test_execute_practice_group_lower_skill_member_gets_deferred_rise():
         },
     )
 
-    results = execute_practice_group(state, [1, 2], Ability.NECROMANCY, rng=ScriptedRandom([0.01]))
+    results = execute_practice_group(state, [1, 2], Ability.NECROMANCY, rng=ScriptedRandom([0.01] * 6))
 
     assert len(results) == 2
     assert results[0].skill_rose is True
@@ -1088,7 +1088,7 @@ def test_execute_practice_group_three_leaders_only_minimum_skill_ones_roll():
         },
     )
 
-    results = execute_practice_group(state, [1, 2, 3], Ability.NECROMANCY, rng=ScriptedRandom([0.01, 0.01]))
+    results = execute_practice_group(state, [1, 2, 3], Ability.NECROMANCY, rng=ScriptedRandom([0.01] * 6))
 
     assert results[0].skill_rose is True
     assert results[1].skill_rose is False
@@ -1130,7 +1130,7 @@ def test_execute_practice_group_credits_teacher_merit_when_the_student_actually_
         },
     )
 
-    results = execute_practice_group(state, [1, 2], Ability.NECROMANCY, rng=ScriptedRandom([0.01]))
+    results = execute_practice_group(state, [1, 2], Ability.NECROMANCY, rng=ScriptedRandom([0.01] * 6))
 
     assert state.leaders[2].merit_tally.teaching_interactions == 1
     assert state.leaders[1].merit_tally.teaching_interactions == 0
@@ -1157,10 +1157,11 @@ def test_execute_practice_group_credits_only_the_current_officeholder_among_qual
     # (Office.TEACHER minpts=5) despite having lower skill than leader 2.
     state.leaders[3].merit_tally.teaching_interactions = 10
 
-    execute_practice_group(state, [1, 2, 3], Ability.NECROMANCY, rng=ScriptedRandom([0.01]))
+    execute_practice_group(state, [1, 2, 3], Ability.NECROMANCY, rng=ScriptedRandom([0.01] * 6))
 
+    # Leader 1 learns from the officeholder (3); leader 3 -- also a student now, below leader 2 -- learns from 2.
     assert state.leaders[3].merit_tally.teaching_interactions == 11
-    assert state.leaders[2].merit_tally.teaching_interactions == 0
+    assert state.leaders[2].merit_tally.teaching_interactions == 1
 
 
 def test_execute_practice_group_falls_back_to_the_highest_skill_candidate_without_an_officeholder():
@@ -1175,9 +1176,10 @@ def test_execute_practice_group_falls_back_to_the_highest_skill_candidate_withou
         },
     )
 
-    execute_practice_group(state, [1, 2, 3], Ability.NECROMANCY, rng=ScriptedRandom([0.01]))
+    execute_practice_group(state, [1, 2, 3], Ability.NECROMANCY, rng=ScriptedRandom([0.01] * 6))
 
-    assert state.leaders[2].merit_tally.teaching_interactions == 1
+    # Both students (1 and 3) rise, each taught by the highest-skill leader, 2.
+    assert state.leaders[2].merit_tally.teaching_interactions == 2
     assert state.leaders[3].merit_tally.teaching_interactions == 0
 
 
@@ -1193,7 +1195,7 @@ def test_execute_practice_group_credits_no_teacher_for_an_aptitude_only_rise():
         },
     )
 
-    results = execute_practice_group(state, [1, 2], Ability.NECROMANCY, rng=ScriptedRandom([0.99, 0.01]))
+    results = execute_practice_group(state, [1, 2], Ability.NECROMANCY, rng=ScriptedRandom([0.99, 0.01, 0.01]))
 
     assert results[0].skill_rose is False
     assert results[0].aptitude_rose is True
@@ -1275,7 +1277,7 @@ def test_execute_practice_group_whizdumb_bonus_turns_a_failing_gate_into_a_succe
 
     # Leader 1's own gate: target=2, aptitude=1, deficit=1, P=0.5 unboosted;
     # with the Whizdumb +1, deficit=0, P=1.0 -- 0.6 fails unboosted, succeeds boosted.
-    results = execute_practice_group(state, [1, 2], Ability.NECROMANCY, rng=ScriptedRandom([0.6]))
+    results = execute_practice_group(state, [1, 2], Ability.NECROMANCY, rng=ScriptedRandom([0.6, 0.01]))
 
     assert results[0].skill_rose is True
     assert results[0].new_skill == 2
@@ -1294,7 +1296,7 @@ def test_execute_practice_group_no_whizdumb_bonus_without_an_officeholder():
     # Same 0.6 gate roll as the boosted test above, but no officeholder --
     # unboosted P=0.5 fails, falling through to the APT_RISE_CHANCE[1]=0.10
     # aptitude-rise roll, which also fails at 0.99.
-    results = execute_practice_group(state, [1, 2], Ability.NECROMANCY, rng=ScriptedRandom([0.6, 0.99]))
+    results = execute_practice_group(state, [1, 2], Ability.NECROMANCY, rng=ScriptedRandom([0.6, 0.99, 0.01]))
 
     assert results[0].skill_rose is False
 
@@ -1861,7 +1863,7 @@ def test_execute_practice_group_does_not_clear_is_royal_heir_for_either_leader()
     state.leaders[1].is_royal_heir = True
     state.leaders[2].is_royal_heir = True
 
-    results = execute_practice_group(state, [1, 2], Ability.NECROMANCY, rng=ScriptedRandom([0.01]))
+    results = execute_practice_group(state, [1, 2], Ability.NECROMANCY, rng=ScriptedRandom([0.01] * 6))
 
     assert results[0].skill_rose is True
     assert results[1].skill_rose is False
@@ -1912,7 +1914,7 @@ def test_execute_practice_skill_rise_crossing_threshold_ends_resurrection_eligib
 def test_execute_practice_group_sage_rolls_device_discovery_independently_per_leader():
     # Skill 2 (leader 1, the group's minimum -- immediate-rise roll,
     # always succeeds regardless of the scripted value since deficit is
-    # 0 at aptitude 9) and skill 5 (leader 2, static/no roll). Device
+    # 0 at aptitude 9) and skill 5 (leader 2, the teacher: his own gate roll, +10 credit). Device
     # chances are pre-attempt-skill-based: leader 1 = 2*5% = 10%, leader
     # 2 = 5*5% = 25%. 0.05 < 10% succeeds for leader 1; 0.30 >= 25% fails
     # for leader 2 -- proving each co-practicer's own roll is genuinely
@@ -1931,7 +1933,7 @@ def test_execute_practice_group_sage_rolls_device_discovery_independently_per_le
     )
 
     results = execute_practice_group(
-        state, [1, 2], Ability.SAGE, rng=ScriptedRandom([0.5, 0.05, 0.99, 0.01, 0.30], choice_indices=[0])
+        state, [1, 2], Ability.SAGE, rng=ScriptedRandom([0.5, 0.5, 0.05, 0.99, 0.01, 0.30], choice_indices=[0])  # both gates first, then the device rolls
     )
 
     assert results[0].skill_rose is True  # the immediate-rise (lower-skill) roll
@@ -1939,7 +1941,7 @@ def test_execute_practice_group_sage_rolls_device_discovery_independently_per_le
     assert results[0].discovery_granted is not None
     assert results[0].discovery_granted in state.kingdoms[1].discoveries
 
-    assert results[1].skill_rose is False  # static -- not the group minimum
+    assert results[1].skill_rose is False  # the teacher: no immediate rise (he earns credit)
     assert results[1].device_discovered is False
     assert results[1].discovery_granted is None
 
@@ -1988,7 +1990,7 @@ def test_execute_practice_group_sage_comatose_co_practicer_gets_no_device_roll()
     )
     state.leaders[1].is_comatose = True
 
-    results = execute_practice_group(state, [1, 2], Ability.SAGE, rng=ScriptedRandom([0.5, 0.30]))
+    results = execute_practice_group(state, [1, 2], Ability.SAGE, rng=ScriptedRandom([0.5, 0.5, 0.30]))  # two gates, then leader 2's device roll
 
     assert results[0].skill_rose is False
     assert results[0].device_discovered is False
@@ -2010,7 +2012,7 @@ def test_execute_practice_group_non_sage_ability_never_rolls_device_discovery():
         },
     )
 
-    results = execute_practice_group(state, [1, 2], Ability.MELEE, rng=ScriptedRandom([0.5]))
+    results = execute_practice_group(state, [1, 2], Ability.MELEE, rng=ScriptedRandom([0.5, 0.5]))
 
     assert all(not r.device_discovered for r in results)
 
@@ -2367,7 +2369,7 @@ def test_execute_practice_group_grants_advanced_ability_on_an_immediate_rise():
 
     expected = build_magic_ability_level_schedule(state.game_number)[Ability.WHITE].get(5)
 
-    results = execute_practice_group(state, [1, 2], Ability.WHITE, rng=ScriptedRandom([0.01]))
+    results = execute_practice_group(state, [1, 2], Ability.WHITE, rng=ScriptedRandom([0.01] * 6))
 
     assert results[0].skill_rose is True
     assert results[0].new_skill == 5
@@ -2396,7 +2398,7 @@ def test_execute_practice_group_comatose_leader_never_reaches_the_grant_helper()
     )
     state.leaders[1].is_comatose = True
 
-    results = execute_practice_group(state, [1, 2], Ability.WHITE, rng=ScriptedRandom([0.01]))
+    results = execute_practice_group(state, [1, 2], Ability.WHITE, rng=ScriptedRandom([0.01] * 6))
 
     assert results[0].advanced_ability_granted is None
     assert state.leaders[1].advanced_abilities == set()
@@ -2623,3 +2625,57 @@ def test_a_discovery_for_another_ability_does_not_change_the_sage_chance():
     state, leader = _sage_in_kingdom(1, discoveries=[Discovery.COMPASS])
 
     assert _roll_sage_device_discovery(state, leader, 1, ScriptedRandom([0.07]))[0] is False
+
+
+# -- the teacher earns experience too (compiled original, AKGEN report 2 section 2.2/6) -------------------------------
+
+
+def test_resolve_practice_group_teacher_at_the_top_earns_credit_and_every_lower_student_rises():
+    rng = ScriptedRandom([0.01] * 3)
+    outcomes = resolve_practice_group([(1, 9, 0), (3, 9, 0), (5, 9, 40)], rng=rng)
+
+    assert outcomes[0].skill_rose and outcomes[0].new_credit is None  # taught at once
+    assert outcomes[1].skill_rose and outcomes[1].new_credit is None  # a middle student rises too, not only the lowest
+    assert outcomes[2].skill_rose is False and outcomes[2].new_credit == 50  # the teacher: +10 credit
+
+
+def test_resolve_practice_pair_the_higher_skill_partner_earns_credit_after_passing_his_own_gate():
+    first, second = resolve_practice_pair(
+        skill_a=5, aptitude_a=9, credit_a=95, skill_b=2, aptitude_b=9, credit_b=0, rng=ScriptedRandom([0.01, 0.01])
+    )
+
+    assert first.skill_rose is True and first.new_skill == 6 and first.new_credit == 5  # 95 + 10 crosses 100
+    assert second.skill_rose is True and second.new_credit is None
+
+
+def test_the_teachers_own_gate_can_fail_and_then_he_earns_nothing():
+    first, _second = resolve_practice_pair(
+        skill_a=5, aptitude_a=1, credit_a=0, skill_b=2, aptitude_b=9, credit_b=0, rng=ScriptedRandom([0.99, 0.99, 0.01])
+    )
+
+    assert first.skill_rose is False and first.new_credit is None
+
+
+def test_execute_practice_group_writes_the_teachers_credit_and_the_ledger_tells_it():
+    from ak_engine.turn.experience_ledger import XP_LEDGER, XP_PHASE
+
+    state = _state_with_leaders(
+        1,
+        2,
+        skills_by_id={
+            1: _skills_with(Ability.NECROMANCY, skill=1, aptitude=9),
+            2: _skills_with(Ability.NECROMANCY, skill=3, aptitude=9),
+        },
+    )
+    ledger: list = []
+    token, phase_token = XP_LEDGER.set(ledger), XP_PHASE.set("P2")
+    try:
+        execute_practice_group(state, [1, 2], Ability.NECROMANCY, rng=ScriptedRandom([0.01] * 6))
+    finally:
+        XP_LEDGER.reset(token)
+        XP_PHASE.reset(phase_token)
+
+    assert state.leaders[2].experience_credit == 10 and state.leaders[1].experience_credit == 0
+    by_leader = {event[0]: event for event in ledger}
+    assert by_leader[1][1] == "P2" and "skill rose to 2 (taught)" in by_leader[1][6]
+    assert by_leader[2][4] == 10 and by_leader[2][5] == 10
