@@ -4911,7 +4911,21 @@ def test_execute_search_talk_sets_ignored_when_the_reply_table_outcome_is_ignore
         result = execute_search(state, LEADER_ID, request, random.Random(0))
 
     assert result.talk_language_failure is False
-    assert result.talk_ignored is True
+    assert result.talk_ignored is False  # the guardian's own words (MTALK.X2) are told from the reply instead
+    assert result.guardian_talk_reply is MonsterTalkReply.R_PUZZLED
+
+
+def test_execute_search_talk_reply_charge_is_carried_to_the_report_unless_silver_tongue_suppresses_it():
+    state = _state_with_leader()
+    state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
+    request = _talk_request(1, Maneuver.MELEE)
+
+    with patch("ak_engine.turn.search_execution.resolve_monster_raid_reply", return_value=MonsterTalkReply.R_CHARGE), patch(
+        "ak_engine.turn.search_execution.resolve_melee_duel", return_value=EncounterCombatResult(winner="a", rounds=1)
+    ):
+        result = execute_search(state, LEADER_ID, request, random.Random(0))
+
+    assert result.guardian_talk_reply is MonsterTalkReply.R_CHARGE
 
 
 def test_execute_search_talk_language_failure_not_set_when_dr_gate_passes():

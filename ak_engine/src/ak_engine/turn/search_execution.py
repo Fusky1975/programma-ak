@@ -1357,8 +1357,14 @@ def _apply_talk_language_failure(
     if feature.guardian_talk_reply_id is None:
         return
     reply = MonsterTalkReply(feature.guardian_talk_reply_id)
-    if MONSTER_TALK_REPLY_OUTCOME[reply] is TalkReplyOutcome.IGNORE:
-        result.talk_ignored = True
+    category = MONSTER_TALK_REPLY_OUTCOME[reply]
+    if category is TalkReplyOutcome.IGNORE:
+        # RPuzzled / RWarn: the monster says so in its own words (MTALK.X2) -- told by the report from this reply.
+        result.guardian_talk_reply = reply
+    elif category is TalkReplyOutcome.ATTACK:
+        silver_tongue_holder = resolve_office_holder(state, Office.DIPLOMAT)
+        if silver_tongue_holder is None or silver_tongue_holder.leader_id != leader.leader_id:
+            result.guardian_talk_reply = reply  # RCharge / RMAdvance: "attacked without warning", and the fight follows
 
 
 def _register_search_target_known(
