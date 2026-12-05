@@ -538,6 +538,16 @@ class FireExecutionResult:
     guild_assassination_queued: bool = False
 
 
+ARMY_ORDER_NO_SUCH_ARMY = "no such army"
+ARMY_ORDER_OTHER_KINGDOM = "army of another Kingdom"
+ARMY_ORDER_OTHER_PROVINCE = "army in another province"
+ARMY_ORDER_OTHER_PROVINCE_NOT_LED = "army in another province, not led by the leader"
+ARMY_ORDER_LEADER_NOT_ALLIED = "new commander neither in service nor an ally"
+ARMY_ORDER_JUST_RECRUITED = "army recruited this very turn"
+ARMY_ORDER_CARRIES_UNITS = "units are still aboard it"
+ARMY_ORDER_AT_SEA = "it is at sea aboard a ship"
+
+
 @dataclass(slots=True)
 class ArmyListExecutionResult:
     """Phase 420: replaces ``_dispatch_leave()``/``_dispatch_pick_up()``/
@@ -561,9 +571,13 @@ class ArmyListExecutionResult:
     # army_type) since the army is removed from `GameState.armies`
     # before `report/turn_report.py describe_leave()` ever sees it.
     skeletal_army_lost: list[tuple[int, ArmyType]] = field(default_factory=list)
-    # Disband-only (2026-11-24 audit): why a requested army was not disbanded, army id -> reason, so
-    # the report can say so instead of the order silently doing nothing.
+    # Why a requested army was not left / picked up / disbanded, army id -> reason, so the report can say so instead of the
+    # order silently doing nothing. The reasons are the ``ARMY_ORDER_*`` codes below: ``report/turn_report.py`` words each
+    # of them with the original's own ILLEG.X2 text.
     skipped_reasons: dict[int, str] = field(default_factory=dict)
+    # "Leave All" / "Pick Up All" / "Disband All" with no army to act on (the original's own "led no armies, so ... didn't
+    # execute his order to ... All").
+    nothing_to_do: bool = False
 
 
 @dataclass(slots=True)
@@ -1235,6 +1249,11 @@ def _is_undead_king(state: GameState, leader_id: int | None) -> bool:
     return state.kingdoms[leader.kingdom_id].alignment is Alignment.UNDEAD
 
 
+def _refuse_army(result: ArmyListExecutionResult, army_id: int, reason: str) -> None:
+    result.skipped.append(army_id)
+    result.skipped_reasons[army_id] = reason
+
+
 def _dispatch_leave(phase: PlanPhase, state: GameState, leader_id: int) -> ArmyListExecutionResult:
     """Phase 420: returns a real ``ArmyListExecutionResult`` instead of the
     bare ``ArmyListRequest`` this used to hand back -- see that type's
@@ -1386,25 +1405,31 @@ def _dispatch_leave(phase: PlanPhase, state: GameState, leader_id: int) -> ArmyL
         if request.all_armies
         else request.army_ids
     )
+    if request.all_armies and not target_ids:
+        result.nothing_to_do = True
+        return result
 
     target_leader = state.leaders.get(request.target_leader_id) if request.target_leader_id is not None else None
     if request.target_leader_id is not None and (
         target_leader is None or not state.is_allied(acting_leader.kingdom_id, target_leader.kingdom_id)
     ):
-        result.skipped.extend(target_ids)
+        for army_id in target_ids:
+            _refuse_army(result, army_id, ARMY_ORDER_LEADER_NOT_ALLIED)
         return result
 
     for army_id in target_ids:
         army = state.armies.get(army_id)
         if army is None:
-            result.skipped.append(army_id)
+            _refuse_army(result, army_id, ARMY_ORDER_NO_SUCH_ARMY)
             continue
-        owns_or_may_pass_along = army.kingdom_id == acting_leader.kingdom_id and (
+        if army.kingdom_id != acting_leader.kingdom_id:
+            _refuse_army(result, army_id, ARMY_ORDER_OTHER_KINGDOM)
+            continue
+        if not (
             army.commanded_by == leader_id
             or (army.commanded_by is None and army.location == acting_leader.location)
-        )
-        if not owns_or_may_pass_along:
-            result.skipped.append(army_id)
+        ):
+            _refuse_army(result, army_id, ARMY_ORDER_OTHER_PROVINCE_NOT_LED)
             continue
         if (
             army.is_skeletal
@@ -1512,20 +1537,29 @@ def _dispatch_pick_up(phase: PlanPhase, state: GameState, leader_id: int) -> Arm
     if request.all_armies:
         # "Pick Up All UNLED armies (with Garrison Commander) in the province."
         target_ids = [
-            army.army_id for army in state.armies_at(acting_leader.location) if army.commanded_by is None
+            army.army_id
+            for army in state.armies_at(acting_leader.location)
+            if army.commanded_by is None and army.kingdom_id == acting_leader.kingdom_id
         ]
+        if not target_ids:
+            result.nothing_to_do = True
+            return result
     else:
         target_ids = request.army_ids
 
     for army_id in target_ids:
         army = state.armies.get(army_id)
-        if (
-            army is None
-            or army.location != acting_leader.location  # rulebook: can only pick up a co-located army
-            or army.kingdom_id != acting_leader.kingdom_id
-            or (army.recruited_this_turn and not army.is_mercenary)
-        ):
-            result.skipped.append(army_id)
+        if army is None:
+            _refuse_army(result, army_id, ARMY_ORDER_NO_SUCH_ARMY)
+            continue
+        if army.kingdom_id != acting_leader.kingdom_id:
+            _refuse_army(result, army_id, ARMY_ORDER_OTHER_KINGDOM)
+            continue
+        if army.location != acting_leader.location:  # rulebook: can only pick up a co-located army
+            _refuse_army(result, army_id, ARMY_ORDER_OTHER_PROVINCE)
+            continue
+        if army.recruited_this_turn and not army.is_mercenary:
+            _refuse_army(result, army_id, ARMY_ORDER_JUST_RECRUITED)
             continue
         army.commanded_by = leader_id
         result.succeeded.append(army_id)
@@ -1581,15 +1615,17 @@ def _dispatch_disband(phase: PlanPhase, state: GameState, leader_id: int) -> Arm
     is_king = acting_leader is not None and acting_leader.is_king
 
     result = ArmyListExecutionResult(request=request)
+    if request.all_armies and not target_ids and acting_leader is not None:
+        result.nothing_to_do = True
+        return result
 
     def refuse(army_id: int, reason: str) -> None:
-        result.skipped.append(army_id)
-        result.skipped_reasons[army_id] = reason
+        _refuse_army(result, army_id, reason)
 
     for army_id in target_ids:
         army = state.armies.get(army_id)
         if army is None:
-            refuse(army_id, "there is no such army")
+            refuse(army_id, ARMY_ORDER_NO_SUCH_ARMY)
             continue
         # "Releases the army(s) into mercenary status" (rulebook [3.6]:
         # "A King may Disband any army of his Kingdom at any time. A
@@ -1599,20 +1635,20 @@ def _dispatch_disband(phase: PlanPhase, state: GameState, leader_id: int) -> Arm
         # own Kingdom; a Hero must additionally be co-located with the
         # army, a King (Phase 40) bypasses only that co-location check.
         if acting_leader is None or army.kingdom_id != acting_leader.kingdom_id:
-            refuse(army_id, "it is not an army of their Kingdom")
+            refuse(army_id, ARMY_ORDER_OTHER_KINGDOM)
             continue
         if not is_king and army.location != acting_leader.location:
-            refuse(army_id, "it is not in the same province")
+            refuse(army_id, ARMY_ORDER_OTHER_PROVINCE)
             continue
         # A carrier cannot be released with units still aboard (they would sail off with a
         # wandering mercenary ship), and a unit carried at sea has no land to go home to.
         if cargo_aboard(state, army_id):
-            refuse(army_id, "units are still aboard it")
+            refuse(army_id, ARMY_ORDER_CARRIES_UNITS)
             continue
         if army.transported_by is not None:
             province = state.provinces.get(army.location)
             if province is None or province.effective_terrain() is Terrain.SEA:
-                refuse(army_id, "it is at sea aboard a ship")
+                refuse(army_id, ARMY_ORDER_AT_SEA)
                 continue
             army.transported_by = None
         if army.is_skeletal:

@@ -1136,3 +1136,22 @@ def test_a_new_turn_starts_without_last_turns_rumors():
     state.reset_turn_report_scratch()
 
     assert state.rumors == {}
+
+
+def test_describe_turn_results_says_why_leave_pick_up_and_disband_did_nothing():
+    state = _state_with_leaders(_leader(1, "Aldric"))
+    state.add_province(ProvinceState(HexCoord(0, 0), Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=1, name="Numenor"))
+    results = [
+        PhaseDispatchResult(
+            leader_id=1, segment_index=0, phase_label="P1", action=action, error=None,
+            result=ArmyListExecutionResult(request=None, nothing_to_do=nothing, skipped_reasons={} if nothing else {999: "no such army"}),
+        )
+        for action, nothing in ((ActionCode.LEAVE, True), (ActionCode.PICK_UP, True), (ActionCode.DISBAND, False))
+    ]
+
+    lines = describe_turn_results(results, state, ScriptedRandom([], choice_indices=[0]))
+
+    joined = " ".join(lines)
+    assert "didn't execute his order to Leave All" in joined
+    assert "found no unled armies in Numenor" in joined and "order to Pickup All" in joined
+    assert "was confused with your disband-order. There was no army 999 in the game!" in joined

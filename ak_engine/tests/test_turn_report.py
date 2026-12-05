@@ -462,7 +462,18 @@ from ak_engine.turn.aspy_defend_decode import DefendRequest
 from ak_engine.turn.defend_execution import DefendReinforcement
 from ak_engine.turn.move_execution import MoveExecutionResult, TransportIllegalMoveError
 from ak_engine.turn.army_list_decode import ArmyListRequest
-from ak_engine.turn.plan_dispatch import ArmyListExecutionResult, FireExecutionResult, HireExecutionResult, PhaseDispatchResult
+from ak_engine.turn.plan_dispatch import (
+    ARMY_ORDER_JUST_RECRUITED,
+    ARMY_ORDER_LEADER_NOT_ALLIED,
+    ARMY_ORDER_NO_SUCH_ARMY,
+    ARMY_ORDER_OTHER_KINGDOM,
+    ARMY_ORDER_OTHER_PROVINCE,
+    ARMY_ORDER_OTHER_PROVINCE_NOT_LED,
+    ArmyListExecutionResult,
+    FireExecutionResult,
+    HireExecutionResult,
+    PhaseDispatchResult,
+)
 from ak_engine.turn.practice_execution import PracticeExecutionResult
 from ak_engine.turn.patrol_execution import PatrolExecutionResult
 from ak_engine.turn.pursue_execution import PursueExecutionResult
@@ -2629,7 +2640,7 @@ def test_describe_disband_says_why_a_disband_did_nothing_and_narrates_a_skeleton
     state.add_army(ArmyState(100, 1, ArmyType.BOWMEN, Quality.AVERAGE, HexCoord(3, 9), commanded_by=None))
     result = ArmyListExecutionResult(
         request=None,
-        skipped_reasons={100: "it is not in the same province", 999: "there is no such army"},
+        skipped_reasons={100: ARMY_ORDER_OTHER_PROVINCE, 999: ARMY_ORDER_NO_SUCH_ARMY},
         skeletal_army_lost=[(70, ArmyType.BOWMEN)],
     )
 
@@ -2637,8 +2648,8 @@ def test_describe_disband_says_why_a_disband_did_nothing_and_narrates_a_skeleton
 
     assert lines[0].startswith("The 70th Skeletal Bowmen dug graves for themselves")
     assert lines[1:] == [
-        "Arthur could not disband the 100th Bowmen: it is not in the same province.",
-        "Arthur could not disband army #999: there is no such army.",
+        "Arthur could not disband army 100 because it was located in another province.",
+        "Arthur was confused with your disband-order. There was no army 999 in the game!",
     ]
 
 
@@ -20896,3 +20907,57 @@ def test_the_lava_pool_victims_are_found_in_the_cast_events_whoever_cast_it():
     assert _lava_pool_victims([escaped, fizzled, fireball], label) == set()
     assert _lava_pool_victims(None, label) == set()
     assert render_melted_in_lava("the Chimera") == "the Chimera melted into the molten lava and died screaming in immense agony."
+
+
+def test_army_orders_that_cannot_be_carried_out_use_the_original_ill_eg_x2_text():
+    from ak_engine.report.turn_report import describe_army_order_refusals
+    from ak_engine.turn.army_list_decode import ArmyListRequest
+
+    state = _leave_state()
+    state.add_leader(LeaderState(2, 1, "Cedric", HexCoord(3, 9)))
+    leave = ArmyListExecutionResult(
+        request=ArmyListRequest(target_leader_id=2),
+        skipped_reasons={
+            5: ARMY_ORDER_NO_SUCH_ARMY,
+            6: ARMY_ORDER_OTHER_PROVINCE_NOT_LED,
+            7: ARMY_ORDER_OTHER_KINGDOM,
+            8: ARMY_ORDER_LEADER_NOT_ALLIED,
+        },
+    )
+    assert describe_army_order_refusals(leave, state, "leave", leader_name="Arthur", leader_id=1) == [
+        "Arthur was confused with your Leave order. There was no army 5 in the game.",
+        "Arthur could not leave army 6 because those soldiers were in a different province, and weren't led by Arthur.",
+        "Arthur could not leave army 7 because those soldiers weren't owned by his kingdom.",
+        "Arthur could not leave army 8 to Cedric because Cedric was not in Testia's service nor an ally.",
+    ]
+    pick = ArmyListExecutionResult(
+        request=None,
+        skipped_reasons={5: ARMY_ORDER_NO_SUCH_ARMY, 7: ARMY_ORDER_OTHER_KINGDOM, 9: ARMY_ORDER_OTHER_PROVINCE, 10: ARMY_ORDER_JUST_RECRUITED},
+    )
+    assert describe_army_order_refusals(pick, state, "pick up", leader_name="Arthur", leader_id=1) == [
+        "Arthur was confused with your Pick Up order. There was no army 5 in the game.",
+        "Arthur could not Pick Up army 7 because it belongs to another Kingdom.",
+        "Arthur could not pick up army 9 because those soldiers weren't in the same province.",
+        "Arthur could not pick up army 10 because those soldiers had only just been recruited.",
+    ]
+    disband = ArmyListExecutionResult(request=None, skipped_reasons={5: ARMY_ORDER_NO_SUCH_ARMY, 7: ARMY_ORDER_OTHER_KINGDOM})
+    assert describe_army_order_refusals(disband, state, "disband", leader_name="Arthur", leader_id=1) == [
+        "Arthur was confused with your disband-order. There was no army 5 in the game!",
+        "Arthur could not disband army 7 because it isn't employed by Testia's kingdom.",
+    ]
+
+
+def test_all_orders_with_nothing_to_act_on_say_so():
+    from ak_engine.report.turn_report import describe_army_order_refusals
+
+    state = _leave_state()
+    nothing = ArmyListExecutionResult(request=None, nothing_to_do=True)
+    assert describe_army_order_refusals(nothing, state, "leave", leader_name="Arthur", leader_id=1) == [
+        "Arthur led no armies, so Arthur didn't execute his order to Leave All."
+    ]
+    assert describe_army_order_refusals(nothing, state, "disband", leader_name="Arthur", leader_id=1) == [
+        "Arthur led no armies, so Arthur didn't execute his order to Disband All."
+    ]
+    assert describe_army_order_refusals(nothing, state, "pick up", leader_name="Arthur", leader_id=1, province_name="Numenor") == [
+        "Arthur found no unled armies in Numenor, so Arthur didn't execute his order to Pickup All."
+    ]

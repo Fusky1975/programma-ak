@@ -28,6 +28,14 @@ from ak_engine.turn.combat import Quality
 from ak_engine.turn.move_execution import MoveExecutionResult, TransportIllegalMoveError
 from ak_engine.turn.office_holder import OfficeHolder
 from ak_engine.turn.plan_dispatch import (
+    ARMY_ORDER_JUST_RECRUITED,
+    ARMY_ORDER_LEADER_NOT_ALLIED,
+    ARMY_ORDER_NO_SUCH_ARMY,
+    ARMY_ORDER_OTHER_KINGDOM,
+    ARMY_ORDER_OTHER_PROVINCE,
+    ARMY_ORDER_OTHER_PROVINCE_NOT_LED,
+    ARMY_ORDER_AT_SEA,
+    ARMY_ORDER_CARRIES_UNITS,
     ArmyListExecutionResult,
     FireExecutionResult,
     HireExecutionResult,
@@ -2205,9 +2213,9 @@ def test_dispatch_disband_says_why_a_requested_army_was_not_disbanded():
 
     assert result.succeeded == []
     assert result.skipped_reasons == {
-        60: "it is not an army of their Kingdom",
-        61: "it is not in the same province",
-        999: "there is no such army",
+        60: ARMY_ORDER_OTHER_KINGDOM,
+        61: ARMY_ORDER_OTHER_PROVINCE,
+        999: ARMY_ORDER_NO_SUCH_ARMY,
     }
 
 
@@ -2231,7 +2239,7 @@ def test_dispatch_disband_refuses_a_ship_with_units_still_aboard():
 
     result = dispatch_phase(_disband_phase(80), state, kingdom_id=1, leader_id=LEADER_ID, army_ids=[], board_width=BOARD_WIDTH)
 
-    assert result.skipped_reasons == {80: "units are still aboard it"}
+    assert result.skipped_reasons == {80: ARMY_ORDER_CARRIES_UNITS}
     assert state.armies[80].kingdom_id == 1 and state.armies[81].transported_by == 80
 
 
@@ -2245,7 +2253,7 @@ def test_dispatch_disband_refuses_a_unit_carried_at_sea_but_releases_one_in_port
 
     result = dispatch_phase(_disband_phase(81, 82), state, kingdom_id=1, leader_id=LEADER_ID, army_ids=[], board_width=BOARD_WIDTH)
 
-    assert result.skipped_reasons == {81: "it is at sea aboard a ship"}
+    assert result.skipped_reasons == {81: ARMY_ORDER_AT_SEA}
     assert result.succeeded == [82]
     assert state.armies[82].is_mercenary and state.armies[82].transported_by is None
 
@@ -3531,3 +3539,83 @@ def test_dispatch_phase_leaves_the_practiced_abilitys_own_raise_out_of_the_notes
     )
 
     assert state.experience_notes == [(LEADER_ID, "P0", Ability.SPY, "skill")]
+
+# --- Leave / Pick Up / Disband: the reason a requested army was not acted on (ILLEG.X2) --------------------------------
+
+
+def _army_order_state():
+    location = HexCoord(3, 9)
+    state, _army_id = _state_with_army(location, {HexCoord(5, 9): Terrain.PLAINS})
+    state.add_kingdom(KingdomState(2, "Foreign", Race.HUMAN, Alignment.EVIL, HexCoord(7, 7)))
+    state.add_leader(LeaderState(50, 1, "A Hero", location, is_king=False))
+    state.add_army(ArmyState(60, 2, ArmyType.BOWMEN, Quality.AVERAGE, location))  # another Kingdom's
+    state.add_army(ArmyState(61, 1, ArmyType.BOWMEN, Quality.AVERAGE, HexCoord(5, 9), commanded_by=LEADER_ID))  # elsewhere
+    return state
+
+
+def test_dispatch_leave_says_why_each_army_was_not_left():
+    state = _army_order_state()
+    phase = PlanPhase(label="P1", action=ActionCode.LEAVE, obj=0, extra=[255, 60, 61, 999, -1])
+
+    result = dispatch_phase(phase, state, kingdom_id=1, leader_id=50, army_ids=[], board_width=BOARD_WIDTH)
+
+    assert result.succeeded == []
+    assert result.skipped_reasons == {
+        60: ARMY_ORDER_OTHER_KINGDOM,
+        61: ARMY_ORDER_OTHER_PROVINCE_NOT_LED,
+        999: ARMY_ORDER_NO_SUCH_ARMY,
+    }
+
+
+def test_dispatch_leave_to_a_hostile_commander_is_refused_for_every_army():
+    state = _army_order_state()
+    state.add_leader(LeaderState(70, 2, "Enemy", HexCoord(3, 9), is_king=False))
+    state.add_army(ArmyState(62, 1, ArmyType.BOWMEN, Quality.AVERAGE, HexCoord(3, 9), commanded_by=50))
+    phase = PlanPhase(label="P1", action=ActionCode.LEAVE, obj=0, extra=[70, 62, -1])
+
+    result = dispatch_phase(phase, state, kingdom_id=1, leader_id=50, army_ids=[], board_width=BOARD_WIDTH)
+
+    assert result.skipped_reasons == {62: ARMY_ORDER_LEADER_NOT_ALLIED}
+
+
+def test_dispatch_leave_all_with_no_army_says_so():
+    state = _army_order_state()
+    phase = PlanPhase(label="P1", action=ActionCode.LEAVE, obj=0, extra=[255, 255, -1])
+
+    result = dispatch_phase(phase, state, kingdom_id=1, leader_id=50, army_ids=[], board_width=BOARD_WIDTH)
+
+    assert result.nothing_to_do and result.succeeded == [] and result.skipped_reasons == {}
+
+
+def test_dispatch_pick_up_says_why_each_army_was_not_picked_up():
+    state = _army_order_state()
+    state.add_army(ArmyState(62, 1, ArmyType.BOWMEN, Quality.AVERAGE, HexCoord(3, 9), recruited_this_turn=True))
+    phase = PlanPhase(label="P1", action=ActionCode.PICK_UP, obj=0, extra=[255, 60, 61, 62, 999, -1])
+
+    result = dispatch_phase(phase, state, kingdom_id=1, leader_id=50, army_ids=[], board_width=BOARD_WIDTH)
+
+    assert result.succeeded == []
+    assert result.skipped_reasons == {
+        60: ARMY_ORDER_OTHER_KINGDOM,
+        61: ARMY_ORDER_OTHER_PROVINCE,
+        62: ARMY_ORDER_JUST_RECRUITED,
+        999: ARMY_ORDER_NO_SUCH_ARMY,
+    }
+
+
+def test_dispatch_pick_up_all_with_no_unled_army_says_so():
+    state = _army_order_state()
+    phase = PlanPhase(label="P1", action=ActionCode.PICK_UP, obj=0, extra=[255, 255, -1])
+
+    result = dispatch_phase(phase, state, kingdom_id=1, leader_id=50, army_ids=[], board_width=BOARD_WIDTH)
+
+    assert result.nothing_to_do
+
+
+def test_dispatch_disband_all_with_no_army_says_so():
+    state = _army_order_state()
+    phase = PlanPhase(label="P1", action=ActionCode.DISBAND, obj=0, extra=[255, 255, -1])
+
+    result = dispatch_phase(phase, state, kingdom_id=1, leader_id=50, army_ids=[], board_width=BOARD_WIDTH)
+
+    assert result.nothing_to_do
