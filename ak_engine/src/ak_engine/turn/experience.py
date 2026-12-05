@@ -135,6 +135,24 @@ class ExperienceOutcome:
     new_credit: int
 
 
+def seed_zero_experience_credits(state, rng_seed_prefix: str = "") -> int:
+    """The original loader "regenerates only the legacy zero" of the experience accumulator (AKGEN report, byte 19 of the
+    leader record): a leader that arrives with 0 gets a random starting value. In the 1,200 historical GW3 records the
+    field is always 1..99 (T1: 100 leaders, uniform 1..97, mean 53), never 0 -- so every leader starts the game with
+    part of a level already earned, which is why a skill so often rises by experience already in Turn 1. Each such leader
+    gets a number 1..99 drawn from a stream of its own (the game, the turn and the leader), so the turn's own dice are
+    not touched. Returns how many leaders were seeded."""
+
+    seeded = 0
+    for leader in state.leaders.values():
+        if leader.experience_credit == 0:
+            leader.experience_credit = random.Random(
+                f"xp-seed:{rng_seed_prefix}:{state.game_number}:{state.turn_number}:{leader.leader_id}"
+            ).randint(1, 99)
+            seeded += 1
+    return seeded
+
+
 # While a ``record_experience()`` block is open, every skill/aptitude rise ``add_experience()`` grants is
 # appended here as ``(leader_id, ability, "skill" | "aptitude")`` so a narrator (a battle duel) can tell
 # "X's experience raised his skill in Melee" (SAY.PAS ``_LExper``/``_LRApt``).
