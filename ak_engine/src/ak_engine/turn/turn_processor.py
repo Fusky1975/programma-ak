@@ -342,6 +342,7 @@ from ak_engine.turn.plan_dispatch import (
 )
 from ak_engine.turn.practice_decode import decode_practice_phase
 from ak_engine.turn.command_experience import award_sage_practice_experience
+from ak_engine.turn.experience_ledger import XP_LEDGER, XP_PHASE
 from ak_engine.turn.practice_execution import commit_pending_skill_advancements, execute_practice_group
 from ak_engine.turn.patrol_execution import execute_patrol
 from ak_engine.turn.pursue_execution import PursueExecutionResult, advance_pursuit, execute_pursue
@@ -456,12 +457,16 @@ def run_turn(
     announced in its report but its perk (the Platinum Wand, the Rod, the Golden Abacus, ...) only works from the next one."""
 
     state.office_titles_frozen = True
+    ledger_token = XP_LEDGER.set(state.experience_ledger)
+    phase_token = XP_PHASE.set(None)
     try:
         return _run_turn_inner(
             turn_leaders, state, board_width=board_width, explorer_skill=explorer_skill, rng=rng
         )
     finally:
         state.office_titles_frozen = False
+        XP_LEDGER.reset(ledger_token)
+        XP_PHASE.reset(phase_token)
 
 
 def _run_turn_inner(
@@ -611,6 +616,7 @@ def _run_turn_inner(
         leader_state.special_encounter_plan = tuple(decode_special_encounter_plan(tl.leader.plan.segments[0]))
 
     for phase_index, label in enumerate(PHASE_LABELS):
+        XP_PHASE.set(label)  # the GM's experience log says in which phase each point was earned
         # [3.13]: a Practice skill/aptitude rise earned last phase (or,
         # carried across the turn boundary, last turn's own P4) takes
         # effect starting now -- before anything else this phase reads

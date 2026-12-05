@@ -80,18 +80,11 @@ keeps resolving solo-only when driven directly, same as before -- a
 caller going through `run_leader_plan` alone (bypassing `run_turn`)
 still gets the conservative solo-only approximation.
 
-**Extending to N > 2 co-practicers** (only relevant to
-``resolve_practice_group``, itself only reachable the same way
-``resolve_practice_pair`` is): the rulebook's own examples only ever
-describe exactly two characters. Generalized here as: if every
-practicer shares the same skill level, the tied-credit rule applies to
-the whole group; otherwise, whoever sits at the group's *minimum* skill
-level gets the immediate-rise-subject-to-aptitude-gate attempt, and
-everyone above that minimum gets nothing this phase (no gate roll, no
-credit) -- a natural but **undsourced** extension of the two-character
-rule, flagged as an interpretation, not a quote; unchanged by Phase 449,
-which only replaced *what a successful gate does*, not *who gets to
-roll*.
+**N co-practicers** (``resolve_practice_group``): corrected 2026-12-05 from the compiled original (AKGEN report 2,
+section 2.2 and 6; ``AK.OVR`` 0EA0-1083). Every practicer rolls the aptitude gate; whoever has a co-practicer of a higher
+natural skill then rises at once (any such student, not only the lowest), and whoever has nobody above him -- the teacher
+at the top, or a peer in a tie -- earns 10 persistent credit. (This used to give the teacher, and any middle student,
+nothing at all.)
 
 **Why resolvers still take raw ``(skill, aptitude, credit)`` values,
 not ``LeaderState`` directly (a deliberate Phase 449 deviation from an
@@ -355,6 +348,7 @@ from ak_engine.models.kingdom import SkillTable
 from ak_engine.models.office import Office
 from ak_engine.models.map import HexCoord, Terrain
 from ak_engine.turn.combat import Quality
+from ak_engine.turn.experience_ledger import note_practice_result
 from ak_engine.turn.exploration import SOCIETY_MAPS_PRACTICE_COUNT_RANGE, receive_society_maps
 from ak_engine.turn.tax_base import province_tax_yield
 from ak_engine.worldgen.archery_ability_level_schedule import build_archery_ability_level_schedule
@@ -663,20 +657,8 @@ def resolve_practice_pair(
     Not reachable from ``plan_dispatch.py`` -- see module docstring.
     """
 
-    if skill_a == skill_b:
-        return (
-            _resolve_practice_attempt(skill_a, aptitude_a, credit_a, rng, immediate_rise=False, credit_delta=PRACTICE_CREDIT_TIED_GAIN),
-            _resolve_practice_attempt(skill_b, aptitude_b, credit_b, rng, immediate_rise=False, credit_delta=PRACTICE_CREDIT_TIED_GAIN),
-        )
-    if skill_a < skill_b:
-        return (
-            _resolve_practice_attempt(skill_a, aptitude_a, credit_a, rng, immediate_rise=True, credit_delta=0),
-            PracticeOutcome(skill_rose=False, aptitude_rose=False, new_skill=skill_b, new_aptitude=aptitude_b),
-        )
-    return (
-        PracticeOutcome(skill_rose=False, aptitude_rose=False, new_skill=skill_a, new_aptitude=aptitude_a),
-        _resolve_practice_attempt(skill_b, aptitude_b, credit_b, rng, immediate_rise=True, credit_delta=0),
-    )
+    first, second = resolve_practice_group([(skill_a, aptitude_a, credit_a), (skill_b, aptitude_b, credit_b)], rng)
+    return first, second
 
 
 def resolve_practice_group(
@@ -695,10 +677,7 @@ def resolve_practice_group(
     ``roll_practice_aptitude_gate()`` -- see ``_teacher_aptitude_bonus()``
     for how ``execute_practice_group()`` computes these from Professor
     Whizdumb's own SS2.5 side effect. Defaults to no bonus for anyone.
-    Only ever consumed for a practicer who actually rolls this call (the
-    tied branch, or the minimum-skill practicer(s) in the lower-skill
-    branch) -- a bonus entry for anyone else is harmless and unused,
-    since they get a no-op outcome regardless.
+    Every practicer rolls the aptitude gate, so every entry is used.
     """
 
     if len(skills_aptitudes_credits) < 2:
@@ -708,24 +687,23 @@ def resolve_practice_group(
     if len(bonuses) != len(skills_aptitudes_credits):
         raise ValueError("aptitude_bonuses must be the same length as skills_aptitudes_credits")
 
+    # The compiled original (AKGEN report 2, section 2.2/6, AK.OVR 0EA0-1083): every practicer first rolls the aptitude gate;
+    # one with a co-practicer of a higher natural skill then rises at once; one with nobody above him (the teacher at the
+    # top, or a peer) earns 10 persistent credit -- so whoever teaches earns experience too.
     skills = [skill for skill, _, _ in skills_aptitudes_credits]
-    if len(set(skills)) == 1:
-        return [
-            _resolve_practice_attempt(
-                skill, aptitude, credit, rng, immediate_rise=False, credit_delta=PRACTICE_CREDIT_TIED_GAIN, aptitude_bonus=bonus
-            )
-            for (skill, aptitude, credit), bonus in zip(skills_aptitudes_credits, bonuses)
-        ]
-
-    minimum_skill = min(skills)
+    top_skill = max(skills)
     outcomes = []
     for (skill, aptitude, credit), bonus in zip(skills_aptitudes_credits, bonuses):
-        if skill == minimum_skill:
+        if skill < top_skill:
             outcomes.append(
                 _resolve_practice_attempt(skill, aptitude, credit, rng, immediate_rise=True, credit_delta=0, aptitude_bonus=bonus)
             )
         else:
-            outcomes.append(PracticeOutcome(skill_rose=False, aptitude_rose=False, new_skill=skill, new_aptitude=aptitude))
+            outcomes.append(
+                _resolve_practice_attempt(
+                    skill, aptitude, credit, rng, immediate_rise=False, credit_delta=PRACTICE_CREDIT_TIED_GAIN, aptitude_bonus=bonus
+                )
+            )
     return outcomes
 
 
@@ -1458,6 +1436,7 @@ def execute_practice(
         skills.set_pair_for_ability(ability, outcome.new_skill, outcome.new_aptitude)
     if outcome.new_credit is not None:
         leader.experience_credit = outcome.new_credit
+    note_practice_result(leader, ability, outcome, credit)
     # Phase 553 correction: this call site used to clear is_royal_heir
     # the instant any skill/aptitude rise happened here (a project-
     # original reading of RULES.AK [4.21.1]'s "as soon as you... improve
@@ -1688,6 +1667,7 @@ def execute_practice_group(
             table.set_pair_for_ability(ability, outcome.new_skill, outcome.new_aptitude)
         if outcome.new_credit is not None:
             leader.experience_credit = outcome.new_credit
+        note_practice_result(leader, ability, outcome, triples[index][2])
         # Phase 553: same removal as execute_practice()'s own -- see that
         # call site's comment for the sourced correction.
 

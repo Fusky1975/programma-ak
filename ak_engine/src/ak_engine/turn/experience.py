@@ -104,6 +104,7 @@ from dataclasses import dataclass
 
 from ak_engine.models.enums import Ability
 from ak_engine.models.game_state import LeaderState
+from ak_engine.turn.experience_ledger import note_experience
 from ak_engine.turn.practice_execution import (
     MAX_SKILL_LEVEL,
     _get_or_create_skills,
@@ -171,8 +172,25 @@ def record_experience() -> Iterator[list[tuple[int, Ability, str]]]:
         _EXPERIENCE_LOG.reset(token)
 
 
+def _rise_text(outcome: ExperienceOutcome) -> str:
+    if outcome.skill_rose:
+        return f"skill rose to {outcome.new_skill}"
+    if outcome.aptitude_rose:
+        return f"aptitude rose to {outcome.new_aptitude}"
+    return ""
+
+
 def add_experience(leader: LeaderState, ability: Ability, base_points: int, rng: random.Random) -> ExperienceOutcome:
+    credit_before = leader.experience_credit
     outcome = _add_experience(leader, ability, base_points, rng)
+    if base_points == 100:
+        note_experience(leader, ability, "experience (direct)", 0, _rise_text(outcome))
+    else:
+        gain = leader.experience_credit - credit_before
+        if gain < 0:  # the threshold was crossed: the 100 was taken off
+            gain += 100
+        result = _rise_text(outcome) or ("threshold crossed, no rise" if leader.experience_credit < credit_before else "")
+        note_experience(leader, ability, f"experience (base {base_points})", gain, result)
     log = _EXPERIENCE_LOG.get()
     if log is not None and (outcome.skill_rose or outcome.aptitude_rose):
         log.append((leader.leader_id, ability, "skill" if outcome.skill_rose else "aptitude"))

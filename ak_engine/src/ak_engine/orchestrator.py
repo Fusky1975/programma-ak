@@ -290,6 +290,8 @@ def process_turn(
     # The original loader gives a leader with an empty experience accumulator a random one (1..99), so levels by
     # experience come early, as in the real games.
     seed_zero_experience_credits(state)
+    # What each leader's accumulator holds as the turn begins, for the GM's log.
+    state.experience_start_credit = {leader_id: leader.experience_credit for leader_id, leader in state.leaders.items()}
     results = run_turn(turn_leaders, state, board_width=board_width, rng=rng)
 
     # Phase 614: the Grandfather of Assassins title's own free attempt,
