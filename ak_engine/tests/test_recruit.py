@@ -51,8 +51,10 @@ def test_recruit_limit_doubles_in_home_province():
     assert recruit_limit(ArmyType.BOWMEN, is_home_province=True, province_race=Race.HUMAN) == 2
 
 
-def test_garrison_gets_limit_of_two_in_any_humanoid_province_even_if_not_home():
-    assert recruit_limit(ArmyType.GARRISON, is_home_province=False, province_race=Race.ELVEN) == 2
+def test_garrison_gets_limit_of_one_in_a_humanoid_province_that_is_not_home_and_two_at_home():
+    # User ruling 2026-12-05: home province 2 per type + 2 Garrison; every other province 1 per type + 1 Garrison.
+    assert recruit_limit(ArmyType.GARRISON, is_home_province=False, province_race=Race.ELVEN) == 1
+    assert recruit_limit(ArmyType.GARRISON, is_home_province=True, province_race=Race.ELVEN) == 2
 
 
 def test_garrison_limit_is_one_in_non_humanoid_non_home_province():

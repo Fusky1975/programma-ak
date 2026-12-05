@@ -1328,3 +1328,62 @@ def test_mercenaries_can_be_hired_in_an_unowned_province_by_a_landless_king():
     result = execute_recruit(state, 1, LEADER_ID, RecruitRequest(None, [ArmyType.BOWMEN]))
 
     assert [unit.hired for unit in result.recruited] == [True]
+
+
+# -- User ruling 2026-12-05: what a province lets a King levy each turn --
+
+
+def _two_slot_state(*, home: bool, race: Race = Race.HUMAN) -> GameState:
+    state = build_state(is_home_province=home)
+    state.provinces[LOCATION].race = race
+    state.provinces[LOCATION].recruit_type_1 = ArmyType.BOWMEN
+    state.provinces[LOCATION].recruit_type_2 = ArmyType.LT_CAVALRY
+    return state
+
+
+def test_home_province_levies_two_per_type_and_two_garrison_all_average():
+    state = _two_slot_state(home=True)
+    request = RecruitRequest(None, [ArmyType.BOWMEN] * 3 + [ArmyType.LT_CAVALRY] * 3 + [ArmyType.GARRISON] * 3)
+
+    result = execute_recruit(state, 1, LEADER_ID, request)
+
+    counts = {t: sum(1 for u in result.recruited if u.army_type is t) for t in (ArmyType.BOWMEN, ArmyType.LT_CAVALRY, ArmyType.GARRISON)}
+    assert counts == {ArmyType.BOWMEN: 2, ArmyType.LT_CAVALRY: 2, ArmyType.GARRISON: 2}
+    assert all(state.armies[u.army_id].quality is Quality.AVERAGE for u in result.recruited)
+
+
+def test_another_humanoid_province_levies_one_per_type_and_one_garrison_all_green():
+    state = _two_slot_state(home=False)
+    request = RecruitRequest(None, [ArmyType.BOWMEN] * 2 + [ArmyType.LT_CAVALRY] * 2 + [ArmyType.GARRISON] * 2)
+
+    result = execute_recruit(state, 1, LEADER_ID, request)
+
+    counts = {t: sum(1 for u in result.recruited if u.army_type is t) for t in (ArmyType.BOWMEN, ArmyType.LT_CAVALRY, ArmyType.GARRISON)}
+    assert counts == {ArmyType.BOWMEN: 1, ArmyType.LT_CAVALRY: 1, ArmyType.GARRISON: 1}
+    assert all(state.armies[u.army_id].quality is Quality.GREEN for u in result.recruited)
+
+
+def test_a_non_humanoid_province_levies_one_per_type_green_and_no_garrison():
+    state = _two_slot_state(home=False, race=Race.DRAGONS)
+    state.provinces[LOCATION].recruit_type_1 = ArmyType.DRAGON_WING
+    state.provinces[LOCATION].recruit_type_2 = None
+    request = RecruitRequest(None, [ArmyType.DRAGON_WING] * 2 + [ArmyType.GARRISON])
+
+    result = execute_recruit(state, 1, LEADER_ID, request)
+
+    assert [u.army_type for u in result.recruited] == [ArmyType.DRAGON_WING]
+    assert state.armies[result.recruited[0].army_id].quality is Quality.GREEN
+    assert ArmyType.GARRISON in result.incompatible
+
+
+def test_green_levies_become_average_at_the_end_of_the_turn_when_paid():
+    from ak_engine.turn.expenses import promote_recruits_and_depleted_armies
+
+    state = _two_slot_state(home=False)
+    result = execute_recruit(state, 1, LEADER_ID, RecruitRequest(None, [ArmyType.BOWMEN]))
+    army = state.armies[result.recruited[0].army_id]
+    assert army.quality is Quality.GREEN
+
+    promote_recruits_and_depleted_armies(state, 1)
+
+    assert army.quality is Quality.AVERAGE

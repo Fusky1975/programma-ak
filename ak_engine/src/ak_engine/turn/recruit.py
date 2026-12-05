@@ -52,7 +52,6 @@ from ak_engine.models.race import HUMANOID_RACES, Race
 
 DEFAULT_RECRUIT_LIMIT = 1
 HOME_PROVINCE_RECRUIT_LIMIT = 2
-GARRISON_HUMANOID_PROVINCE_LIMIT = 2
 # RULES.AK [3.4]: "if you are recruiting in your former home province
 # which is now your ally's province, you can recruit 4 units" -- the Italian
 # rulebook's own note spells it out: "quattro unità (due per tipo)". Two per
@@ -120,18 +119,15 @@ def recruit_limit(
 ) -> int:
     """Max number of this army type recruitable from the populace this turn.
 
-    Normally 1; a King's home province allows 2 of each type; Garrison
-    units get the same "2 per gameturn" allowance in *any* humanoid
-    province, home or not; a *former* home province now owned by an
-    ally allows 4 (Phase 262, RULES.AK [3.4]).
+    User ruling 2026-12-05: in a home province 2 units of each type and 2 Garrison (all Average); in every other
+    province 1 unit of each type and, in a humanoid one, 1 Garrison (all Green). (A *former* home province now an
+    ally's: 2 per type, Average -- Phase 262, RULES.AK [3.4].)
     """
 
     if is_former_home_province_now_allied:
         return FORMER_HOME_PROVINCE_ALLY_RECRUIT_LIMIT
     if is_home_province:
         return HOME_PROVINCE_RECRUIT_LIMIT
-    if army_type is ArmyType.GARRISON and province_race in HUMANOID_RACES:
-        return GARRISON_HUMANOID_PROVINCE_LIMIT
     return DEFAULT_RECRUIT_LIMIT
 
 
