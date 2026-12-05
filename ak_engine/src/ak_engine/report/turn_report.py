@@ -10836,7 +10836,7 @@ def describe_turn_results(
             if entry.alternate and len(lines) > practice_start:
                 # The Practice the computer gave instead of an order that could not be carried out ([2.2]): "..., and
                 # mercenaries weren't available.  So, Marlboro worked hard on his Navigation but was thwarted."
-                lines[practice_start] = "So, " + lines[practice_start]
+                lines[practice_start] = f"{entry.alternate} " + lines[practice_start]
             # Phase 772: the Sage device-discovery roll is independent of
             # the skill-rise outcome just narrated above -- can
             # co-occur with any of `describe_practice()`'s own branches.
@@ -12840,6 +12840,31 @@ def describe_unpaid_armies(result: MaintenanceResult, rng: random.Random | None 
         else:
             outcome = "grumbled"
         lines.append(pick_variant(_UNPAID_ARMY_TEMPLATES[outcome], rng).format(name=name))
+    return lines
+
+
+_PROMOTION_WORDING = {
+    # (old, new) -> the clause after the list of armies
+    (Quality.GREEN, Quality.AVERAGE): "gained experience and became Average",
+    (Quality.DEPLETED, Quality.GREEN): "recovered from their losses and became Green",
+}
+
+
+def describe_army_promotions(result: MaintenanceResult, state: GameState) -> list[str]:
+    """Project-original (user request 2026-12-05): the paid armies that gained a rank at the end of the turn ([6.1]:
+    "Le unità militari Reclute o Demoralizzate passano sempre al livello successivo alla fine del turno"), e.g. "The
+    187th Bowmen and the 188th Garrison gained experience and became Average." The original has no such sentence (only
+    the ARMIES table shows it); one sentence per kind of promotion, the armies listed."""
+
+    lines: list[str] = []
+    for (old, new), clause in _PROMOTION_WORDING.items():
+        ids = sorted(
+            army_id for army_id, (was, now) in result.promoted_armies.items() if (was, now) == (int(old), int(new))
+        )
+        names = _army_labels(state, ids)
+        if names:
+            sentence = f"{_list_of(names)} {clause}."
+            lines.append(sentence[:1].upper() + sentence[1:])
     return lines
 
 
@@ -15667,6 +15692,7 @@ def describe_finances_report(
         story_sink.append(render_finance_leader_costs(maintenance.debited - army_cost, rng))
         story_sink.append(render_finance_army_costs(army_cost, rng))
         story_sink.extend(describe_unpaid_armies(maintenance, rng))
+        story_sink.extend(describe_army_promotions(maintenance, state))
         story_sink.extend(describe_desertions(maintenance, state, king_name=king_name, rng=rng))
     lines.append(f"Expected Expenses: {compute_expected_expenses(state, kingdom_id):>3}")
     lines.append("")

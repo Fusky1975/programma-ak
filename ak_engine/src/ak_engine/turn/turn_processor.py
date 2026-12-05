@@ -332,7 +332,14 @@ from ak_engine.turn.discovery_effects import effective_skill_level
 from ak_engine.turn.sickness import apply_sickness
 from ak_engine.turn.spy_cover import compute_cover_ability
 from ak_engine.turn.search_decode import decode_search_phase
-from ak_engine.turn.plan_dispatch import PhaseDispatchResult, _has_spy_super_sleuth, dispatch_phase, run_leader_plan
+from ak_engine.turn.alternate_order import move_could_not_be_carried_out
+from ak_engine.turn.plan_dispatch import (
+    PhaseDispatchResult,
+    _alternate_practice,
+    _has_spy_super_sleuth,
+    dispatch_phase,
+    run_leader_plan,
+)
 from ak_engine.turn.practice_decode import decode_practice_phase
 from ak_engine.turn.command_experience import award_sage_practice_experience
 from ak_engine.turn.practice_execution import commit_pending_skill_advancements, execute_practice_group
@@ -3102,6 +3109,14 @@ def _dispatch_multi_attacker_lmove(
             exploration_new_percent = move_result.exploration.new_percent
         except Exception as exc:  # noqa: BLE001 -- same broad-catch convention as run_leader_plan
             results.append(PhaseDispatchResult(tl.leader.leader_id, segment_index, phase.label, phase.action, None, exc))
+            if move_could_not_be_carried_out(exc, None):
+                # [2.2]: a Move that could not be carried out becomes a Practice (``turn/alternate_order.py``).
+                results.extend(
+                    _alternate_practice(
+                        state, tl.kingdom_id, tl.leader, segment_index, phase.label, phase.action, None, board_width,
+                        explorer_skill, rng,
+                    )
+                )
             continue
 
         parties.append(

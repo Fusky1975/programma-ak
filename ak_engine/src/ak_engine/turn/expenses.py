@@ -211,7 +211,10 @@ def compute_expected_expenses(state: GameState, kingdom_id: int) -> int:
 
 
 def promote_recruits_and_depleted_armies(
-    state: GameState, kingdom_id: int, paid_army_ids: set[int] | None = None
+    state: GameState,
+    kingdom_id: int,
+    paid_army_ids: set[int] | None = None,
+    record: dict[int, tuple[int, int]] | None = None,
 ) -> list[int]:
     """[6.1]: "Le unità militari Reclute o Demoralizzate passano sempre al livello successivo alla
     fine del turno (solo se pagate regolarmente però)" -- Depleted becomes Green and Green becomes
@@ -226,6 +229,7 @@ def promote_recruits_and_depleted_armies(
             continue
         if paid_army_ids is not None and army.army_id not in paid_army_ids:
             continue
+        old_quality = army.quality
         if army.quality is Quality.DEPLETED:
             army.quality = Quality.GREEN
         elif army.quality is Quality.GREEN:
@@ -233,6 +237,8 @@ def promote_recruits_and_depleted_armies(
         else:
             continue
         promoted.append(army.army_id)
+        if record is not None:
+            record[army.army_id] = (int(old_quality), int(army.quality))
     return promoted
 
 
@@ -295,7 +301,7 @@ def _pay_armies(state: GameState, kingdom_id: int, rng: random.Random, result: M
             paid.add(army.army_id)
         else:
             unpaid.append(army)
-    promote_recruits_and_depleted_armies(state, kingdom_id, paid)
+    promote_recruits_and_depleted_armies(state, kingdom_id, paid, result.promoted_armies)
     for army in unpaid:
         result.unpaid_army_ids.append(army.army_id)
         result.army_names[army.army_id] = make_army_name(army.army_id, army.army_type, kingdom.race)

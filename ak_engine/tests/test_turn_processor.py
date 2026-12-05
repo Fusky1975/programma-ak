@@ -611,9 +611,12 @@ def test_run_turn_multi_attacker_lmove_reports_transport_illegal_move():
         [TurnLeader(leader_a, 1), TurnLeader(leader_b, 1)], state, board_width=BOARD_WIDTH, rng=random.Random(0)
     )
 
-    assert len(results) == 2
-    assert all(isinstance(r.error, TransportIllegalMoveError) for r in results)
-    assert all(r.error.reason == "insufficient_water_transport" for r in results)
+    moves = [r for r in results if not r.alternate]
+    assert len(moves) == 2
+    assert all(isinstance(r.error, TransportIllegalMoveError) for r in moves)
+    assert all(r.error.reason == "insufficient_water_transport" for r in moves)
+    # [2.2]: each of the two characters practices instead
+    assert sorted(r.leader_id for r in results if r.alternate) == [10, 20]
 
 
 @patch("ak_engine.turn.battle_orchestrator._resolve_duel_death", new=lambda *args, **kwargs: None)  # incidental duel: keep the commander alive
