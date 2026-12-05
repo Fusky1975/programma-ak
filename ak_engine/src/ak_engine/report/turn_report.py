@@ -4227,6 +4227,10 @@ _POWMSG_NEW_SEX_TO_MALE = (
     "Har {de }har har!!!"
 )
 
+# Project-original (no POWMSG.X2 line exists): the sex-change power on a
+# leader who is neither male nor female changes nothing.
+_POWMSG_NEW_SEX_NEITHER = "The $\\ tries to change your sex.But you are neither male nor female, so you're fine already."
+
 # Phase 782: POWMSG.X2 lines 2-5, the 4 generic `PowerCondition` refusal
 # messages -- read directly from the raw file this time (previously only
 # available second-hand, if at all), byte-verified including the two
@@ -4481,6 +4485,8 @@ def describe_feature_power_attempt(
     if outcome.power is Power.NEW_SEX and outcome.applied and outcome.new_sex is not None:
         template = _POWMSG_NEW_SEX_TO_FEMALE if outcome.new_sex is Sex.FEMALE else _POWMSG_NEW_SEX_TO_MALE
         return render(template, values, rng=rng)
+    if outcome.power is Power.NEW_SEX and outcome.already_matched:
+        return render(_POWMSG_NEW_SEX_NEITHER, values, rng=rng)
 
     # Phase 619: the 8 SA-argument powers -- every branch below needs
     # `state` to resolve another leader's/kingdom's own name; `None`
@@ -13796,21 +13802,59 @@ def _resolve_ctrl_a_markers(text: str, *, defer: bool = False) -> str:
 # already used for the Practice-side-effects/wand-misuse/skill-book-
 # read/rare-alignment-exception templates -- see those fields' own
 # docstrings for why no sourced MTALK.X2 text exists for either.
-TALK_LANGUAGE_FAILURE_TEMPLATE = "< tried to talk to the ~, but neither could understand the other."
-TALK_IGNORED_TEMPLATE = "< tried to talk to the ~, but it simply ignored the attempt."
+# HostAK/TP/PROSE/LHAIL.X (``_LCTalk``): how the character opens a Talk, whatever the guardian answers.
+_TALK_HAIL_TEMPLATE = "< {waved/Rheld_forth ^A white flag/Rhandkerchief and }hailed/Rshouted_out_to [ with {friendly }words of greeting."
+# HostAK/TP/PROSE/LIGNORE.X (``_LIgnore``): a guardian of medium intelligence or better that the Druid skill of the
+# character cannot reach answers the greeting with a charge.
+_TALK_IGNORED_TEMPLATES = [
+    "< tried to_talk/Rtalking to [, but [1 reacted angrily/Rnervously and bounded/Sswam forward.",
+    "< spoke_to/Rapproached [, hoping to initiate/Rstart a conversation, but [1 belligerently charged/Radvanced.",
+    "< spoke kindly/Rin_a_friendly_manner to [, but was attacked/Rcharged by [.",
+    "< hailed/Rgreeted [ with words of friendship, but [1 reacted/Rresponded with a ferocious/Rbelligerent charge.",
+    "< approached [ and spoke/Rspake to [ with friendly/Rkindly words of greeting. However,/RBut [1 charged forward/Rtowards_<2{ angrily/Rmenacingly}.",
+]
 
 
-def render_talk_language_failure(character_name: str, monster_name: str, rng: random.Random) -> str:
-    values = {"<": character_name, "~": monster_name}
-    return render(TALK_LANGUAGE_FAILURE_TEMPLATE, values, rng=rng)
+_TALK_REPLIES_WITHOUT_AN_OFFER = frozenset(
+    {MonsterTalkReply.R_PUZZLED, MonsterTalkReply.R_CHARGE, MonsterTalkReply.R_WARN, MonsterTalkReply.R_MADVANCE}
+)
 
 
-def render_talk_ignored(character_name: str, monster_name: str, rng: random.Random) -> str:
-    values = {"<": character_name, "~": monster_name}
-    return render(TALK_IGNORED_TEMPLATE, values, rng=rng)
+def render_talk_hail(character_name: str, monster_name: str, rng: random.Random, *, is_sea: bool = False) -> str:
+    return render(_TALK_HAIL_TEMPLATE, {"<": character_name, "[": monster_name}, rng=rng, is_sea=is_sea)
 
 
-def render_guardian_poses_riddle(monster_name: str, riddle: Treasure) -> str:
+def render_talk_language_failure(
+    character_name: str, foe: str, rng: random.Random, *, possessive: str = "their", is_sea: bool = False
+) -> str:
+    """The greeting, then ``MTALK.X2`` entry 0 (RPuzzled): the guardian cannot understand the character's speech."""
+
+    return " ".join(
+        render_guardian_talk_offer(
+            character_name, foe, MonsterTalkReply.R_PUZZLED,
+            province_name="", treasure_name="", feature_name="", rng=rng, possessive=possessive, is_sea=is_sea,
+        )
+    )
+
+
+def render_talk_ignored(
+    character_name: str, foe: str, rng: random.Random, *, monster_possessive: str = "its", is_sea: bool = False
+) -> str:
+    """``LIGNORE.X``: the guardian answers the greeting with a charge."""
+
+    subject = {"her": "she", "his": "he"}.get(monster_possessive, "it")
+    values = {"<": character_name, "<2": character_name, "[": foe, "[1": subject, ">": "their"}
+    return render(pick_variant(_TALK_IGNORED_TEMPLATES, rng), values, rng=rng, is_sea=is_sea)
+
+
+def render_guardian_poses_riddle(
+    monster_name: str,
+    riddle: Treasure,
+    *,
+    treasure_name: str = "treasure",
+    feature_name: str = "the feature",
+    rng: random.Random | None = None,
+) -> str:
     """Surfaces ``RIDDLE.X2``'s own already-transcribed riddle text
     (``QUEST_RIDDLE_TEXT``) in the ACTION REPORT once a Talk resolves to
     ``MonsterTalkReply.R_RIDDLE`` -- Phase 1027, closing the "no
@@ -13829,14 +13873,10 @@ def render_guardian_poses_riddle(monster_name: str, riddle: Treasure) -> str:
     don't show the player a raw placeholder byte either" compromise.
     """
 
-    text = QUEST_RIDDLE_TEXT[riddle].replace("$+", " ")
-    while "  " in text:
-        text = text.replace("  ", " ")
-    text = _resolve_ctrl_a_markers(text.strip())
-    text = re.sub(r"(?<=[.!?])i(?= )", "I", text)  # "...only knowledge.i inhabit the darkest places"
-    if text.count('"') % 2:
-        text += '"'  # RIDDLE.X2 opens the quotation and never closes it
-    return f"{monster_name} poses a riddle: {text}"
+    return render_guardian_talk_offer(
+        "", monster_name, MonsterTalkReply.R_RIDDLE, province_name="", treasure_name=treasure_name,
+        feature_name=feature_name, rng=rng if rng is not None else random.Random(0), riddle=riddle,
+    )[1]
 
 
 # HostAK/TP/PROSE/VISIT.X2 (header "5 2", RUMORS.PAS:2098 CTRL-U) and
@@ -13865,7 +13905,15 @@ _CTRL_X_MARKER = "⟦CTRL-X:province-3⟧"
 _CTRL_X_PLACEHOLDER = "a distant province"
 
 
-def render_guardian_proposes_quest_location(monster_name: str, quest_location: Treasure, province_name: str | None = None) -> str:
+def render_guardian_proposes_quest_location(
+    monster_name: str,
+    quest_location: Treasure,
+    province_name: str | None = None,
+    *,
+    treasure_name: str = "treasure",
+    feature_name: str = "the feature",
+    rng: random.Random | None = None,
+) -> str:
     """Surfaces ``VISIT.X2``'s own already-transcribed quest-offer text
     (``QUEST_VISIT_TEXT``) in the ACTION REPORT once a Talk resolves to
     ``MonsterTalkReply.R_VISIT`` -- Phase 1028, the direct sibling of
@@ -13898,11 +13946,11 @@ def render_guardian_proposes_quest_location(monster_name: str, quest_location: T
     in which the hero reaches the province (``render_quest_visit_done()``).
     """
 
-    text = QUEST_VISIT_TEXT[quest_location].replace(_CTRL_X_MARKER, province_name if province_name is not None else _CTRL_X_PLACEHOLDER)
-    text = _resolve_ctrl_a_markers(text)
-    # SAPPHIRE RING: "[1 slipped ] ring off a finger" -- the monster and its possessive.
-    text = text.replace("[1", monster_name).replace(" ] ", " its ")
-    return f"{monster_name} proposes a quest: {text}"
+    return render_guardian_talk_offer(
+        "", monster_name, MonsterTalkReply.R_VISIT, province_name="", treasure_name=treasure_name,
+        feature_name=feature_name, rng=rng if rng is not None else random.Random(0), visit=quest_location,
+        visit_province=province_name,
+    )[1]
 
 
 def render_quest_visit_done(
@@ -14585,13 +14633,31 @@ def render_guardian_talk_offer(
     price: int | None = None,
     required_name: str | None = None,
     terrain: Terrain | None = None,
+    possessive: str = "their",
+    monster_possessive: str = "its",
+    is_sea: bool = False,
+    riddle: Treasure | None = None,
+    visit: Treasure | None = None,
+    visit_province: str | None = None,
 ) -> list[str]:
-    """Two lines: that the character spoke with the guardian, then the
-    guardian's own offer (``MONSTER_TALK_OFFER_TEXT[reply]``), with the
-    sourced pronoun/place/item markers resolved from real data.
+    """Two lines: the character's greeting (``LHAIL.X``), then the guardian's own reply
+    (``MONSTER_TALK_OFFER_TEXT[reply]``), with the sourced pronoun/place/item markers resolved from real data.
+    ``possessive`` is the talker's own ("her speech"), ``monster_possessive`` the guardian's ("its promise").
     """
 
-    text = _resolve_ctrl_a_markers(MONSTER_TALK_OFFER_TEXT[reply], defer=True)
+    text = MONSTER_TALK_OFFER_TEXT[reply]
+    if riddle is not None:
+        # ``RIDDLE.X2`` fills the riddle marker: the monster asks it, then adds the terms of the quest.
+        riddle_text = QUEST_RIDDLE_TEXT[riddle].replace("$+", " ")
+        while "  " in riddle_text:
+            riddle_text = riddle_text.replace("  ", " ")
+        riddle_text = re.sub(r"(?<=[.!?])i(?= )", "I", riddle_text.strip())  # "...only knowledge.i inhabit the darkest places"
+        text = text.replace("⟦CTRL-G:riddle⟧", riddle_text)
+    if visit is not None:
+        # ``VISIT.X2`` fills the visit marker: what lies in that province and what the hero must do there.
+        text = text.replace("⟦CTRL-U:visit⟧", QUEST_VISIT_TEXT[visit])
+        text = text.replace(_CTRL_X_MARKER, visit_province if visit_province is not None else _CTRL_X_PLACEHOLDER)
+    text = _resolve_ctrl_a_markers(text, defer=True)
     if target_name is not None:
         text = text.replace("⟦CTRL-C:quest-character⟧", target_name)
     if required_name is not None:
@@ -14605,18 +14671,18 @@ def render_guardian_talk_offer(
         "[": monster_name,
         "<2": character_name,
         "<": character_name,
-        ">": "their",
-        "]": "its",
+        ">": possessive,
+        "]": monster_possessive,
         "@": province_name,
         "\\": treasure_name,
         "&": feature_name,
     }
-    offer = render(text, values, rng=rng).strip()
+    offer = render(text, values, rng=rng, is_sea=is_sea).strip()
     # The sourced text runs sentences together ("...provinces.Explore").
     offer = re.sub(r'([.!?]"?)(?=[A-Za-z(])', r"\1 ", offer)
     offer = _tidy_sentences(offer)  # "...plan.he will be thrust" -> "...plan. He will be thrust"
     offer = offer[0].upper() + offer[1:]
-    return [f"{character_name} spoke with {monster_name}.", offer]
+    return [render_talk_hail(character_name, monster_name, rng, is_sea=is_sea), offer]
 
 
 # HostAK/TP/PROSE/FLED.X -- a combatant runs away from the fight; here the wounded guardian of a Special
@@ -14846,13 +14912,27 @@ def _describe_search_lines(
     # render_guardian_proposes_quest_location()'s own docstrings. The
     # other 18 quest/agreement replies still render nothing beyond the
     # opening line above, unchanged.
+    talker_possessive = _COMBAT_POSSESSIVES.get().get(character_name, "their")
+    guardian_possessive = _COMBAT_POSSESSIVES.get().get(foe, "its")
     if result.guardian_riddle is not None:
-        lines.append(render_guardian_poses_riddle(foe, result.guardian_riddle))
+        lines.append(render_talk_hail(character_name, foe, rng, is_sea=is_sea))
+        lines.append(
+            render_guardian_poses_riddle(
+                foe, result.guardian_riddle, feature_name=feature_name, rng=rng,
+                treasure_name=TREASURE_NAME[result.guardian_talk_treasure] if result.guardian_talk_treasure is not None else "treasure",
+            )
+        )
     if result.guardian_quest_location is not None:
         visit_province = (
             _province_label(state, result.quest_visit_coord) if state is not None and result.quest_visit_coord is not None else None
         )
-        lines.append(render_guardian_proposes_quest_location(foe, result.guardian_quest_location, visit_province))
+        lines.append(render_talk_hail(character_name, foe, rng, is_sea=is_sea))
+        lines.append(
+            render_guardian_proposes_quest_location(
+                foe, result.guardian_quest_location, visit_province, feature_name=feature_name, rng=rng,
+                treasure_name=TREASURE_NAME[result.guardian_talk_treasure] if result.guardian_talk_treasure is not None else "treasure",
+            )
+        )
     if (
         result.guardian_talk_reply is not None
         and result.guardian_riddle is None
@@ -14874,6 +14954,25 @@ def _describe_search_lines(
                 price=result.quest_price,
                 required_name=TREASURE_NAME[result.quest_required_treasure] if result.quest_required_treasure is not None else None,
                 terrain=result.quest_terrain,
+                possessive=talker_possessive,
+                monster_possessive=guardian_possessive,
+                is_sea=is_sea,
+            )
+        )
+    elif result.guardian_talk_reply in _TALK_REPLIES_WITHOUT_AN_OFFER:
+        # RPuzzled / RCharge / RWarn / RMAdvance: no deal, only what the guardian does or says (MTALK.X2).
+        lines.extend(
+            render_guardian_talk_offer(
+                character_name,
+                foe,
+                result.guardian_talk_reply,
+                province_name="",
+                treasure_name="",
+                feature_name=feature_name,
+                rng=rng,
+                possessive=talker_possessive,
+                monster_possessive=guardian_possessive,
+                is_sea=is_sea,
             )
         )
     # 2026-11-20 bug fix, user-confirmed via a deep audit: Office.
@@ -14888,9 +14987,9 @@ def _describe_search_lines(
     # own docstrings. Mutually exclusive by construction (_apply_talk_
     # language_failure() only ever sets one or the other per call).
     if result.talk_language_failure:
-        lines.append(render_talk_language_failure(character_name, monster_name, rng))
+        lines.append(render_talk_language_failure(character_name, foe, rng, possessive=talker_possessive, is_sea=is_sea))
     elif result.talk_ignored:
-        lines.append(render_talk_ignored(character_name, monster_name, rng))
+        lines.append(render_talk_ignored(character_name, foe, rng, monster_possessive=guardian_possessive, is_sea=is_sea))
 
     # Phase 858 (backlog: SBUNGLE.X, the "personal-combat Cast that just
     # fizzles" sentence -- see `SearchExecutionResult.fizzled_spells`'s

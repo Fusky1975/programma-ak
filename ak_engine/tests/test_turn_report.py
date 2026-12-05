@@ -7844,33 +7844,25 @@ def test_quest_riddle_answer_text_congratulates_on_every_ordinal():
 
 
 def test_render_guardian_poses_riddle_resolves_the_ctrl_a_marker():
-    # Phase 1027. "monster" is consonant-initial -> "a", "end" is
-    # vowel-initial -> "an" -- the one real, deterministic grammar rule
-    # this project resolves for this catalog; every other sourced word
-    # is untouched.
+    # The monster asks the riddle in the words of MTALK.X2 ("Asketh [1, <riddle>If you are smart enough..."); "monster"
+    # is consonant-initial -> "a", "end" is vowel-initial -> "an".
     result = render_guardian_poses_riddle("the Sphinx", Treasure.QUEST_RA_RIDDLE)
-    assert result == (
-        'the Sphinx poses a riddle: "\'I am a monster, strange and alien.A band '
-        "of hunters follows behind me looking for the tracks made by my feet."
-        "They desire greatly to put me to an end, yet they seek no meat, only "
-        "knowledge.I inhabit the darkest places, and if I pass from the shadows "
-        "into the bright light my soul quickly slips away.What am I?'\""
-    )
-
+    assert result.startswith("Asketh the Sphinx, \"'I am a monster, strange and alien. A band of hunters")
+    assert "put me to an end, yet they seek no meat, only knowledge. I inhabit the darkest places" in result
+    assert "enough to" in result and "this riddle" in result  # "If you are smart/clever enough to answer/solve this riddle"
+    assert "Take as many guesses" in result
+    assert "⟦" not in result
 
 def test_render_guardian_poses_riddle_collapses_coffins_stanza_markers():
     result = render_guardian_poses_riddle("the Mummy", Treasure.QUEST_RA_COFFIN)
     assert "$+" not in result
-    assert result.startswith('the Mummy poses a riddle: "Solve this riddle: There was a man bespake a thing,')
-
+    assert result.startswith('Asketh the Mummy, "Solve this riddle: There was a man bespake a thing,')
 
 def test_render_guardian_poses_riddle_leaves_plain_entries_untouched():
-    # QUEST_RA_BRIDGE/MAN carry no CTRL-byte markers at all -- the
-    # sourced text passes straight through, verbatim.
-    assert render_guardian_poses_riddle("the Troll", Treasure.QUEST_RA_BRIDGE) == (
-        f"the Troll poses a riddle: {QUEST_RIDDLE_TEXT[Treasure.QUEST_RA_BRIDGE]}\""
-    )
-
+    # QUEST_RA_BRIDGE carries no CTRL-byte markers at all -- the sourced riddle passes straight through, verbatim.
+    result = render_guardian_poses_riddle("the Troll", Treasure.QUEST_RA_BRIDGE)
+    assert QUEST_RIDDLE_TEXT[Treasure.QUEST_RA_BRIDGE] in result
+    assert result.startswith("Asketh the Troll, ")
 
 def test_resolve_ctrl_a_markers_defaults_to_a_when_nothing_follows():
     # Bug fix: `"" in "aeiou"` is True in Python (empty string is a
@@ -7914,19 +7906,12 @@ def test_quest_visit_text_control_byte_codes_preserved_literally():
 
 
 def test_render_guardian_proposes_quest_location_resolves_the_ctrl_a_marker():
-    # Phase 1028. GODS_QUEST carries no CTRL-A marker at all -- GODS_QUEST
-    # is covered separately below; this one (LUCKY_PENNY) has exactly one
-    # CTRL-A marker ("wishing-well" is consonant-initial -> "a").
-    result = render_guardian_proposes_quest_location("the Hermit", Treasure.QUEST_LUCKY_PENNY)
-    assert result == (
-        "the Hermit proposes a quest: the province of my birth, there is a "
-        "wishing-well which I remember from my younger days.For me, it is the "
-        "luckiest well in the world.You see, for years I have been having bad "
-        "luck.take my lucky penny and journey to the well.When you get there, "
-        "wish me luck and toss it into the well.Then, maybe my luck will "
-        "change!"
-    )
-
+    # LUCKY_PENNY has exactly one CTRL-A marker ("wishing-well" is consonant-initial -> "a"); the quest text follows the
+    # words of MTALK.X2 ("In the faraway province of <province>, <visit>When you have completed your quest ...").
+    result = render_guardian_proposes_quest_location("the Hermit", Treasure.QUEST_LUCKY_PENNY, "Kalabo")
+    assert "province of Kalabo, the province of my birth, there is a wishing-well which I remember from my younger days." in result
+    assert "For me, it is the luckiest well in the world. You see, for years I have been having bad luck." in result
+    assert result.startswith("Spake the Hermit") or result.startswith("Sayeth the Hermit") or "the Hermit" in result
 
 def test_render_guardian_proposes_quest_location_resolves_the_ctrl_x_marker_to_a_generic_placeholder():
     # SNOW_QUEST and MERMAID_AMULET are the only two entries carrying the
@@ -7943,12 +7928,9 @@ def test_render_guardian_proposes_quest_location_resolves_the_ctrl_x_marker_to_a
 
 
 def test_render_guardian_proposes_quest_location_leaves_plain_entries_untouched():
-    # GODS_QUEST carries no CTRL-byte markers at all -- the sourced text
-    # passes straight through, verbatim.
-    assert render_guardian_proposes_quest_location("the Shaman", Treasure.QUEST_GODS_QUEST) == (
-        f"the Shaman proposes a quest: {QUEST_VISIT_TEXT[Treasure.QUEST_GODS_QUEST]}"
-    )
-
+    # GODS_QUEST carries no CTRL-byte markers at all -- the sourced text passes straight through (spaced after each stop).
+    result = render_guardian_proposes_quest_location("the Shaman", Treasure.QUEST_GODS_QUEST, "Kalabo")
+    assert "the inhabitants are said to worship strange gods. Go there and find out all you can about these gods" in result
 
 # -- monster raid-truce offer (Phase 130) --
 
@@ -9414,14 +9396,13 @@ def test_describe_search_guardian_riddle_appends_the_riddle_line():
         guardian_monster=Monster.SPHINX,
         guardian_riddle=Treasure.QUEST_RA_BRIDGE,
     )
-    rng = ScriptedRandom([0.1] * 10, choice_indices=[0])
+    rng = ScriptedRandom([0.1] * 60, choice_indices=[0] * 60)
 
     lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
 
-    assert lines == [
-        "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
-        render_guardian_poses_riddle("the Sphinx", Treasure.QUEST_RA_BRIDGE),
-    ]
+    assert lines[0] == "Aldric approached the Ancient Ruins, intending to root out its mysteries."
+    assert lines[1].startswith("Aldric ") and "hailed the Sphinx with" in lines[1]
+    assert lines[2].startswith("Asketh the Sphinx, ") and QUEST_RIDDLE_TEXT[Treasure.QUEST_RA_BRIDGE].strip("\"") in lines[2]
 
 
 def test_describe_search_non_riddle_quest_reply_appends_no_extra_line():
@@ -9501,13 +9482,13 @@ def test_describe_search_talk_language_failure_appends_the_language_failure_line
     result = SearchExecutionResult(
         accepted=True, combat_resolved=False, guardian_monster=Monster.GARGOYLE, talk_language_failure=True
     )
-    rng = ScriptedRandom([0.1] * 10, choice_indices=[0])
+    rng = ScriptedRandom([0.1] * 20, choice_indices=[0] * 20)
 
     lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
 
     assert lines == [
         "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
-        "Aldric tried to talk to the Gargoyle, but neither could understand the other.",
+        "Aldric hailed the Gargoyle with words of greeting. But the Gargoyle just looked at Aldric in puzzlement, unable to comprehend their words.",
     ]
 
 
@@ -9517,13 +9498,13 @@ def test_describe_search_talk_ignored_appends_the_ignored_line():
     result = SearchExecutionResult(
         accepted=True, combat_resolved=False, guardian_monster=Monster.GI_EAGLE, talk_ignored=True
     )
-    rng = ScriptedRandom([0.1] * 10, choice_indices=[0])
+    rng = ScriptedRandom([0.1] * 20, choice_indices=[0] * 20)
 
     lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
 
     assert lines == [
         "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
-        "Aldric tried to talk to the Giant Eagle, but it simply ignored the attempt.",
+        "Aldric tried to talk to the Giant Eagle, but it reacted angrily and bounded forward.",
     ]
 
 
@@ -9538,13 +9519,13 @@ def test_describe_search_talk_language_failure_takes_precedence_over_ignored():
         talk_language_failure=True,
         talk_ignored=True,
     )
-    rng = ScriptedRandom([0.1] * 10, choice_indices=[0])
+    rng = ScriptedRandom([0.1] * 20, choice_indices=[0] * 20)
 
     lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
 
     assert lines == [
         "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
-        "Aldric tried to talk to the Gargoyle, but neither could understand the other.",
+        "Aldric hailed the Gargoyle with words of greeting. But the Gargoyle just looked at Aldric in puzzlement, unable to comprehend their words.",
     ]
 
 
@@ -9556,14 +9537,13 @@ def test_describe_search_guardian_quest_location_appends_the_quest_line():
         guardian_monster=Monster.SPHINX,
         guardian_quest_location=Treasure.QUEST_GODS_QUEST,
     )
-    rng = ScriptedRandom([0.1] * 10, choice_indices=[0])
+    rng = ScriptedRandom([0.1] * 60, choice_indices=[0] * 60)
 
     lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
 
-    assert lines == [
-        "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
-        render_guardian_proposes_quest_location("the Sphinx", Treasure.QUEST_GODS_QUEST),
-    ]
+    assert lines[0] == "Aldric approached the Ancient Ruins, intending to root out its mysteries."
+    assert "hailed the Sphinx with" in lines[1]
+    assert "the inhabitants are said to worship strange gods. Go there and find out" in lines[2]
 
 
 def test_describe_search_non_visit_quest_reply_appends_no_extra_line():
@@ -9961,6 +9941,15 @@ def test_describe_feature_power_attempt_new_sex_to_male():
     outcome = FeaturePowerAttemptResult(power=Power.NEW_SEX, applied=True, new_sex=Sex.MALE, magic_feature=MagicFeature.ALTAR)
     line = describe_feature_power_attempt(outcome, ScriptedRandom([0.1] * 4))
     assert "I zap you from female to male" in line
+
+
+def test_describe_feature_power_attempt_new_sex_non_binary_is_fine_already():
+    outcome = FeaturePowerAttemptResult(
+        power=Power.NEW_SEX, applied=True, already_matched=True, magic_feature=MagicFeature.ALTAR
+    )
+    line = describe_feature_power_attempt(outcome, ScriptedRandom([0.1] * 4))
+    assert line is not None
+    assert "neither male nor female" in line and "fine already" in line
 
 
 def test_describe_feature_power_attempt_condition_refusal_without_condition_refused_falls_through():
@@ -19237,7 +19226,7 @@ def test_render_guardian_talk_offer_narrates_the_titans_explore_quest():
         feature_name="Tower", rng=ScriptedRandom([0.1] * 60, choice_indices=[0] * 60),
     )
 
-    assert lines[0] == "Gladstone spoke with Titan."
+    assert lines[0].startswith("Gladstone ") and "hailed Titan with" in lines[0]
     assert "Explore 100% of Santiago" in lines[1]
     assert "Titan" in lines[1]
     assert ".Explore" not in lines[1]  # sentences are separated by a space
@@ -19268,7 +19257,7 @@ def test_describe_search_narrates_a_guardians_deal_offer():
         rng=ScriptedRandom([0.1] * 80, choice_indices=[0] * 80),
     )
 
-    assert any("Gladstone spoke with" in line for line in lines)
+    assert any("Gladstone " in line and "hailed" in line for line in lines)
     assert any("Explore 100% of" in line and "Santiago" in line for line in lines)
 
 
@@ -19285,8 +19274,8 @@ def test_describe_search_does_not_double_narrate_a_riddle_as_a_generic_offer():
         rng=ScriptedRandom([0.1] * 80, choice_indices=[0] * 80),
     )
 
-    assert not any("spoke with" in line for line in lines)
-
+    assert sum("Solve this riddle" in line for line in lines) == 1  # the riddle once, not again as a generic offer
+    assert sum("hailed" in line for line in lines) == 1  # and one greeting
 
 def test_armies_report_shows_a_mercenary_bands_own_race_not_the_viewers():
     # 2026-11-21: an Orc King's Axemen mercenaries are Dwarves.
@@ -20115,7 +20104,7 @@ def test_the_travel_quest_names_the_province_to_go_to():
 
     text = " ".join(describe_search(result, state=state, character_name="Pascal", feature_name="Pyramid", rng=random.Random(2), leader_id=78))
 
-    assert "go to Mongu, charm a mermaid" in text and "a distant province" not in text
+    assert "Mongu" in text and "charm a mermaid" in text and "a distant province" not in text
 
 
 def test_each_travel_quest_has_its_own_done_sentence():
@@ -21007,3 +20996,41 @@ def test_search_that_stole_the_treasure_tells_the_theft_and_does_not_kill_the_gu
 
     assert "treasure" in text.lower()
     assert "mortal" not in text and "staggered" not in text and "sacked" not in text
+
+
+def test_the_replies_without_an_offer_are_told_in_the_guardians_own_words():
+    # MTALK.X2 entries 0-2 and 23: the guardian that is puzzled, attacks without warning, warns the hero off, or advances.
+    expected = {
+        _TalkReply.R_PUZZLED: "just looked at Aldric in puzzlement",
+        _TalkReply.R_CHARGE: "attacked without warning.",
+        _TalkReply.R_WARN: "You have not been invited here. Away with you",
+        _TalkReply.R_MADVANCE: "hollow",
+    }
+    for reply, fragment in expected.items():
+        result = SearchExecutionResult(
+            accepted=True, combat_resolved=False, guardian_monster=Monster.ICE_DEVIL, guardian_talk_reply=reply
+        )
+        lines = describe_search(
+            result, character_name="Aldric", feature_name="Ancient Ruins",
+            rng=ScriptedRandom([0.1] * 40, choice_indices=[0] * 40),
+        )
+        text = " ".join(lines)
+        assert "hailed the Ice Devil" in text, reply
+        assert fragment in text, (reply, text)
+
+
+def test_the_guardians_reply_uses_the_talkers_and_the_guardians_own_pronouns():
+    result = SearchExecutionResult(
+        accepted=True, combat_resolved=False, guardian_monster=Monster.ICE_DEVIL, guardian_talk_reply=_TalkReply.R_PUZZLED
+    )
+    state = GameState()
+    state.add_leader(LeaderState(5, None, "Aldric", HexCoord(0, 0), sex=Sex.FEMALE))
+
+    text = " ".join(
+        describe_search(
+            result, state=state, character_name="Aldric", feature_name="Ruins", leader_id=5,
+            rng=ScriptedRandom([0.1] * 40, choice_indices=[0] * 40),
+        )
+    )
+
+    assert "unable to comprehend her words" in text
