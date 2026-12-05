@@ -191,3 +191,22 @@ def test_add_experience_builds_on_a_rise_already_waiting_for_the_next_phase():
 
     assert result.aptitude_rose is True
     assert leader.pending_skill_advancement[Ability.MELEE] == (3, 3)
+
+
+def test_a_leader_with_an_empty_accumulator_gets_a_random_one_like_the_original_loader():
+    # GW3 (1,200 real records): the accumulator is always 1..99, never 0 -- every leader starts with part of a level earned.
+    from ak_engine.models.game_state import GameState, LeaderState
+    from ak_engine.models.map import HexCoord
+    from ak_engine.turn.experience import seed_zero_experience_credits
+
+    state = GameState()
+    for leader_id in range(1, 41):
+        state.add_leader(LeaderState(leader_id, None, f"H{leader_id}", HexCoord(0, 0)))
+    state.leaders[7].experience_credit = 42
+
+    assert seed_zero_experience_credits(state) == 39
+    values = [leader.experience_credit for leader in state.leaders.values()]
+    assert state.leaders[7].experience_credit == 42  # one that had a value keeps it
+    assert all(1 <= value <= 99 for value in values)
+    assert len(set(values)) > 15  # spread out, not a constant
+    assert seed_zero_experience_credits(state) == 0  # idempotent
