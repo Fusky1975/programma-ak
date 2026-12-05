@@ -267,7 +267,7 @@ def generate_map(
 
     bottom_y = height - 1
     cell_count = width * height
-    bounds = MapBounds(width, height)
+    bounds = MapBounds(width, height, wrap_x=False)  # the original generator's own algorithm: a flat rectangle
 
     for _ in range(max_regenerations):
         grid: dict[HexCoord, Terrain] = {

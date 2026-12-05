@@ -85,7 +85,7 @@ def find_rumor_candidates(state: GameState, origin: HexCoord, kingdom_id: int) -
         if feature.discovery_level(kingdom_id) == 0
         and not feature.magically_hidden
         and (feature.guardian_monster is not None or feature.treasure is not None)
-        and 1 <= hex_distance(origin, feature.coord) <= RUMOR_MAX_DISTANCE
+        and 1 <= hex_distance(origin, feature.coord, state.board_width) <= RUMOR_MAX_DISTANCE
     ]
 
 

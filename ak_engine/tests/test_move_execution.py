@@ -1273,10 +1273,10 @@ def test_second_chase_step_reaches_the_target():
 
 def test_stopped_chasing_when_no_closer_neighbor_exists():
     # Mirrors turn/movement.py's own "stop chasing" test case: from (0,0),
-    # every reachable neighbor is farther from (-5,-5) than (0,0) itself.
+    # no reachable neighbor is closer to (0,-5) than (0,0) itself.
     state = GameState()
     origin = HexCoord(0, 0)
-    unreachable_target = HexCoord(-5, -5)
+    unreachable_target = HexCoord(0, -5)  # beyond the northern ice cap
     state.add_kingdom(KingdomState(1, "Attackia", Race.HUMAN, Alignment.GOOD, origin))
     state.add_province(ProvinceState(origin, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=1))
     state.add_army(ArmyState(101, 1, ArmyType.BOWMEN, Quality.AVERAGE, origin, movement_points=3))
@@ -1299,7 +1299,7 @@ def test_stopped_chasing_leader_alone_reports_moved_without_armies():
     # here too, not just on the function's final, successful-move return.
     state = GameState()
     origin = HexCoord(0, 0)
-    unreachable_target = HexCoord(-5, -5)
+    unreachable_target = HexCoord(0, -5)  # beyond the northern ice cap
     state.add_kingdom(KingdomState(1, "Attackia", Race.HUMAN, Alignment.GOOD, origin))
     state.add_province(ProvinceState(origin, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=1))
     state.add_leader(LeaderState(1, 1, "King", origin))
@@ -1597,7 +1597,7 @@ def test_execute_move_credits_nothing_when_a_chase_step_stops_without_moving():
     # exclude this case.
     state = GameState()
     isolated_origin = HexCoord(0, 0)
-    unreachable_target = HexCoord(-5, -5)
+    unreachable_target = HexCoord(0, -5)  # beyond the northern ice cap
     state.add_kingdom(KingdomState(1, "Attackia", Race.HUMAN, Alignment.GOOD, isolated_origin))
     state.add_province(ProvinceState(isolated_origin, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=1))
     state.add_leader(LeaderState(1, 1, "Mover", isolated_origin))
@@ -3150,3 +3150,35 @@ def test_land_units_walk_across_a_parted_sea():
     assert find_transport_illegality([army], [1], _part_sea_province(ORIGIN), _land_province(TARGET)) is None
     assert find_transport_illegality([army], [1], _part_sea_province(ORIGIN), _part_sea_province(TARGET)) is None
     assert find_transport_illegality([army], [1], _part_sea_province(ORIGIN), _sea_province(TARGET)) == "insufficient_water_transport"
+
+
+def test_execute_move_crosses_the_east_west_seam():
+    # The world is round: #0006 and #1706 are neighbors, so a move west from the first column lands on the last one.
+    state = GameState()
+    state.board_width, state.board_height = 18, 9
+    origin, target = HexCoord(0, 6), HexCoord(17, 6)
+    state.add_kingdom(KingdomState(1, "Attackia", Race.HUMAN, Alignment.GOOD, origin))
+    state.add_province(ProvinceState(origin, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=1))
+    state.add_province(ProvinceState(target, Terrain.PLAINS, Race.HUMAN))
+    state.add_army(ArmyState(101, 1, ArmyType.BOWMEN, Quality.AVERAGE, origin, movement_points=3))
+
+    result = execute_move(state, kingdom_id=1, army_ids=[101], target=target)
+
+    assert result.moved and result.new_location == target
+    assert state.armies[101].location == target
+
+
+def test_seams_neighbors_are_revealed_for_a_province_explored_before_the_world_was_round():
+    from ak_engine.turn.move_execution import reveal_east_west_seam_neighbors
+
+    state = GameState()
+    state.board_width, state.board_height = 18, 9
+    explored, across = HexCoord(0, 6), HexCoord(17, 6)
+    state.add_kingdom(KingdomState(1, "Attackia", Race.HUMAN, Alignment.GOOD, explored))
+    state.add_province(ProvinceState(explored, Terrain.PLAINS, Race.HUMAN))
+    state.add_province(ProvinceState(across, Terrain.SEA, Race.HUMAN))
+    state.provinces[explored].explored_percent_by_kingdom[1] = 50
+
+    reveal_east_west_seam_neighbors(state)
+
+    assert state.provinces[across].known_to_kingdom(1)

@@ -46,6 +46,11 @@ hex_numbering.py`'s own docstring: under this same real numbering, the
 above -- lines up with `HexCoord.x`, not `.y`, so it's bounded by this
 project's own `width=30`, not `height=15`, all along.)
 
+**The world is round (2026-12-05, user ruling).** Column ``width - 1`` borders column ``0``: ``neighbors()``,
+``neighbor_in_direction()`` and the chase step wrap ``x`` (``MapBounds.wrap``), and ``hex_distance(..., board_width)``
+takes the short way across the seam. Only the ice caps (top and bottom rows) are hard edges. World generation keeps
+the original algorithm's flat rectangle (``MapBounds(..., wrap_x=False)``).
+
 Explicitly out of scope for this phase (rulebook [3.1]):
 - ~~Moving to a *non-adjacent* target hex ("he will move towards it, through
   friendly hexes if possible", with tie-break priorities and a "stop
@@ -148,11 +153,25 @@ class NonAdjacentMoveError(NotImplementedError):
 
 @dataclass(frozen=True, slots=True)
 class MapBounds:
+    """The board's size. The world is a sphere seen as a cylinder: ``x`` wraps around (column ``width - 1`` borders
+    column ``0``, east of the last column is the first) while ``y`` has hard edges (the ice caps at the top and bottom
+    rows). ``wrap_x=False`` gives a flat board, for the few callers that want the plain rectangle."""
+
     width: int
     height: int
+    wrap_x: bool = True
 
     def contains(self, coord: HexCoord) -> bool:
         return 0 <= coord.x < self.width and 0 <= coord.y < self.height
+
+    def wrap(self, coord: HexCoord) -> HexCoord | None:
+        """``coord`` brought back onto the board (``x`` modulo the width), or ``None`` off the ice caps."""
+
+        if not 0 <= coord.y < self.height:
+            return None
+        if self.wrap_x:
+            return HexCoord(coord.x % self.width, coord.y)
+        return coord if self.contains(coord) else None
 
 
 @dataclass(slots=True)
@@ -171,8 +190,13 @@ def neighbors(coord: HexCoord, bounds: MapBounds) -> list[HexCoord]:
     """
 
     offsets = _EVEN_ROW_OFFSETS if coord.y % 2 else _ODD_ROW_OFFSETS
-    candidates = (HexCoord(coord.x + dx, coord.y + dy) for dx, dy in offsets)
-    return [c for c in candidates if bounds.contains(c)]
+    result: list[HexCoord] = []
+    for dx, dy in offsets:
+        wrapped = bounds.wrap(HexCoord(coord.x + dx, coord.y + dy))
+        # On a very narrow board the wrap can land back on the hex itself or on a neighbor already listed.
+        if wrapped is not None and wrapped != coord and wrapped not in result:
+            result.append(wrapped)
+    return result
 
 
 def is_adjacent(a: HexCoord, b: HexCoord, bounds: MapBounds) -> bool:
@@ -190,8 +214,7 @@ def neighbor_in_direction(coord: HexCoord, direction: Direction, bounds: MapBoun
 
     offsets = _EVEN_ROW_OFFSETS if coord.y % 2 else _ODD_ROW_OFFSETS
     dx, dy = offsets[direction.value]
-    candidate = HexCoord(coord.x + dx, coord.y + dy)
-    return candidate if bounds.contains(candidate) else None
+    return bounds.wrap(HexCoord(coord.x + dx, coord.y + dy))
 
 
 def neighbor_in_direction_wrapped(
@@ -257,7 +280,7 @@ def _to_cube(coord: HexCoord) -> tuple[int, int, int]:
     return x, y, z
 
 
-def hex_distance(a: HexCoord, b: HexCoord) -> int:
+def hex_distance(a: HexCoord, b: HexCoord, board_width: int | None = None) -> int:
     """Straight-line distance in hexes between two coordinates (0 if equal, 1 if adjacent).
 
     Not a pathfinding distance -- unlike Move's own "through friendly
@@ -268,6 +291,9 @@ def hex_distance(a: HexCoord, b: HexCoord) -> int:
     no pathfinding rule attached.
     """
 
+    if board_width is not None:
+        # The world is round: the short way between two columns may cross the east/west seam.
+        return hex_distance_wrapped(a, b, board_width)
     ax, ay, az = _to_cube(a)
     bx, by, bz = _to_cube(b)
     return max(abs(ax - bx), abs(ay - by), abs(az - bz))
@@ -368,11 +394,12 @@ def step_toward_non_adjacent_target(
 
     if current == target:
         return current
-    current_distance = hex_distance(current, target)
-    candidates = [c for c in neighbors(current, bounds) if hex_distance(c, target) < current_distance]
+    width = bounds.width if bounds.wrap_x else None
+    current_distance = hex_distance(current, target, width)
+    candidates = [c for c in neighbors(current, bounds) if hex_distance(c, target, width) < current_distance]
     if not candidates:
         return None
-    return min(candidates, key=lambda c: (tier_of(c), hex_distance(c, target)))
+    return min(candidates, key=lambda c: (tier_of(c), hex_distance(c, target, width)))
 
 
 def resolve_move(

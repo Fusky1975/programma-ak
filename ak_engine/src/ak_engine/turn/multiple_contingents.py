@@ -167,14 +167,17 @@ def eligible_to_unite(a: Attacker, b: Attacker, allied_kingdoms: set[frozenset[i
     return frozenset({a.kingdom_id, b.kingdom_id}) in allied_kingdoms
 
 
-def roll_unite_for_battle(a: Attacker, b: Attacker, rng: random.Random) -> bool:
-    distance = hex_distance(a.origin_province, b.origin_province)
+def roll_unite_for_battle(a: Attacker, b: Attacker, rng: random.Random, board_width: int | None = None) -> bool:
+    distance = hex_distance(a.origin_province, b.origin_province, board_width)
     chance = march_unite_chance(a.march_level, distance)
     return rng.random() < chance
 
 
 def group_attackers_into_battles(
-    attackers: list[Attacker], allied_kingdoms: set[frozenset[int]], rng: random.Random
+    attackers: list[Attacker],
+    allied_kingdoms: set[frozenset[int]],
+    rng: random.Random,
+    board_width: int | None = None,
 ) -> list[list[Attacker]]:
     """Partition attackers targeting the same province into one or more battles.
 
@@ -199,7 +202,7 @@ def group_attackers_into_battles(
             # against `group[0]` unchanged (a probability mechanic, not
             # [7.8]'s own hard eligibility requirement).
             if all(eligible_to_unite(attacker, member, allied_kingdoms) for member in group) and roll_unite_for_battle(
-                attacker, group[0], rng
+                attacker, group[0], rng, board_width
             ):
                 group.append(attacker)
                 joined = True

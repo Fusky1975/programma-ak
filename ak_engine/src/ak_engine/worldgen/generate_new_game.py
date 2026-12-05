@@ -623,7 +623,7 @@ def generate_new_game(
     game_state.board_height = height
 
     king_count = len(kings)
-    bounds = MapBounds(width, height)
+    bounds = MapBounds(width, height, wrap_x=False)  # generation keeps the original algorithm's flat rectangle
     grid = generate_map(rng, width=width, height=height, king_count=king_count)
 
     race_grid: dict[HexCoord, Race] = {coord: draw_base_race(terrain, rng) for coord, terrain in grid.items()}
@@ -1133,7 +1133,9 @@ def generate_new_game(
     for king in kings:
         king_kingdom_id = game_state.leaders[king.leader_id].kingdom_id
         home_coord = home_coord_by_king[king.leader_id]
-        reveal_adjacent_provinces(game_state, game_state.provinces[home_coord], king_kingdom_id, bounds)
+        reveal_adjacent_provinces(
+            game_state, game_state.provinces[home_coord], king_kingdom_id, MapBounds(width, height)
+        )
 
     # Phase 983: every generated province gets a real name -- confirmed
     # missing here directly: no call site anywhere in this function ever

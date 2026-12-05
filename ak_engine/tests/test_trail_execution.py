@@ -23,6 +23,7 @@ from _helpers import ScriptedRandom
 
 FIELD = HexCoord(1, 1)
 FAR_AWAY = HexCoord(20, 10)
+WIDTH = NORMAL_MAP_BOUNDS[0]  # the world wraps east-west: the short way to FAR_AWAY crosses the seam
 
 
 def _skills_with(ability: Ability, skill: int, aptitude: int) -> SkillTable:
@@ -321,7 +322,7 @@ def test_advance_trail_moves_the_trailer_one_step_closer_then_rerolls():
 
     assert result.spied_on is False
     assert state.leaders[1].location != FIELD
-    assert hex_distance(state.leaders[1].location, FAR_AWAY) == hex_distance(FIELD, FAR_AWAY) - 1
+    assert hex_distance(state.leaders[1].location, FAR_AWAY, WIDTH) == hex_distance(FIELD, FAR_AWAY, WIDTH) - 1
 
 
 def test_advance_trail_reports_not_found_when_trailer_or_target_missing():
@@ -378,7 +379,7 @@ def test_execute_trail_spy_super_sleuth_bypasses_the_catch_up_roll():
     )
 
     assert result.spied_on is True
-    assert result.guessed_distance == hex_distance(FIELD, FAR_AWAY)
+    assert result.guessed_distance == hex_distance(FIELD, FAR_AWAY, WIDTH)
 
 
 def test_execute_trail_spy_super_sleuth_guessed_distance_can_be_off_by_one():

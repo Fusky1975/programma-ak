@@ -144,5 +144,7 @@ def test_every_engine_neighbor_is_drawn_touching_its_province():
         for x in range(bounds.width):
             cx, cy = _hex_center(x, y, HEX_SIZE)
             for neighbor in neighbors(HexCoord(x, y), bounds):
+                if abs(neighbor.x - x) > 1:
+                    continue  # across the east/west seam: the world is round, the drawn map is a flat rectangle
                 nx, ny = _hex_center(neighbor.x, neighbor.y, HEX_SIZE)
                 assert math.hypot(cx - nx, cy - ny) == pytest.approx(adjacent_distance, abs=0.01), ((x, y), neighbor)

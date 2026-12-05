@@ -263,10 +263,10 @@ def test_step_toward_non_adjacent_target_picks_the_single_closer_neighbor():
 
 
 def test_step_toward_non_adjacent_target_stops_chasing_when_no_neighbor_is_closer():
-    # From (0,0), both reachable neighbors are farther from (-5,-5) than
+    # From (0,0), no reachable neighbor is closer to (0,-5), beyond the northern ice cap, than
     # (0,0) itself is -- rulebook [3.1]: "stop chasing... if he can't find
     # a legal way to move closer to it in one phase."
-    result = step_toward_non_adjacent_target(HexCoord(0, 0), HexCoord(-5, -5), BOUNDS, _all_neutral)
+    result = step_toward_non_adjacent_target(HexCoord(0, 0), HexCoord(0, -5), BOUNDS, _all_neutral)
     assert result is None
 
 
@@ -376,3 +376,48 @@ def test_direction_ordinal_order_matches_the_offset_tuples_ne_e_se_sw_w_nw_order
     # in sync.
     assert [d.value for d in Direction] == [0, 1, 2, 3, 4, 5]
     assert [d.name for d in Direction] == ["NE", "E", "SE", "SW", "W", "NW"]
+
+
+# -- The world is round: east of the last column is the first one, the ice caps (top/bottom rows) stay hard edges ------
+
+
+def test_the_world_wraps_east_west_in_the_real_game_0_example():
+    # Game 0__ (18 columns): province #0006 has #1706 to its west, and #1706 has #0006 to its east.
+    bounds = MapBounds(18, 9)
+    assert HexCoord(17, 6) in neighbors(HexCoord(0, 6), bounds)
+    assert HexCoord(0, 6) in neighbors(HexCoord(17, 6), bounds)
+    assert neighbor_in_direction(HexCoord(0, 6), Direction.W, bounds) == HexCoord(17, 6)
+    assert neighbor_in_direction(HexCoord(17, 6), Direction.E, bounds) == HexCoord(0, 6)
+    assert is_adjacent(HexCoord(0, 6), HexCoord(17, 6), bounds)
+
+
+def test_the_ice_caps_still_block_north_and_south():
+    bounds = MapBounds(18, 9)
+    assert all(neighbor.y >= 0 for neighbor in neighbors(HexCoord(3, 0), bounds))
+    assert len(neighbors(HexCoord(3, 0), bounds)) == 4  # no NE/NW
+    assert len(neighbors(HexCoord(3, 8), bounds)) == 4  # no SE/SW
+    assert neighbor_in_direction(HexCoord(3, 0), Direction.NE, bounds) is None
+
+
+@pytest.mark.parametrize("x,y", [(x, y) for x in range(18) for y in range(9)])
+def test_wrapped_adjacency_is_symmetric_and_every_interior_row_has_six_neighbors(x, y):
+    bounds = MapBounds(18, 9)
+    origin = HexCoord(x, y)
+    found = neighbors(origin, bounds)
+    assert len(found) == (6 if 0 < y < 8 else 4)
+    for neighbor in found:
+        assert origin in neighbors(neighbor, bounds)
+
+
+def test_a_flat_board_keeps_the_seam_closed():
+    flat = MapBounds(18, 9, wrap_x=False)
+    assert HexCoord(17, 6) not in neighbors(HexCoord(0, 6), flat)
+
+
+def test_distance_and_chase_go_the_short_way_across_the_seam():
+    assert hex_distance(HexCoord(0, 6), HexCoord(17, 6), 18) == 1
+    assert hex_distance(HexCoord(0, 6), HexCoord(17, 6)) == 17  # the flat plane
+    bounds = MapBounds(18, 9)
+    # From the first column toward a far-west target the chase steps west across the seam.
+    step = step_toward_non_adjacent_target(HexCoord(0, 6), HexCoord(15, 6), bounds, lambda _c: HexOwnershipTier.NEUTRAL)
+    assert step == HexCoord(17, 6)

@@ -495,7 +495,7 @@ def execute_pursue(
         return PursueExecutionResult(caught_up=False, reason="army-leading mismatch, order ignored")
 
     same_kingdom = pursuer.kingdom_id is not None and pursuer.kingdom_id == target.kingdom_id
-    distance = hex_distance(pursuer.location, target.location)
+    distance = hex_distance(pursuer.location, target.location, state.board_width)
     chance = pursue_catch_up_chance(
         _spy_skill_of(state, pursuer),
         target_leads_army=target_leads_army,
@@ -674,7 +674,8 @@ def step_toward_target(pursuer_location: HexCoord, target_location: HexCoord, bo
     candidates = neighbors(pursuer_location, bounds)
     if not candidates:
         return pursuer_location
-    return min(candidates, key=lambda candidate: hex_distance(candidate, target_location))
+    width = bounds.width if bounds.wrap_x else None
+    return min(candidates, key=lambda candidate: hex_distance(candidate, target_location, width))
 
 
 def advance_pursuit(
