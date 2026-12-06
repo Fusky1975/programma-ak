@@ -323,7 +323,29 @@ def _battle_log_notes(result: object) -> list[str]:
         note += f"; {report.stay_decision_note}"
     if report.stayed_side:
         note += f" -> the {report.stayed_side} stayed: province contested"
-    return [note]
+    notes = [note]
+    result_columns = report.battle_result.columns
+    if result_columns:
+        columns = "; ".join(
+            f"{c.attacker_strength:.1f} vs {c.defender_strength:.1f} -> BRES {c.bres:+d}" for c in result_columns
+        )
+        notes.append(
+            f"    columns (attacker vs defender strength, BRES > 0 attacker): {columns}; "
+            f"total BRES {report.battle_result.total_bres:+d}; whole-battle luck index {report.battle_result.bluck_index} "
+            "(1-8 favors the defender, 9 even, 10-17 the attacker)"
+        )
+    if report.duel_challenger_side is not None:
+        duel = f"    duel: challenged by the {report.duel_challenger_side}"
+        if report.duel_bluff == "succeeded":
+            duel += "; the Coward refused but his excuse worked (no 25% loss)"
+        elif report.duel_bluff == "failed":
+            duel += "; the Coward refused and found no excuse (his troops lose 25%)"
+        elif report.duel_combat is not None:
+            duel += "; accepted and fought"
+        elif report.duel_loser_fled:
+            duel += "; refused or fled (his troops lose 25%)"
+        notes.append(duel)
+    return notes
 
 
 def format_turn_processing_log(results: list[PhaseDispatchResult], state: GameState) -> list[str]:

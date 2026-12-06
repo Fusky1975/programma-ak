@@ -845,6 +845,7 @@ def test_fleet_at_average_quality_still_becomes_mercenary_when_no_retreat_destin
 
     assert 201 in report.mercenary_army_ids
     assert state.armies[201].kingdom_id is None
+    assert state.armies[201].is_mercenary is True  # a real, listed mercenary band (ARMIES report, Recruit)
     assert state.armies[201].quality == Quality.AVERAGE  # untouched, not forced to Depleted
 
 

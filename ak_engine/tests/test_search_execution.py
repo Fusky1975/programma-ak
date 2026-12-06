@@ -8669,3 +8669,53 @@ def test_execute_search_crossed_cast_damage_can_dissolve_the_other_spell():
         ("monster", True, False),
         ("leader", False, True),
     ]
+
+
+# -- A Steal's outcome is told, and the plan goes on after a thief is caught (rulebook [5.5] and [11.3]) ----------
+
+
+def _spectre_search(seed: int, *tactics: Maneuver):
+    from ak_engine.report.turn_report import describe_search
+
+    state = GameState()
+    state.add_kingdom(KingdomState(3, "Prova", Race.HUMAN, Alignment.DRUID, LOCATION))
+    state.add_leader(LeaderState(LEADER_ID, 3, "Prova", LOCATION, temper=Temper.BRAVE, is_king=True))
+    state.add_feature(
+        Feature(feature_id=6, coord=LOCATION, kind=FeatureType.PYRAMID, guardian_monster=Monster.SPECTRE, treasure=Treasure.WEAPON_1)
+    )
+    request = SearchRequest(feature_id=6, unconfirmed_extra0=0, tactics=[SearchTactic(maneuver=m) for m in tactics])
+    result = execute_search(state, LEADER_ID, request, random.Random(seed))
+    text = " ".join(describe_search(result, state=state, character_name="Prova", feature_name="Vulgard", rng=random.Random(1), leader_id=LEADER_ID))
+    return result, text
+
+
+def test_a_steal_that_goes_wrong_is_told_whether_or_not_the_thief_was_caught():
+    seen = set()
+    for seed in range(120):
+        result, text = _spectre_search(seed, Maneuver.STEAL, Maneuver.FLEE)
+        for kind, _range in result.steal_attempts:
+            seen.add(kind)
+        if any(kind == "caught" for kind, _ in result.steal_attempts):
+            assert "was detected at" in text or "spotted" in text or "noticed" in text or "seen" in text or "engaged at" in text
+        if any(kind == "evaded" for kind, _ in result.steal_attempts):
+            assert "treasure" in text
+    assert {"success", "evaded", "caught"} <= seen
+
+
+def test_a_thief_who_is_caught_goes_on_with_the_rest_of_his_plan_not_to_a_fight_to_the_death():
+    # "CA-IN,ST,FL,ME: ... if caught, attempt flight": ST then FL ends peacefully far more often than a duel does.
+    fled_after_caught = 0
+    for seed in range(200):
+        result, _text = _spectre_search(seed, Maneuver.STEAL, Maneuver.FLEE)
+        if result.fled and any(kind == "caught" for kind, _ in result.steal_attempts) and not result.melee_swings:
+            fled_after_caught += 1
+    assert fled_after_caught > 0
+
+
+def test_a_flight_keeps_what_was_done_before_it_in_the_report():
+    for seed in range(200):
+        result, text = _spectre_search(seed, Maneuver.STEAL, Maneuver.FLEE)
+        if result.fled and result.steal_attempts:
+            assert "fled" in text
+            return
+    raise AssertionError("no flight found")

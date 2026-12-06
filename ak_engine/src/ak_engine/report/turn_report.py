@@ -2071,6 +2071,7 @@ def render_cluck_narration(
     attacker_leader_id: int,
     defender_leader_id: int,
     phase: int,
+    province_name: str = "",
 ) -> str | None:
     """Renders one column's local CLUCK luck-narration sentence -- real
     `CLUCK.X2`/`CLUCK2.X2` prose (Phase 584/605). Returns ``None`` when
@@ -2101,7 +2102,7 @@ def render_cluck_narration(
     secondary = bluck_cluck_uses_secondary_catalog(
         province_coord.x, province_coord.y, attacker_leader_id, defender_leader_id, phase
     )
-    return render_cluck_event(column.cluck_index, army_name, rng, secondary=secondary)
+    return render_cluck_event(column.cluck_index, army_name, rng, secondary=secondary, province_name=province_name)
 
 
 def render_battle_winner(
@@ -2903,7 +2904,9 @@ def _bluck_cluck_leader_id(commander_leader_id: int | None, kingdom_id: int | No
     if commander_leader_id is not None:
         return commander_leader_id
     if kingdom_id is None:
-        return None
+        # An independent province's garrison, nobody to lead it: `powner` reads 0 and the luck is told all the
+        # same (the real reports against a "provincial ... chieftain" carry BLUCK and the tactical comparison).
+        return 0
     king = find_king_of_kingdom(state, kingdom_id)
     return king.leader_id if king is not None else None
 
@@ -3633,6 +3636,7 @@ def _battle_column_paragraph(
         cluck_line = render_cluck_narration(
             column, names[front_attacker.source_id], rng, province_coord=battle_report.province_coord,
             attacker_leader_id=luck_leader_ids[0], defender_leader_id=luck_leader_ids[1], phase=phase,
+            province_name=_province_label(state, battle_report.province_coord),
         )
         if cluck_line is not None:
             sentences.append(cluck_line)
@@ -10841,9 +10845,8 @@ def describe_turn_results(
         for note in mine:
             pending_notes.remove(note)
             who = _leader_name(state, note[0])
-            lines.append(
-                render_experience_raised(who, _possessive_for(state, note[0]), ABILITY_NAME[note[2]], aptitude=note[3] == "aptitude", rng=rng)
-            )
+            rise = render_experience_raised(who, _possessive_for(state, note[0]), ABILITY_NAME[note[2]], aptitude=note[3] == "aptitude", rng=rng)
+            lines.append(_EXPERIENCE_MARK + rise if _MARK_EXPERIENCE.get() else rise)
         # ... and the Advanced Ability a skill level reached then granted ("Congratulations!  You have reached level
         # 5 in Thievery ..."), every time a hero reaches such a level.
         mine_grants = [note for note in pending_grants if note[0] == done.leader_id and note[1] == done.phase_label]
@@ -11811,6 +11814,10 @@ _PRACTICE_SKILL_ROSE_TEMPLATES: list[str] = [
 ]
 
 
+# Project-original: the Practice itself, told before its consequence when only the aptitude went up.
+_PRACTICE_APTITUDE_LEAD_TEMPLATE = "< practiced > ^ {diligently }for many_weeks/Rmonths."
+
+
 def render_practice_skill_rose(character_name: str, ability_name: str, rng: random.Random) -> str:
     """Renders the real "skill rose" closing sentence -- fires whenever
     ``result.skill_rose``, independently of whether a teacher was also
@@ -11934,8 +11941,14 @@ def describe_practice(
         lines.append(render_practice_skill_rose(character_name, ability_name, rng))
         return lines
     if result.aptitude_rose:
-        # Only the aptitude went up (the skill was held back by it): SAY.PAS ``_LRApt``, the one sourced aptitude line.
-        return [render_experience_raised(character_name, possessive, ability_name, aptitude=True, rng=rng)]
+        # Only the aptitude went up (the skill was held back by it): first the practice itself (project-original
+        # lead-in, built from the PRACVAIN.X wording without the failure), then its consequence, SAY.PAS ``_LRApt``.
+        lines = []
+        if teacher_name is not None:
+            lines.append(render_practice_tutored(character_name, ability_name, teacher_name, rng))
+        lines.append(render(_PRACTICE_APTITUDE_LEAD_TEMPLATE, {"<": character_name, ">": f"{character_name}'s", "^": ability_name}, rng=rng))
+        lines.append(render_experience_raised(character_name, possessive, ability_name, aptitude=True, rng=rng))
+        return lines
     if not result.skill_rose and not result.aptitude_rose and not result.not_implemented_for_ability:
         return [render_practice_vain(character_name, ability_name, rng)]
     return []
@@ -14705,6 +14718,14 @@ def render_monster_fled(monster_name: str, opponent_name: str, rng: random.Rando
     return text[:1].upper() + text[1:]  # "the Bigfoot fled ..." opens a sentence
 
 
+def render_character_fled(character_name: str, rng: random.Random) -> str:
+    """FLED.X for a character who got away from the guardian (the first line is the monster's own: tails)."""
+
+    variant = pick_variant(_FLED_TEMPLATES[1:], rng)
+    text = render(variant, {"<": character_name, "<2": "him", ">": "his"}, rng=rng)
+    return text[:1].upper() + text[1:]
+
+
 def describe_search(
     result: SearchExecutionResult,
     *,
@@ -14998,7 +15019,29 @@ def _describe_search_lines(
     # line, before any Fire Arrow/Melee narration, matching this project's
     # `describe_encounter_combat()` sibling's own documented placement
     # choice (Cast never needs to close range).
-    done = {'cast': 0, 'shot': 0, 'swing': 0}
+    done = {'cast': 0, 'shot': 0, 'swing': 0, 'abort': 0, 'steal': 0}
+    steal_attempts = tuple(getattr(result, "steal_attempts", ())) or (
+        (("success", None),) if result.theft_succeeded else ()
+    )
+
+    def _tell_steals(upto: int | None = None) -> None:
+        # [5.5]: a Steal comes off (the thief gets away with gold or an item; the guardian is not touched), fails
+        # without anyone noticing (TGETAWAY.X), or the guardian catches the thief and a fight begins (SNEAKUP.X).
+        stop = len(steal_attempts) if upto is None else upto
+        for kind, caught_range in steal_attempts[done['steal']:stop]:
+            if kind == "success":
+                lines.append(render_treasure_theft_tense(character_name, rng))
+                for treasure in result.stolen_treasures:
+                    lines.append(
+                        render_treasure_secured(
+                            character_name, GOLD_HOARD_DISPLAY_NAME.get(treasure) or TREASURE_NAME[treasure], rng
+                        )
+                    )
+            elif kind == "evaded":
+                lines.append(render_steal_treasure_inaccessible(character_name, foe, rng))
+            elif kind == "caught" and caught_range in _STEAL_CAPTURE_RANGE_SUFFIX:
+                lines.append(render_sneak_detected(character_name, foe, _STEAL_CAPTURE_RANGE_SUFFIX[caught_range], rng))
+        done['steal'] = max(done['steal'], stop)
 
     def _tell_casts(upto: int) -> None:
         if result.cast_events:
@@ -15026,10 +15069,14 @@ def _describe_search_lines(
 
         done['cast'] = max(done['cast'], upto)
 
-    def _tell_aborts() -> None:
-        for side, hits, interrupt_damage in result.hand_of_death_aborts:
+    def _tell_aborts(upto: int | None = None) -> None:
+        # A Hand of Death that did not end the fight (broken by a counter-blow, or never engaged): told where it came
+        # off ("channel" marker), not after the swings that followed it.
+        stop = len(result.hand_of_death_aborts) if upto is None else upto
+        for side, hits, interrupt_damage in result.hand_of_death_aborts[done['abort']:stop]:
             caster_name, target_name = (character_name, foe) if side == "leader" else (foe, character_name)
             lines.extend(render_hand_of_death_abort(caster_name, target_name, hits, interrupt_damage, rng))
+        done['abort'] = max(done['abort'], stop)
 
 
     def _tell_shots(upto: int) -> None:
@@ -15118,7 +15165,11 @@ def _describe_search_lines(
             _tell_swings(swings)
             _tell_casts(casts)
             _tell_shots(shots)
-            if kind == "close":
+            if kind == "channel":
+                _tell_aborts(done['abort'] + 1)
+            elif kind == "steal":
+                _tell_steals(done['steal'] + 1)
+            elif kind == "close":
                 mover = character_name if side == "a" else foe
                 if to_range is CombatRange.BOW_RANGE:
                     lines.append(render_move_to_bow_range(mover, rng, is_sea=is_sea))
@@ -15149,6 +15200,9 @@ def _describe_search_lines(
 
     if result.monster_fled:
         lines.append(render_monster_fled(foe, character_name, rng))
+    elif result.fled and not result.combat_resolved:
+        # Flee tactic (or Charm, Augur Combat, Beg) that worked: the character left, nothing was settled.
+        lines.append(render_character_fled(character_name, rng))
 
     # The victory over a guardian, as the real reports tell it (SE3__T10: "The Chimera dropped to the ground, fatally
     # pierced.  I sacked the treasure room of the Chimera.  I walked over to a mound of treasure and secured the Huge
@@ -15156,12 +15210,7 @@ def _describe_search_lines(
     # each treasure secured, before the gold.
     # A Steal that came off ([5.5]: the thief gets away with gold or an item; the guardian is not touched): told before
     # whatever else the plan did, the treasure (if any) secured, the gold below.
-    if result.theft_succeeded:
-        lines.append(render_treasure_theft_tense(character_name, rng))
-        for treasure in result.stolen_treasures:
-            lines.append(
-                render_treasure_secured(character_name, GOLD_HOARD_DISPLAY_NAME.get(treasure) or TREASURE_NAME[treasure], rng)
-            )
+    _tell_steals()  # whatever the markers did not place
     if result.combat_resolved and result.winner == "leader" and result.feature_looted:
         if not result.monster_fled:
             if foe in _lava_pool_victims(
@@ -15441,11 +15490,21 @@ def describe_diplomacy_report(
     """
 
     other_kingdom_ids = sorted(k for k in state.kingdoms if k != kingdom_id)
-    allied_ids = [k for k in other_kingdom_ids if state.is_allied(kingdom_id, k)]
+
+    # A Treat accepted this turn resolves "alla fine del turno": the turn's own combat does not see it (it is only
+    # written to the relations at the start of the next turn), but the report, drawn at the end of the turn, already
+    # shows it -- the same report that says "the offer was accepted, may the treaty last forever".
+    def reported_relation(other: int) -> DiplomaticRelation:
+        pending = state.pending_treat_transitions.get(frozenset({kingdom_id, other}))
+        if pending is not None:
+            return pending[1]
+        if state.is_allied(kingdom_id, other):
+            return DiplomaticRelation.ALLIED
+        return state.diplomatic_relation(kingdom_id, other)
+
+    allied_ids = [k for k in other_kingdom_ids if reported_relation(k) is DiplomaticRelation.ALLIED]
     war_ids = [
-        k
-        for k in other_kingdom_ids
-        if not state.is_allied(kingdom_id, k) and state.diplomatic_relation(kingdom_id, k) is DiplomaticRelation.ENEMY
+        k for k in other_kingdom_ids if k not in allied_ids and reported_relation(k) is DiplomaticRelation.ENEMY
     ]
     neutral_ids = [k for k in other_kingdom_ids if k not in allied_ids and k not in war_ids]
 
@@ -21474,6 +21533,7 @@ _WRITER_POSSESSIVE = re.compile(
     r"(\bI\b[^.!?\"]*?)\b(?:his|her|its|their) "
     r"((?:vaunted |fearsome |hated |feared )?(?:nemesis|enemy|foe)\b|courage\b|wits\b|weapon\b|will\b|strength\b|aim\b|(?:unseemly|tragic) end\b)"
 )
+_WRITER_EXPERIENCE = re.compile(r"\b([Mm]y (?:experience|efforts) (?:raised|improved) )(?:his|her|their) (?=(?:skill|prowess|aptitude)\b)")
 _FIRST_PERSON_VERBS = ((re.compile(r"\bI has\b"), "I have"), (re.compile(r"\bI is\b"), "I am"), (re.compile(r"\bI does\b"), "I do"), (re.compile(r"\bI doesn't\b"), "I don't"))
 
 
@@ -21521,6 +21581,7 @@ def _to_first_person(sentence: str, name: str, units: Iterable[str] = ()) -> str
         sentence, replaced = _WRITER_POSSESSIVE.subn(r"\1my \2", sentence)
         if not replaced:
             break
+    sentence = _WRITER_EXPERIENCE.sub(r"\1my ", sentence)
     for token, unit in masked.items():
         sentence = sentence.replace(token, unit)
     return sentence
@@ -21583,6 +21644,13 @@ def _first_person_battle(lines: list[str], name: str, units: Iterable[str]) -> l
     return out
 
 
+# A skill/aptitude that rose from what a phase did is told right after that phase's own narration -- but when the
+# action started a battle, the rise is a consequence of the battle and goes after it. While a phase is being told in
+# order (``_story_segments``) the experience sentences are tagged with this mark so they can be moved behind the battle.
+_EXPERIENCE_MARK = "\x05"
+_MARK_EXPERIENCE: ContextVar[bool] = ContextVar("mark_experience", default=False)
+
+
 def _story_segments(
     entries: list[PhaseDispatchResult],
     narrate: "Callable[[list[PhaseDispatchResult]], list[str]]",
@@ -21597,11 +21665,19 @@ def _story_segments(
         pending.append(entry)
         block_lines = take_block(entry)
         if block_lines is not None:
-            sentences = narrate(pending)
+            token = _MARK_EXPERIENCE.set(True)
+            try:
+                sentences = narrate(pending)
+            finally:
+                _MARK_EXPERIENCE.reset(token)
             pending = []
+            consequences = [x[len(_EXPERIENCE_MARK) :] for x in sentences if x.startswith(_EXPERIENCE_MARK)]
+            sentences = [x for x in sentences if not x.startswith(_EXPERIENCE_MARK)]
             if sentences:
                 segments.append(("prose", sentences))
             segments.append(("battle", block_lines))
+            if consequences:
+                segments.append(("prose", consequences))
     if pending:
         sentences = narrate(pending)
         if sentences:
@@ -21669,10 +21745,14 @@ def _letter_paragraphs(
         convert = (lambda sentence: _to_first_person(sentence, leader_name, units)) if first_person else (
             lambda sentence: _reflexive_possessive(sentence, leader_name, pronoun)
         )
-        return [
-            NEW_PARAGRAPH + convert(sentence[len(NEW_PARAGRAPH) :]) if sentence.startswith(NEW_PARAGRAPH) else convert(sentence)
-            for sentence in sentences
-        ]
+        def one(sentence: str) -> str:
+            if sentence.startswith(_EXPERIENCE_MARK):
+                return _EXPERIENCE_MARK + one(sentence[len(_EXPERIENCE_MARK) :])
+            if sentence.startswith(NEW_PARAGRAPH):
+                return NEW_PARAGRAPH + convert(sentence[len(NEW_PARAGRAPH) :])
+            return convert(sentence)
+
+        return [one(sentence) for sentence in sentences]
 
     paragraphs: list[str] = []
     consumed: set[int] = set()

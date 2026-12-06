@@ -1318,6 +1318,9 @@ def _retreat_or_disband(
     else:
         army.kingdom_id = None
         army.commanded_by = None
+        # The real flag "an ownerless, hireable mercenary band" (ARMIES report, Recruit, wandering): without it
+        # the army just vanished from every list although it was still in the province.
+        army.is_mercenary = True
         army.unhireable_this_turn = True
         report.mercenary_army_ids.append(army.army_id)
 

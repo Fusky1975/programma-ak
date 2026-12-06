@@ -512,7 +512,9 @@ def render_bluck_event(
     return render(template[index], values, rng=rng)
 
 
-def render_cluck_event(index: int, army_name: str, rng: random.Random, *, secondary: bool = False) -> str:
+def render_cluck_event(
+    index: int, army_name: str, rng: random.Random, *, secondary: bool = False, province_name: str = ""
+) -> str:
     """One column's own local CLUCK narration sentence for
     `cluck_event_index`'s own 1..39 index (real `CLUCK.X2` prose, Phase
     584). `=` is the affected army, the same marker `report/
@@ -524,7 +526,9 @@ def render_cluck_event(index: int, army_name: str, rng: random.Random, *, second
 
     template = CLUCK2_TEMPLATE if secondary else CLUCK_TEMPLATE
     # ``>`` is the possessive of the (anonymous) commander the sentence talks about: the real reports read "picked up his pike".
-    return render(template[index], {"=": army_name, ">": "his"}, rng=rng)
+    # ``@`` is the province name: "men from a disgruntled international Order of Knights, who happened to have
+    # <the battlefield> as their home base".
+    return render(template[index], {"=": army_name, ">": "his", "@": province_name}, rng=rng)
 
 
 def column_narration_eligible(attacker_strength: float, defender_strength: float) -> bool:
