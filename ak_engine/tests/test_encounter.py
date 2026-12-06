@@ -2467,15 +2467,30 @@ def test_mirror_image_monster_intelligence_tier_covers_every_real_species():
     assert set(MIRROR_IMAGE_MONSTER_INTELLIGENCE_TIER) == real_species
 
 
-def test_mirror_image_monster_intelligence_tier_diverges_from_spiritwrack_for_worm_and_clam():
-    # The user's own table (Desktop "Intelligenza mostri.txt") has Giant Worm/Amoeba/Clam as Mirror-Image-Mechanical.
-    # Spiritwrack now uses the original's table (AK.OVR 0x3669), where the Worm and the Clam are animal intelligence
-    # (tier 1) and only the Amoeba is Mechanical -- so the two classifications still differ for Worm and Clam.
-    for species in (Monster.GI_WORM, Monster.GI_AMOEBA, Monster.GI_CLAM):
-        assert MIRROR_IMAGE_MONSTER_INTELLIGENCE_TIER[species] is MirrorImageIntelligenceTier.MECHANICAL
-    assert Monster.GI_WORM in SPIRITWRACK_ANIMAL_INTELLIGENCE_MONSTERS
-    assert Monster.GI_CLAM in SPIRITWRACK_ANIMAL_INTELLIGENCE_MONSTERS
-    assert Monster.GI_AMOEBA not in SPIRITWRACK_ANIMAL_INTELLIGENCE_MONSTERS
+def test_mirror_image_monster_intelligence_tier_is_the_originals_table():
+    # AK.OVR 0xE11C -> 0x55A7, read from AK.EXE's intelligence table (0 Mechanical ... 5 Divine).
+    T = MirrorImageIntelligenceTier
+    expected = {
+        T.MECHANICAL: {Monster.GOLEM, Monster.GI_AMOEBA},
+        T.ANIMAL: {
+            Monster.ROC, Monster.GI_WORM, Monster.BASILISK, Monster.CHIMERA, Monster.BEHOLDER, Monster.GI_WOLVERINE,
+            Monster.GI_P_MANTIS, Monster.GI_SCORPION, Monster.GI_WASP, Monster.GI_SPIDER, Monster.GI_OCTOPUS,
+            Monster.GI_CLAM, Monster.ELASMOSAURUS,
+        },
+        T.LOW_HUMAN: {
+            Monster.GRYPHON, Monster.GIANT, Monster.BIGFOOT, Monster.GARGOYLE, Monster.TROLL, Monster.MINOTAUR,
+            Monster.GW_WHALE,
+        },
+        T.DIVINE_OR_SUPERHUMAN: {
+            Monster.COUATL, Monster.GO_DRAGON, Monster.TITAN, Monster.GENIE, Monster.BAL_DEMON, Monster.LICH,
+        },
+    }
+    for tier, species in expected.items():
+        assert {m for m, t in MIRROR_IMAGE_MONSTER_INTELLIGENCE_TIER.items() if t is tier} == species, tier
+    assert MIRROR_IMAGE_MONSTER_INTELLIGENCE_TIER[Monster.ARCHER] is T.MEDIUM_HUMAN
+    assert MIRROR_IMAGE_MONSTER_INTELLIGENCE_TIER[Monster.HYDRA] is T.HIGH_HUMAN
+    # one table drives both Mirror Image and Spiritwrack's "animal intelligence"
+    assert SPIRITWRACK_ANIMAL_INTELLIGENCE_MONSTERS == expected[T.ANIMAL]
 
 
 def test_mirror_image_leader_intelligence_tier_default_is_medium_human():
