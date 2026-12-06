@@ -641,6 +641,7 @@ from ak_engine.turn.encounter import (
     resolve_melee_duel,
     resolve_mirror_image_duel,
     resolve_one_melee_round,
+    kill_enemy_backfires,
     kill_enemy_retaliator_hit_points,
     resolve_personal_combat_spell_cast,
     resolve_reactive_melee_swing,
@@ -2812,12 +2813,16 @@ def _resolve_search_encounter_body(
         # its docstring flags the "fantasmi, demoni" half of the
         # immunity clause as structurally unreachable there; here it
         # is reachable, and checked.
+        kill_enemy_target_is_undead = False
         if spell is Spell.KILL_ENEMY:
             if target_is_monster:
-                if monster_species in SPIRITWRACK_UNDEAD_MONSTERS:
-                    return None
-            elif leader.is_king or leader.alignment is Alignment.UNDEAD:
+                # AK.OVR 0x7CC0: an Undead victim is not "ineffective" -- the spell goes through its normal cast roll
+                # and then always turns the victim Berserk (it cannot be killed).
+                kill_enemy_target_is_undead = monster_species in SPIRITWRACK_UNDEAD_MONSTERS
+            elif leader.is_king:
                 return None
+            else:
+                kill_enemy_target_is_undead = leader.alignment is Alignment.UNDEAD
 
         if forced_level is not None:
             # Phase 274: a wand-cast spell -- TREASAB.X2's own fixed
@@ -2907,14 +2912,14 @@ def _resolve_search_encounter_body(
             # where neither side is ever at a searched Feature and the
             # army-leading check is the only trigger) and isn't checked
             # separately.
-            kill_enemy_multiplier = 0.5 if spell is Spell.KILL_ENEMY else 1.0
+            # The halving is the spell's own coin toss once this roll has succeeded (AK.OVR 0x7CC0,
+            # ``kill_enemy_backfires``), not a reduction of this roll's chance.
             succeeded = resolve_personal_combat_spell_cast(
                 level,
                 rng,
                 caster_is_pagan=caster_is_pagan,
                 damp_magic=damp_magic,
                 places_bonus=places_bonus,
-                success_chance_multiplier=kill_enemy_multiplier,
             )
 
         # Phase 531: AKGEN_reverse_engineering_report (4).md SS8 -- only
@@ -2956,8 +2961,11 @@ def _resolve_search_encounter_body(
             target.hit_points = control_undead_failure_new_hit_points(target.hit_points, rng)
             return None
 
-        if spell is Spell.KILL_ENEMY:
-            if succeeded:
+        if spell is Spell.KILL_ENEMY and succeeded:
+            # AK.OVR 0x7CC0: a cast roll that has succeeded kills only on the winning side of the spell's own coin
+            # toss (the rule's "halved" chance); otherwise -- and always against a victim it cannot kill -- the
+            # victim turns Berserk. A cast roll that fails does nothing (the generic fizzle below).
+            if not kill_enemy_backfires(rng, target_is_unkillable=kill_enemy_target_is_undead):
                 # Hidden Tattoos (Discovery.txt, Phase 270): "neutralize
                 # the Kill Enemy spell of Necromancers... All characters
                 # of the Kingdom are protected" -- only reachable for a
@@ -3403,10 +3411,13 @@ def _resolve_search_encounter_body(
             # are implacably hostile" -- both alignments must be recorded
             # for the check to ever fire; unrecorded (None) defaults to
             # not-hostile, same as every other alignment gate above.
+            # AK.OVR 0x3E0D compares the illusory hero with the *opponent* it has just beaten (not with the
+            # caster); a monster's alignment is rolled the way Gate Demon's eligibility check does.
+            opponent_alignment = roll_monster_alignment(monster_species, rng) if target_is_monster else leader.alignment
             turns_on_master = (
                 hero.alignment is not None
-                and leader.alignment is not None
-                and illusory_hero_alignments_are_implacably_hostile(hero.alignment, leader.alignment)
+                and opponent_alignment is not None
+                and illusory_hero_alignments_are_implacably_hostile(hero.alignment, opponent_alignment)
             )
             # Phase 494: same Detect Illusions wiring as Mirror-Image above.
             leader_has_detect_illusions = AdvancedAbility.DETECT_ILLUSIONS_TALENT in leader.advanced_abilities

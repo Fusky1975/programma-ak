@@ -976,7 +976,9 @@ def test_resolve_personal_combat_cast_kill_enemy_king_target_is_immune():
     assert not mock_roll.called
 
 
-def test_resolve_personal_combat_cast_kill_enemy_undead_target_is_immune():
+def test_resolve_personal_combat_cast_kill_enemy_undead_target_turns_berserk_instead_of_dying():
+    # AK.OVR 0x7CC0: no "immunity" -- the cast roll is made, and a successful one against an Undead victim (which
+    # cannot be killed) always turns it Berserk, without the coin toss.
     state = _base_state()
     caster_leader = LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.NECROMANCY, 9, 9))
     target_leader = LeaderState(2, kingdom_id=2, name="B", location=FIELD, alignment=Alignment.UNDEAD)
@@ -987,16 +989,26 @@ def test_resolve_personal_combat_cast_kill_enemy_undead_target_is_immune():
     tactic = SearchTactic(Maneuver.CAST, Spell.KILL_ENEMY.value)
     rng = ScriptedRandom([0.0])
 
-    with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast") as mock_roll:
+    observed_tempers = []
+
+    def _record(a, b, rng, **kwargs):
+        observed_tempers.append(a.temper)
+        return EncounterCombatResult(winner="b", rounds=1)
+
+    with patch(
+        "ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True
+    ) as mock_roll, patch("ak_engine.turn.challenge_execution.resolve_melee_duel", side_effect=_record):
         outcome = _resolve_personal_combat_cast(
-            caster, caster_leader, target, target_leader, tactic, state, rng, is_first_tactic=True, cast_slots_used={}, cast_spells_attempted=set()
+            caster, caster_leader, target, target_leader, tactic, state, ScriptedRandom([]), is_first_tactic=True, cast_slots_used={}, cast_spells_attempted=set()
         )
 
-    assert outcome is None
-    assert not mock_roll.called
+    assert mock_roll.called
+    assert observed_tempers == [Temper.BERSERK]
+    assert outcome == "a"  # the caster survives the retaliation
 
 
-def test_resolve_personal_combat_cast_kill_enemy_halved_against_an_army_leading_target():
+def test_resolve_personal_combat_cast_kill_enemy_halving_is_a_coin_toss_after_the_cast_roll():
+    # AK.OVR 0x7CC0: the cast roll itself is not halved; the spell's own coin toss is.
     state = _base_state()
     caster_leader = LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.NECROMANCY, 9, 9))
     target_leader = LeaderState(2, kingdom_id=2, name="B", location=FIELD)
@@ -1008,13 +1020,15 @@ def test_resolve_personal_combat_cast_kill_enemy_halved_against_an_army_leading_
     tactic = SearchTactic(Maneuver.CAST, Spell.KILL_ENEMY.value)
     rng = ScriptedRandom([0.9])
 
-    with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast") as mock_roll:
-        mock_roll.return_value = True
+    with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True) as mock_roll, patch(
+        "ak_engine.turn.challenge_execution.kill_enemy_backfires", return_value=False
+    ) as mock_coin:
         _resolve_personal_combat_cast(
             caster, caster_leader, target, target_leader, tactic, state, rng, is_first_tactic=True, cast_slots_used={}, cast_spells_attempted=set()
         )
 
-    assert mock_roll.call_args.kwargs["success_chance_multiplier"] == 0.5
+    assert "success_chance_multiplier" not in mock_roll.call_args.kwargs
+    assert mock_coin.call_args.kwargs == {"target_is_unkillable": False}
 
 
 def test_resolve_personal_combat_cast_kill_enemy_success_kills_the_target():
@@ -1028,9 +1042,10 @@ def test_resolve_personal_combat_cast_kill_enemy_success_kills_the_target():
     tactic = SearchTactic(Maneuver.CAST, Spell.KILL_ENEMY.value)
     rng = ScriptedRandom([0.0])
 
-    outcome = _resolve_personal_combat_cast(
-        caster, caster_leader, target, target_leader, tactic, state, rng, is_first_tactic=True, cast_slots_used={}, cast_spells_attempted=set()
-    )
+    with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch("ak_engine.turn.challenge_execution.kill_enemy_backfires", return_value=False):
+        outcome = _resolve_personal_combat_cast(
+            caster, caster_leader, target, target_leader, tactic, state, rng, is_first_tactic=True, cast_slots_used={}, cast_spells_attempted=set()
+        )
 
     assert outcome == "a"
 
@@ -1047,14 +1062,15 @@ def test_resolve_personal_combat_cast_kill_enemy_hidden_tattoos_wards_the_target
     tactic = SearchTactic(Maneuver.CAST, Spell.KILL_ENEMY.value)
     rng = ScriptedRandom([0.0])
 
-    outcome = _resolve_personal_combat_cast(
-        caster, caster_leader, target, target_leader, tactic, state, rng, is_first_tactic=True, cast_slots_used={}, cast_spells_attempted=set()
-    )
+    with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch("ak_engine.turn.challenge_execution.kill_enemy_backfires", return_value=False):
+        outcome = _resolve_personal_combat_cast(
+            caster, caster_leader, target, target_leader, tactic, state, rng, is_first_tactic=True, cast_slots_used={}, cast_spells_attempted=set()
+        )
 
     assert outcome is None  # warded -- survives, combat continues
 
 
-def test_resolve_personal_combat_cast_kill_enemy_failed_roll_berserk_retaliation_kills_the_caster():
+def test_resolve_personal_combat_cast_kill_enemy_backfire_berserk_retaliation_kills_the_caster():
     state = _base_state()
     caster_leader = LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.NECROMANCY, 0, 9))
     target_leader = LeaderState(2, kingdom_id=2, name="B", location=FIELD)
@@ -1077,7 +1093,7 @@ def test_resolve_personal_combat_cast_kill_enemy_failed_roll_berserk_retaliation
     # the Berserk temper must be observed *during* the call (hence the
     # side_effect capture below), since it's gone again by the time this
     # test inspects `target`/`call_args` afterward.
-    with patch(
+    with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch("ak_engine.turn.challenge_execution.kill_enemy_backfires", return_value=True), patch(
         "ak_engine.turn.challenge_execution.resolve_melee_duel", side_effect=_record_and_resolve
     ) as mock_melee:
         outcome = _resolve_personal_combat_cast(
@@ -1110,7 +1126,7 @@ def test_resolve_personal_combat_cast_kill_enemy_retaliator_gets_25_percent_more
             observed.append(a.hit_points)
             return EncounterCombatResult(winner="b", rounds=1)
 
-        with patch("ak_engine.turn.challenge_execution.resolve_melee_duel", side_effect=_record):
+        with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch("ak_engine.turn.challenge_execution.kill_enemy_backfires", return_value=True), patch("ak_engine.turn.challenge_execution.resolve_melee_duel", side_effect=_record):
             _resolve_personal_combat_cast(
                 caster, caster_leader, target, target_leader, SearchTactic(Maneuver.CAST, Spell.KILL_ENEMY.value), state,
                 ScriptedRandom([0.99]), is_first_tactic=True, cast_slots_used={}, cast_spells_attempted=set(),
@@ -1118,7 +1134,7 @@ def test_resolve_personal_combat_cast_kill_enemy_retaliator_gets_25_percent_more
         assert observed == [expected]
 
 
-def test_resolve_personal_combat_cast_kill_enemy_failed_roll_berserk_retaliation_the_caster_survives():
+def test_resolve_personal_combat_cast_kill_enemy_backfire_berserk_retaliation_the_caster_survives():
     state = _base_state()
     caster_leader = LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.NECROMANCY, 0, 9))
     target_leader = LeaderState(2, kingdom_id=2, name="B", location=FIELD)
@@ -1129,7 +1145,7 @@ def test_resolve_personal_combat_cast_kill_enemy_failed_roll_berserk_retaliation
     tactic = SearchTactic(Maneuver.CAST, Spell.KILL_ENEMY.value)
     rng = ScriptedRandom([0.99])
 
-    with patch(
+    with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch("ak_engine.turn.challenge_execution.kill_enemy_backfires", return_value=True), patch(
         "ak_engine.turn.challenge_execution.resolve_melee_duel", return_value=EncounterCombatResult(winner="b", rounds=1)
     ):
         outcome = _resolve_personal_combat_cast(
@@ -1160,7 +1176,7 @@ def test_resolve_personal_combat_cast_kill_enemy_retaliation_threads_skip_temper
     melee_swings: list[MeleeSwing] = []
     setup_box = [True]  # an earlier round in this same encounter already applied the bonus
 
-    with patch(
+    with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch("ak_engine.turn.challenge_execution.kill_enemy_backfires", return_value=True), patch(
         "ak_engine.turn.challenge_execution.resolve_melee_duel",
         return_value=EncounterCombatResult(winner="b", rounds=1, melee_swings=(swing,)),
     ) as mock_melee:
@@ -1191,7 +1207,9 @@ def test_execute_challenge_cast_kill_enemy_kills_via_a_successful_roll():
     state.add_leader(LeaderState(2, kingdom_id=2, name="Target", location=FIELD))
     request = _cast_request(2, Spell.KILL_ENEMY)
 
-    with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True):
+    with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
+        "ak_engine.turn.challenge_execution.kill_enemy_backfires", return_value=False
+    ):
         result = execute_challenge(state, 1, request, rng=ScriptedRandom([0.0, 0.5, 0.5]))
 
     assert result.winner_leader_id == 1
@@ -2101,6 +2119,31 @@ def test_execute_challenge_cast_illusory_hero_target_passes_own_detect_illusions
 
     assert mock_duel.call_args.kwargs["opponent_has_detect_illusions"] is True
     assert mock_duel.call_args.kwargs["caster_has_detect_illusions"] is False
+
+
+def test_execute_challenge_cast_illusory_hero_turns_on_master_by_comparing_the_hero_with_the_opponent():
+    # AK.OVR 0x3E0D: after beating the opponent the illusory hero turns on its master only if its alignment is more
+    # than 3 ordinal positions from the *opponent's* -- the caster's own alignment plays no part.
+    for hero_alignment, opponent_alignment, expected in (
+        (Alignment.EVIL, Alignment.GOOD, True),
+        (Alignment.EVIL, Alignment.NEUTRAL, False),
+        (Alignment.GOOD, Alignment.UNDEAD, True),
+    ):
+        state = _base_state()
+        state.add_leader(
+            LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.ILLUSION, 5, 9), alignment=Alignment.EVIL)
+        )
+        state.add_leader(LeaderState(2, kingdom_id=2, name="B", location=FIELD, alignment=opponent_alignment))
+        state.add_leader(LeaderState(VALHALLA_VISITOR_LEADER_ID, None, "Hero", FIELD, alignment=hero_alignment))
+        request = _cast_request(2, Spell.ILLUS_HERO)
+
+        with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
+            "ak_engine.turn.challenge_execution.resolve_illusory_hero_duel"
+        ) as mock_duel:
+            mock_duel.return_value = EncounterCombatResult(winner="a", rounds=1)
+            execute_challenge(state, 1, request, rng=ScriptedRandom([0.5, 0.5]))
+
+        assert mock_duel.call_args.kwargs["turns_on_master"] is expected, (hero_alignment, opponent_alignment)
 
 
 def test_execute_challenge_cast_invisibility_target_with_witchsight_is_unaffected():
@@ -5289,8 +5332,9 @@ def test_telekinetic_storm_hurts_the_caster_according_to_the_range_it_is_cast_fr
     assert mock_self_damage.call_args.args[0] is CombatRange[combat_range_name]
 
 
-def test_kill_enemy_used_in_an_encounter_plan_is_always_halved():
-    # User ruling 2026-11-25: the halving of Kill Enemy applies to its use in an encounter plan.
+def test_kill_enemy_used_in_an_encounter_plan_is_always_halved_by_its_own_coin_toss():
+    # User ruling 2026-11-25: the halving of Kill Enemy applies to its use in an encounter plan. In AK.OVR (0x7CC0)
+    # it is the spell's own coin toss once the ordinary cast roll has succeeded, never a cut of that roll.
     state = _base_state()
     caster_leader = LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.NECROMANCY, 4, 9))
     target_leader = LeaderState(2, kingdom_id=2, name="B", location=FIELD)
@@ -5300,16 +5344,30 @@ def test_kill_enemy_used_in_an_encounter_plan_is_always_halved():
     target = _leader_combatant(target_leader, state)
     tactic = SearchTactic(Maneuver.CAST, Spell.KILL_ENEMY.value)
 
-    with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=False) as roll, patch(
-        "ak_engine.turn.challenge_execution.resolve_melee_duel"
-    ) as duel:
+    with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True) as roll, patch(
+        "ak_engine.turn.challenge_execution.kill_enemy_backfires", return_value=True
+    ) as coin, patch("ak_engine.turn.challenge_execution.resolve_melee_duel") as duel:
         duel.return_value = EncounterCombatResult(winner=None, rounds=1)
         _resolve_personal_combat_cast(
             caster, caster_leader, target, target_leader, tactic, state, ScriptedRandom([0.5]),
             is_first_tactic=True, cast_slots_used={}, cast_spells_attempted=set(),
         )
 
-    assert roll.call_args.kwargs["success_chance_multiplier"] == 0.5
+    assert "success_chance_multiplier" not in roll.call_args.kwargs
+    assert coin.called
+
+    # a cast roll that fails does nothing at all: no coin toss, no retaliation
+    with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=False), patch(
+        "ak_engine.turn.challenge_execution.kill_enemy_backfires"
+    ) as coin2, patch("ak_engine.turn.challenge_execution.resolve_melee_duel") as duel2:
+        outcome = _resolve_personal_combat_cast(
+            caster, caster_leader, target, target_leader, tactic, state, ScriptedRandom([0.5]),
+            is_first_tactic=True, cast_slots_used={}, cast_spells_attempted=set(),
+        )
+
+    assert outcome is None
+    assert not coin2.called
+    assert not duel2.called
 
 
 # -- a wandering monster as the target of the character's spells: the species rules (user audit 2026-11-26) --

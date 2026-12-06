@@ -8393,14 +8393,14 @@ Augur Combat [AC] (205), Locate Object [LO] (206), Illusory Fog [IF]
     Image's own (same `MIRROR_IMAGE_MASTER_DISBELIEF_BASE_CHANCE`, since
     no separate number is given for Illusory Hero's own version of that
     branch).
-  - `ILLUSORY_HERO_HOSTILE_ALIGNMENT_PAIRS: frozenset[frozenset[
-    Alignment]]` and `illusory_hero_alignments_are_implacably_hostile(a,
-    b)` -- project-original, user-supplied (the rulebook itself only
-    confirms one worked example, "Good versus Evil"; this module's own
-    Phase 187 addendum had already declined to invent a general hostility
-    classifier from a single example). The confirmed table, six symmetric
-    pairs: Divine vs Pagan/Evil/Undead, Good vs Evil/Undead, Undead vs
-    Druid.
+  - `illusory_hero_alignments_are_implacably_hostile(a, b)` -- since the
+    AK.OVR check (routine 0x3E0D, emulated over all 100 alignment pairs)
+    it is simply "more than `ILLUSORY_HERO_HOSTILE_ORDINAL_DISTANCE` (3)
+    ordinal positions apart" (`ALIGNMENT_ORDINAL`), and the two alignments
+    compared are the illusory hero's and the *opponent's* it has just
+    beaten, not the caster's. This replaced a hand-made six-pair table
+    (Divine vs Pagan/Evil/Undead, Good vs Evil/Undead, Undead vs Druid)
+    that missed e.g. Neutral/Undead and Good/Anti-Holy.
   - `turn/search_execution.py`'s own `_resolve_cast_tactic()` gained the
     `Spell.ILLUS_HERO` branch: looks up the current Valhalla visitor via
     `state.leaders.get(VALHALLA_VISITOR_LEADER_ID)` -- no visitor means no
