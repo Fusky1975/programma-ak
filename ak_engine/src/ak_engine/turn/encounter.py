@@ -2438,10 +2438,13 @@ def ice_suspension_slowed_bonus_rounds(victim_hit_points: int, skill_level: int)
     the result at most 3; it is never below 1.
     """
 
-    threshold = ice_suspension_freeze_threshold(skill_level)
-    # [4.2.4] "da 1 a 3 round supplementari": a slowed victim always gives at least one round,
-    # however many hit points it has left (user ruling 2026-11-25).
-    return max(1, (ICE_SUSPENSION_FREEZE_POINTS_PER_LEVEL * threshold) // victim_hit_points)
+    # AK.OVR's Ice Suspension routine (0x80FE, run in an emulator against every level and hit-point value) gives a
+    # slowed victim ``ceil(12 x level / hit points)`` rounds -- the level capped at 4 -- never above 3 and never
+    # below 1 ("da 1 a 3 round supplementari", user ruling 2026-11-25). It replaces the earlier floor(4 x
+    # threshold / hit points), which agrees with the user's 16-hit-point example but not with the compiled code
+    # (e.g. level 2, 11 hit points: 3 rounds, not 2).
+    level = min(skill_level, PERSONAL_COMBAT_SPELL_LEVEL_CAP)
+    return min(3, max(1, -(-12 * level // victim_hit_points)))
 
 
 def roll_ice_suspension_flying_crash_damage(rng: random.Random) -> int:

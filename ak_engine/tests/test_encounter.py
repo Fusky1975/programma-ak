@@ -1650,9 +1650,15 @@ def test_ice_suspension_slowed_bonus_rounds_matches_the_user_supplied_example():
     assert ice_suspension_slowed_bonus_rounds(16, 1) == 1
 
 
+def test_ice_suspension_slowed_bonus_rounds_matches_the_original_codes_table():
+    # AK.OVR 0x80FE run in an emulator: ceil(12 x level / hit points), 1..3.
+    assert [ice_suspension_slowed_bonus_rounds(hp, 1) for hp in (5, 6, 11, 12, 40)] == [3, 2, 2, 1, 1]
+    assert [ice_suspension_slowed_bonus_rounds(hp, 2) for hp in (9, 11, 12, 23, 24)] == [3, 3, 2, 2, 1]
+    assert [ice_suspension_slowed_bonus_rounds(hp, 4) for hp in (17, 24, 25, 47, 48)] == [3, 2, 2, 2, 1]
+    assert ice_suspension_slowed_bonus_rounds(17, 9) == ice_suspension_slowed_bonus_rounds(17, 4)  # level capped at 4
+
+
 def test_ice_suspension_slowed_bonus_rounds_stays_within_one_to_three():
-    # Just above the freeze threshold (16), the fraction approaches but
-    # never reaches 1, so floor(4*16/17) = 3 is the practical ceiling.
     assert ice_suspension_slowed_bonus_rounds(17, 4) == 3
     # A victim with far more HP than the threshold still gives the minimum of 1 round
     # ("da 1 a 3 round supplementari").
