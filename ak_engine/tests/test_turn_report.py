@@ -19570,7 +19570,7 @@ def test_describe_search_says_a_cowardly_searcher_would_not_face_the_guardian():
 
     lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=ScriptedRandom([]))
 
-    assert lines == ["Aldric lost heart and would not face the Roc of the Ancient Ruins."]
+    assert lines == ["Aldric, deeming discretion the better part of valor, declined to encounter the Roc."]
 
 
 def test_a_cowardly_commanders_excuse_names_both_men_and_uses_a_bluff_variant():
@@ -21104,3 +21104,27 @@ def test_a_hand_of_death_that_broke_off_is_told_where_it_was_cast_before_the_swi
 
     assert "concentration" in text and "Hand Of Death spell faded" in text
     assert text.index("Hand Of Death spell faded") < text.index("5 damage points") or text.index("Hand Of Death spell faded") < text.index("5 points of damage")
+
+
+def test_a_hand_of_death_whose_caster_dies_of_the_counter_blow_is_told_with_its_squeezes_and_the_blow():
+    result = SearchExecutionResult(
+        accepted=True, combat_resolved=True, winner="monster", leader_killed=True, guardian_monster=Monster.SPECTRE,
+        hand_of_death_aborts=(("leader", (2, 1), 9, "caster_killed"),),
+        round_markers=(("channel", None, None, 0, 0, 0, 0),),
+    )
+
+    text = " ".join(
+        describe_search(result, character_name="Prova", feature_name="Vulgard", rng=ScriptedRandom([0.1] * 200, choice_indices=[0] * 100))
+    )
+
+    assert "concentration" in text and "9 damage points" in text.replace("points of damage", "damage points") or "9 points" in text
+    assert "faded away" not in text  # the spell did not fade: its caster is dead
+
+
+def test_the_riddle_and_the_visit_offer_name_the_hero_they_look_at():
+    for reply_text in (
+        render_guardian_poses_riddle("the Dragon", Treasure.QUEST_RIDDLE_SNOWFLAKE if hasattr(Treasure, "QUEST_RIDDLE_SNOWFLAKE") else next(iter(QUEST_RIDDLE_TEXT)), character_name="Hero"),
+        render_guardian_proposes_quest_location("the Dragon", Treasure.QUEST_SNOW_QUEST, "Bolo", character_name="Hero"),
+    ):
+        assert "  " not in reply_text.replace("\n", " ")
+        assert " at  " not in reply_text

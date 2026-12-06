@@ -3321,6 +3321,9 @@ class Combatant:
     # A monster whose own Temper makes it run by itself (``monster_wants_to_flee_by_temper()``); False for
     # every character and for a monster that never does.
     flees_by_temper: bool = False
+    # Set for a character who runs by himself from a *monster*: the [5.6] base chance to get away from that monster's
+    # speed (20% fast, 50% medium, 80% slow); the weak-Temper and Invisibility bonuses are added when he runs.
+    flight_base_chance: float | None = None
 
 
 def effective_melee_skill(combatant: Combatant) -> int:
@@ -3810,10 +3813,12 @@ MONSTER_FLIGHT_WEAK_TEMPER_BONUS = 0.30
 
 
 def monster_flight_succeeds(own: "Combatant", rng: random.Random) -> bool:
-    chance = MONSTER_FLIGHT_BASE_CHANCE
+    chance = MONSTER_FLIGHT_BASE_CHANCE if own.flight_base_chance is None else own.flight_base_chance
     if own.temper in (Temper.CAUTIOUS, Temper.COWARDLY):
         chance += MONSTER_FLIGHT_WEAK_TEMPER_BONUS
-    return rng.random() < chance
+    if own.flight_base_chance is not None and own.is_invisible:
+        chance += MONSTER_FLIGHT_WEAK_TEMPER_BONUS  # Invisibility: "+30% chance to Flee an encounter" (ADDEND.AK 4.23.4)
+    return rng.random() < min(1.0, chance)
 
 
 def melee_skill_hit_bonus(attacker_skill: int, defender_skill: int) -> float:

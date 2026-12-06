@@ -7783,7 +7783,7 @@ def render_steal_treasure_inaccessible(character_name: str, victim_name: str, rn
     """
 
     variant = pick_variant(_TGETAWAY_TEMPLATES, rng)
-    values = {"<": character_name, ">": f"{character_name}'s", "[": victim_name}
+    values = {"<": character_name, ">": _own(character_name), "[": victim_name}
     return render(variant, values, rng=rng)
 
 
@@ -12362,7 +12362,7 @@ def render_flee_failure(
         "<2": fleeing_character,
         "[": opponent_name,
         "[1": opponent_name,
-        ">": f"{fleeing_character}'s",
+        ">": _own(fleeing_character),
     }
     return render(variant, values, rng=rng, is_sea=is_sea)
 
@@ -12404,7 +12404,7 @@ def render_sneak_detected(
         "<": character_name,
         "[": opponent_name,
         "[1": opponent_name,
-        ">": f"{character_name}'s",
+        ">": _own(character_name),
     }
     return render(variant, values, rng=rng) + range_suffix
 
@@ -13867,6 +13867,8 @@ def render_guardian_poses_riddle(
     treasure_name: str = "treasure",
     feature_name: str = "the feature",
     rng: random.Random | None = None,
+    character_name: str = "",
+    possessive: str = "their",
 ) -> str:
     """Surfaces ``RIDDLE.X2``'s own already-transcribed riddle text
     (``QUEST_RIDDLE_TEXT``) in the ACTION REPORT once a Talk resolves to
@@ -13887,8 +13889,9 @@ def render_guardian_poses_riddle(
     """
 
     return render_guardian_talk_offer(
-        "", monster_name, MonsterTalkReply.R_RIDDLE, province_name="", treasure_name=treasure_name,
+        character_name, monster_name, MonsterTalkReply.R_RIDDLE, province_name="", treasure_name=treasure_name,
         feature_name=feature_name, rng=rng if rng is not None else random.Random(0), riddle=riddle,
+        possessive=possessive,
     )[1]
 
 
@@ -13926,6 +13929,8 @@ def render_guardian_proposes_quest_location(
     treasure_name: str = "treasure",
     feature_name: str = "the feature",
     rng: random.Random | None = None,
+    character_name: str = "",
+    possessive: str = "their",
 ) -> str:
     """Surfaces ``VISIT.X2``'s own already-transcribed quest-offer text
     (``QUEST_VISIT_TEXT``) in the ACTION REPORT once a Talk resolves to
@@ -13960,9 +13965,9 @@ def render_guardian_proposes_quest_location(
     """
 
     return render_guardian_talk_offer(
-        "", monster_name, MonsterTalkReply.R_VISIT, province_name="", treasure_name=treasure_name,
+        character_name, monster_name, MonsterTalkReply.R_VISIT, province_name="", treasure_name=treasure_name,
         feature_name=feature_name, rng=rng if rng is not None else random.Random(0), visit=quest_location,
-        visit_province=province_name,
+        visit_province=province_name, possessive=possessive,
     )[1]
 
 
@@ -14718,11 +14723,31 @@ def render_monster_fled(monster_name: str, opponent_name: str, rng: random.Rando
     return text[:1].upper() + text[1:]  # "the Bigfoot fled ..." opens a sentence
 
 
+# SAY.PAS _LBeg / _LMerc / _LKick (no .X file): a Coward's plea for mercy and how the guardian answers it.
+_BEG_TEMPLATE = "<{, quaking with fear,} got/Rknelt down on > {knobby little }knees and begged/Rpleaded for mercy."
+_BEG_MERCY_TEMPLATE = "[1, touched by <'s tears, relented and let <2 go free."
+_BEG_REFUSED_TEMPLATE = "but [1 just spat/Rlaughed in > face{ and kept attacking}."
+
+
+def render_begging(character_name: str, foe: str, mercy: bool, rng: random.Random) -> list[str]:
+    """The plea (``_LBeg``), then ``_LMerc`` (the guardian relents) or ``_LKick`` (it does not)."""
+
+    values = {"<": character_name, "<2": "him", ">": _own(character_name), "[": foe, "[1": foe}
+    lines = [render(_BEG_TEMPLATE, values, rng=rng)]
+    if mercy:
+        lines.append(render(_BEG_MERCY_TEMPLATE, values, rng=rng))
+    else:
+        lines[0] = lines[0].rstrip(".") + ", "
+        refusal = render(_BEG_REFUSED_TEMPLATE, {**values, ">": _own(foe)}, rng=rng)
+        lines[0] += refusal
+    return [line[:1].upper() + line[1:] for line in lines]
+
+
 def render_character_fled(character_name: str, rng: random.Random) -> str:
     """FLED.X for a character who got away from the guardian (the first line is the monster's own: tails)."""
 
     variant = pick_variant(_FLED_TEMPLATES[1:], rng)
-    text = render(variant, {"<": character_name, "<2": "him", ">": "his"}, rng=rng)
+    text = render(variant, {"<": character_name, "<2": "him", ">": _own(character_name)}, rng=rng)
     return text[:1].upper() + text[1:]
 
 
@@ -14891,9 +14916,9 @@ def _describe_search_lines(
         if result.reason == "feature already looted":
             return [render_search_feature_already_sacked(character_name, feature_name, rng)]
         if result.reason == "refused to face the guardian":
-            # Project-original (no sourced template): a Cautious/Cowardly searcher declined the order.
+            # SAY.PAS _LCow: a Cautious/Cowardly character (not a King) declines to meet the guardian.
             guardian = MONSTER_NAMES.get(result.guardian_monster, "guardian") if result.guardian_monster is not None else "guardian"
-            return [f"{character_name} lost heart and would not face the {guardian} of {_with_the(feature_name)}."]
+            return [f"{character_name}, deeming discretion the better part of valor, declined to encounter the {guardian}."]
         return []
 
     if result.scouted_dead_guardian_feature:
@@ -14940,6 +14965,7 @@ def _describe_search_lines(
         lines.append(
             render_guardian_poses_riddle(
                 foe, result.guardian_riddle, feature_name=feature_name, rng=rng,
+                character_name=character_name, possessive=talker_possessive,
                 treasure_name=TREASURE_NAME[result.guardian_talk_treasure] if result.guardian_talk_treasure is not None else "treasure",
             )
         )
@@ -14951,6 +14977,7 @@ def _describe_search_lines(
         lines.append(
             render_guardian_proposes_quest_location(
                 foe, result.guardian_quest_location, visit_province, feature_name=feature_name, rng=rng,
+                character_name=character_name, possessive=talker_possessive,
                 treasure_name=TREASURE_NAME[result.guardian_talk_treasure] if result.guardian_talk_treasure is not None else "treasure",
             )
         )
@@ -15073,9 +15100,13 @@ def _describe_search_lines(
         # A Hand of Death that did not end the fight (broken by a counter-blow, or never engaged): told where it came
         # off ("channel" marker), not after the swings that followed it.
         stop = len(result.hand_of_death_aborts) if upto is None else upto
-        for side, hits, interrupt_damage in result.hand_of_death_aborts[done['abort']:stop]:
+        for entry in result.hand_of_death_aborts[done['abort']:stop]:
+            side, hits, interrupt_damage = entry[:3]
             caster_name, target_name = (character_name, foe) if side == "leader" else (foe, character_name)
-            lines.extend(render_hand_of_death_abort(caster_name, target_name, hits, interrupt_damage, rng))
+            if len(entry) > 3 and entry[3] == "caster_killed":
+                lines.extend(render_hand_of_death_channel(caster_name, target_name, hits, interrupt_damage, "caster_killed", rng))
+            else:
+                lines.extend(render_hand_of_death_abort(caster_name, target_name, hits, interrupt_damage, rng))
         done['abort'] = max(done['abort'], stop)
 
 
@@ -15169,6 +15200,10 @@ def _describe_search_lines(
                 _tell_aborts(done['abort'] + 1)
             elif kind == "steal":
                 _tell_steals(done['steal'] + 1)
+            elif kind == "flee_failed":
+                lines.append(render_flee_failure(character_name, foe, rng, is_sea=is_sea))
+            elif kind in ("beg_mercy", "beg_refused"):
+                lines.extend(render_begging(character_name, foe, kind == "beg_mercy", rng))
             elif kind == "close":
                 mover = character_name if side == "a" else foe
                 if to_range is CombatRange.BOW_RANGE:
@@ -15200,8 +15235,8 @@ def _describe_search_lines(
 
     if result.monster_fled:
         lines.append(render_monster_fled(foe, character_name, rng))
-    elif result.fled and not result.combat_resolved:
-        # Flee tactic (or Charm, Augur Combat, Beg) that worked: the character left, nothing was settled.
+    elif result.fled and not result.combat_resolved and not any(m[0] == "beg_mercy" for m in markers):
+        # Flee tactic (or Charm, Augur Combat) that worked: the character left, nothing was settled.
         lines.append(render_character_fled(character_name, rng))
 
     # The victory over a guardian, as the real reports tell it (SE3__T10: "The Chimera dropped to the ground, fatally

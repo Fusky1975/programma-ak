@@ -106,13 +106,17 @@ class SearchRequest:
     tactics: list[SearchTactic] = field(default_factory=list)
 
 
-def decode_tactic_tokens(tokens: list[int | str]) -> list[SearchTactic]:
+def decode_tactic_tokens(tokens: list[int | str], *, feature_search: bool = False) -> list[SearchTactic]:
     """Decode a raw, ``-1``-terminated tactic-token list (already stripped
     of any leading ``tl``/``extra0`` slot) into ``SearchTactic``s -- the
     shared walk Search/Challenge/Pursue's own ``PlanPhase.extra`` and the
     Special Encounter Plan's own ``PlanSegment.sp`` (``turn/sep_decode.py``,
     Phase 659) all need identically, extracted here (Phase 659) rather
     than kept as three separate copies.
+
+    Two rules of the original reader (``DEF2.PAS``, the plan list read with ``mode = Tac_Bytes``): a Steal that
+    directly repeats the Steal before it is dropped (``repsteal``), and -- in a Search of a feature (``sfeat >= 0``)
+    -- a Give with no item (object 0) is read as a Scout.
     """
 
     tokens = strip_sentinel(tokens)
@@ -130,6 +134,10 @@ def decode_tactic_tokens(tokens: list[int | str]) -> list[SearchTactic]:
         elif maneuver in TACTICS_WITH_SUB_OBJECT and i < len(tokens):
             sub_object = tokens[i]
             i += 1
+        if maneuver is Maneuver.GIVE and feature_search and sub_object == 0:
+            maneuver, sub_object = Maneuver.SCOUT, None
+        if maneuver is Maneuver.STEAL and tactics and tactics[-1].maneuver is Maneuver.STEAL:
+            continue  # DEF2.PAS repsteal: the same Steal twice in a row counts once
         tactics.append(SearchTactic(maneuver=maneuver, sub_object=sub_object, say_text=say_text))
 
     return tactics
@@ -140,6 +148,6 @@ def decode_search_phase(phase: PlanPhase) -> SearchRequest:
 
     values = list(phase.extra)
     extra0 = values[0] if values else 0
-    tactics = decode_tactic_tokens(values[1:])
+    tactics = decode_tactic_tokens(values[1:], feature_search=True)
 
     return SearchRequest(feature_id=phase.obj, unconfirmed_extra0=extra0, tactics=tactics)

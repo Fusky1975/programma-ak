@@ -1070,7 +1070,7 @@ class SearchExecutionResult:
     # report at all, so a real, slot-consuming cast looked like it had
     # never been attempted (the squeeze damage already dealt was silent
     # too). A winning channel is still reported via ``squeeze_hits``.
-    hand_of_death_aborts: tuple[tuple[str, tuple[int, ...], int | None], ...] = ()
+    hand_of_death_aborts: tuple[tuple, ...] = ()
     guardian_monster: Monster | None = None
     # Phase 213: the originating request, so a caller (report/turn_report.py
     # describe_turn_results()) can resolve the searched feature's own id.
@@ -2373,6 +2373,12 @@ def _resolve_search_encounter_body(
         )
 
     leader_combatant = _leader_combatant(state, leader)
+    # Temper Table: a Brave, Cautious or Cowardly character (a King too) "may flee without being ordered to flee,
+    # regardless of his tactical plan" -- the same thresholds that make a monster run, against the [5.6] chance to
+    # get away from this monster's speed. Berserk never runs.
+    if leader.temper in MONSTER_TEMPERS_THAT_FLEE_BY_THEMSELVES:
+        leader_combatant.flees_by_temper = True
+        leader_combatant.flight_base_chance = FLEE_CHANCE[stats.speed]
     monster_combatant = Combatant(
         name=MONSTER_NAMES.get(feature.guardian_monster, "guardian"),
         hit_points=rng.randint(*stats.hit_points_range),
@@ -2520,6 +2526,8 @@ def _resolve_search_encounter_body(
 
         if combat_result.fled_side == "b":
             return _monster_flees_outcome()  # its own Temper made the guardian run
+        if combat_result.fled_side == "a":
+            return _flee_outcome()  # his own Temper made the character run
         if combat_result.winner == "a":
             feature.looted = True
             # Phase 242: grant the feature's own treasure (if world
@@ -3256,12 +3264,15 @@ def _resolve_search_encounter_body(
             channel_result = resolve_hand_of_death_channel(
                 caster, target, level, rng, target_is_immune=target_is_immune, target_has_artificial_organs=target_has_artificial_organs
             )
-            if channel_result.winner is None:
+            if channel_result.winner is None or channel_result.winner == "b":
+                # A channel the victim broke off with a counter-blow -- the caster survived it (``None``) or died of it
+                # (``"b"``) -- is kept for the report, with the squeezes that landed before it and the blow itself.
                 hand_of_death_aborts.append(
                     (
                         "leader" if caster_is_leader else "monster",
                         channel_result.squeeze_hits,
                         None if target_is_immune else channel_result.interrupt_damage,
+                        "interrupted" if channel_result.winner is None else "caster_killed",
                     )
                 )
                 _mark("channel")  # the report tells it here, among the swings, not after all of them
@@ -3618,6 +3629,18 @@ def _resolve_search_encounter_body(
             outcome.round_markers = tuple(round_markers)
         return outcome
 
+    def _next_leader_tactic_is_flee() -> bool:
+        """True when the next tactic the leader will play (a Say or a Scout does not count) is a Flee."""
+
+        for index in range(leader_tactic_cursor, len(request.tactics)):
+            if index in consumed_leader_tactics:
+                continue
+            maneuver = request.tactics[index].maneuver
+            if maneuver in (Maneuver.SAY, Maneuver.SCOUT):
+                continue
+            return maneuver is Maneuver.FLEE
+        return False
+
     def _consume_bonus_attacks(attacker: Combatant, defender: Combatant, *, defender_is_monster: bool) -> SearchExecutionResult | None:
         """Phase 209: Psychic Blast's/Ice Suspension's own "bonus attack
         rounds" -- free, unanswered Melee swings, resolved immediately
@@ -3635,6 +3658,14 @@ def _resolve_search_encounter_body(
         # per call, not once per bonus round.
         skill_difference_bonus = max(0, effective_melee_skill(attacker) - effective_melee_skill(defender))
         skill_hit_bonus = melee_skill_hit_bonus(effective_melee_skill(attacker), effective_melee_skill(defender))
+        if attacker is leader_combatant and attacker.bonus_unanswered_attacks > 0 and _next_leader_tactic_is_flee():
+            # [5.1]: "Some spells stun or delay an opponent for a few rounds. If the opponent is delayed long enough
+            # for the caster to move out of spell range, the Flee tactic will work automatically." The rounds are
+            # spent walking away, not swinging at an opponent the plan means to leave.
+            nonlocal stunned_opponent_rounds
+            stunned_opponent_rounds += attacker.bonus_unanswered_attacks
+            attacker.bonus_unanswered_attacks = 0
+            return None
         if attacker.bonus_unanswered_attacks > 0:
             _mark("bonus")  # the free swings come after the spell that granted them
         while attacker.bonus_unanswered_attacks > 0:
@@ -3850,6 +3881,8 @@ def _resolve_search_encounter_body(
 
     combat_attempted = False
     theft_succeeded = False
+    flee_failures: list[int] = []  # a Flee that did not work (one entry each), for the report
+    stunned_opponent_rounds = 0  # rounds a stunning spell cost the guardian that the plan has not spent on swings
     fire_arrow_resolved = False
     fire_arrow_shots: tuple[FireArrowShot, ...] = ()
     # Phase 415: accumulates across every round actually fought at melee
@@ -3867,7 +3900,7 @@ def _resolve_search_encounter_body(
     fizzled_spells: list[tuple[str, Spell]] = []
     cast_success_spells: list[Spell] = []
     cast_events: list[CombatCastEvent] = []
-    hand_of_death_aborts: list[tuple[str, tuple[int, ...], int | None]] = []
+    hand_of_death_aborts: list[tuple] = []
     round_markers: list[tuple] = []
     round_number = 0
 
@@ -4928,7 +4961,9 @@ def _resolve_search_encounter_body(
         if leader_combatant.hit_points >= starting_hit_points:
             return None  # undamaged -- nothing to beg about yet
         if resolve_beg_for_mercy(feature.guardian_alignment, leader.alignment, rng):
+            _mark("beg_mercy")  # told where it happened: the plea, then the guardian lets him go
             return _flee_outcome()
+        _mark("beg_refused")
         return None
 
     for tactic_index, tactic in enumerate(request.tactics):
@@ -4943,8 +4978,10 @@ def _resolve_search_encounter_body(
                 has_melee_evasion=AdvancedAbility.MELEE_EVASION in leader.advanced_abilities,
                 has_air_elemental_familiar=_has_air_elemental_familiar(state, leader_id),
             )
-            if rng.random() < flee_chance:
-                return _flee_outcome()
+            if stunned_opponent_rounds > 0 or rng.random() < flee_chance:
+                return _flee_outcome()  # a stunned guardian cannot stop him: the Flee works automatically
+            flee_failures.append(len(round_markers))
+            _mark("flee_failed")  # FLEEFAIL.X: told here, where the attempt was made
             continue
         if tactic.maneuver is Maneuver.CAST:
             # While the leader stays put and casts, the guardian spends its round closing in (spell range -> bow range ->

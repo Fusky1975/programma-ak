@@ -3025,7 +3025,7 @@ def test_execute_search_cast_hand_of_death_records_an_interrupted_channel():
         mock_melee.return_value = EncounterCombatResult(winner="a", rounds=1)
         result = execute_search(state, LEADER_ID, request, random.Random(0))
 
-    assert result.hand_of_death_aborts == (("leader", (2, 3), 4),)
+    assert result.hand_of_death_aborts == (("leader", (2, 3), 4, "interrupted"),)
 
 
 def test_execute_search_cast_hand_of_death_records_an_immune_target_as_no_effect():
@@ -3041,7 +3041,7 @@ def test_execute_search_cast_hand_of_death_records_an_immune_target_as_no_effect
         mock_melee.return_value = EncounterCombatResult(winner="a", rounds=1)
         result = execute_search(state, LEADER_ID, request, random.Random(0))
 
-    assert result.hand_of_death_aborts == (("leader", (), None),)
+    assert result.hand_of_death_aborts == (("leader", (), None, "interrupted"),)
 
 
 def test_execute_search_cast_hand_of_death_win_records_no_abort():
@@ -8741,3 +8741,92 @@ def test_the_spectre_with_elemental_1_opens_with_a_fireball_then_melee():
     plan = roll_monster_encounter_plan(Monster.SPECTRE, random.Random(1))
 
     assert [(t.maneuver, t.sub_object) for t in plan] == [(Maneuver.CAST, int(Spell.FIREBALL)), (Maneuver.MELEE, None)]
+
+
+# -- Audit of the hero-versus-guardian encounter against the original rules and Pascal sources ---------------------
+
+
+def test_a_steal_repeated_twice_in_a_row_counts_once_and_a_search_give_without_item_is_a_scout():
+    # DEF2.PAS: `repsteal` skips a Steal that directly repeats a Steal; in a feature search a Give with object 0 is a Scout.
+    from ak_engine.turn.search_decode import decode_tactic_tokens
+
+    assert [t.maneuver for t in decode_tactic_tokens([7, 7, 9, -1])] == [Maneuver.STEAL, Maneuver.MELEE]
+    assert [t.maneuver for t in decode_tactic_tokens([9, 7, 9, 7, -1])] == [Maneuver.MELEE, Maneuver.STEAL, Maneuver.MELEE, Maneuver.STEAL]
+    assert [t.maneuver for t in decode_tactic_tokens([9, 5, 0, -1], feature_search=True)] == [Maneuver.MELEE, Maneuver.SCOUT]
+    assert [t.maneuver for t in decode_tactic_tokens([9, 5, 0, -1])] == [Maneuver.MELEE, Maneuver.GIVE]
+
+
+def test_a_stunning_spell_followed_by_a_flee_lets_him_flee_automatically_without_swinging():
+    # [5.1]: "If the opponent is delayed long enough for the caster to move out of spell range, the Flee tactic will
+    # work automatically" -- Psychic Blast then Flee never wastes the stun on swings and never fails the flight.
+    from ak_engine.models.monster import Monster as M
+
+    fled = 0
+    for seed in range(120):
+        state = GameState()
+        state.add_kingdom(KingdomState(1, "K", Race.HUMAN, Alignment.NEUTRAL, LOCATION))
+        raw = [0] * 31
+        raw[Ability.PSYCHIC.value * 2] = raw[Ability.PSYCHIC.value * 2 + 1] = 4
+        state.add_leader(LeaderState(LEADER_ID, 1, "Searcher", LOCATION, skills=SkillTable(raw_values=raw), temper=Temper.BRAVE))
+        state.add_feature(Feature(feature_id=2, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=M.GRYPHON, treasure=Treasure.WEAPON_1))
+        request = SearchRequest(
+            feature_id=2, unconfirmed_extra0=0,
+            tactics=[SearchTactic(maneuver=Maneuver.CAST, sub_object=Spell.PSYCHIC_BLAST.value), SearchTactic(maneuver=Maneuver.FLEE)],
+        )
+        result = execute_search(state, LEADER_ID, request, random.Random(seed))
+        casts_worked = any(e.succeeded for e in result.cast_events)
+        if casts_worked:
+            assert result.fled and not result.melee_swings
+            fled += 1
+    assert fled > 20
+
+
+def test_a_flight_that_fails_is_told_and_a_plea_for_mercy_is_told_either_way():
+    import re as _re
+    from ak_engine.report.turn_report import describe_search
+
+    failed_told = begged = False
+    for seed in range(300):
+        state = GameState()
+        state.add_kingdom(KingdomState(1, "K", Race.HUMAN, Alignment.EVIL, LOCATION))
+        state.add_leader(LeaderState(LEADER_ID, 1, "Hero", LOCATION, temper=Temper.COWARDLY, is_king=True, alignment=Alignment.EVIL))
+        state.add_feature(
+            Feature(feature_id=2, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER, treasure=Treasure.WEAPON_1, guardian_alignment=Alignment.GOOD)
+        )
+        for tactics in ([Maneuver.FLEE, Maneuver.MELEE], [Maneuver.SHOOT, Maneuver.BEG, Maneuver.MELEE]):
+            request = SearchRequest(feature_id=2, unconfirmed_extra0=0, tactics=[SearchTactic(maneuver=m) for m in tactics])
+            fresh = GameState()
+            fresh.add_kingdom(KingdomState(1, "K", Race.HUMAN, Alignment.EVIL, LOCATION))
+            fresh.add_leader(LeaderState(LEADER_ID, 1, "Hero", LOCATION, temper=Temper.COWARDLY, is_king=True, alignment=Alignment.EVIL))
+            fresh.add_feature(
+                Feature(feature_id=2, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER, treasure=Treasure.WEAPON_1, guardian_alignment=Alignment.GOOD)
+            )
+            result = execute_search(fresh, LEADER_ID, request, random.Random(seed))
+            text = " ".join(describe_search(result, state=fresh, character_name="Hero", feature_name="Vulgard", rng=random.Random(seed), leader_id=LEADER_ID))
+            kinds = [m[0] for m in result.round_markers]
+            if "flee_failed" in kinds:
+                failed_told = failed_told or bool(_re.search(r"flee|fled|cornered|retreat|escape|ground", text))
+            if "beg_mercy" in kinds or "beg_refused" in kinds:
+                assert "mercy" in text
+                begged = True
+    assert failed_told and begged
+
+
+def test_a_weak_tempered_character_runs_by_himself_in_melee_but_a_berserker_never_does():
+    # Temper Table: Brave/Cautious/Cowardly characters (Kings too) "may flee without being ordered to flee, regardless
+    # of the tactical plan"; Berserk "never".
+    outcomes = {}
+    for temper in (Temper.BERSERK, Temper.COWARDLY):
+        fled = killed = 0
+        for seed in range(150):
+            state = GameState()
+            state.add_kingdom(KingdomState(1, "K", Race.HUMAN, Alignment.NEUTRAL, LOCATION))
+            state.add_leader(LeaderState(LEADER_ID, 1, "Hero", LOCATION, temper=temper, is_king=True))
+            state.add_feature(Feature(feature_id=2, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.TROLL, treasure=Treasure.WEAPON_1))
+            result = execute_search(state, LEADER_ID, _melee_request(2), random.Random(seed))
+            fled += bool(result.fled)
+            killed += bool(result.leader_killed)
+        outcomes[temper] = (fled, killed)
+    assert outcomes[Temper.BERSERK][0] == 0
+    assert outcomes[Temper.COWARDLY][0] > 0
+    assert outcomes[Temper.COWARDLY][1] < outcomes[Temper.BERSERK][1]
