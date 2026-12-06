@@ -2619,7 +2619,11 @@ def control_undead_anti_holy_resist_chance(hit_points: int) -> float:
 # still a real ceiling, just a different number than first quoted.
 PERSONAL_COMBAT_SPELL_CAST_BASE_CHANCE = 0.30
 PERSONAL_COMBAT_SPELL_CAST_CHANCE_PER_LEVEL = 0.15
-PERSONAL_COMBAT_SPELL_CAST_CHANCE_CAP = 1.00
+# **Corrected again (original code run in an emulator, 2026-12-06)**: the success routine of AK.OVR (0x027B) takes
+# ``Min(95, 30 + 15 x Min(4, level) + 20 x places + 10 x Pagan)`` and succeeds when that is above a 0-99 roll, so the
+# ceiling really is 95% -- the rulebook was right, and the AKGEN report's "100%" for a Pagan of level 4 (checked: the
+# routine gives 55/70/85/95%) was a misreading.
+PERSONAL_COMBAT_SPELL_CAST_CHANCE_CAP = 0.95
 
 # "I Reami Pagani... un modificatore +10%... fuorché quelli di Magia
 # Bianca." Caller decides applicability (see docstring): pass

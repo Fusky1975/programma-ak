@@ -1790,7 +1790,7 @@ def test_control_undead_failure_new_hit_points_at_the_high_end_of_the_range():
 def test_personal_combat_spell_cast_chance_constants():
     assert PERSONAL_COMBAT_SPELL_CAST_BASE_CHANCE == 0.30
     assert PERSONAL_COMBAT_SPELL_CAST_CHANCE_PER_LEVEL == 0.15
-    assert PERSONAL_COMBAT_SPELL_CAST_CHANCE_CAP == 1.00
+    assert PERSONAL_COMBAT_SPELL_CAST_CHANCE_CAP == 0.95
     assert PERSONAL_COMBAT_PAGAN_MAGE_ORDER_BONUS == 0.10
 
 
@@ -1800,21 +1800,20 @@ def test_personal_combat_spell_cast_chance_scales_with_level():
     assert personal_combat_spell_cast_chance(2) == pytest.approx(0.60)
 
 
-def test_personal_combat_spell_cast_chance_matches_the_reports_own_pagan_table():
-    # AKGEN_reverse_engineering_report (2).md SS21.1's own worked table:
-    # "Ai livelli 1-4... per un Pagan diventano 55%, 70%, 85%, 100%."
+def test_personal_combat_spell_cast_chance_matches_the_original_codes_pagan_table():
+    # AK.OVR 0x027B run in an emulator: a Pagan gets 55%, 70%, 85% and 95% at levels 1-4 (the cap is 95, not the
+    # 100% the AKGEN report's worked table says).
     assert personal_combat_spell_cast_chance(1, caster_is_pagan=True) == pytest.approx(0.55)
     assert personal_combat_spell_cast_chance(2, caster_is_pagan=True) == pytest.approx(0.70)
     assert personal_combat_spell_cast_chance(3, caster_is_pagan=True) == pytest.approx(0.85)
-    assert personal_combat_spell_cast_chance(4, caster_is_pagan=True) == pytest.approx(1.00)
+    assert personal_combat_spell_cast_chance(4, caster_is_pagan=True) == pytest.approx(0.95)
 
 
-def test_personal_combat_spell_cast_chance_caps_at_100_percent():
-    # Level 5, Pagan: the level term is itself capped at 4 (SS21.1's own
-    # `L_c = min(level, 4)`), so this is 30% + 15%*4 + 10% = 100% exactly
-    # -- already at the real ceiling before the final clamp even matters
-    # (Phase 467 -- corrected from the rulebook's own claimed 95% cap).
-    assert personal_combat_spell_cast_chance(5, caster_is_pagan=True) == pytest.approx(1.00)
+def test_personal_combat_spell_cast_chance_caps_at_95_percent():
+    # Level 5, Pagan: the level term is capped at 4, so 30% + 15%*4 + 10% = 100% -- cut to the 95% ceiling of
+    # AK.OVR's success routine (Min(95, ...)); the same for a non-Pagan with a Place of Power (90% + 20%).
+    assert personal_combat_spell_cast_chance(5, caster_is_pagan=True) == pytest.approx(0.95)
+    assert personal_combat_spell_cast_chance(4, places_bonus=True) == pytest.approx(0.95)
 
 
 def test_personal_combat_spell_cast_chance_caps_the_level_term_not_just_the_final_percent():
@@ -1853,9 +1852,9 @@ def test_personal_combat_spell_cast_chance_damp_magic_halves_the_result():
 
 
 def test_personal_combat_spell_cast_chance_damp_magic_applies_after_the_cap():
-    # Level 5, Pagan: level term capped at 4, giving exactly 100%
-    # (30 + 60 + 10), then halved by Damp Magic -> 50%.
-    assert personal_combat_spell_cast_chance(5, caster_is_pagan=True, damp_magic=True) == pytest.approx(0.50)
+    # Level 5, Pagan: level term capped at 4, giving 100% (30 + 60 + 10) cut to the 95% ceiling, then halved by Damp
+    # Magic -> 47.5%.
+    assert personal_combat_spell_cast_chance(5, caster_is_pagan=True, damp_magic=True) == pytest.approx(0.475)
 
 
 def test_resolve_personal_combat_spell_cast_damp_magic_fails_a_roll_the_undamped_chance_would_pass():
@@ -1889,8 +1888,8 @@ def test_personal_combat_spell_cast_chance_places_bonus_stacks_with_pagan_before
 
 def test_personal_combat_spell_cast_chance_places_bonus_applies_before_the_cap():
     # Level 5, Pagan + Places: level term capped at 4, so 30% + 60% +
-    # 10% + 20% = 120%, clamped to 100%.
-    assert personal_combat_spell_cast_chance(5, caster_is_pagan=True, places_bonus=True) == pytest.approx(1.00)
+    # 10% + 20% = 120%, clamped to the 95% ceiling.
+    assert personal_combat_spell_cast_chance(5, caster_is_pagan=True, places_bonus=True) == pytest.approx(0.95)
 
 
 def test_resolve_personal_combat_spell_cast_places_bonus_succeeds_a_roll_the_unbonused_chance_would_fail():
