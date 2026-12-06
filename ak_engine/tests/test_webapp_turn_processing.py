@@ -437,3 +437,24 @@ def test_processing_log_shows_the_starting_experience_and_what_each_order_earned
     assert "P1 / LMOVE: OK | experience: Melee +12 (experience (base 10)) -> 64 [skill rose to 3]" in text
     assert "P1 / Merlin (#2): Tactical +0" in text  # earned outside his own order: listed apart
     assert "Testia / Arthur (#1): 64 (from 52)" in text  # and the end of the turn
+
+
+def test_the_gm_log_lists_the_columns_the_luck_and_the_duel_of_a_battle():
+    from ak_engine.turn.battle_orchestrator import BattleReport
+    from ak_engine.turn.battle_resolution import BattleColumnResult, BattleResult
+    from ak_engine.webapp.turn_processing import _battle_log_notes
+
+    column = BattleColumnResult(attacker_strength=26.3, defender_strength=17.5, bres=-1, attacker_won=False, cluck_index=20)
+    report = BattleReport(
+        battle_result=BattleResult(columns=[column], bluck_index=3, total_bres=-1, winner="defender"),
+        conquered=False,
+        province_coord=HexCoord(17, 1),
+        duel_challenger_side="attacker",
+        duel_bluff="succeeded",
+    )
+
+    notes = _battle_log_notes(report)
+
+    assert "defender won" in notes[0]
+    assert "26.3 vs 17.5 -> BRES -1" in notes[1] and "luck index 3" in notes[1]
+    assert "his excuse worked" in notes[2]

@@ -1015,6 +1015,9 @@ class SearchExecutionResult:
     # taken that way (also in ``treasures_taken``) and whether the theft only paid gold.
     stolen_treasures: tuple[Treasure, ...] = ()
     theft_succeeded: bool = False
+    # Every Steal of the plan and how it went (rulebook [5.5]: it came off, it failed without anyone noticing, or the
+    # guardian caught the thief and a fight began at some range), in order, for the report.
+    steal_attempts: tuple[tuple[str, CombatRange | None], ...] = ()
     leader_killed: bool = False
     fled: bool = False
     # 2026-11-24 -- [3.3]: "You can Search a feature to Scout it even after you've killed the monster": a
@@ -2218,6 +2221,8 @@ GOLD_HOARD_PAYOUT: dict[Treasure, tuple[int, int]] = {
 _TREASURES_TAKEN: ContextVar[list[Treasure] | None] = ContextVar("search_treasures_taken", default=None)
 # The part of those taken by a Steal (the guardian lives on): see ``_resolve_steal()``.
 _TREASURES_STOLEN: ContextVar[list[Treasure] | None] = ContextVar("search_treasures_stolen", default=None)
+# What every Steal of the plan came to, in order: ("success" | "evaded" | "caught", the range of the fight it led to).
+_STEAL_LOG: ContextVar[list[tuple[str, CombatRange | None]] | None] = ContextVar("search_steal_log", default=None)
 
 
 def _grant_search_treasure(
@@ -2288,14 +2293,20 @@ def _resolve_search_encounter(
     stolen: list[Treasure] = []
     token = _TREASURES_TAKEN.set(taken)
     stolen_token = _TREASURES_STOLEN.set(stolen)
+    steals: list[tuple[str, CombatRange | None]] = []
+    steal_token = _STEAL_LOG.set(steals)
     try:
         result = _resolve_search_encounter_body(state, leader_id, request, rng, gold_log, quest_log)
     finally:
         _TREASURES_TAKEN.reset(token)
         _TREASURES_STOLEN.reset(stolen_token)
+        _STEAL_LOG.reset(steal_token)
     result.gold_found = sum(gold_log)
     result.treasures_taken = tuple(taken)
     result.stolen_treasures = tuple(stolen)
+    result.steal_attempts = tuple(steals)
+    if any(kind == "success" for kind, _ in steals):
+        result.theft_succeeded = True
     if result.guardian_monster is None:
         # The report names the guardian ("the Giant Scorpion"), whatever way the encounter ended.
         searched = state.features.get(request.feature_id)
@@ -3253,6 +3264,7 @@ def _resolve_search_encounter_body(
                         None if target_is_immune else channel_result.interrupt_damage,
                     )
                 )
+                _mark("channel")  # the report tells it here, among the swings, not after all of them
             if channel_result.winner is not None:
                 # "a" in resolve_hand_of_death_channel's own convention means
                 # the caster won; "b" (Phase 1050 bug fix) means the
@@ -3989,9 +4001,18 @@ def _resolve_search_encounter_body(
         """
 
         intimidated, undeterred = _resolve_guardian_pacification()
-        return SearchExecutionResult(
+        outcome = SearchExecutionResult(
             accepted=True, combat_resolved=False, fled=True, guardian_intimidated=intimidated, guardian_undeterred=undeterred
         )
+        # What happened before the flight (an Invisibility cast, a theft attempt, a fight that began) is still told.
+        outcome.cast_events = tuple(cast_events)
+        outcome.fizzled_spells = tuple(fizzled_spells)
+        outcome.round_markers = tuple(round_markers)
+        outcome.hand_of_death_aborts = tuple(hand_of_death_aborts)
+        outcome.melee_swings = tuple(melee_swings)
+        outcome.fire_arrow_shots = fire_arrow_shots
+        outcome.guardian_monster = feature.guardian_monster
+        return outcome
 
     def _monster_flees_outcome() -> SearchExecutionResult:
         """A wounded intelligent guardian runs away: the leader holds the field and takes the feature's
@@ -4206,6 +4227,12 @@ def _resolve_search_encounter_body(
             outcome.guardian_monster = feature.guardian_monster
         return outcome
 
+    def _log_steal(kind: str, caught_range: CombatRange | None) -> None:
+        steal_log = _STEAL_LOG.get()
+        if steal_log is not None:
+            steal_log.append((kind, caught_range))
+        _mark("steal")  # the report tells it here, between the casts before it and the fight after it
+
     def _resolve_steal() -> SearchExecutionResult | None:
         """Steal [ST], rulebook [5.4] -- Phase 239, superseded by Phase 506
         with the real disassembly-sourced formula (``turn/encounter.py``'s
@@ -4271,6 +4298,7 @@ def _resolve_search_encounter_body(
             # below passes or fails (see this function's own docstring).
             leader.merit_tally.successful_thefts += 1
             theft_succeeded = True
+            _log_steal("success", None)
             # Phase 457: the same real Add_Experience credit (base 15,
             # AKGEN_reverse_engineering_report (2).md SS3.3's own Thief
             # row) turn/challenge_execution.py _apply_successful_theft()
@@ -4296,6 +4324,7 @@ def _resolve_search_encounter_body(
                 gold_log.append(gold)
             return None  # gold taken, but the feature itself isn't looted -- plan continues
         if resolve_steal_evasion(level, rng):
+            _log_steal("evaded", None)
             return None  # failed, but not caught -- plan continues
         # Caught. Spell range has no resolvable outcome (no spell-effect
         # system exists anywhere in this project) -- a documented
@@ -4304,6 +4333,15 @@ def _resolve_search_encounter_body(
         # convention `_resolve_cast_tactic()`'s own AUGUR_COMBAT branch
         # already uses above.
         combat_range = rng.choice((CombatRange.SPELL_RANGE, CombatRange.BOW_RANGE, CombatRange.MELEE_RANGE))
+        _log_steal("caught", combat_range)
+        # The rest of the plan carries on in the fight that began ([11.3] "CA-IN,ST,FL,ME: Cast Invisibility and attempt
+        # to Steal; if caught, attempt flight, and Melee if necessary"): the tactics that follow (a Flee, a Melee ...)
+        # are played from the range the thief was caught at, not skipped by a fight to the death resolved on the spot.
+        if any(t.maneuver is not Maneuver.SCOUT for t in request.tactics[tactic_index + 1 :]):
+            nonlocal current_range
+            current_range = combat_range
+            combat_attempted = True
+            return None
         if combat_range is CombatRange.SPELL_RANGE:
             return None
         combat_attempted = True

@@ -1953,8 +1953,12 @@ def test_bluck_cluck_leader_id_falls_back_to_the_king_when_unled():
 
 
 def test_bluck_cluck_leader_id_returns_none_when_nothing_resolves():
-    assert _bluck_cluck_leader_id(None, None, GameState()) is None
     assert _bluck_cluck_leader_id(None, 1, GameState()) is None
+
+
+def test_bluck_cluck_leader_id_reads_zero_for_an_independent_province_nobody_leads():
+    # The real reports against a "provincial ... chieftain" with no general still carry the luck and tactics lines.
+    assert _bluck_cluck_leader_id(None, None, GameState()) == 0
 
 
 # -- build_battle_army_names (Phase 236) --------------------------------------
@@ -11719,6 +11723,21 @@ def test_describe_diplomacy_report_allied_kingdom_is_listed_as_allied():
     ]
 
 
+def test_describe_diplomacy_report_shows_a_treaty_accepted_this_turn_already_as_allied():
+    # The treaty takes effect for the combat of the next turn, but the report that says "the offer was accepted" already
+    # lists the new Ally (a Druid's Treat toward a Neutral Kingdom, seen in a playtest: "accepted" yet all still Neutral).
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Testland", Race.HUMAN, Alignment.NEUTRAL, HexCoord(0, 0)))
+    state.add_kingdom(KingdomState(2, "Otherland", Race.ELVEN, Alignment.GOOD, HexCoord(1, 1)))
+    state.add_leader(LeaderState(9, 2, "Kwoth", HexCoord(1, 1), is_king=True))
+    state.pending_treat_transitions[frozenset({1, 2})] = (DiplomaticRelation.NEUTRAL, DiplomaticRelation.ALLIED)
+
+    lines = describe_diplomacy_report(state, 1)
+
+    assert lines[lines.index(_DIPLOMACY_ALLIED_INTRO) + 2] == "Kwoth (#2)"
+    assert not state.is_allied(1, 2)  # the combat of this turn did not see it
+
+
 def test_describe_diplomacy_report_war_renders_none_at_present_with_no_enemy_relation():
     state = GameState()
     state.add_kingdom(KingdomState(1, "Testland", Race.HUMAN, Alignment.NEUTRAL, HexCoord(0, 0)))
@@ -18272,6 +18291,36 @@ def test_a_squire_tells_the_heros_battle_in_the_third_person_never_as_i():
     assert not re.search(r"\bI (commanded|led|marched|stood|was)\b|was I\b|\bmy\b", flat)
 
 
+def test_the_experience_a_battle_earned_is_told_after_the_battle_not_before_it():
+    from ak_engine.report.turn_report import _letter_paragraphs, _layout_units, record_battle_narratives
+
+    state, battle_coord = _block_state()
+    _report, results = _fought_battle(state, battle_coord)
+    entry = results[0]
+    state.experience_notes.append((entry.leader_id, entry.phase_label, Ability.TACTICAL, "skill"))
+    record_battle_narratives(state, results, random.Random(5))
+
+    def narrator(entries):
+        return describe_turn_results(entries, state, random.Random(3))
+
+    paragraphs = _letter_paragraphs(
+        [entry], state, random.Random(1), random.Random(2), "Tlazolteotl", "his", False, _layout_units(state),
+        ability_names=None, board_width=None, narrator=narrator, battle_blocks=state.battle_blocks,
+    )
+    flat = re.sub(r"\s*\n\s*", " ", "\n".join(paragraphs))
+
+    assert "prowess in Tactics" in flat or "skill in Tactics" in flat
+    assert "\x05" not in flat
+    assert flat.index("ATTACKING ARMY") < re.search(r"(prowess|skill) in Tactics", flat).start()
+
+
+def test_a_heros_letter_tells_his_experience_in_the_first_person():
+    from ak_engine.report.turn_report import _to_first_person
+
+    assert _to_first_person("Jamielle's experience raised her aptitude in Tactics.", "Jamielle") == "My experience raised my aptitude in Tactics."
+    assert _to_first_person("Kari's experience improved her skill in Druidism.", "Kari") == "My experience improved my skill in Druidism."
+
+
 def test_a_later_phase_of_the_same_letter_comes_after_the_battle():
     from ak_engine.report.turn_report import _letter_paragraphs, _layout_units, record_battle_narratives
 
@@ -20554,9 +20603,11 @@ def test_describe_practice_tells_an_aptitude_only_rise():
 
     lines = describe_practice(result, character_name="Aldric", ability_name="Tactics", possessive="her", rng=ScriptedRandom([0.1] * 10, choice_indices=[0] * 10))
 
-    assert len(lines) == 1
-    assert "aptitude in Tactics" in lines[0]
-    assert "her" in lines[0]
+    # The practice first, then its consequence.
+    assert len(lines) == 2
+    assert "practiced" in lines[0] and "Tactics" in lines[0]
+    assert "aptitude in Tactics" in lines[1]
+    assert "her" in lines[1]
 
 
 def test_the_priest_rod_is_not_in_the_characters_report_at_turn_zero():
@@ -21035,3 +21086,21 @@ def test_the_guardians_reply_uses_the_talkers_and_the_guardians_own_pronouns():
 
     assert "unable to comprehend her words" in text
 
+
+
+def test_a_hand_of_death_that_broke_off_is_told_where_it_was_cast_before_the_swings_that_followed():
+    # The Spectre's own plan opens with Hand of Death: its squeezes and the counter-blow come first, the swings after
+    # (they used to be told last, so the fatal blow looked like it came before the spell).
+    result = SearchExecutionResult(
+        accepted=True, combat_resolved=True, winner="monster", leader_killed=True, guardian_monster=Monster.SPECTRE,
+        melee_swings=(MeleeSwing(attacker="b", hit=True, damage=5), MeleeSwing(attacker="a", hit=False, damage=0)),
+        hand_of_death_aborts=(("monster", (1, 1), 4),),
+        round_markers=(("channel", None, None, 0, 0, 0, 0),),
+    )
+
+    text = " ".join(
+        describe_search(result, character_name="Prova", feature_name="Vulgard", rng=ScriptedRandom([0.1] * 200, choice_indices=[0] * 100))
+    )
+
+    assert "concentration" in text and "Hand Of Death spell faded" in text
+    assert text.index("Hand Of Death spell faded") < text.index("5 damage points") or text.index("Hand Of Death spell faded") < text.index("5 points of damage")
