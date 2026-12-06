@@ -7281,7 +7281,10 @@ archive (only compiled as `AK.EXE`/`AK.OVR`).
     subset of Phase 189's own `ICE_SUSPENSION_IMMUNE_MONSTERS` (not
     identical -- that set also covers Spectre/Genie/Ghost/Banshee,
     which the user classifies as "Non-Morti" here instead).
-    `HAND_OF_DEATH_IMMUNE_MONSTERS` is the union of all three.
+    `HAND_OF_DEATH_IMMUNE_MONSTERS` is the union of all three. **Superseded**:
+    it is now the original's own species table (AK.OVR 0xFA2/0xE2B/0x111C: Titan,
+    Genie, the Undead, the Anti-Holy demons, Golem, Giant Amoeba -- the Gargoyle is
+    out), shared with Kill Enemy as `KILL_ENEMY_UNKILLABLE_MONSTERS`.
   - **Single `target_is_immune` flag, not caller-side branch
     selection** -- unlike Ice Suspension (three different effects),
     Hand of Death has one effect uniformly suppressed when immune, so

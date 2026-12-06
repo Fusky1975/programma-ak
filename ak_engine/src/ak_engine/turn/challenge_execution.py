@@ -295,6 +295,7 @@ from ak_engine.models.game_state import GameState, LeaderState
 from ak_engine.models.monster import (
     HAND_OF_DEATH_ANTI_HOLY_MONSTERS,
     HAND_OF_DEATH_IMMUNE_MONSTERS,
+    KILL_ENEMY_UNKILLABLE_MONSTERS,
     ICE_SUSPENSION_FLYING_MONSTERS,
     ICE_SUSPENSION_IMMUNE_MONSTERS,
     MONSTER_COMBAT_STATS,
@@ -1140,7 +1141,9 @@ def _resolve_personal_combat_cast_inner(
         # AK.OVR 0x7CC0: a cast roll that has succeeded kills only on the winning side of the spell's own coin toss;
         # otherwise -- and always against an Undead victim, which cannot be killed -- the victim turns Berserk. A cast
         # roll that fails does nothing (the generic fizzle below).
-        target_is_undead = target_leader is not None and target_leader.alignment is Alignment.UNDEAD
+        target_is_undead = (
+            target_leader is not None and target_leader.alignment in (Alignment.UNDEAD, Alignment.MECHANICAL)
+        ) or (target_monster is not None and target_monster in KILL_ENEMY_UNKILLABLE_MONSTERS)
         if not kill_enemy_backfires(rng, target_is_unkillable=target_is_undead):
             # Hidden Tattoos (Discovery.txt, Phase 270): "neutralize the
             # Kill Enemy spell of Necromancers... All characters of the
@@ -1424,6 +1427,7 @@ def _resolve_personal_combat_cast_inner(
             target_is_immune = target_leader is not None and target_leader.alignment in (
                 Alignment.UNDEAD,
                 Alignment.ANTI_HOLY,
+                Alignment.MECHANICAL,
             )
         # Phase 884: Discovery.ARTIFICIAL_ORGANS -- zeroes the caster's
         # own squeeze damage for a target whose own Kingdom holds it

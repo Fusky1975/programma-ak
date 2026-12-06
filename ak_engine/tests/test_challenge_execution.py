@@ -5454,11 +5454,40 @@ def test_hand_of_death_is_ineffective_against_mechanical_monsters_too():
     from ak_engine.models.monster import Monster
 
     skills = _skills_with(Ability.NECROMANCY, 3, 9)
-    for monster, immune in ((Monster.GOLEM, True), (Monster.IMP, True), (Monster.TROLL, False)):
+    # AK.OVR's table (+ Imp and Rakshasha by the user's ruling): Titan, Genie and the Giant Amoeba are in; the
+    # Gargoyle (base alignment Evil) is out.
+    for monster, immune in (
+        (Monster.GOLEM, True), (Monster.IMP, True), (Monster.RAKSHASHA, True), (Monster.TITAN, True),
+        (Monster.GENIE, True), (Monster.GI_AMOEBA, True), (Monster.GARGOYLE, False), (Monster.TROLL, False),
+    ):
         with patch("ak_engine.turn.challenge_execution.resolve_hand_of_death_channel") as channel:
             channel.return_value = type("R", (), {"winner": None, "squeeze_hits": (), "interrupt_damage": 0})()
             _cast_at_a_monster(Spell.HAND_OF_DEATH, monster, skills=skills)
             assert channel.call_args.kwargs["target_is_immune"] is immune, monster
+
+
+def test_kill_enemy_always_turns_an_unkillable_monster_berserk_once_the_cast_succeeds():
+    # AK.OVR 0x7CC0 with the original's species table (shared with Hand of Death): no coin toss for those species.
+    from ak_engine.models.monster import Monster
+
+    skills = _skills_with(Ability.NECROMANCY, 3, 9)
+    for monster, unkillable in ((Monster.TITAN, True), (Monster.IMP, True), (Monster.GI_AMOEBA, True), (Monster.TROLL, False)):
+        state = _base_state()
+        caster_leader = LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=skills)
+        state.add_leader(caster_leader)
+        stand_in = LeaderState(-1000, None, "monster", FIELD)
+        caster = _leader_combatant(caster_leader, state)
+        target = _leader_combatant(stand_in, state)
+        with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
+            "ak_engine.turn.challenge_execution.kill_enemy_backfires", return_value=False
+        ) as coin, patch("ak_engine.turn.challenge_execution.resolve_melee_duel") as duel:
+            duel.return_value = EncounterCombatResult(winner=None, rounds=1)
+            _resolve_personal_combat_cast(
+                caster, caster_leader, target, stand_in, SearchTactic(Maneuver.CAST, Spell.KILL_ENEMY.value), state,
+                ScriptedRandom([0.5] * 4), is_first_tactic=True, cast_slots_used={}, cast_spells_attempted=set(),
+                target_monster=monster,
+            )
+        assert coin.call_args.kwargs == {"target_is_unkillable": unkillable}, monster
 
 
 def test_ice_suspension_crashes_flying_monsters_and_spares_demons():

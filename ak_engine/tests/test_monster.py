@@ -525,17 +525,22 @@ def test_hand_of_death_anti_holy_monsters_matches_the_user_supplied_list():
     }
 
 
-def test_hand_of_death_immune_monsters_is_the_union_of_all_three_categories():
-    assert HAND_OF_DEATH_IMMUNE_MONSTERS == (
-        SPIRITWRACK_MECHANICAL_MONSTERS | SPIRITWRACK_UNDEAD_MONSTERS | HAND_OF_DEATH_ANTI_HOLY_MONSTERS
+def test_hand_of_death_immune_monsters_is_the_originals_table_plus_imp_and_rakshasha():
+    # AK.OVR 0xFA2 / 0xE2B / 0x111C with the species data from AK.EXE: the "ethereal" flag (Titan, Genie, five
+    # Anti-Holy demons, Ghost, Banshee, Spectre), the six Undead and Mechanical alignment (Golem, Giant Amoeba); the
+    # user added Imp and Rakshasha (all seven Anti-Holy demons).
+    from ak_engine.models.monster import KILL_ENEMY_UNKILLABLE_MONSTERS
+
+    assert HAND_OF_DEATH_IMMUNE_MONSTERS == frozenset(
+        {
+            Monster.TITAN, Monster.GENIE, Monster.GOLEM, Monster.GI_AMOEBA,
+            Monster.BAL_DEMON, Monster.MAR_DEMON, Monster.SUCCUBUS, Monster.RAKSHASHA,
+            Monster.ICE_DEVIL, Monster.BONE_DEVIL, Monster.IMP,
+            Monster.GHOST, Monster.VAMPIRE, Monster.MUMMY, Monster.BANSHEE, Monster.LICH, Monster.SPECTRE,
+        }
     )
-    # Mechanical [Gargoyle, Golem] and Undead [Spectre, Ghost, Vampire,
-    # Mummy, Banshee, Lich] are exact reuses of the existing Spiritwrack
-    # sets, not duplicated.
-    assert Monster.GARGOYLE in HAND_OF_DEATH_IMMUNE_MONSTERS
-    assert Monster.GOLEM in HAND_OF_DEATH_IMMUNE_MONSTERS
-    assert Monster.SPECTRE in HAND_OF_DEATH_IMMUNE_MONSTERS
-    assert Monster.LICH in HAND_OF_DEATH_IMMUNE_MONSTERS
+    assert Monster.GARGOYLE not in HAND_OF_DEATH_IMMUNE_MONSTERS  # base alignment Evil, not Mechanical
+    assert KILL_ENEMY_UNKILLABLE_MONSTERS == HAND_OF_DEATH_IMMUNE_MONSTERS
 
 
 def test_hand_of_death_anti_holy_monsters_is_a_strict_subset_of_ice_suspension_immune():

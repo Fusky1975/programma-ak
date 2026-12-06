@@ -542,6 +542,7 @@ from ak_engine.models.monster import (
     DUEL_MERIT_MONSTERS,
     HAND_OF_DEATH_ANTI_HOLY_MONSTERS,
     HAND_OF_DEATH_IMMUNE_MONSTERS,
+    KILL_ENEMY_UNKILLABLE_MONSTERS,
     HUMANOID_MONSTERS,
     ICE_SUSPENSION_FLYING_MONSTERS,
     ICE_SUSPENSION_IMMUNE_MONSTERS,
@@ -2817,11 +2818,11 @@ def _resolve_search_encounter_body(
             if target_is_monster:
                 # AK.OVR 0x7CC0: an Undead victim is not "ineffective" -- the spell goes through its normal cast roll
                 # and then always turns the victim Berserk (it cannot be killed).
-                kill_enemy_target_is_undead = monster_species in SPIRITWRACK_UNDEAD_MONSTERS
+                kill_enemy_target_is_undead = monster_species in KILL_ENEMY_UNKILLABLE_MONSTERS
             elif leader.is_king:
                 return None
             else:
-                kill_enemy_target_is_undead = leader.alignment is Alignment.UNDEAD
+                kill_enemy_target_is_undead = leader.alignment in (Alignment.UNDEAD, Alignment.MECHANICAL)
 
         if forced_level is not None:
             # Phase 274: a wand-cast spell -- TREASAB.X2's own fixed
@@ -3264,7 +3265,7 @@ def _resolve_search_encounter_body(
                 else:
                     target_is_immune = monster_species in HAND_OF_DEATH_IMMUNE_MONSTERS
             else:
-                target_is_immune = leader.alignment in (Alignment.UNDEAD, Alignment.ANTI_HOLY)
+                target_is_immune = leader.alignment in (Alignment.UNDEAD, Alignment.ANTI_HOLY, Alignment.MECHANICAL)
             # Phase 884: Discovery.ARTIFICIAL_ORGANS -- zeroes the
             # caster's own squeeze damage for a leader target whose own
             # Kingdom holds it (a monster target never has one). Also

@@ -4015,6 +4015,23 @@ def test_execute_search_cast_kill_enemy_undead_monster_target_always_turns_berse
     assert result.winner == "leader"  # the caster survives the retaliation
 
 
+def test_execute_search_cast_kill_enemy_unkillable_species_follow_the_originals_table():
+    # Titan, Genie, Imp, Rakshasha, Golem, Giant Amoeba... are unkillable; a Gargoyle is not.
+    for monster, unkillable in ((Monster.TITAN, True), (Monster.RAKSHASHA, True), (Monster.GI_AMOEBA, True), (Monster.GARGOYLE, False)):
+        state = _state_with_leader()
+        state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=monster))
+        request = _cast_request(1, Spell.KILL_ENEMY)
+
+        with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
+            "ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=()
+        ), patch("ak_engine.turn.search_execution.kill_enemy_backfires", return_value=False) as coin, patch(
+            "ak_engine.turn.search_execution.resolve_melee_duel", return_value=EncounterCombatResult(winner="b", rounds=1)
+        ):
+            execute_search(state, LEADER_ID, request, random.Random(0))
+
+        assert coin.call_args.kwargs == {"target_is_unkillable": unkillable}, monster
+
+
 def test_execute_search_monster_cast_kill_enemy_king_target_is_immune():
     state = GameState()
     state.add_leader(LeaderState(LEADER_ID, 1, "King Testerman", LOCATION, is_king=True))
