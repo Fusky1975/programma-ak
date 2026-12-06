@@ -8316,6 +8316,10 @@ Augur Combat [AC] (205), Locate Object [LO] (206), Illusory Fog [IF]
     change this function's reported winner either way).
   - `turn/encounter.py MIRROR_IMAGE_MONSTER_INTELLIGENCE_TIER: dict[
     Monster, MirrorImageIntelligenceTier]` -- all 60 real species,
+    **Now the original's own table** (AK.OVR 0xE11C/0x55A7 over AK.EXE's
+    intelligence table, 0 Mechanical .. 5 Divine); the user-supplied table and the
+    "diverges from Spiritwrack" note below are historical -- Mirror Image and
+    Spiritwrack's "animal intelligence" now share one source.
     project-original (user-supplied, a Desktop "Intelligenza mostri.txt"
     file), since this project had no source at all for four of the six
     tiers (only Animal/Mechanical existed via Spiritwrack's own Phase 182
