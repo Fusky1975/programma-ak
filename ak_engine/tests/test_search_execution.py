@@ -3571,9 +3571,11 @@ def test_execute_search_cast_illusory_hero_turns_on_master_when_alignments_are_h
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
     request = _cast_request(1, Spell.ILLUS_HERO)
 
+    # AK.OVR 0x3E0D: the illusory hero is compared with the monster opponent it has just beaten (not with the
+    # caster): Evil (5) against a Good (1) monster is 4 ordinal positions apart -- hostile.
     with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
-        "ak_engine.turn.search_execution.resolve_illusory_hero_duel"
-    ) as mock_duel:
+        "ak_engine.turn.search_execution.roll_monster_alignment", return_value=Alignment.GOOD
+    ), patch("ak_engine.turn.search_execution.resolve_illusory_hero_duel") as mock_duel:
         mock_duel.return_value = EncounterCombatResult(winner=None, rounds=1)
         execute_search(state, LEADER_ID, request, random.Random(0))
 
@@ -3957,31 +3959,43 @@ def test_execute_search_cast_kill_enemy_kills_the_target():
     assert result.feature_looted is True
 
 
-def test_execute_search_cast_kill_enemy_is_halved_since_a_search_is_always_at_a_special_place():
+def test_execute_search_cast_kill_enemy_halving_is_the_spells_own_coin_toss_not_a_cut_of_the_cast_roll():
+    # AK.OVR 0x7CC0: the ordinary cast roll is not halved; once it has succeeded the spell kills only on the
+    # winning side of its own coin toss (a Search is always at a Special Place, so the toss always applies).
     state = _state_with_leader()
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
     request = _cast_request(1, Spell.KILL_ENEMY)
 
-    with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True) as mock_roll:
-        execute_search(state, LEADER_ID, request, random.Random(0))
+    with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True) as mock_roll, patch(
+        "ak_engine.turn.search_execution.kill_enemy_backfires", return_value=False
+    ) as mock_coin:
+        result = execute_search(state, LEADER_ID, request, random.Random(0))
 
-    assert mock_roll.call_args.kwargs["success_chance_multiplier"] == 0.5
+    assert "success_chance_multiplier" not in mock_roll.call_args.kwargs
+    assert mock_coin.call_args.kwargs == {"target_is_unkillable": False}
+    assert result.winner == "leader"  # the coin let the spell kill
 
 
-def test_execute_search_cast_kill_enemy_undead_monster_target_is_immune():
+def test_execute_search_cast_kill_enemy_undead_monster_target_always_turns_berserk_once_the_roll_succeeds():
+    # AK.OVR 0x7CC0: an Undead victim is not "ineffective" -- the cast roll is made as usual and, if it succeeds,
+    # the victim cannot be killed and turns Berserk (no coin toss).
     state = _state_with_leader()
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.SPECTRE))
-    request = _cast_request(1, Spell.KILL_ENEMY, Maneuver.MELEE)
+    request = _cast_request(1, Spell.KILL_ENEMY)
+    observed_tempers = []
 
-    with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast") as mock_cast_roll, patch(
+    def _record(a, b, rng, **kwargs):
+        observed_tempers.append(a.temper)
+        return EncounterCombatResult(winner="b", rounds=1)
+
+    with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True) as mock_cast_roll, patch(
         "ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=()
-    ), patch(
-        "ak_engine.turn.search_execution.resolve_melee_duel", return_value=EncounterCombatResult(winner="a", rounds=1)
-    ) as mock_melee:
-        execute_search(state, LEADER_ID, request, random.Random(0))
+    ), patch("ak_engine.turn.search_execution.resolve_melee_duel", side_effect=_record):
+        result = execute_search(state, LEADER_ID, request, random.Random(0))
 
-    assert not mock_cast_roll.called  # ineligible target -- no roll at all
-    assert mock_melee.called  # falls through to the plan's own Melee tactic
+    assert mock_cast_roll.called
+    assert observed_tempers == [Temper.BERSERK]
+    assert result.winner == "leader"  # the caster survives the retaliation
 
 
 def test_execute_search_monster_cast_kill_enemy_king_target_is_immune():
@@ -4005,7 +4019,7 @@ def test_execute_search_monster_cast_kill_enemy_king_target_is_immune():
     assert result.winner == "monster"
 
 
-def test_execute_search_monster_cast_kill_enemy_undead_leader_target_is_immune():
+def test_execute_search_monster_cast_kill_enemy_undead_leader_target_turns_berserk_instead_of_dying():
     state = GameState()
     state.add_leader(LeaderState(LEADER_ID, 1, "Searcher", LOCATION, alignment=Alignment.UNDEAD))
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
@@ -4021,7 +4035,7 @@ def test_execute_search_monster_cast_kill_enemy_undead_leader_target_is_immune()
     ) as mock_melee:
         execute_search(state, LEADER_ID, request, random.Random(0))
 
-    assert not mock_cast_roll.called
+    assert mock_cast_roll.called  # not an ineligible target: the roll is made and the spell then backfires
     assert mock_melee.called
 
 
@@ -4046,7 +4060,7 @@ def test_execute_search_cast_kill_enemy_hidden_tattoos_wards_the_kingdom():
     assert result.winner == "leader"
 
 
-def test_execute_search_cast_kill_enemy_failed_roll_triggers_berserk_retaliation_that_kills_the_caster():
+def test_execute_search_cast_kill_enemy_backfire_triggers_berserk_retaliation_that_kills_the_caster():
     state = _state_with_leader()
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
     request = _cast_request(1, Spell.KILL_ENEMY)
@@ -4066,9 +4080,9 @@ def test_execute_search_cast_kill_enemy_failed_roll_triggers_berserk_retaliation
     # test inspects call_args afterward. Also now threads skip_temper_setup
     # and merges melee_swings, same as this module's other resolve_melee_
     # duel() call sites.
-    with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=False), patch(
-        "ak_engine.turn.search_execution.resolve_melee_duel", side_effect=_record_and_resolve
-    ) as mock_melee:
+    with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
+        "ak_engine.turn.search_execution.kill_enemy_backfires", return_value=True
+    ), patch("ak_engine.turn.search_execution.resolve_melee_duel", side_effect=_record_and_resolve) as mock_melee:
         result = execute_search(state, LEADER_ID, request, random.Random(0))
 
     # retaliator (the monster target) passed first -- "a" means it won.
@@ -4081,12 +4095,14 @@ def test_execute_search_cast_kill_enemy_failed_roll_triggers_berserk_retaliation
     assert result.melee_swings == (swing,)
 
 
-def test_execute_search_cast_kill_enemy_failed_roll_berserk_retaliation_the_caster_survives():
+def test_execute_search_cast_kill_enemy_backfire_berserk_retaliation_the_caster_survives():
     state = _state_with_leader()
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
     request = _cast_request(1, Spell.KILL_ENEMY)
 
-    with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=False), patch(
+    with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
+        "ak_engine.turn.search_execution.kill_enemy_backfires", return_value=True
+    ), patch(
         "ak_engine.turn.search_execution.resolve_melee_duel", return_value=EncounterCombatResult(winner="b", rounds=1)
     ):
         result = execute_search(state, LEADER_ID, request, random.Random(0))
@@ -4095,7 +4111,7 @@ def test_execute_search_cast_kill_enemy_failed_roll_berserk_retaliation_the_cast
     assert result.feature_looted is True
 
 
-def test_execute_search_cast_kill_enemy_failed_roll_retaliator_gets_25_percent_more_hit_points():
+def test_execute_search_cast_kill_enemy_backfire_retaliator_gets_25_percent_more_hit_points():
     # AK.OVR 0x7CC0 (emulated): a victim that is not already Berserk turns Berserk and its current hit
     # points are multiplied by 1.25, rounded half up.
     state = _state_with_leader()
@@ -4107,14 +4123,46 @@ def test_execute_search_cast_kill_enemy_failed_roll_retaliator_gets_25_percent_m
         observed.append((a.temper, a.hit_points))
         return EncounterCombatResult(winner="b", rounds=1)
 
-    with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=False), patch(
-        "ak_engine.turn.search_execution.resolve_melee_duel", side_effect=_record
-    ), patch("ak_engine.turn.search_execution.kill_enemy_retaliator_hit_points", wraps=kill_enemy_retaliator_hit_points) as boost:
+    with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
+        "ak_engine.turn.search_execution.kill_enemy_backfires", return_value=True
+    ), patch("ak_engine.turn.search_execution.resolve_melee_duel", side_effect=_record), patch(
+        "ak_engine.turn.search_execution.kill_enemy_retaliator_hit_points", wraps=kill_enemy_retaliator_hit_points
+    ) as boost:
         execute_search(state, LEADER_ID, request, random.Random(0))
 
     assert boost.call_count == 1
     start = boost.call_args[0][0]
     assert observed == [(Temper.BERSERK, kill_enemy_retaliator_hit_points(start))]
+
+
+def test_execute_search_cast_kill_enemy_failed_cast_roll_does_nothing_no_retaliation():
+    # AK.OVR 0x7CC0 is only reached once the cast roll has succeeded; a failed roll fizzles.
+    state = _state_with_leader()
+    state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
+    request = _cast_request(1, Spell.KILL_ENEMY)
+    observed_tempers = []
+
+    def _record(a, b, rng, **kwargs):
+        observed_tempers.append(a.temper)
+        return EncounterCombatResult(winner="b", rounds=1)
+
+    with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=False), patch(
+        "ak_engine.turn.search_execution.kill_enemy_retaliator_hit_points"
+    ) as boost, patch("ak_engine.turn.search_execution.resolve_melee_duel", side_effect=_record):
+        result = execute_search(state, LEADER_ID, request, random.Random(0))
+
+    assert not boost.called
+    assert Temper.BERSERK not in observed_tempers or MONSTER_RUNTIME_PROFILE[Monster.ARCHER].temper is Temper.BERSERK
+    assert result.fizzled_spells == (("leader", Spell.KILL_ENEMY),)
+
+
+def test_kill_enemy_backfires_is_a_coin_toss_unless_the_victim_cannot_be_killed():
+    from ak_engine.turn.encounter import kill_enemy_backfires
+
+    rng = ScriptedRandom([0.49, 0.5])
+    assert kill_enemy_backfires(rng, target_is_unkillable=False) is True
+    assert kill_enemy_backfires(rng, target_is_unkillable=False) is False
+    assert kill_enemy_backfires(ScriptedRandom([]), target_is_unkillable=True) is True  # no toss is made
 
 
 # -- Phase 238: Augur Combat ---------------------------------------------------

@@ -140,7 +140,6 @@ from ak_engine.turn.encounter import (
     mirror_image_leader_disbelief_bonus,
     resolve_hand_of_death_channel,
     resolve_mirror_image_duel,
-    ILLUSORY_HERO_HOSTILE_ALIGNMENT_PAIRS,
     illusory_hero_alignments_are_implacably_hostile,
     resolve_illusory_hero_duel,
     STEAL_SUCCESS_MAX_CHANCE,
@@ -2646,29 +2645,29 @@ def test_resolve_mirror_image_duel_both_stages_route_through_resolve_one_melee_r
     assert stage2_call.kwargs == {"round_number": 2}
 
 
-def test_illusory_hero_hostile_alignment_pairs_table():
-    assert ILLUSORY_HERO_HOSTILE_ALIGNMENT_PAIRS == {
-        frozenset({Alignment.DIVINE, Alignment.PAGAN}),
-        frozenset({Alignment.DIVINE, Alignment.EVIL}),
-        frozenset({Alignment.DIVINE, Alignment.UNDEAD}),
-        frozenset({Alignment.GOOD, Alignment.EVIL}),
-        frozenset({Alignment.GOOD, Alignment.UNDEAD}),
-        frozenset({Alignment.UNDEAD, Alignment.DRUID}),
-    }
+def test_illusory_hero_alignments_are_implacably_hostile_when_more_than_three_ordinal_positions_apart():
+    # AK.OVR 0x3E0D run in an emulator over all 100 pairs: |difference of the alignment ordinals| > 3, with
+    # Divine 0, Good 1, Druidic 2, Neutral 3, Pagan 4, Evil 5, Anti-Holy 6, Undead 7, Mechanical 8, Special 9.
+    from ak_engine.models.alignment import ALIGNMENT_ORDINAL
 
+    for a in Alignment:
+        for b in Alignment:
+            expected = abs(ALIGNMENT_ORDINAL[a] - ALIGNMENT_ORDINAL[b]) > 3
+            assert illusory_hero_alignments_are_implacably_hostile(a, b) is expected
 
-def test_illusory_hero_alignments_are_implacably_hostile_confirmed_pairs():
     assert illusory_hero_alignments_are_implacably_hostile(Alignment.GOOD, Alignment.EVIL) is True
     assert illusory_hero_alignments_are_implacably_hostile(Alignment.EVIL, Alignment.GOOD) is True  # symmetric
     assert illusory_hero_alignments_are_implacably_hostile(Alignment.DIVINE, Alignment.PAGAN) is True
     assert illusory_hero_alignments_are_implacably_hostile(Alignment.UNDEAD, Alignment.DRUID) is True
+    assert illusory_hero_alignments_are_implacably_hostile(Alignment.NEUTRAL, Alignment.UNDEAD) is True  # missed before
+    assert illusory_hero_alignments_are_implacably_hostile(Alignment.GOOD, Alignment.ANTI_HOLY) is True  # missed before
 
 
-def test_illusory_hero_alignments_are_implacably_hostile_false_for_unconfirmed_pairs():
+def test_illusory_hero_alignments_are_not_hostile_within_three_ordinal_positions():
     assert illusory_hero_alignments_are_implacably_hostile(Alignment.GOOD, Alignment.DIVINE) is False
     assert illusory_hero_alignments_are_implacably_hostile(Alignment.NEUTRAL, Alignment.EVIL) is False
     assert illusory_hero_alignments_are_implacably_hostile(Alignment.DRUID, Alignment.GOOD) is False
-    assert illusory_hero_alignments_are_implacably_hostile(Alignment.MECHANICAL, Alignment.SPECIAL) is False
+    assert illusory_hero_alignments_are_implacably_hostile(Alignment.GOOD, Alignment.PAGAN) is False  # 3 apart
 
 
 def test_resolve_illusory_hero_duel_stage1_disbelieved_returns_no_winner_and_no_combat():

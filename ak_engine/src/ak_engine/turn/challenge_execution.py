@@ -306,6 +306,7 @@ from ak_engine.models.monster import (
     Monster,
     MonsterSpeed,
     roll_gate_demon_type,
+    roll_monster_alignment,
 )
 from ak_engine.models.office import Office
 from ak_engine.models.race import HUMANOID_RACES
@@ -373,6 +374,7 @@ from ak_engine.turn.encounter import (
     resolve_melee_duel,
     resolve_mirror_image_duel,
     resolve_one_melee_round,
+    kill_enemy_backfires,
     kill_enemy_retaliator_hit_points,
     resolve_personal_combat_spell_cast,
     resolve_reactive_melee_swing,
@@ -1044,7 +1046,7 @@ def _resolve_personal_combat_cast_inner(
         # applies here.
         if is_defensive:
             return None
-        if target_leader is not None and (target_leader.is_king or target_leader.alignment is Alignment.UNDEAD):
+        if target_leader is not None and target_leader.is_king:
             return None
 
     if spell is Spell.ILLUS_HERO:
@@ -1100,14 +1102,10 @@ def _resolve_personal_combat_cast_inner(
     # Kill Enemy [4.25.2]: "la possibilità di riuscita è ridotta alla metà in un incontro in un
     # Luogo Speciale o contro un Eroe che comanda unità militari" -- used in an encounter plan
     # (this duel) it is always halved; see the ruling below.
-    kill_enemy_multiplier = 1.0
-    if spell is Spell.KILL_ENEMY:
-        # User ruling 2026-11-25: the halving applies whenever Kill Enemy is used in an encounter plan
-        # (it needs the figurine prepared on guesswork), not only inside a Special Place.
-        kill_enemy_multiplier = 0.5
-    succeeded = resolve_personal_combat_spell_cast(
-        level, rng, caster_is_pagan=caster_is_pagan, success_chance_multiplier=kill_enemy_multiplier
-    )
+    # User ruling 2026-11-25: the halving applies whenever Kill Enemy is used in an encounter plan (it needs the
+    # figurine prepared on guesswork), not only inside a Special Place. In AK.OVR (0x7CC0) the halving is the spell's
+    # own coin toss once the ordinary cast roll has succeeded (``kill_enemy_backfires``), not a reduction of that roll.
+    succeeded = resolve_personal_combat_spell_cast(level, rng, caster_is_pagan=caster_is_pagan)
 
     # Phase 531: AKGEN_reverse_engineering_report (4).md SS8 -- a target
     # holding the Anti-Magic Amulet that personally blocks this exact
@@ -1142,8 +1140,12 @@ def _resolve_personal_combat_cast_inner(
         target.hit_points = control_undead_failure_new_hit_points(target.hit_points, rng)
         return None
 
-    if spell is Spell.KILL_ENEMY:
-        if succeeded:
+    if spell is Spell.KILL_ENEMY and succeeded:
+        # AK.OVR 0x7CC0: a cast roll that has succeeded kills only on the winning side of the spell's own coin toss;
+        # otherwise -- and always against an Undead victim, which cannot be killed -- the victim turns Berserk. A cast
+        # roll that fails does nothing (the generic fizzle below).
+        target_is_undead = target_leader is not None and target_leader.alignment is Alignment.UNDEAD
+        if not kill_enemy_backfires(rng, target_is_unkillable=target_is_undead):
             # Hidden Tattoos (Discovery.txt, Phase 270): "neutralize the
             # Kill Enemy spell of Necromancers... All characters of the
             # Kingdom are protected." Checked after the generic Anti-
@@ -1507,10 +1509,14 @@ def _resolve_personal_combat_cast_inner(
         hero_combatant = _leader_combatant(hero, state)
         COMBAT_CAST_DETAIL.set(hero.name)
         opponent_tier, opponent_disbelief_bonus = _mirror_image_opponent(state, target_leader, target_monster)
+        # AK.OVR 0x3E0D compares the illusory hero with the *opponent* it has just beaten (not with the caster).
+        opponent_alignment = target_leader.alignment if target_leader is not None else None
+        if opponent_alignment is None and target_monster is not None:
+            opponent_alignment = roll_monster_alignment(target_monster, rng)
         turns_on_master = (
             hero.alignment is not None
-            and caster_leader.alignment is not None
-            and illusory_hero_alignments_are_implacably_hostile(hero.alignment, caster_leader.alignment)
+            and opponent_alignment is not None
+            and illusory_hero_alignments_are_implacably_hostile(hero.alignment, opponent_alignment)
         )
         # Phase 494: same Detect Illusions wiring as the Mirror-Image branch above.
         duel_result = resolve_illusory_hero_duel(

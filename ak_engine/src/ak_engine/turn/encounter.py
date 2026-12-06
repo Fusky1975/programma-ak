@@ -2748,6 +2748,20 @@ def personal_combat_spell_cast_chance(
     return chance
 
 
+# Kill Enemy's own coin toss (AK.OVR 0x7CC0, ``Random(2)``): once the ordinary cast roll has succeeded, the spell
+# kills only half of the time (the rule's "halved" chance); the other half the victim turns Berserk instead.
+# A victim the spell cannot kill at all (Undead, ...) always takes the Berserk branch. A cast roll that fails does
+# nothing -- it fizzles; the Berserk retaliation is not a consequence of that roll.
+KILL_ENEMY_HALVING_BACKFIRE_CHANCE = 0.5
+
+
+def kill_enemy_backfires(rng: random.Random, *, target_is_unkillable: bool) -> bool:
+    """Whether a Kill Enemy whose cast roll succeeded turns the victim Berserk instead of killing it.
+    ``target_is_unkillable`` (Undead): always, without the coin toss (the original tests that first)."""
+
+    return target_is_unkillable or rng.random() < KILL_ENEMY_HALVING_BACKFIRE_CHANCE
+
+
 def kill_enemy_retaliator_hit_points(hit_points: int) -> int:
     """Hit points a Kill Enemy victim has when it turns on its caster.
 
@@ -5112,33 +5126,20 @@ def resolve_mirror_image_duel(
 # ILLUSION skill 5+) precondition and the Valhalla-visitor lookup
 # (`models/valhalla.py VALHALLA_VISITOR_LEADER_ID`).
 
-# The "implacably hostile" alignment pairs, project-original (user-
-# supplied) -- the rulebook itself only confirms one worked example
-# ("Good versus Evil"), and this module's own Phase 187 addendum already
-# declined to invent a general hostility classifier from a single
-# example. Stored as unordered pairs (symmetric: if A is hostile to B, B
-# is hostile to A) via `frozenset({a, b})` membership.
-ILLUSORY_HERO_HOSTILE_ALIGNMENT_PAIRS: frozenset[frozenset[Alignment]] = frozenset(
-    {
-        frozenset({Alignment.DIVINE, Alignment.PAGAN}),
-        frozenset({Alignment.DIVINE, Alignment.EVIL}),
-        frozenset({Alignment.DIVINE, Alignment.UNDEAD}),
-        frozenset({Alignment.GOOD, Alignment.EVIL}),
-        frozenset({Alignment.GOOD, Alignment.UNDEAD}),
-        frozenset({Alignment.UNDEAD, Alignment.DRUID}),
-    }
-)
+# "Implacably hostile" alignments (AK.OVR 0x3E0D, run in an emulator over all 100 pairs): once the illusory hero has
+# beaten the real opponent it turns on its master only if the two alignment *ordinals* (Divine 0, Good 1, Druidic 2,
+# Neutral 3, Pagan 4, Evil 5, Anti-Holy 6, Undead 7, Mechanical 8, Special 9) differ by more than 3. The code compares
+# the two combatants then on the field -- the illusory hero and the real opponent it has just beaten -- not the hero
+# and the spellcaster; this replaces the earlier hand-made table of six pairs, which missed e.g. Neutral/Undead and
+# Good/Anti-Holy.
+ILLUSORY_HERO_HOSTILE_ORDINAL_DISTANCE = 3
 
 
 def illusory_hero_alignments_are_implacably_hostile(a: Alignment, b: Alignment) -> bool:
-    """True if ``a``/``b`` are one of the confirmed "implacably hostile"
-    alignment pairs -- see ``ILLUSORY_HERO_HOSTILE_ALIGNMENT_PAIRS``'s own
-    docstring for the source. Every other alignment combination (Anti-
-    Holy, Neutral, Mechanical, Special included) is not confirmed hostile
-    to anything, so this returns False for them.
-    """
+    """True if the two alignments are more than ``ILLUSORY_HERO_HOSTILE_ORDINAL_DISTANCE`` ordinal positions apart
+    -- the test the original runs between the illusory hero and the opponent it has just beaten."""
 
-    return frozenset({a, b}) in ILLUSORY_HERO_HOSTILE_ALIGNMENT_PAIRS
+    return abs(ALIGNMENT_ORDINAL[a] - ALIGNMENT_ORDINAL[b]) > ILLUSORY_HERO_HOSTILE_ORDINAL_DISTANCE
 
 
 def resolve_illusory_hero_duel(
