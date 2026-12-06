@@ -5486,7 +5486,7 @@ def test_mirror_image_against_a_monster_uses_its_species_intelligence_and_no_lea
     assert args.kwargs["opponent_disbelief_bonus"] == 0.0
 
 
-def test_mirror_image_between_characters_takes_the_opponents_sage_and_illusion_not_the_casters():
+def test_mirror_image_between_characters_gets_no_sage_or_illusion_bonus_from_either_side():
     from ak_engine.models.enums import Ability as A
 
     state = _base_state()
@@ -5517,8 +5517,26 @@ def test_mirror_image_between_characters_takes_the_opponents_sage_and_illusion_n
             cast_slots_used={},
             cast_spells_attempted=set(),
         )
-    # the opponent's Sage 3 (+2% each) and Illusion 0 -- 0.06, not the caster's 0.11
-    assert duel.call_args.kwargs["opponent_disbelief_bonus"] == pytest.approx(0.06)
+    # AK.OVR 0xE11C has no Sage/Illusion term: neither the opponent's nor the caster's skills count
+    assert duel.call_args.kwargs["opponent_disbelief_bonus"] == 0.0
+
+
+def test_challenge_charm_does_nothing_against_a_mechanical_opponent():
+    # AK.OVR 0x862B: the cast is made, but a Mechanical-aligned opponent is unaffected.
+    for alignment, expected in ((Alignment.MECHANICAL, None), (Alignment.GOOD, "fled")):
+        state = _base_state()
+        caster_leader = LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.PSYCHIC, 5, 9))
+        target_leader = LeaderState(2, kingdom_id=2, name="B", location=FIELD, alignment=alignment)
+        state.add_leader(caster_leader)
+        state.add_leader(target_leader)
+        caster = _leader_combatant(caster_leader, state)
+        target = _leader_combatant(target_leader, state)
+        with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True):
+            outcome = _resolve_personal_combat_cast(
+                caster, caster_leader, target, target_leader, SearchTactic(Maneuver.CAST, Spell.CHARM.value), state,
+                ScriptedRandom([0.5] * 4), is_first_tactic=True, cast_slots_used={}, cast_spells_attempted=set(),
+            )
+        assert outcome == expected, alignment
 
 
 def test_resolve_challenge_combat_a_monster_that_runs_by_temper_ends_the_melee_with_the_hero_holding_the_field():

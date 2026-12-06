@@ -2154,6 +2154,22 @@ def test_execute_search_wand_cast_never_touches_the_combat_cast_slot_tracker():
     assert mock_cast.call_count == 1
 
 
+def test_execute_search_cast_charm_does_nothing_against_a_mechanical_monster():
+    # AK.OVR 0x862B: the cast is made, but a Mechanical-aligned opponent (Golem, Giant Amoeba) is unaffected.
+    for monster, expect_flee in ((Monster.GOLEM, False), (Monster.GI_AMOEBA, False), (Monster.GARGOYLE, True)):
+        state = _state_with_leader()
+        state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=monster))
+        request = _cast_request(1, Spell.CHARM, Maneuver.MELEE)
+
+        with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
+            "ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=()
+        ), patch("ak_engine.turn.search_execution.resolve_melee_duel") as mock_melee:
+            mock_melee.return_value = EncounterCombatResult(winner="a", rounds=1)
+            result = execute_search(state, LEADER_ID, request, random.Random(0))
+
+        assert result.fled is expect_flee, monster
+
+
 def test_execute_search_cast_charm_success_makes_the_caster_flee():
     state = _state_with_leader()
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.GARGOYLE))
@@ -3307,7 +3323,7 @@ def test_execute_search_cast_mirror_image_monster_target_uses_the_sourced_tier()
     assert mock_duel.call_args[0][2] is MirrorImageIntelligenceTier.HIGH_HUMAN
 
 
-def test_execute_search_cast_mirror_image_leader_target_uses_medium_human_plus_the_sage_illusion_bonus():
+def test_execute_search_cast_mirror_image_leader_target_is_medium_human_with_no_skill_bonus():
     # The guardian's own rolled plan casts Mirror-Image at the leader --
     # opponent_tier is always Medium Human for a King/Hero (Phase 470,
     # AKGEN_reverse_engineering_report (2).md SS21.4), plus a further
@@ -3331,7 +3347,8 @@ def test_execute_search_cast_mirror_image_leader_target_uses_medium_human_plus_t
     from ak_engine.turn.encounter import MirrorImageIntelligenceTier
 
     assert mock_duel.call_args[0][2] is MirrorImageIntelligenceTier.MEDIUM_HUMAN
-    assert mock_duel.call_args.kwargs["opponent_disbelief_bonus"] == pytest.approx(0.06)
+    # AK.OVR 0xE11C has no Sage/Illusion term
+    assert mock_duel.call_args.kwargs["opponent_disbelief_bonus"] == 0.0
 
 
 def test_execute_search_cast_mirror_image_leader_caster_passes_own_detect_illusions_as_caster_bonus():
@@ -3481,8 +3498,8 @@ def test_execute_search_cast_illusory_hero_monster_target_uses_the_sourced_tier(
     assert mock_duel.call_args.kwargs["opponent_disbelief_bonus"] == 0.0
 
 
-def test_execute_search_cast_illusory_hero_leader_target_uses_medium_human_plus_bonus():
-    leader = _skilled_leader(Ability.SAGE, 3)  # 3*2% = 6% bonus, 0% Illusion
+def test_execute_search_cast_illusory_hero_leader_target_is_medium_human_with_no_skill_bonus():
+    leader = _skilled_leader(Ability.SAGE, 3)  # no Sage/Illusion bonus any more
     state = GameState()
     state.add_leader(leader)
     state.add_leader(LeaderState(VALHALLA_VISITOR_LEADER_ID, None, "Hero", LOCATION))
@@ -3502,7 +3519,7 @@ def test_execute_search_cast_illusory_hero_leader_target_uses_medium_human_plus_
     from ak_engine.turn.encounter import MirrorImageIntelligenceTier
 
     assert mock_duel.call_args[0][3] is MirrorImageIntelligenceTier.MEDIUM_HUMAN
-    assert mock_duel.call_args.kwargs["opponent_disbelief_bonus"] == pytest.approx(0.06)
+    assert mock_duel.call_args.kwargs["opponent_disbelief_bonus"] == 0.0
 
 
 def test_execute_search_cast_illusory_hero_leader_caster_passes_own_detect_illusions_as_caster_bonus():

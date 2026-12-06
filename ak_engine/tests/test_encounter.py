@@ -137,7 +137,6 @@ from ak_engine.turn.encounter import (
     PERSONAL_COMBAT_SPELL_ABILITY,
     MIRROR_IMAGE_LEADER_INTELLIGENCE_TIER_DEFAULT,
     MIRROR_IMAGE_MONSTER_INTELLIGENCE_TIER,
-    mirror_image_leader_disbelief_bonus,
     resolve_hand_of_death_channel,
     resolve_mirror_image_duel,
     illusory_hero_alignments_are_implacably_hostile,
@@ -2487,28 +2486,13 @@ def test_mirror_image_leader_intelligence_tier_default_is_medium_human():
     assert MIRROR_IMAGE_LEADER_INTELLIGENCE_TIER_DEFAULT is MirrorImageIntelligenceTier.MEDIUM_HUMAN
 
 
-def test_mirror_image_leader_disbelief_bonus_matches_the_confirmed_rates():
-    assert mirror_image_leader_disbelief_bonus(0, 0) == 0.0
-    assert mirror_image_leader_disbelief_bonus(3, 0) == pytest.approx(0.06)
-    assert mirror_image_leader_disbelief_bonus(0, 4) == pytest.approx(0.04)
-    assert mirror_image_leader_disbelief_bonus(2, 5) == pytest.approx(0.04 + 0.05)
+def test_mirror_image_leader_gets_no_bonus_for_own_sage_or_illusion_skill():
+    # AK.OVR 0xE11C: the disbelief chance has no Sage/Illusion term (only tier, caster level, Detect Illusions and
+    # the second-stage flag). The earlier +2%/Sage, +1%/Illusion bonus is gone.
+    import ak_engine.turn.encounter as encounter
 
-
-def test_resolve_mirror_image_duel_leader_bonus_applies_on_top_of_the_table_value():
-    # High Human (100%) + a leader's own +6% (Sage 3) bonus = 106%, still
-    # clamped to 100% by mirror_image_disbelief_chance -- guaranteed
-    # disbelief, no roll consumed.
-    caster = Combatant("Caster")
-    opponent = Combatant("Opponent")
-    rng = ScriptedRandom([])
-    bonus = mirror_image_leader_disbelief_bonus(3, 0)
-
-    result = resolve_mirror_image_duel(
-        caster, opponent, MirrorImageIntelligenceTier.HIGH_HUMAN, 0, rng, opponent_disbelief_bonus=bonus
-    )
-
-    assert result.winner is None
-    assert result.rounds == 1
+    assert not hasattr(encounter, "mirror_image_leader_disbelief_bonus")
+    assert not hasattr(encounter, "MIRROR_IMAGE_LEADER_SAGE_DISBELIEF_BONUS_PER_LEVEL")
 
 
 def test_resolve_mirror_image_duel_opponent_detect_illusions_adds_flat_25_percent():
@@ -2686,24 +2670,6 @@ def test_resolve_illusory_hero_duel_stage1_disbelieved_returns_no_winner_and_no_
     assert result.rounds == 1
     assert caster.hit_points == 10
     assert opponent.hit_points == 10
-
-
-def test_resolve_illusory_hero_duel_leader_bonus_applies_on_top_of_the_table_value():
-    caster = Combatant("Caster", hit_points=10)
-    opponent = Combatant("Opponent", hit_points=10)
-    hero = Combatant("Hero", hit_points=10)
-    bonus = mirror_image_leader_disbelief_bonus(5, 0)  # +10% (Sage level 5)
-    rng = ScriptedRandom([0.55])
-    # Medium Human base (80%) at level 1: without the bonus the real
-    # chance is 50% (0.55 would NOT disbelieve); with the +10% bonus it
-    # rises to 60%, so the same 0.55 roll DOES disbelieve.
-
-    result = resolve_illusory_hero_duel(
-        caster, opponent, hero, MirrorImageIntelligenceTier.MEDIUM_HUMAN, 1, rng, opponent_disbelief_bonus=bonus
-    )
-
-    assert result.winner is None
-    assert result.rounds == 1
 
 
 def test_resolve_illusory_hero_duel_opponent_detect_illusions_adds_flat_25_percent():

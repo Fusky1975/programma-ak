@@ -8329,7 +8329,9 @@ Augur Combat [AC] (205), Locate Object [LO] (206), Illusory Fog [IF]
     disbelief_bonus` keyword (default `0.0`, every other caller
     unaffected) added directly to the table value before the caster's own
     per-level reduction. Monster opponents don't get this bonus -- it's
-    specific to Kings/Heroes.
+    specific to Kings/Heroes. **Removed since**: AK.OVR's own disbelief
+    routine (0xE11C) has no Sage/Illusion term at all, so
+    `mirror_image_leader_disbelief_bonus()` and its two constants are gone.
   - `turn/search_execution.py`'s own `_resolve_cast_tactic()` gained two
     more branches, same `PERSONAL_COMBAT_SPELL_ABILITY`-driven dispatch
     as every Phase 209 spell: Hand of Death computes `target_is_immune`
@@ -19870,7 +19872,7 @@ follow-up request after the original 431-435 plan shipped.
   467's spell-cap fix already established off this same report), the
   constant is corrected to `MEDIUM_HUMAN`. The Sage/Illusion-skill-based
   additive bonus (`mirror_image_leader_disbelief_bonus()`, +2%/level
-  Sage, +1%/level Illusion) is untouched -- SS21.4 only addresses the
+  Sage, +1%/level Illusion -- later removed, see the Phase 187 note) was untouched then -- SS21.4 only addresses the
   base intelligence classification, not any per-leader skill modifier
   layered on top of it, so it isn't contradicted by the new finding, only
   re-anchored to the corrected base table value in its own docstring.
