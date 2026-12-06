@@ -772,9 +772,9 @@ def test_execute_challenge_combat_with_no_decisive_winner_kills_nobody():
     # execute_challenge doesn't expose resolve_melee_duel's max_rounds, so
     # this exercises the real default (1000) all the way to its cap: both
     # combatants have equal (zero) melee skill, so every round's initiative
-    # tie-break plus both always-miss attack rolls consumes 3 scripted
-    # values -- 1000 rounds * 3.
-    rng = ScriptedRandom([0.99] * 3000)
+    # tie-break (a draw for each side, AK.OVR) plus both always-miss attack rolls consumes 4 scripted
+    # values -- 1000 rounds * 4.
+    rng = ScriptedRandom([0.99] * 4000)
 
     result = execute_challenge(state, 1, _melee_request(2), rng=rng)
 
@@ -2316,7 +2316,7 @@ def test_augur_combat_cast_later_flee_succeeds():
 def test_augur_combat_cast_later_flee_fails_falls_through():
     state = _base_state()
     caster_leader = LeaderState(
-        1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.PSYCHIC, 5, 9), temper=Temper.COWARDLY
+        1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.PSYCHIC, 5, 9), temper=Temper.BRAVE
     )
     target_leader = LeaderState(2, kingdom_id=2, name="B", location=FIELD)
     state.add_leader(caster_leader)
@@ -2333,7 +2333,7 @@ def test_augur_combat_cast_later_flee_fails_falls_through():
             target_leader,
             tactic,
             state,
-            ScriptedRandom([0.80]),
+            ScriptedRandom([0.99]),
             is_first_tactic=False,
             cast_slots_used={},
             cast_spells_attempted=set(),
@@ -2524,9 +2524,10 @@ def test_resolve_challenge_combat_cast_at_melee_range_not_disrupted_still_attemp
 # -- Phase 743: Maneuver.FLEE -----------------------------------------------
 
 
-def test_effective_flee_chance_medium_speed_base_is_fifty_percent():
-    # [5.6]: "... 50%..., from medium-speed monsters or other characters".
-    assert effective_flee_chance(FLEE_CHANCE[MonsterSpeed.MEDIUM], temper=None, is_invisible=False) == 0.50
+def test_effective_flee_chance_medium_speed_base_is_eighty_percent():
+    # [5.6] says 50% for "medium-speed monsters or other characters"; AK.OVR for a game after April 1996 (the
+    # rules version played here, author's ruling 2026-12-06) adds the +30 of the version switch: 80%.
+    assert effective_flee_chance(FLEE_CHANCE[MonsterSpeed.MEDIUM], temper=None, is_invisible=False) == pytest.approx(0.80)
 
 
 def test_effective_flee_chance_weak_temper_adds_its_own_bonus():
@@ -2539,10 +2540,10 @@ def test_effective_flee_chance_weak_temper_adds_its_own_bonus():
     assert effective_flee_chance(0.50, temper=Temper.BRAVE, is_invisible=False) == 0.50
 
 
-def test_effective_flee_chance_invisibility_adds_its_own_bonus_independently_of_temper():
-    assert effective_flee_chance(0.20, temper=None, is_invisible=True) == pytest.approx(
-        0.20 + INVISIBILITY_FLEE_CHANCE_BONUS
-    )
+def test_effective_flee_chance_invisibility_adds_nothing_beyond_the_post_april_1996_base():
+    # The +30% of ADDEND.AK 4.23.4 is the same rules-version switch already inside FLEE_CHANCE.
+    assert INVISIBILITY_FLEE_CHANCE_BONUS == 0.0
+    assert effective_flee_chance(0.50, temper=None, is_invisible=True) == pytest.approx(0.50)
 
 
 def test_effective_flee_chance_melee_evasion_adds_its_own_bonus_independently():
@@ -2580,7 +2581,7 @@ def test_resolve_challenge_combat_flee_tactic_failure_falls_through_to_the_next_
     with patch("ak_engine.turn.challenge_execution.resolve_melee_duel") as mock_duel:
         mock_duel.return_value = EncounterCombatResult(winner="a", rounds=1)
         outcome = resolve_challenge_combat(
-            tactics, caster_leader, caster, target_leader, target, state, ScriptedRandom([0.50])
+            tactics, caster_leader, caster, target_leader, target, state, ScriptedRandom([0.85])
         )
 
     assert outcome.fled is False
@@ -3607,7 +3608,7 @@ def test_execute_challenge_draw_credits_no_duel_encounter_merit():
     state = _base_state()
     state.add_leader(LeaderState(1, kingdom_id=1, name="A", location=FIELD))
     state.add_leader(LeaderState(2, kingdom_id=2, name="B", location=FIELD))
-    rng = ScriptedRandom([0.99] * 3000)
+    rng = ScriptedRandom([0.99] * 4000)
 
     result = execute_challenge(state, 1, _melee_request(2), rng=rng)
 
@@ -3833,10 +3834,10 @@ def test_execute_challenge_bravest_inspiration_also_fires_alongside_accepted_com
     # Phase 898: one extra draw up front for the target's own real
     # Temper.CAUTIOUS refusal-to-Meet roll (0.99 < 1% chance is False,
     # so the encounter is still accepted -- the challenger leads no army
-    # here) -- 3001, not 3000, the one real behavioral difference this
+    # here) -- 4001, not 4000, the one real behavioral difference this
     # fixture has from test_execute_challenge_draw_credits_no_duel_
     # encounter_merit's own Temper-less target above.
-    rng = ScriptedRandom([0.99] * 3001)
+    rng = ScriptedRandom([0.99] * 4001)
 
     result = execute_challenge(state, 1, _talk_then_melee_request(2), rng=rng)
 
@@ -4106,7 +4107,7 @@ def test_resolve_challenge_combat_steal_capture_at_melee_range_then_a_following_
     ) as mock_duel:
         mock_duel.return_value = EncounterCombatResult(winner="b", rounds=1)
         outcome = resolve_challenge_combat(
-            tactics, caster_leader, caster, target_leader, target, state, ScriptedRandom([0.50], choice_indices=[2])
+            tactics, caster_leader, caster, target_leader, target, state, ScriptedRandom([0.85], choice_indices=[2])
         )
 
     assert outcome.winner == "b"

@@ -1079,11 +1079,13 @@ def test_execute_search_non_undead_guardian_has_no_undead_flag():
 # -- Phase 169: Flee (rulebook [5.6]) --
 
 
-def test_flee_chance_matches_the_rulebooks_three_speed_tiers():
+def test_flee_chance_is_the_rulebooks_three_speed_tiers_plus_the_post_april_1996_thirty():
+    # [5.6] says 20/50/80%; AK.OVR's flee routine adds 30 points in a game started after April 1996 (the rules
+    # version played here, author's ruling 2026-12-06): 50/80/100%.
     assert FLEE_CHANCE == {
-        MonsterSpeed.FAST: 0.20,
-        MonsterSpeed.MEDIUM: 0.50,
-        MonsterSpeed.SLOW: 0.80,
+        MonsterSpeed.FAST: 0.50,
+        MonsterSpeed.MEDIUM: 0.80,
+        MonsterSpeed.SLOW: 1.00,
     }
     # Confirms the tiers line up with real species, not just the enum.
     assert MONSTER_COMBAT_STATS[Monster.GRYPHON].speed is MonsterSpeed.FAST
@@ -1302,9 +1304,8 @@ def test_execute_search_flee_tactic_cowardly_temper_gets_the_same_bonus_as_cauti
 
 
 def test_execute_search_flee_tactic_brave_temper_gets_no_bonus_and_falls_through_to_melee():
-    # Same 0.35 roll as the Cautious/Cowardly tests above, but Brave gets
-    # no flee-chance bonus at all -- the base 20% still fails, so the
-    # plan's own Melee tactic runs afterward instead.
+    # Brave gets no flee-chance bonus at all -- the base 50% (a fast Gryphon, post-April-1996 rules) still fails on a
+    # 0.55 roll, so the plan's own Melee tactic runs afterward instead.
     state = _state_with_leader(temper=Temper.BRAVE)
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.CAVE, guardian_monster=Monster.GRYPHON))
     request = SearchRequest(
@@ -1313,7 +1314,7 @@ def test_execute_search_flee_tactic_brave_temper_gets_no_bonus_and_falls_through
 
     with patch("ak_engine.turn.search_execution.resolve_melee_duel") as mock_resolve:
         mock_resolve.return_value = EncounterCombatResult(winner=None, rounds=1)
-        result = execute_search(state, LEADER_ID, request, ScriptedRandom([0.35] * 20))
+        result = execute_search(state, LEADER_ID, request, ScriptedRandom([0.55] * 20))
 
     assert result.fled is False
     assert mock_resolve.called
@@ -1351,7 +1352,7 @@ def test_execute_search_cast_invisibility_then_flee_gets_the_invisibility_flee_b
 def test_execute_search_cast_augur_combat_not_first_tactic_gets_the_cowardly_flee_bonus():
     # Archer is MEDIUM speed (50% base) -- 0.65 fails the base chance but
     # succeeds once Cowardly's own +30% flee bonus lifts it to 80%.
-    leader = _skilled_leader(Ability.PSYCHIC, 5, temper=Temper.COWARDLY)
+    leader = _skilled_leader(Ability.PSYCHIC, 5, temper=Temper.BRAVE)
     state = GameState()
     state.add_leader(leader)
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
@@ -4162,7 +4163,7 @@ def test_execute_search_cast_augur_combat_not_first_tactic_flee_succeeds():
 
 
 def test_execute_search_cast_augur_combat_not_first_tactic_flee_fails_falls_through():
-    leader = _skilled_leader(Ability.PSYCHIC, 5, temper=Temper.COWARDLY)
+    leader = _skilled_leader(Ability.PSYCHIC, 5, temper=Temper.BRAVE)
     state = GameState()
     state.add_leader(leader)
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
@@ -4176,8 +4177,8 @@ def test_execute_search_cast_augur_combat_not_first_tactic_flee_fails_falls_thro
         ],
     )
 
-    # Archer is MEDIUM speed (50% flee chance). Padding: every value here is
-    # 0.99 (>= 50%), so whichever one lands on the Flee-check roll still
+    # Archer is MEDIUM speed (80% flee chance). Padding: every value here is
+    # 0.99 (>= 80%), so whichever one lands on the Flee-check roll still
     # fails, regardless of how many the monster's own hit_points draw
     # consumes first (same rationale as the test above).
     with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
@@ -6881,8 +6882,9 @@ def test_execute_search_warp_space_halves_the_melee_hit_chance_for_both_sides():
         execute_search(state, LEADER_ID, request, ScriptedRandom([0.5]))
 
     leader_combatant, monster_combatant = mock_melee.call_args[0][0], mock_melee.call_args[0][1]
-    assert leader_combatant.offensive_hit_multiplier == 0.5
-    assert monster_combatant.offensive_hit_multiplier == 0.5
+    # The finished melee chance is halved (AK.OVR shifts the result right by one); the additive points stay.
+    assert leader_combatant.melee_hit_scale == 0.5
+    assert monster_combatant.melee_hit_scale == 0.5
     assert leader_combatant.archery_hit_multiplier == 0.25
     assert monster_combatant.archery_hit_multiplier == 0.25
 
@@ -8789,7 +8791,7 @@ def test_a_flight_that_fails_is_told_and_a_plea_for_mercy_is_told_either_way():
     for seed in range(300):
         state = GameState()
         state.add_kingdom(KingdomState(1, "K", Race.HUMAN, Alignment.EVIL, LOCATION))
-        state.add_leader(LeaderState(LEADER_ID, 1, "Hero", LOCATION, temper=Temper.COWARDLY, is_king=True, alignment=Alignment.EVIL))
+        state.add_leader(LeaderState(LEADER_ID, 1, "Hero", LOCATION, temper=Temper.BRAVE, is_king=True, alignment=Alignment.EVIL))
         state.add_feature(
             Feature(feature_id=2, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER, treasure=Treasure.WEAPON_1, guardian_alignment=Alignment.GOOD)
         )
@@ -8797,7 +8799,7 @@ def test_a_flight_that_fails_is_told_and_a_plea_for_mercy_is_told_either_way():
             request = SearchRequest(feature_id=2, unconfirmed_extra0=0, tactics=[SearchTactic(maneuver=m) for m in tactics])
             fresh = GameState()
             fresh.add_kingdom(KingdomState(1, "K", Race.HUMAN, Alignment.EVIL, LOCATION))
-            fresh.add_leader(LeaderState(LEADER_ID, 1, "Hero", LOCATION, temper=Temper.COWARDLY, is_king=True, alignment=Alignment.EVIL))
+            fresh.add_leader(LeaderState(LEADER_ID, 1, "Hero", LOCATION, temper=Temper.BRAVE, is_king=True, alignment=Alignment.EVIL))
             fresh.add_feature(
                 Feature(feature_id=2, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER, treasure=Treasure.WEAPON_1, guardian_alignment=Alignment.GOOD)
             )
