@@ -117,6 +117,7 @@ from ak_engine.turn.encounter import (
     bow_of_elven_kings_archery_damage_bonus,
     bow_of_elven_kings_archery_hit_multiplier,
     melee_mastery_damage_bonus,
+    combine_melee_hit_multipliers,
     melee_mastery_offensive_hit_multiplier,
     weapon_defensive_hit_multiplier,
     weapon_grants_auto_invisibility,
@@ -275,7 +276,9 @@ def _leader_combatant(leader: LeaderState, state: GameState) -> Combatant:
         damage_reduction=damage_reduction,
         has_melee_hit_points_ability=has_melee_hit_points_ability,
         offensive_hit_multiplier=(
-            melee_mastery_offensive_hit_multiplier(leader.advanced_abilities) * weapon_offensive_hit_multiplier(weapon)
+            combine_melee_hit_multipliers(
+                melee_mastery_offensive_hit_multiplier(leader.advanced_abilities), weapon_offensive_hit_multiplier(weapon)
+            )
         ),
         melee_damage_dealt_bonus=(
             melee_mastery_damage_bonus(leader.advanced_abilities) + weapon_melee_damage_bonus(weapon)

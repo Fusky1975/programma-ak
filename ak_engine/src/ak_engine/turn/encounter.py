@@ -1413,11 +1413,15 @@ Table is never invoked there):
    Temper dependency -- the rulebook's own text names none for this
    one).
 
-All four multiplicative on the base 50% Melee hit chance, the same
-convention `holy_symbol_hit_chance()`'s own worked example already
-established (a stated "-10%" reads as `base * (1 - 0.10)`, not
-`base - 10 percentage points`) -- kept consistent across every hit-
-chance modifier in this module rather than mixing conventions.
+**Correction (original code read back, AK.OVR 0x40F2, verified by running it):**
+these four -- like Melee Mastery, the weapon bonus and the Duellist's Medal -- are
+*percentage points added to the 50% base*, together with the Melee level difference;
+only the opponent's protection (Invisibility, Holy Symbol, the goggles: `defensive_hit_
+multiplier`) scales the resulting sum. Intimidazione and Schivare therefore take
+points off the *opponent's* `offensive_hit_multiplier` (which holds `1 + the sum of the
+combatant's own additive points`), not off the holder's `defensive_hit_multiplier`.
+(The original reading, a stated "-10%" as `base * (1 - 0.10)`, was this project's own
+inference, never confirmed by the rulebook.)
 
 **`Combatant.temper: Temper | None = None`** (new field) is how a
 caller supplies each side's own Temper -- `None` (every monster
@@ -3740,9 +3744,8 @@ def apply_temper_melee_setup(a: "Combatant", b: "Combatant", rng: random.Random)
 
     for combatant, opponent in ((a, b), (b, a)):
         if combatant.equipped_weapon is Treasure.WEAPON_1 and opponent.is_undead_or_anti_holy:
-            base_hit_multiplier = 1.0 + WEAPON_HIT_BONUS[Treasure.WEAPON_1] / 100
-            undead_hit_multiplier = 1.0 + HOLY_SWORD_HIT_BONUS_VS_UNDEAD / 100
-            combatant.offensive_hit_multiplier = combatant.offensive_hit_multiplier / base_hit_multiplier * undead_hit_multiplier
+            # The hit bonuses are additive points: swap the weapon's own +20 for the vs-Undead +40.
+            combatant.offensive_hit_multiplier += (HOLY_SWORD_HIT_BONUS_VS_UNDEAD - WEAPON_HIT_BONUS[Treasure.WEAPON_1]) / 100
             combatant.melee_damage_dealt_bonus += HOLY_SWORD_DAMAGE_BONUS_VS_UNDEAD - WEAPON_DAMAGE_BONUS[Treasure.WEAPON_1]
             base_defensive_multiplier = holy_symbol_hit_chance(1.0, HOLY_SWORD_AUTO_PROTECTION_LEVEL)
             undead_defensive_multiplier = holy_symbol_hit_chance(
@@ -3752,9 +3755,9 @@ def apply_temper_melee_setup(a: "Combatant", b: "Combatant", rng: random.Random)
                 combatant.defensive_hit_multiplier / base_defensive_multiplier * undead_defensive_multiplier
             )
         if combatant.has_duellists_medal_ability and opponent.is_humanoid:
-            combatant.offensive_hit_multiplier *= 1.0 + MELEE_DUELLISTS_MEDAL_HIT_CHANCE_BONUS
+            combatant.offensive_hit_multiplier += MELEE_DUELLISTS_MEDAL_HIT_CHANCE_BONUS
             combatant.melee_damage_dealt_bonus += MELEE_DUELLISTS_MEDAL_DAMAGE_BONUS
-            opponent.offensive_hit_multiplier *= 1.0 - MELEE_DUELLISTS_MEDAL_HIT_CHANCE_BONUS
+            opponent.offensive_hit_multiplier -= MELEE_DUELLISTS_MEDAL_HIT_CHANCE_BONUS
             opponent.melee_damage_dealt_bonus -= MELEE_DUELLISTS_MEDAL_DAMAGE_BONUS
         if combatant.has_control_temper_ability:
             combatant.hit_points += berserk_fury_bonus_hit_points(rng)
@@ -3768,11 +3771,14 @@ def apply_temper_melee_setup(a: "Combatant", b: "Combatant", rng: random.Random)
                 else None
             )
             if reduction is not None:
-                combatant.defensive_hit_multiplier *= 1.0 - reduction
+                # Intimidation takes points off the opponent's own chance to hit (AK.OVR: 5 x (3 - the attacker's
+                # temper) points), it does not scale it.
+                opponent.offensive_hit_multiplier -= reduction
         elif combatant.temper is Temper.BRAVE:
-            combatant.offensive_hit_multiplier *= 1.0 + BRAVE_MOMENTUM_HIT_CHANCE_BONUS
+            combatant.offensive_hit_multiplier += BRAVE_MOMENTUM_HIT_CHANCE_BONUS
         elif combatant.temper is Temper.CAUTIOUS:
-            combatant.defensive_hit_multiplier *= 1.0 - CAUTIOUS_DODGE_HIT_CHANCE_REDUCTION
+            # Parrying: -10 points on the opponent's chance to hit.
+            opponent.offensive_hit_multiplier -= CAUTIOUS_DODGE_HIT_CHANCE_REDUCTION
 
 
 def melee_blow_damage_bounds(attacker: "Combatant", defender: "Combatant") -> tuple[float, float]:
@@ -3781,7 +3787,7 @@ def melee_blow_damage_bounds(attacker: "Combatant", defender: "Combatant") -> tu
     -- the same terms ``resolve_one_melee_round()`` applies (never below 0)."""
 
     low, high = attacker.melee_damage_range
-    skill_bonus = max(0, effective_melee_skill(attacker) - effective_melee_skill(defender))
+    skill_bonus = melee_skill_damage_bonus(effective_melee_skill(attacker), effective_melee_skill(defender))
     adjust = skill_bonus + attacker.melee_damage_dealt_bonus - attacker.melee_damage_dealt_reduction - defender.damage_reduction
     return max(0.0, (low + high) / 2 + adjust), float(max(0, high + adjust))
 
@@ -3821,10 +3827,59 @@ def monster_flight_succeeds(own: "Combatant", rng: random.Random) -> bool:
     return rng.random() < min(1.0, chance)
 
 
-def melee_skill_hit_bonus(attacker_skill: int, defender_skill: int) -> float:
-    """[4.1.5]: the signed change to the 50% base chance to hit for the Melee level difference."""
+# AK.OVR (the personal-combat hit-chance routine at 0x40F2 and the damage routine at 0x4339, read back by running the
+# original code): each side's Melee level enters the formulas as ``Min(4, level)``, so the level difference -- and with
+# it the +/-10 points of hit chance and the +/-1 damage per level -- never exceeds 4 in either direction.
+MELEE_SKILL_LEVEL_CAP = 4
 
-    return MELEE_HIT_CHANCE_PER_SKILL_LEVEL * (attacker_skill - defender_skill)
+
+def melee_skill_hit_bonus(attacker_skill: int, defender_skill: int) -> float:
+    """[4.1.5]: the signed change to the 50% base chance to hit for the Melee level difference.
+
+    The original caps each side's level at ``MELEE_SKILL_LEVEL_CAP`` (4) before taking the difference.
+    """
+
+    return MELEE_HIT_CHANCE_PER_SKILL_LEVEL * (
+        min(MELEE_SKILL_LEVEL_CAP, attacker_skill) - min(MELEE_SKILL_LEVEL_CAP, defender_skill)
+    )
+
+
+def melee_skill_damage_bonus(attacker_skill: int, defender_skill: int) -> int:
+    """The damage added to a landed blow for the Melee level difference: +1 per level the attacker is ahead (the
+    levels capped at ``MELEE_SKILL_LEVEL_CAP``, like the hit chance), never below 0 (user ruling 2026-10-28: a less
+    skilled attacker is not penalised -- the original subtracts here, with 1 as the least a landed blow does)."""
+
+    return max(0, min(MELEE_SKILL_LEVEL_CAP, attacker_skill) - min(MELEE_SKILL_LEVEL_CAP, defender_skill))
+
+
+def melee_swing_terms(
+    attacker: "Combatant", defender: "Combatant", attacker_skill: int | None = None, defender_skill: int | None = None
+) -> dict[str, float | int]:
+    """Every term of one Melee swing of ``attacker`` against ``defender``, as ``roll_melee_attack()`` keywords.
+
+    AK.OVR's hit-chance routine adds all the bonuses and penalties to the 50% base as *percentage points* (Melee
+    level difference, Elan, Parrying, Intimidation, weapon, Melee Mastery, Duellist's Medal) and only then scales the
+    sum by the opponent's protection (Invisibility, Holy Symbol: ``defensive_hit_multiplier``). ``offensive_hit_
+    multiplier`` holds ``1 + the sum of the attacker's own additive points``.
+    """
+
+    if attacker_skill is None:
+        attacker_skill = effective_melee_skill(attacker)
+    if defender_skill is None:
+        defender_skill = effective_melee_skill(defender)
+    return {
+        "hit_chance_bonus": attacker.offensive_hit_multiplier - 1.0,
+        "hit_chance_multiplier": defender.defensive_hit_multiplier,
+        "skill_difference_bonus": melee_skill_damage_bonus(attacker_skill, defender_skill),
+        "skill_hit_bonus": melee_skill_hit_bonus(attacker_skill, defender_skill),
+    }
+
+
+def combine_melee_hit_multipliers(*multipliers: float) -> float:
+    """Adds the bonuses of several ``1 + bonus`` factors (Melee Mastery, weapon...): the original sums them as points,
+    it does not multiply them."""
+
+    return 1.0 + sum(m - 1.0 for m in multipliers)
 
 
 def roll_melee_attack(
@@ -3834,8 +3889,13 @@ def roll_melee_attack(
     hit_chance_multiplier: float = 1.0,
     skill_difference_bonus: int = 0,
     skill_hit_bonus: float = 0.0,
+    hit_chance_bonus: float = 0.0,
 ) -> int:
     """Rulebook [5.3]: one Melee swing. Returns damage dealt (0 on a miss).
+
+    ``hit_chance_bonus``: the further additive points (Elan, Parrying, Intimidation, weapon, Mastery, Medal) added to
+    the 50% base together with ``skill_hit_bonus``; the sum is then scaled by ``hit_chance_multiplier`` (protection)
+    and kept within 0-100% -- the order of AK.OVR's hit routine, which does not cap the sum before scaling it.
 
     ``damage_range`` defaults to the character rule; pass an attacker's
     own ``Combatant.melee_damage_range`` for a species-specific die
@@ -3861,8 +3921,8 @@ def roll_melee_attack(
     bonus when more skilled than the defender.
     """
 
-    base_chance = min(1.0, max(0.0, MELEE_HIT_CHANCE + skill_hit_bonus))
-    if rng.random() < base_chance * hit_chance_multiplier:
+    chance = min(1.0, max(0.0, (MELEE_HIT_CHANCE + skill_hit_bonus + hit_chance_bonus) * hit_chance_multiplier))
+    if rng.random() < chance:
         return rng.randint(*damage_range) + skill_difference_bonus
     return 0
 
@@ -4114,9 +4174,7 @@ def resolve_one_melee_round(
         raw_damage = roll_melee_attack(
             rng,
             damage_range=attacker.melee_damage_range,
-            hit_chance_multiplier=attacker.offensive_hit_multiplier * defender.defensive_hit_multiplier,
-            skill_difference_bonus=max(0, attacker_skill - defender_skill),
-            skill_hit_bonus=melee_skill_hit_bonus(attacker_skill, defender_skill),
+            **melee_swing_terms(attacker, defender, attacker_skill, defender_skill),
         )
         damage = _melee_landed_damage(raw_damage, attacker, defender)
         defender.hit_points -= damage
@@ -4145,9 +4203,7 @@ def resolve_one_melee_round(
             bonus_raw_damage = roll_melee_attack(
                 rng,
                 damage_range=attacker.melee_damage_range,
-                hit_chance_multiplier=attacker.offensive_hit_multiplier * defender.defensive_hit_multiplier,
-                skill_difference_bonus=max(0, attacker_skill - defender_skill),
-                skill_hit_bonus=melee_skill_hit_bonus(attacker_skill, defender_skill),
+                **melee_swing_terms(attacker, defender, attacker_skill, defender_skill),
             )
             bonus_damage = _melee_landed_damage(bonus_raw_damage, attacker, defender)
             defender.hit_points -= bonus_damage
@@ -4193,9 +4249,7 @@ def resolve_reactive_melee_swing(attacker: Combatant, defender: Combatant, rng: 
     raw_damage = roll_melee_attack(
         rng,
         damage_range=attacker.melee_damage_range,
-        hit_chance_multiplier=attacker.offensive_hit_multiplier * defender.defensive_hit_multiplier,
-        skill_difference_bonus=max(0, effective_melee_skill(attacker) - effective_melee_skill(defender)),
-        skill_hit_bonus=melee_skill_hit_bonus(effective_melee_skill(attacker), effective_melee_skill(defender)),
+        **melee_swing_terms(attacker, defender),
     )
     damage = _melee_landed_damage(raw_damage, attacker, defender)
     defender.hit_points -= damage
@@ -4664,11 +4718,8 @@ def resolve_hand_of_death_channel(
                     # defensive_hit_multiplier). An Invisible caster (or
                     # a Berserk/Duellist's-Medal victim) was therefore
                     # never consulted for this one roll.
-                    hit_chance_multiplier=(
-                        victim.offensive_hit_multiplier
-                        * caster.defensive_hit_multiplier
-                        * HAND_OF_DEATH_VICTIM_HIT_CHANCE_MULTIPLIER
-                    ),
+                    hit_chance_bonus=victim.offensive_hit_multiplier - 1.0,
+                    hit_chance_multiplier=caster.defensive_hit_multiplier * HAND_OF_DEATH_VICTIM_HIT_CHANCE_MULTIPLIER,
                     # The caster defends "al livello di abilità che ha in Necromancy".
                     skill_hit_bonus=melee_skill_hit_bonus(victim_skill, caster_skill),
                 )

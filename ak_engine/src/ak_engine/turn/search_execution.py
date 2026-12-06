@@ -612,14 +612,14 @@ from ak_engine.turn.encounter import (
     bow_of_elven_kings_archery_damage_bonus,
     bow_of_elven_kings_archery_hit_multiplier,
     melee_mastery_damage_bonus,
+    combine_melee_hit_multipliers,
     melee_mastery_offensive_hit_multiplier,
     weapon_melee_damage_bonus,
     weapon_offensive_hit_multiplier,
     can_talk_to_monster,
     control_undead_anti_holy_resist_chance,
     control_undead_failure_new_hit_points,
-    effective_melee_skill,
-    melee_skill_hit_bonus,
+    melee_swing_terms,
     weapon_defensive_hit_multiplier,
     holy_symbol_hit_chance,
     ice_suspension_is_frozen,
@@ -959,7 +959,9 @@ def _leader_combatant(state: GameState, leader: LeaderState) -> Combatant:
         damage_reduction=damage_reduction,
         has_melee_hit_points_ability=has_melee_hit_points_ability,
         offensive_hit_multiplier=(
-            melee_mastery_offensive_hit_multiplier(leader.advanced_abilities) * weapon_offensive_hit_multiplier(weapon)
+            combine_melee_hit_multipliers(
+                melee_mastery_offensive_hit_multiplier(leader.advanced_abilities), weapon_offensive_hit_multiplier(weapon)
+            )
         ),
         melee_damage_dealt_bonus=(
             melee_mastery_damage_bonus(leader.advanced_abilities) + weapon_melee_damage_bonus(weapon)
@@ -3656,8 +3658,7 @@ def _resolve_search_encounter_body(
         # melee_skill/neutral_duelist_bonus changes across these bonus
         # swings, so effective_melee_skill() needs computing only once
         # per call, not once per bonus round.
-        skill_difference_bonus = max(0, effective_melee_skill(attacker) - effective_melee_skill(defender))
-        skill_hit_bonus = melee_skill_hit_bonus(effective_melee_skill(attacker), effective_melee_skill(defender))
+        swing_terms = melee_swing_terms(attacker, defender)
         if attacker is leader_combatant and attacker.bonus_unanswered_attacks > 0 and _next_leader_tactic_is_flee():
             # [5.1]: "Some spells stun or delay an opponent for a few rounds. If the opponent is delayed long enough
             # for the caster to move out of spell range, the Flee tactic will work automatically." The rounds are
@@ -3673,9 +3674,7 @@ def _resolve_search_encounter_body(
             raw_damage = roll_melee_attack(
                 rng,
                 damage_range=attacker.melee_damage_range,
-                hit_chance_multiplier=defender.defensive_hit_multiplier,
-                skill_difference_bonus=skill_difference_bonus,
-                skill_hit_bonus=skill_hit_bonus,
+                **swing_terms,
             )
             damage = max(0, raw_damage - attacker.melee_damage_dealt_reduction)
             melee_swings.append(MeleeSwing(attacker="a" if attacker is leader_combatant else "b", hit=raw_damage > 0, damage=damage))
