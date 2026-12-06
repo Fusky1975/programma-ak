@@ -1305,7 +1305,10 @@ def _resolve_personal_combat_cast_inner(
             target_is_immune = target_monster in (SPIRITWRACK_UNDEAD_MONSTERS | SPIRITWRACK_MECHANICAL_MONSTERS)
             target_is_animal = target_monster in SPIRITWRACK_ANIMAL_INTELLIGENCE_MONSTERS
         else:
-            target_is_immune = target_leader is not None and target_leader.alignment is Alignment.UNDEAD
+            target_is_immune = target_leader is not None and target_leader.alignment in (
+                Alignment.UNDEAD,
+                Alignment.MECHANICAL,
+            )
             target_is_animal = False
         target.melee_damage_dealt_reduction += spiritwrack_melee_damage_reduction(
             level, rng, target_is_immune=target_is_immune, target_is_animal_intelligence=target_is_animal

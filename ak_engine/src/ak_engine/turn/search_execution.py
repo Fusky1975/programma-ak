@@ -3091,7 +3091,7 @@ def _resolve_search_encounter_body(
                 target_is_immune = monster_species in (SPIRITWRACK_UNDEAD_MONSTERS | SPIRITWRACK_MECHANICAL_MONSTERS)
                 target_is_animal = monster_species in SPIRITWRACK_ANIMAL_INTELLIGENCE_MONSTERS
             else:
-                target_is_immune = leader.alignment is Alignment.UNDEAD
+                target_is_immune = leader.alignment in (Alignment.UNDEAD, Alignment.MECHANICAL)
                 target_is_animal = False
             target.melee_damage_dealt_reduction += spiritwrack_melee_damage_reduction(
                 level, rng, target_is_immune=target_is_immune, target_is_animal_intelligence=target_is_animal

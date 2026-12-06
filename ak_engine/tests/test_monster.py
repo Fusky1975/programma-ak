@@ -411,24 +411,27 @@ def test_spiritwrack_undead_monsters_matches_the_user_supplied_list():
     }
 
 
-def test_spiritwrack_mechanical_monsters_matches_the_user_supplied_list():
-    assert SPIRITWRACK_MECHANICAL_MONSTERS == {Monster.GOLEM, Monster.GARGOYLE}
+def test_spiritwrack_mechanical_monsters_is_mechanical_alignment_in_the_original():
+    # AK.OVR 0x111C: base alignment 8 (Mechanical) -- Golem and Giant Amoeba; the Gargoyle is Evil.
+    assert SPIRITWRACK_MECHANICAL_MONSTERS == {Monster.GOLEM, Monster.GI_AMOEBA}
 
 
-def test_spiritwrack_animal_intelligence_monsters_matches_the_user_supplied_list():
+def test_spiritwrack_animal_intelligence_monsters_is_the_originals_tier_one():
+    # AK.OVR 0x3669 + the species intelligence table of AK.EXE (tier 1).
     assert SPIRITWRACK_ANIMAL_INTELLIGENCE_MONSTERS == {
-        Monster.GRYPHON,
-        Monster.ELASMOSAURUS,
+        Monster.ROC,
         Monster.GI_WORM,
+        Monster.BASILISK,
+        Monster.CHIMERA,
+        Monster.BEHOLDER,
         Monster.GI_WOLVERINE,
-        Monster.GI_AMOEBA,
         Monster.GI_P_MANTIS,
         Monster.GI_SCORPION,
         Monster.GI_WASP,
         Monster.GI_SPIDER,
         Monster.GI_OCTOPUS,
         Monster.GI_CLAM,
-        Monster.GW_WHALE,
+        Monster.ELASMOSAURUS,
     }
 
 
@@ -458,13 +461,11 @@ def test_submarine_monsters_matches_the_user_supplied_list():
 
 
 def test_submarine_monsters_overlaps_but_is_not_identical_to_animal_intelligence():
-    # Four species (Elasmosaurus/Giant Octopus/Giant Clam/Great White
-    # Whale) are both submarine and animal-intelligence -- two
-    # independent facts about the same species, not a mislabeled
-    # duplicate list. Mermaid is submarine but NOT animal-intelligence,
-    # proving the two lists are genuinely separate.
+    # Three species (Elasmosaurus/Giant Octopus/Giant Clam) are both submarine and animal-intelligence -- two
+    # independent facts about the same species, not a mislabeled duplicate list. Mermaid and the Great White
+    # Whale are submarine but NOT animal-intelligence, proving the two lists are genuinely separate.
     overlap = SUBMARINE_MONSTERS & SPIRITWRACK_ANIMAL_INTELLIGENCE_MONSTERS
-    assert overlap == {Monster.ELASMOSAURUS, Monster.GI_OCTOPUS, Monster.GI_CLAM, Monster.GW_WHALE}
+    assert overlap == {Monster.ELASMOSAURUS, Monster.GI_OCTOPUS, Monster.GI_CLAM}
     assert Monster.MERMAID in SUBMARINE_MONSTERS
     assert Monster.MERMAID not in SPIRITWRACK_ANIMAL_INTELLIGENCE_MONSTERS
 
