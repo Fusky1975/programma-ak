@@ -1251,9 +1251,24 @@ HAND_OF_DEATH_ANTI_HOLY_MONSTERS: frozenset[Monster] = frozenset(
     }
 )
 
-HAND_OF_DEATH_IMMUNE_MONSTERS: frozenset[Monster] = (
-    SPIRITWRACK_MECHANICAL_MONSTERS | SPIRITWRACK_UNDEAD_MONSTERS | HAND_OF_DEATH_ANTI_HOLY_MONSTERS
-)
+# The species Hand of Death cannot touch and Kill Enemy cannot kill -- the original's own test (AK.OVR 0xFA2 /
+# 0xE2B / 0x111C, species table read from AK.EXE's data): the "ethereal" flag (Titan, Genie, the five Anti-Holy demons
+# Balrog, Marilith, Succubus, Ice Devil, Bone Devil, Ghost, Banshee, Spectre), the six Undead, and Mechanical alignment
+# (Golem, Giant Amoeba). Imp and Rakshasha are added on top by the user's own ruling (the rulebook lists all seven
+# Anti-Holy demons); the Gargoyle is no longer in it (its base alignment is Evil, not Mechanical).
+HAND_OF_DEATH_IMMUNE_MONSTERS: frozenset[Monster] = frozenset(
+    {
+        Monster.TITAN,
+        Monster.GENIE,
+        Monster.GOLEM,
+        Monster.GI_AMOEBA,
+        Monster.IMP,
+        Monster.RAKSHASHA,
+    }
+) | SPIRITWRACK_UNDEAD_MONSTERS | HAND_OF_DEATH_ANTI_HOLY_MONSTERS
+
+# Kill Enemy shares the very same test.
+KILL_ENEMY_UNKILLABLE_MONSTERS: frozenset[Monster] = HAND_OF_DEATH_IMMUNE_MONSTERS
 
 # Phase 462 -- AKGEN_reverse_engineering_report (2).md SS17.3's own
 # compiled ordinal range 12..21 (Giant..Witch) for Duellist/Cravenest/
