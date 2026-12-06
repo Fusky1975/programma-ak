@@ -627,7 +627,6 @@ from ak_engine.turn.encounter import (
     ice_suspension_is_frozen,
     ice_suspension_slowed_bonus_rounds,
     illusory_hero_alignments_are_implacably_hostile,
-    mirror_image_leader_disbelief_bonus,
     resolve_augur_combat,
     resolve_beg_for_mercy,
     resolve_fire_arrow_duel,
@@ -3045,6 +3044,10 @@ def _resolve_search_encounter_body(
             return None
 
         if spell is Spell.CHARM:
+            # AK.OVR 0x862B: Charm does nothing against a Mechanical-aligned opponent (a Golem, a Giant Amoeba), the
+            # cast having been made all the same.
+            if target_is_monster and MONSTER_RUNTIME_PROFILE[monster_species].base_view is Alignment.MECHANICAL:
+                return None
             # Discovery.ANALYTICAL_PSYCHOLOGY (Phase 529, `turn/challenge_execution.py`'s own Charm branch):
             # in Personal Combat the spell is simply ineffective against a character of a Kingdom that
             # holds it -- a guardian's Charm (a Dryad, a Mermaid) on such a hero leaves the fight going.
@@ -3351,18 +3354,12 @@ def _resolve_search_encounter_body(
                 return None
 
         if spell is Spell.MIRROR_IMAGE:
+            # A King/Hero opponent is a Medium Human (AK.OVR 0xE11C), with no bonus for their own skills.
+            opponent_disbelief_bonus = 0.0
             if target_is_monster:
                 opponent_tier = MIRROR_IMAGE_MONSTER_INTELLIGENCE_TIER[monster_species]
-                opponent_disbelief_bonus = 0.0
             else:
-                # Confirmed by the user: a King/Hero opponent is always
-                # High Human, plus a further +2%/Sage level + +1%/Illusion
-                # level bonus on top of the table -- monster opponents
-                # don't get this bonus.
                 opponent_tier = MIRROR_IMAGE_LEADER_INTELLIGENCE_TIER_DEFAULT
-                sage_level = effective_skill_level(state, leader, Ability.SAGE)
-                illusion_level = effective_skill_level(state, leader, Ability.ILLUSION)
-                opponent_disbelief_bonus = mirror_image_leader_disbelief_bonus(sage_level, illusion_level)
             # Phase 494: Detect Illusions (AdvancedAbility.DETECT_ILLUSIONS_
             # TALENT) belongs to whichever combatant is currently rolling to
             # disbelieve, not fixed to caster/opponent -- see resolve_mirror_
@@ -3399,14 +3396,11 @@ def _resolve_search_encounter_body(
                 return None
             hero_combatant = _leader_combatant(state, hero)
             COMBAT_CAST_DETAIL.set(hero.name)
+            opponent_disbelief_bonus = 0.0
             if target_is_monster:
                 opponent_tier = MIRROR_IMAGE_MONSTER_INTELLIGENCE_TIER[monster_species]
-                opponent_disbelief_bonus = 0.0
             else:
                 opponent_tier = MIRROR_IMAGE_LEADER_INTELLIGENCE_TIER_DEFAULT
-                sage_level = effective_skill_level(state, leader, Ability.SAGE)
-                illusion_level = effective_skill_level(state, leader, Ability.ILLUSION)
-                opponent_disbelief_bonus = mirror_image_leader_disbelief_bonus(sage_level, illusion_level)
             # "Unless the alignments of the illusion and the spellcaster
             # are implacably hostile" -- both alignments must be recorded
             # for the check to ever fire; unrecorded (None) defaults to

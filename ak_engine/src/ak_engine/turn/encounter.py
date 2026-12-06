@@ -4948,37 +4948,10 @@ MIRROR_IMAGE_MONSTER_INTELLIGENCE_TIER: dict[Monster, MirrorImageIntelligenceTie
 # Medium Human here.
 MIRROR_IMAGE_LEADER_INTELLIGENCE_TIER_DEFAULT = MirrorImageIntelligenceTier.MEDIUM_HUMAN
 
-# On top of that Medium Human base, a King or Hero's own real Sage and
-# Illusion skill levels add a further flat bonus to their own chance of
-# disbelieving the illusion -- confirmed by the user: "C'e' un bonus di
-# +2% sulla tabella per ogni livello in SA e +1% per ogni livello in
-# IL." Applied directly on top of the table value, before the caster's
-# own -15%/level (max 60%) reduction -- see ``resolve_mirror_image_
-# duel()``'s own ``opponent_disbelief_bonus`` parameter. SS21.4 doesn't
-# address this bonus at all (it only covers the base intelligence
-# classification, ``I``) -- so unlike the tier default just above, it
-# isn't contradicted by the new disassembly finding and stays unchanged
-# (Phase 470 only re-anchors which table value it's added on top of).
-MIRROR_IMAGE_LEADER_SAGE_DISBELIEF_BONUS_PER_LEVEL = 0.02
-MIRROR_IMAGE_LEADER_ILLUSION_DISBELIEF_BONUS_PER_LEVEL = 0.01
-
-
-def mirror_image_leader_disbelief_bonus(sage_level: int, illusion_level: int) -> float:
-    """A King or Hero's own flat bonus to their chance of disbelieving a
-    Mirror-Image illusion cast against them: +2% per Sage level, +1% per
-    Illusion level, added directly to the ``MEDIUM_HUMAN`` table value
-    (Phase 470 -- see ``MIRROR_IMAGE_LEADER_INTELLIGENCE_TIER_DEFAULT``'s
-    own docstring for why the base tier changed from High Human; see
-    ``MIRROR_IMAGE_LEADER_SAGE_DISBELIEF_BONUS_PER_LEVEL``/``MIRROR_
-    IMAGE_LEADER_ILLUSION_DISBELIEF_BONUS_PER_LEVEL``'s own docstring for
-    the bonus's own source). Monster opponents don't get this bonus --
-    it's specific to Kings/Heroes, confirmed by the user.
-    """
-
-    return (
-        MIRROR_IMAGE_LEADER_SAGE_DISBELIEF_BONUS_PER_LEVEL * sage_level
-        + MIRROR_IMAGE_LEADER_ILLUSION_DISBELIEF_BONUS_PER_LEVEL * illusion_level
-    )
+# A King or Hero gets no further bonus for their own Sage or Illusion skill: the original's disbelief routine
+# (AK.OVR 0xE11C, read instruction by instruction) uses only the opponent's intelligence tier, the caster's level, the
+# Detect Illusions ability and the second-stage flag. The earlier "+2%/Sage level, +1%/Illusion level" (a verbal
+# note, and applied to the *caster's* levels in Search) is gone.
 
 
 def resolve_mirror_image_duel(
@@ -5001,9 +4974,8 @@ def resolve_mirror_image_duel(
     ``opponent`` at cast time) fights the *real* ``opponent`` in Melee,
     one round at a time; before each round, ``resolve_mirror_image_
     disbelief()`` (keyed by ``opponent_tier``, plus ``opponent_
-    disbelief_bonus`` added directly onto the table value -- see
-    ``mirror_image_leader_disbelief_bonus()`` for a King/Hero opponent's
-    own Sage/Illusion-driven bonus, 0.0 for every other caller -- and
+    disbelief_bonus`` added directly onto the table value -- 0.0 for every
+    caller now that the Sage/Illusion bonus is gone -- and
     ``DETECT_ILLUSIONS_DISBELIEF_BONUS`` if ``opponent_has_detect_
     illusions``, Phase 463's own SS21.4 `D` term) may end the illusion's
     power outright. Only ``opponent``'s and the throwaway illusion's own

@@ -299,6 +299,7 @@ from ak_engine.models.monster import (
     ICE_SUSPENSION_IMMUNE_MONSTERS,
     MONSTER_COMBAT_STATS,
     MONSTER_NAMES,
+    MONSTER_RUNTIME_PROFILE,
     SPIRITWRACK_ANIMAL_INTELLIGENCE_MONSTERS,
     SPIRITWRACK_MECHANICAL_MONSTERS,
     SPIRITWRACK_UNDEAD_MONSTERS,
@@ -362,7 +363,6 @@ from ak_engine.turn.encounter import (
     ice_suspension_slowed_bonus_rounds,
     illusory_hero_alignments_are_implacably_hostile,
     loot_defeated_leader,
-    mirror_image_leader_disbelief_bonus,
     resolve_augur_combat,
     weapon_grants_auto_invisibility,
     resolve_fire_arrow_duel,
@@ -839,16 +839,12 @@ def _mirror_image_opponent(
     state: GameState, target_leader: LeaderState | None, target_monster: Monster | None
 ) -> tuple[MirrorImageIntelligenceTier, float]:
     """Who has to believe in the illusion, and how hard it is to fool them: a monster by its species'
-    intelligence tier (no bonus -- "monster opponents don't get this bonus"), a King or Hero as a Medium
-    Human with +2%/Sage level and +1%/Illusion level of **their own** (the opponent's, not the caster's)."""
+    intelligence tier, a King or Hero as a Medium Human -- with no bonus for their own skills (AK.OVR 0xE11C has
+    none; the second value is the always-zero disbelief bonus the duel functions still take)."""
 
     if target_monster is not None:
         return MIRROR_IMAGE_MONSTER_INTELLIGENCE_TIER[target_monster], 0.0
-    if target_leader is None:
-        return MIRROR_IMAGE_LEADER_INTELLIGENCE_TIER_DEFAULT, 0.0
-    sage_level = effective_skill_level(state, target_leader, Ability.SAGE)
-    illusion_level = effective_skill_level(state, target_leader, Ability.ILLUSION)
-    return MIRROR_IMAGE_LEADER_INTELLIGENCE_TIER_DEFAULT, mirror_image_leader_disbelief_bonus(sage_level, illusion_level)
+    return MIRROR_IMAGE_LEADER_INTELLIGENCE_TIER_DEFAULT, 0.0
 
 
 def _resolve_personal_combat_cast(
@@ -1238,6 +1234,12 @@ def _resolve_personal_combat_cast_inner(
                 return None
 
     if spell is Spell.CHARM:
+        # AK.OVR 0x862B: Charm does nothing against a Mechanical-aligned opponent (a Golem, a Giant Amoeba), the cast
+        # having been made all the same.
+        if (target_leader is not None and target_leader.alignment is Alignment.MECHANICAL) or (
+            target_monster is not None and MONSTER_RUNTIME_PROFILE[target_monster].base_view is Alignment.MECHANICAL
+        ):
+            return None
         # Phase 529: AKGEN_reverse_engineering_report (3).md SS8.3/SS10.1
         # (AK.OVR:0x18237-0x18251) -- Counter_Science(target, Charm) is
         # checked *before* Enhanced Charm's item transfer and the flee
