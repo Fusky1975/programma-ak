@@ -7285,6 +7285,10 @@ archive (only compiled as `AK.EXE`/`AK.OVR`).
     it is now the original's own species table (AK.OVR 0xFA2/0xE2B/0x111C: Titan,
     Genie, the Undead, the Anti-Holy demons, Golem, Giant Amoeba -- the Gargoyle is
     out), shared with Kill Enemy as `KILL_ENEMY_UNKILLABLE_MONSTERS`.
+    The two Spiritwrack lists are the original's too (AK.OVR 0x3669): "mechanical"
+    is Golem and Giant Amoeba (Mechanical alignment), "animal intelligence" is the
+    original's intelligence tier 1 (Roc, Worm, Basilisk, Chimera, Beholder and the
+    giant insects/arachnids/sea animals, Elasmosaurus; not Gryphon nor the Whale).
   - **Single `target_is_immune` flag, not caller-side branch
     selection** -- unlike Ice Suspension (three different effects),
     Hand of Death has one effect uniformly suppressed when immune, so

@@ -2467,14 +2467,15 @@ def test_mirror_image_monster_intelligence_tier_covers_every_real_species():
     assert set(MIRROR_IMAGE_MONSTER_INTELLIGENCE_TIER) == real_species
 
 
-def test_mirror_image_monster_intelligence_tier_diverges_from_spiritwrack_for_three_species():
-    # Confirmed by the user (Desktop "Intelligenza mostri.txt"): Giant
-    # Worm/Amoeba/Clam are Spiritwrack-Animal-Intelligence but Mirror-
-    # Image-Mechanical -- a genuine, sourced divergence between the two
-    # classifications, not an oversight or a reuse of the Spiritwrack set.
+def test_mirror_image_monster_intelligence_tier_diverges_from_spiritwrack_for_worm_and_clam():
+    # The user's own table (Desktop "Intelligenza mostri.txt") has Giant Worm/Amoeba/Clam as Mirror-Image-Mechanical.
+    # Spiritwrack now uses the original's table (AK.OVR 0x3669), where the Worm and the Clam are animal intelligence
+    # (tier 1) and only the Amoeba is Mechanical -- so the two classifications still differ for Worm and Clam.
     for species in (Monster.GI_WORM, Monster.GI_AMOEBA, Monster.GI_CLAM):
         assert MIRROR_IMAGE_MONSTER_INTELLIGENCE_TIER[species] is MirrorImageIntelligenceTier.MECHANICAL
-        assert species in SPIRITWRACK_ANIMAL_INTELLIGENCE_MONSTERS
+    assert Monster.GI_WORM in SPIRITWRACK_ANIMAL_INTELLIGENCE_MONSTERS
+    assert Monster.GI_CLAM in SPIRITWRACK_ANIMAL_INTELLIGENCE_MONSTERS
+    assert Monster.GI_AMOEBA not in SPIRITWRACK_ANIMAL_INTELLIGENCE_MONSTERS
 
 
 def test_mirror_image_leader_intelligence_tier_default_is_medium_human():

@@ -5440,14 +5440,37 @@ def test_spiritwrack_is_ineffective_against_mechanical_and_undead_monsters_and_h
     with patch("ak_engine.turn.challenge_execution.spiritwrack_melee_damage_reduction", return_value=1.0) as reduction:
         for monster, immune, animal in (
             (Monster.GOLEM, True, False),
-            (Monster.GARGOYLE, True, False),
+            (Monster.GI_AMOEBA, True, False),
+            (Monster.GARGOYLE, False, False),  # base alignment Evil, not Mechanical
             (Monster.VAMPIRE, True, False),
             (Monster.GI_SPIDER, False, True),
+            (Monster.BEHOLDER, False, True),
+            (Monster.GRYPHON, False, False),  # tier 2 in the original, no longer "animal"
             (Monster.TROLL, False, False),
         ):
             _cast_at_a_monster(Spell.SPIRITWRACK, monster, skills=skills)
             kwargs = reduction.call_args.kwargs
             assert (kwargs["target_is_immune"], kwargs["target_is_animal_intelligence"]) == (immune, animal), monster
+
+
+def test_spiritwrack_is_ineffective_against_undead_and_mechanical_aligned_characters():
+    # AK.OVR 0x74FC: the same two tests as for monsters (Undead / Mechanical alignment) apply to a character.
+    for alignment, immune in ((Alignment.UNDEAD, True), (Alignment.MECHANICAL, True), (Alignment.EVIL, False)):
+        state = _base_state()
+        caster_leader = LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.WHITE, 4, 9))
+        target_leader = LeaderState(2, kingdom_id=2, name="B", location=FIELD, alignment=alignment)
+        state.add_leader(caster_leader)
+        state.add_leader(target_leader)
+        caster = _leader_combatant(caster_leader, state)
+        target = _leader_combatant(target_leader, state)
+        with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
+            "ak_engine.turn.challenge_execution.spiritwrack_melee_damage_reduction", return_value=1.0
+        ) as reduction:
+            _resolve_personal_combat_cast(
+                caster, caster_leader, target, target_leader, SearchTactic(Maneuver.CAST, Spell.SPIRITWRACK.value), state,
+                ScriptedRandom([0.5] * 4), is_first_tactic=True, cast_slots_used={}, cast_spells_attempted=set(),
+            )
+        assert reduction.call_args.kwargs["target_is_immune"] is immune, alignment
 
 
 def test_hand_of_death_is_ineffective_against_mechanical_monsters_too():

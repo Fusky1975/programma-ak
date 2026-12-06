@@ -1153,27 +1153,33 @@ SPIRITWRACK_UNDEAD_MONSTERS: frozenset[Monster] = frozenset(
     }
 )
 
+# Spiritwrack's two species lists, now the original's own (AK.OVR 0x3669 / 0xE2B / 0x111C, with the species tables of
+# AK.EXE): "mechanical" is Mechanical *alignment* (Golem, Giant Amoeba -- the Gargoyle's base alignment is Evil), and
+# "animal intelligence" is the original's intelligence tier 1 (Roc, Giant Worm, Basilisk, Chimera, Beholder, Giant
+# Wolverine, Giant Praying Mantis, Giant Scorpion, Giant Wasp, Giant Spider, Giant Octopus, Giant Clam, Elasmosaurus);
+# Gryphon and Great White Whale are tier 2 and are no longer in it, and the Giant Amoeba (tier 0) is not an animal.
 SPIRITWRACK_MECHANICAL_MONSTERS: frozenset[Monster] = frozenset(
     {
         Monster.GOLEM,
-        Monster.GARGOYLE,
+        Monster.GI_AMOEBA,
     }
 )
 
 SPIRITWRACK_ANIMAL_INTELLIGENCE_MONSTERS: frozenset[Monster] = frozenset(
     {
-        Monster.GRYPHON,
-        Monster.ELASMOSAURUS,
+        Monster.ROC,
         Monster.GI_WORM,
+        Monster.BASILISK,
+        Monster.CHIMERA,
+        Monster.BEHOLDER,
         Monster.GI_WOLVERINE,
-        Monster.GI_AMOEBA,
         Monster.GI_P_MANTIS,
         Monster.GI_SCORPION,
         Monster.GI_WASP,
         Monster.GI_SPIDER,
         Monster.GI_OCTOPUS,
         Monster.GI_CLAM,
-        Monster.GW_WHALE,
+        Monster.ELASMOSAURUS,
     }
 )
 
