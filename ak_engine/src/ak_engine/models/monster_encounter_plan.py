@@ -124,7 +124,8 @@ MONSTER_ENCOUNTER_PLANS: dict[Monster, MonsterEncounterPlan] = {
     Monster.GIANT: MonsterEncounterPlan(variants=(_v(100, _shoot(), _melee()),)),
     Monster.GARGOYLE: MonsterEncounterPlan(variants=(_v(100, _melee()),)),
     Monster.TROLL: MonsterEncounterPlan(variants=(_v(100, _melee()),)),
-    Monster.SPECTRE: MonsterEncounterPlan(variants=(_v(100, _cast(Spell.HAND_OF_DEATH), _melee()),)),
+    # Elemental 1 (Mostri.md, user 2026-11-26): no Necromancy, so no Hand of Death -- a Fireball, then Melee.
+    Monster.SPECTRE: MonsterEncounterPlan(variants=(_v(100, _cast(Spell.FIREBALL), _melee()),)),
     Monster.ELASMOSAURUS: MonsterEncounterPlan(variants=(_v(100, _melee()),)),
     Monster.ROC: MonsterEncounterPlan(variants=(_v(100, _melee()),)),
     Monster.COUATL: MonsterEncounterPlan(
@@ -527,6 +528,31 @@ def roll_monster_encounter_plan(
     thresholds.
     """
 
+    tactics = _roll_table_plan(monster, rng, attacker_is_undead=attacker_is_undead, variety_rng=variety_rng)
+    return None if tactics is None else _castable_only(monster, tactics)
+
+
+def _castable_only(monster: Monster, tactics: tuple[SearchTactic, ...]) -> tuple[SearchTactic, ...]:
+    """A monster casts only the spells whose school it has at least level 1 in (``MONSTER_MAGIC_ABILITIES``)."""
+
+    abilities = MONSTER_MAGIC_ABILITIES.get(monster, {})
+    kept = []
+    for tactic in tactics:
+        if tactic.maneuver is Maneuver.CAST:
+            school = _SPELL_SCHOOL.get(Spell(tactic.sub_object))
+            if school is not None and abilities.get(school, 0) < 1:
+                continue
+        kept.append(tactic)
+    return tuple(kept)
+
+
+def _roll_table_plan(
+    monster: Monster,
+    rng: random.Random,
+    *,
+    attacker_is_undead: bool = False,
+    variety_rng: random.Random | None = None,
+) -> tuple[SearchTactic, ...] | None:
     plan = MONSTER_ENCOUNTER_PLANS.get(monster)
     if plan is None:
         return None

@@ -741,29 +741,20 @@ def test_remaining_mercenary_heroes_are_placed_off_sea_and_off_king_homes():
         assert mercenary.name == STANDARD_HERO_ROSTER[mercenary.leader_id]
 
 
-def test_reserved_roster_id_gets_its_real_valhalla_name_and_stats():
-    # Phase 979 addendum: for a 100-slot leader_count (this project's own
-    # default/only tier, RESERVED_ROSTER_HERO_NAME[100] == "Kitralus"),
-    # the reserved last roster id (99) is now a real LeaderState too,
-    # with the full stat block of the matching VALHALLA_ROSTER entry --
-    # confirmed real (same name) across a real GW world file, not an
-    # invented identity.
-    from ak_engine.models.valhalla import VALHALLA_HERO_BY_NAME
-
+def test_the_last_roster_id_is_an_ordinary_independent_hero_never_a_valhalla_visitor():
+    # User ruling 2026-12-06: #99 is generated like every other independent hero (name from the standard roster, rolled
+    # alignment, temper and skills), not copied from the Valhalla visitors' roster ("Kitralus").
     game_state, kings = _setup()
     rng = PascalRandom(seed=1)
     result = generate_new_game(rng, game_state, kings, gamevers=1, leader_count=100)
 
-    reserved = result.leaders[99]
-    kitralus = VALHALLA_HERO_BY_NAME["Kitralus"]
-    assert reserved.name == "Kitralus"
-    assert reserved.kingdom_id is None
-    assert reserved.alignment is kitralus.true_alignment
-    assert reserved.temper is kitralus.temper
-    assert reserved.race is kitralus.race
-    assert reserved.skills == kitralus.skills
-    assert reserved.location not in {king.home_coord for king in kings}
-    assert result.provinces[reserved.location].terrain is not Terrain.SEA
+    last = result.leaders[99]
+    assert last.name == STANDARD_HERO_ROSTER[99]
+    assert last.name != "Kitralus"
+    assert last.kingdom_id is None
+    assert last.skills is not None and last.alignment is not None and last.temper is not None
+    assert last.location not in {king.home_coord for king in kings}
+    assert result.provinces[last.location].terrain is not Terrain.SEA
 
 
 def _setup_naval(king_count: int = 3) -> tuple[GameState, list[KingSetup]]:
