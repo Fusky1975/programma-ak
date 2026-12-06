@@ -28,6 +28,7 @@ from ak_engine.models.treasure import Treasure
 from ak_engine.models.valhalla import VALHALLA_VISITOR_LEADER_ID
 from ak_engine.turn.combat import Quality
 from ak_engine.turn.encounter import (
+    kill_enemy_retaliator_hit_points,
     CHARACTER_HIT_POINTS,
     FIRE_ARROW_DAMAGE_RANGE,
     Combatant,
@@ -4092,6 +4093,28 @@ def test_execute_search_cast_kill_enemy_failed_roll_berserk_retaliation_the_cast
 
     assert result.winner == "leader"
     assert result.feature_looted is True
+
+
+def test_execute_search_cast_kill_enemy_failed_roll_retaliator_gets_25_percent_more_hit_points():
+    # AK.OVR 0x7CC0 (emulated): a victim that is not already Berserk turns Berserk and its current hit
+    # points are multiplied by 1.25, rounded half up.
+    state = _state_with_leader()
+    state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
+    request = _cast_request(1, Spell.KILL_ENEMY)
+    observed = []
+
+    def _record(a, b, rng, **kwargs):
+        observed.append((a.temper, a.hit_points))
+        return EncounterCombatResult(winner="b", rounds=1)
+
+    with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=False), patch(
+        "ak_engine.turn.search_execution.resolve_melee_duel", side_effect=_record
+    ), patch("ak_engine.turn.search_execution.kill_enemy_retaliator_hit_points", wraps=kill_enemy_retaliator_hit_points) as boost:
+        execute_search(state, LEADER_ID, request, random.Random(0))
+
+    assert boost.call_count == 1
+    start = boost.call_args[0][0]
+    assert observed == [(Temper.BERSERK, kill_enemy_retaliator_hit_points(start))]
 
 
 # -- Phase 238: Augur Combat ---------------------------------------------------

@@ -2748,6 +2748,18 @@ def personal_combat_spell_cast_chance(
     return chance
 
 
+def kill_enemy_retaliator_hit_points(hit_points: int) -> int:
+    """Hit points a Kill Enemy victim has when it turns on its caster.
+
+    AK.OVR's Kill Enemy routine (0x7CC0, run in an emulator for every hit-point value): when the victim is
+    not already Berserk it becomes Berserk *and* its current hit points are multiplied by 1.25, rounded
+    half up (1 -> 1, 2 -> 3, 6 -> 8, 10 -> 13, 20 -> 25). A victim that is already Berserk keeps its hit
+    points. The maximum is untouched, so the boost is never healed back to a cap.
+    """
+
+    return (5 * hit_points + 2) // 4
+
+
 def resolve_personal_combat_spell_cast(
     skill_level: int,
     rng: random.Random,
@@ -3010,6 +3022,13 @@ LAVA_POOL_ESCAPE_CHANCE: dict[MonsterSpeed, float] = {
     MonsterSpeed.SLOW: 0.0,
 }
 LAVA_POOL_KILLS_INSTANTLY = True
+
+
+def lava_pool_leader_speed(has_melee_evasion: bool) -> MonsterSpeed:
+    """The speed tier a hero is dodging a Lava Pool at: AK.OVR (Lava Pool 0x7F3B, emulator-checked) gives a
+    combatant ``2 + Melee Evasion`` speed points -- medium, or fast with Melee Evasion (+30% escape)."""
+
+    return MonsterSpeed.FAST if has_melee_evasion else MonsterSpeed.MEDIUM
 
 
 def lava_pool_escape_chance(speed: MonsterSpeed) -> float:

@@ -4633,3 +4633,10 @@ def test_warp_space_halves_the_finished_melee_chance_instead_of_taking_points_of
     assert terms["hit_chance_bonus"] == pytest.approx(0.10)  # Elan, untouched
     assert terms["hit_chance_multiplier"] == pytest.approx(0.5)
     assert (MELEE_HIT_CHANCE + terms["hit_chance_bonus"]) * terms["hit_chance_multiplier"] == pytest.approx(0.30)
+
+
+def test_kill_enemy_retaliator_hit_points_matches_the_original_codes_table():
+    # AK.OVR 0x7CC0 run in an emulator: current hit points x 1.25, rounded half up.
+    from ak_engine.turn.encounter import kill_enemy_retaliator_hit_points
+
+    assert [kill_enemy_retaliator_hit_points(hp) for hp in (1, 2, 3, 6, 10, 14, 20, 30)] == [1, 3, 4, 8, 13, 18, 25, 38]
