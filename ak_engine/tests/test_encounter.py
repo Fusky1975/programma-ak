@@ -298,8 +298,23 @@ def test_acts_first_higher_skill_wins_without_consuming_rng():
 
 
 def test_acts_first_tied_skill_breaks_randomly():
-    assert _acts_first(2, 2, ScriptedRandom([0.1])) is True
-    assert _acts_first(2, 2, ScriptedRandom([0.9])) is False
+    # AK.OVR: a draw of 0-15 for each side (int(roll x 16)); the higher one goes first, a perfect tie goes to side b.
+    assert _acts_first(2, 2, ScriptedRandom([0.9, 0.1])) is True
+    assert _acts_first(2, 2, ScriptedRandom([0.1, 0.9])) is False
+    assert _acts_first(2, 2, ScriptedRandom([0.5, 0.5])) is False
+
+
+def test_acts_first_equal_abilities_fall_back_to_the_melee_level_before_any_draw():
+    assert _acts_first(2, 2, ScriptedRandom([]), melee_a=3, melee_b=1) is True
+    assert _acts_first(2, 2, ScriptedRandom([]), melee_a=1, melee_b=3) is False
+
+
+def test_acts_first_the_side_that_went_first_last_round_gets_four_points_on_the_draw():
+    # 0.5 -> 8 for both; the +4 makes the previous first mover win the otherwise perfect tie.
+    assert _acts_first(2, 2, ScriptedRandom([0.5, 0.5]), a_first_last=True) is True
+    assert _acts_first(2, 2, ScriptedRandom([0.5, 0.5]), b_first_last=True) is False
+    # ...but 4 points are not decisive: 12 + 0 against 8 + 4 is a tie, which goes to b.
+    assert _acts_first(2, 2, ScriptedRandom([0.8, 0.5]), b_first_last=True) is False
 
 
 def test_acts_first_a_always_first_overrides_a_lower_skill():
@@ -589,7 +604,7 @@ def test_resolve_fire_arrow_duel_archery_free_attack_bonus_grants_an_extra_shot(
     b = Combatant("B", archery_skill=0, hit_points=10, archery_free_attack_bonus=1)
     # Tied 0 skill needs an _acts_first tie-break roll, then B's one shot's
     # own hit-chance roll (both miss the 0.30 base hit chance).
-    rng = ScriptedRandom([0.99, 0.99])
+    rng = ScriptedRandom([0.1, 0.9, 0.99])
 
     result = resolve_fire_arrow_duel(a, b, rng)
 
@@ -655,25 +670,27 @@ def test_a_blow_is_estimated_with_the_skill_difference_and_the_flat_adjustments(
     assert maximum == 6 + 3 + 2 - 1 and average == 3.5 + 3 + 2 - 1
 
 
-def test_monster_flight_chance_is_fifty_percent_plus_thirty_for_the_cautious_and_cowardly():
+def test_monster_flight_chance_is_eighty_percent_plus_thirty_for_the_cautious_and_cowardly():
+    # Against a medium-speed opponent a character gets away 80% of the time in a game started after April 1996
+    # (AK.OVR, author's ruling 2026-12-06); the Cautious and Cowardly add their 30 and are sure to.
     from ak_engine.models.temper import Temper
     from ak_engine.turn.encounter import monster_flight_succeeds
 
-    for temper, chance in ((Temper.BRAVE, 0.50), (Temper.CAUTIOUS, 0.80), (Temper.COWARDLY, 0.80)):
+    for temper, chance in ((Temper.BRAVE, 0.80), (Temper.CAUTIOUS, 1.0), (Temper.COWARDLY, 1.0)):
         monster = Combatant("M", hit_points=5, temper=temper)
-        assert monster_flight_succeeds(monster, ScriptedRandom([chance - 0.01])) is True
-        assert monster_flight_succeeds(monster, ScriptedRandom([chance])) is False
+        assert monster_flight_succeeds(monster, ScriptedRandom([min(chance, 0.99) - 0.01])) is True
+        assert monster_flight_succeeds(monster, ScriptedRandom([0.99])) is (chance == 1.0)
 
 
 def test_a_melee_round_lets_a_frightened_monster_run_before_anyone_swings():
     from ak_engine.models.temper import Temper
 
-    own, opp = _flight_pair(Temper.COWARDLY, 5)
+    own, opp = _flight_pair(Temper.BRAVE, 5)
     outcome = resolve_one_melee_round(own, opp, ScriptedRandom([0.1]))  # the flight roll succeeds
     assert outcome.result is not None and outcome.result.fled_side == "a" and outcome.result.winner is None
     assert outcome.swings == () and own.hit_points == 5 and opp.hit_points == 20
 
-    own, opp = _flight_pair(Temper.COWARDLY, 5)
+    own, opp = _flight_pair(Temper.BRAVE, 5)
     outcome = resolve_one_melee_round(own, opp, ScriptedRandom([0.99] * 10))  # the attempt fails: the fight goes on
     assert outcome.swings and (outcome.result is None or outcome.result.fled_side is None)
 
@@ -1087,7 +1104,7 @@ def test_resolve_melee_duel_skip_temper_setup_true_skips_the_internal_call():
 def test_resolve_fire_arrow_duel_regenerates_hp_after_a_surviving_round():
     a = Combatant("A", archery_skill=1, hit_points=10)
     b = Combatant("B", archery_skill=1, hit_points=10, regenerates_hp=1)
-    rng = ScriptedRandom([0.5, 0.99, 0.99])  # tie-break, then both shots miss
+    rng = ScriptedRandom([0.1, 0.9, 0.99, 0.99])  # tie-break, then both shots miss
 
     result = resolve_fire_arrow_duel(a, b, rng)
 
@@ -2518,7 +2535,7 @@ def test_resolve_mirror_image_duel_caster_detect_illusions_pushes_stage2_to_guar
     # would need).
     caster = Combatant("Caster", hit_points=10, melee_skill=1)
     opponent = Combatant("Opponent", hit_points=1, melee_skill=1)
-    rng = ScriptedRandom([0.1, 0.1, 0.5])
+    rng = ScriptedRandom([0.9, 0.1, 0.1, 0.5])
 
     result = resolve_mirror_image_duel(
         caster, opponent, MirrorImageIntelligenceTier.MECHANICAL, 2, rng, caster_has_detect_illusions=True
@@ -2550,7 +2567,7 @@ def test_resolve_mirror_image_duel_stage1_illusion_dies_falls_through_to_real_co
     # rule ("the caster must concentrate... performing no other actions").
     caster = Combatant("Caster", hit_points=10, melee_skill=1)
     opponent = Combatant("Opponent", hit_points=1, melee_skill=1)
-    rng = ScriptedRandom([0.9, 0.1, 0.5])  # tie-break -> opponent first, then a landed hit + damage
+    rng = ScriptedRandom([0.1, 0.9, 0.1, 0.5])  # tie-break -> opponent first, then a landed hit + damage
 
     result = resolve_mirror_image_duel(caster, opponent, MirrorImageIntelligenceTier.MECHANICAL, 2, rng)
 
@@ -2563,7 +2580,7 @@ def test_resolve_mirror_image_duel_stage1_illusion_dies_falls_through_to_real_co
 def test_resolve_mirror_image_duel_stage2_caster_disbelieves_and_wins():
     caster = Combatant("Caster", hit_points=10, melee_skill=1)
     opponent = Combatant("Opponent", hit_points=1, melee_skill=1)
-    rng = ScriptedRandom([0.1, 0.1, 0.5, 0.1])
+    rng = ScriptedRandom([0.9, 0.1, 0.1, 0.5, 0.1])
     # Stage 1: tie-break -> illusion acts first, lands a hit + damage roll,
     # mentally slaying the (1 hp) opponent. Stage 2: at level 2, the 105%
     # master base reduces to a real 75% chance -- 0.1 < 0.75 disbelieves.
@@ -2578,7 +2595,7 @@ def test_resolve_mirror_image_duel_stage2_caster_disbelieves_and_wins():
 def test_resolve_mirror_image_duel_stage2_illusion_kills_the_caster():
     caster = Combatant("Caster", hit_points=1, melee_skill=1)
     opponent = Combatant("Opponent", hit_points=1, melee_skill=1)
-    rng = ScriptedRandom([0.1, 0.1, 0.5, 0.9, 0.9, 0.1, 0.5])
+    rng = ScriptedRandom([0.9, 0.1, 0.1, 0.5, 0.9, 0.1, 0.9, 0.1, 0.5])
     # Stage 1: illusion mentally slays the opponent (same shape as above).
     # Stage 2: the 0.9 roll fails to disbelieve (< 0.75 needed), so a real
     # round happens; the second 0.9 is the tie-break -- in Stage 2 the
@@ -2607,7 +2624,7 @@ def test_resolve_mirror_image_duel_both_stages_route_through_resolve_one_melee_r
     # -- are confirmed to happen, with the right pair of combatants.
     caster = Combatant("Caster", hit_points=1, melee_skill=1)
     opponent = Combatant("Opponent", hit_points=1, melee_skill=1)
-    rng = ScriptedRandom([0.1, 0.1, 0.5, 0.9, 0.9, 0.1, 0.5])
+    rng = ScriptedRandom([0.9, 0.1, 0.1, 0.5, 0.9, 0.1, 0.9, 0.1, 0.5])
 
     with patch("ak_engine.turn.encounter.resolve_one_melee_round", wraps=resolve_one_melee_round) as mock_round:
         result = resolve_mirror_image_duel(caster, opponent, MirrorImageIntelligenceTier.MECHANICAL, 2, rng)
@@ -2835,7 +2852,7 @@ def test_resolve_mirror_image_duel_illusion_inherits_opponents_damage_reduction(
     # (round 2) once its own inherited 3-point reduction is applied.
     caster = Combatant("Caster", hit_points=10, melee_skill=0)
     opponent = Combatant("Opponent", hit_points=4, melee_skill=1, melee_damage_range=(6, 6), damage_reduction=3)
-    rng = ScriptedRandom([0.9, 0.0, 0.0, 0.0, 0.0, 0.9, 0.0, 0.0])
+    rng = ScriptedRandom([0.9, 0.1, 0.9, 0.0, 0.0, 0.0, 0.0, 0.1, 0.9, 0.0, 0.0])
     # Tied melee_skill (illusion copies opponent's) means every round
     # needs its own tie-break roll (0.9 -> opponent acts first); each
     # guaranteed-hit Melee swing (0.0 < MELEE_HIT_CHANCE) consumes a
@@ -4117,7 +4134,7 @@ def test_resolve_melee_duel_reads_the_attackers_own_offensive_multiplier_from_te
     a = Combatant("Bold Hero", melee_skill=0, hit_points=CHARACTER_HIT_POINTS, temper=Temper.BRAVE)
     b = Combatant("Victim", melee_skill=0, hit_points=1)
     # acts_first, a's hit-chance roll, a's damage roll (any 1-6 kills b's 1 HP)
-    rng = ScriptedRandom([0.1, 0.52, 0.5])
+    rng = ScriptedRandom([0.9, 0.1, 0.52, 0.5])
 
     result = resolve_melee_duel(a, b, rng)
 
@@ -4591,12 +4608,23 @@ def test_cautious_parrying_and_berserk_intimidation_subtract_points_from_the_att
 
 
 def test_a_monster_runs_away_by_its_own_speed_against_a_hero_of_medium_speed():
-    # AK.OVR flee routine: 50 + 30 x (fleeing side's speed - pursuer's speed): fast 80%, medium 50%, slow 20%.
+    # AK.OVR flee routine, game after April 1996: 50 + 30 x (speed difference + 1): fast 100%, medium 80%, slow 50%.
     from ak_engine.models.monster import MonsterSpeed
     from ak_engine.turn.encounter import MONSTER_OWN_FLIGHT_BASE_CHANCE, monster_flight_succeeds
 
-    assert MONSTER_OWN_FLIGHT_BASE_CHANCE == {MonsterSpeed.FAST: 0.80, MonsterSpeed.MEDIUM: 0.50, MonsterSpeed.SLOW: 0.20}
+    assert MONSTER_OWN_FLIGHT_BASE_CHANCE == {MonsterSpeed.FAST: 1.00, MonsterSpeed.MEDIUM: 0.80, MonsterSpeed.SLOW: 0.50}
     slow = Combatant("slow", flight_base_chance=MONSTER_OWN_FLIGHT_BASE_CHANCE[MonsterSpeed.SLOW])
     fast = Combatant("fast", flight_base_chance=MONSTER_OWN_FLIGHT_BASE_CHANCE[MonsterSpeed.FAST])
-    assert monster_flight_succeeds(slow, ScriptedRandom([0.25])) is False
-    assert monster_flight_succeeds(fast, ScriptedRandom([0.75])) is True
+    assert monster_flight_succeeds(slow, ScriptedRandom([0.55])) is False
+    assert monster_flight_succeeds(fast, ScriptedRandom([0.99])) is True
+
+
+def test_warp_space_halves_the_finished_melee_chance_instead_of_taking_points_off():
+    # AK.OVR 0x40F2 shifts the finished chance right by one in a Warp Space feature, whatever the bonuses.
+    a = Combatant("A", temper=Temper.BRAVE, melee_hit_scale=WARP_SPACE_MELEE_HIT_CHANCE_MULTIPLIER)
+    b = Combatant("B", melee_hit_scale=WARP_SPACE_MELEE_HIT_CHANCE_MULTIPLIER)
+    apply_temper_melee_setup(a, b, ScriptedRandom([]))
+    terms = melee_swing_terms(a, b, 0, 0)
+    assert terms["hit_chance_bonus"] == pytest.approx(0.10)  # Elan, untouched
+    assert terms["hit_chance_multiplier"] == pytest.approx(0.5)
+    assert (MELEE_HIT_CHANCE + terms["hit_chance_bonus"]) * terms["hit_chance_multiplier"] == pytest.approx(0.30)

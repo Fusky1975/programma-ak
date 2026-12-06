@@ -601,6 +601,7 @@ from ak_engine.turn.encounter import (
     MeleeSwing,
     MirrorImageIntelligenceTier,
     MONSTER_OWN_FLIGHT_BASE_CHANCE,
+    initiative_tiebreak,
     MONSTER_TEMPERS_THAT_FLEE_BY_THEMSELVES,
     MonsterTalkReply,
     MONSTER_STEAL_GOLD_IF_NO_ITEM,
@@ -752,10 +753,12 @@ GATE_ANGEL_KNOWN_ABILITY_LEVEL = 5
 # Cautious/Cowardly searcher may refuse to face (see `_resolve_search_encounter()`).
 POWERFUL_GUARDIAN_MIN_HIT_POINTS = 30
 
+# AK.OVR: 50 + 30 x (own speed - the pursuer's + 1) for a game started after April 1996 (author's ruling 2026-12-06):
+# the "+1" is the rules-version switch, so the old 20/50/80% table of [5.6] becomes 50/80/100%.
 FLEE_CHANCE: dict[MonsterSpeed, float] = {
-    MonsterSpeed.FAST: 0.20,
-    MonsterSpeed.MEDIUM: 0.50,
-    MonsterSpeed.SLOW: 0.80,
+    MonsterSpeed.FAST: 0.50,
+    MonsterSpeed.MEDIUM: 0.80,
+    MonsterSpeed.SLOW: 1.00,
 }
 
 # Rulebook [5.6] "(NOVITA') I personaggi Cauti hanno il 30% in piu' di
@@ -773,7 +776,8 @@ WEAK_FLEE_TEMPERS = frozenset({Temper.CAUTIOUS, Temper.COWARDLY})
 
 # turn/cast_execution.py's own docstring: Invisibility's addendum "now
 # gives +30% chance to flee".
-INVISIBILITY_FLEE_CHANCE_BONUS = 0.30
+# Already inside the post-April-1996 base chance above (the same switch): nothing more for an invisible character.
+INVISIBILITY_FLEE_CHANCE_BONUS = 0.0
 
 # Melee Evasion (Advanced Ability, Phase 515) -- quoted from
 # models/advanced_ability.py ADVANCED_ABILITY_DESCRIPTION[MELEE_EVASION]:
@@ -2436,9 +2440,9 @@ def _resolve_search_encounter_body(
     feature_power_event = derive_feature_event(feature)
     if feature_power_event.power is Power.WARP_SPACE:
         leader_combatant.archery_hit_multiplier *= WARP_SPACE_ARCHERY_HIT_CHANCE_MULTIPLIER
-        leader_combatant.offensive_hit_multiplier *= WARP_SPACE_MELEE_HIT_CHANCE_MULTIPLIER
+        leader_combatant.melee_hit_scale *= WARP_SPACE_MELEE_HIT_CHANCE_MULTIPLIER
         monster_combatant.archery_hit_multiplier *= WARP_SPACE_ARCHERY_HIT_CHANCE_MULTIPLIER
-        monster_combatant.offensive_hit_multiplier *= WARP_SPACE_MELEE_HIT_CHANCE_MULTIPLIER
+        monster_combatant.melee_hit_scale *= WARP_SPACE_MELEE_HIT_CHANCE_MULTIPLIER
 
     # Phase 255: the Defender Merit Point formula ([TABELLA DELLE CARICHE
     # IMPERIALI], `turn/merit_points.py defender_merit_points()`) credits
@@ -3953,19 +3957,39 @@ def _resolve_search_encounter_body(
         leader_talent = _leader_cast_talent(leader_tactic)
         monster_talent = monster_combatant.melee_skill if goal is CombatRange.MELEE_RANGE else monster_combatant.archery_skill
         if leader_talent != monster_talent:
-            return monster_talent > leader_talent
-        tie = random.Random(f"search-initiative:{state.game_number}:{state.turn_number}:{leader_id}:{feature.feature_id}:{round_number}")
-        return tie.random() < 0.5
+            monster_first = monster_talent > leader_talent
+        else:
+            # AK.OVR: equal abilities fall back to the Melee levels, then to a 0-15 draw with +4 for whoever went
+            # first the round before; a perfect tie goes to the second side (the guardian).
+            tie = random.Random(f"search-initiative:{state.game_number}:{state.turn_number}:{leader_id}:{feature.feature_id}:{round_number}")
+            monster_first = not initiative_tiebreak(
+                tie,
+                melee_a=leader_combatant.melee_skill,
+                melee_b=monster_combatant.melee_skill,
+                a_first_last=leader_combatant.went_first_last_round,
+                b_first_last=monster_combatant.went_first_last_round,
+            )
+        monster_combatant.went_first_last_round, leader_combatant.went_first_last_round = monster_first, not monster_first
+        return monster_first
 
     def _monster_casts_first(leader_tactic, monster_tactic) -> bool:
         leader_talent = _leader_cast_talent(leader_tactic)
         monster_talent = _monster_cast_talent(monster_tactic)
         if leader_talent != monster_talent:
-            return monster_talent > leader_talent
-        tie = random.Random(
-            f"search-cast-initiative:{state.game_number}:{state.turn_number}:{leader_id}:{feature.feature_id}:{round_number}:{monster_tactic_index}"
-        )
-        return tie.random() < 0.5
+            monster_first = monster_talent > leader_talent
+        else:
+            tie = random.Random(
+                f"search-cast-initiative:{state.game_number}:{state.turn_number}:{leader_id}:{feature.feature_id}:{round_number}:{monster_tactic_index}"
+            )
+            monster_first = not initiative_tiebreak(
+                tie,
+                melee_a=leader_combatant.melee_skill,
+                melee_b=monster_combatant.melee_skill,
+                a_first_last=leader_combatant.went_first_last_round,
+                b_first_last=monster_combatant.went_first_last_round,
+            )
+        monster_combatant.went_first_last_round, leader_combatant.went_first_last_round = monster_first, not monster_first
+        return monster_first
 
     def _note_disrupted(pending, *, caster_is_leader: bool) -> None:
         """The damage taken dissolved the spell that was about to be cast: the cast is lost ([5.1], "chi ha perso

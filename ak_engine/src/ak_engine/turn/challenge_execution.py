@@ -344,6 +344,7 @@ from ak_engine.turn.encounter import (
     bow_of_elven_kings_archery_damage_bonus,
     bow_of_elven_kings_archery_hit_multiplier,
     control_undead_anti_holy_resist_chance,
+    initiative_tiebreak,
     melee_swing_terms,
     melee_mastery_damage_bonus,
     combine_melee_hit_multipliers,
@@ -453,10 +454,12 @@ def _necromancer_mage_resists_spell(state: GameState, target_leader_id: int, rng
 # ("... or other characters") -- no per-unit speed lookup is needed,
 # the same reading `_resolve_personal_combat_cast()`'s own Lava Pool
 # branch already uses for this exact reason.
+# AK.OVR: 50 + 30 x (own speed - the pursuer's + 1) for a game started after April 1996 (author's ruling 2026-12-06):
+# the "+1" is the rules-version switch, so the old 20/50/80% table of [5.6] becomes 50/80/100%.
 FLEE_CHANCE: dict[MonsterSpeed, float] = {
-    MonsterSpeed.FAST: 0.20,
-    MonsterSpeed.MEDIUM: 0.50,
-    MonsterSpeed.SLOW: 0.80,
+    MonsterSpeed.FAST: 0.50,
+    MonsterSpeed.MEDIUM: 0.80,
+    MonsterSpeed.SLOW: 1.00,
 }
 
 # Rulebook [5.6] Weak-Temperament/Invisibility/Melee-Evasion flee bonuses
@@ -465,7 +468,8 @@ FLEE_CHANCE: dict[MonsterSpeed, float] = {
 # +20% rulebook contradiction, resolved in favor of +30%).
 WEAK_TEMPER_FLEE_CHANCE_BONUS = 0.30
 WEAK_FLEE_TEMPERS = frozenset({Temper.CAUTIOUS, Temper.COWARDLY})
-INVISIBILITY_FLEE_CHANCE_BONUS = 0.30
+# Already inside the post-April-1996 base chance above (the same switch): nothing more for an invisible character.
+INVISIBILITY_FLEE_CHANCE_BONUS = 0.0
 MELEE_EVASION_FLEE_CHANCE_BONUS = 0.30
 
 
@@ -2406,9 +2410,20 @@ def resolve_challenge_combat(
             caster_skill = effective_skill_level(state, caster_leader, caster_ability)
         target_skill = target.melee_skill if target_goal is CombatRange.MELEE_RANGE else target.archery_skill
         if caster_skill != target_skill:
-            return target_skill > caster_skill
-        tie = random.Random(f"initiative:{state.game_number}:{state.turn_number}:{caster.name}:{target.name}:{round_number}")
-        return tie.random() < 0.5
+            target_first = target_skill > caster_skill
+        else:
+            # AK.OVR: equal abilities fall back to the Melee levels, then to a 0-15 draw with +4 for whoever went
+            # first the round before; a perfect tie goes to the second side (the target).
+            tie = random.Random(f"initiative:{state.game_number}:{state.turn_number}:{caster.name}:{target.name}:{round_number}")
+            target_first = not initiative_tiebreak(
+                tie,
+                melee_a=caster.melee_skill,
+                melee_b=target.melee_skill,
+                a_first_last=caster.went_first_last_round,
+                b_first_last=target.went_first_last_round,
+            )
+        target.went_first_last_round, caster.went_first_last_round = target_first, not target_first
+        return target_first
 
     def _cast_talent(leader: LeaderState | None, tactic: SearchTactic) -> int:
         """The talent a spell is cast with: the level in the college it belongs to."""

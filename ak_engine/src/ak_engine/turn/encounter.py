@@ -3174,6 +3174,9 @@ class Combatant:
     # Slancio's own +10% for a Brave combatant. Default 1.0 leaves every
     # pre-Phase-284 caller unaffected.
     offensive_hit_multiplier: float = 1.0
+    # Scales the *final* chance of every melee swing of this combatant (AK.OVR shifts the finished result right by one
+    # when the feature's power is Warp Space: 0x40F2's ">> (ea08 == 10)"), unlike the additive points above.
+    melee_hit_scale: float = 1.0
     # Phase 284 -- this combatant's own real Temper ([Tabella dei
     # Temperamenti]), if known. `None` (a monster, or a leader with no
     # recorded `LeaderState.temper`) is a documented no-effect -- see
@@ -3322,6 +3325,8 @@ class Combatant:
     # Mirror-Image/Illusory-Hero construct included). Default `False`
     # leaves every pre-Phase-665 caller unaffected.
     always_acts_first: bool = False
+    # AK.OVR's round loop remembers who went first the round before (+4 on the initiative draw of that side).
+    went_first_last_round: bool = False
     # A monster whose own Temper makes it run by itself (``monster_wants_to_flee_by_temper()``); False for
     # every character and for a monster that never does.
     flees_by_temper: bool = False
@@ -3814,14 +3819,16 @@ MONSTER_TEMPERS_THAT_FLEE_BY_THEMSELVES = frozenset({Temper.BRAVE, Temper.CAUTIO
 
 # [5.6]: getting away from "other characters" is a 50-50 proposition, and "(NOVITA') I personaggi Cauti hanno
 # il 30% in piu' di possibilita' di fuggire" (the Cautious and Cowardly alike).
-MONSTER_FLIGHT_BASE_CHANCE = 0.50
-# AK.OVR's flee routine (0xCEFD) gives 50 + 30 x (the fleeing side's speed - the pursuer's speed) points, a hero
-# having speed "medium": a monster running from a hero therefore gets away 80% of the time if it is fast, 50% if
-# medium, 20% if slow -- the mirror of the [5.6] table for a hero running from the monster.
+MONSTER_FLIGHT_BASE_CHANCE = 0.80
+# AK.OVR's flee routine (0xCEFD) gives 50 + 30 x (the fleeing side's speed - the pursuer's speed + 1) points for a
+# game started after April 1996 (the rules version this project plays, confirmed by the author 2026-12-06: the "+1"
+# is the version switch that also carries the Invisibility "+30% to Flee" of ADDEND.AK 4.23.4, so an invisible
+# character gets nothing more). A hero has speed "medium": a monster running from a hero gets away 100% of the time
+# if it is fast, 80% if medium, 50% if slow -- the mirror of ``FLEE_CHANCE`` for a hero running from the monster.
 MONSTER_OWN_FLIGHT_BASE_CHANCE: "dict[MonsterSpeed, float]" = {
-    MonsterSpeed.FAST: 0.80,
-    MonsterSpeed.MEDIUM: 0.50,
-    MonsterSpeed.SLOW: 0.20,
+    MonsterSpeed.FAST: 1.00,
+    MonsterSpeed.MEDIUM: 0.80,
+    MonsterSpeed.SLOW: 0.50,
 }
 MONSTER_FLIGHT_WEAK_TEMPER_BONUS = 0.30
 
@@ -3830,8 +3837,6 @@ def monster_flight_succeeds(own: "Combatant", rng: random.Random) -> bool:
     chance = MONSTER_FLIGHT_BASE_CHANCE if own.flight_base_chance is None else own.flight_base_chance
     if own.temper in (Temper.CAUTIOUS, Temper.COWARDLY):
         chance += MONSTER_FLIGHT_WEAK_TEMPER_BONUS
-    if own.flight_base_chance is not None and own.is_invisible:
-        chance += MONSTER_FLIGHT_WEAK_TEMPER_BONUS  # Invisibility: "+30% chance to Flee an encounter" (ADDEND.AK 4.23.4)
     return rng.random() < min(1.0, chance)
 
 
@@ -3877,7 +3882,7 @@ def melee_swing_terms(
         defender_skill = effective_melee_skill(defender)
     return {
         "hit_chance_bonus": attacker.offensive_hit_multiplier - 1.0,
-        "hit_chance_multiplier": defender.defensive_hit_multiplier,
+        "hit_chance_multiplier": defender.defensive_hit_multiplier * attacker.melee_hit_scale,
         "skill_difference_bonus": melee_skill_damage_bonus(attacker_skill, defender_skill),
         "skill_hit_bonus": melee_skill_hit_bonus(attacker_skill, defender_skill),
     }
@@ -3957,8 +3962,40 @@ def roll_fire_arrow_attack(
     return 0
 
 
+# AK.OVR (the round loop at 0xF173 and its score routine at 0x0C34): the order of a round is the higher of two scores,
+# ``skill in the ability of the tactic x 256 + Melee level x 32 + Random(0..15) + 4 for the side that went first the
+# round before`` -- so equal abilities fall back to the Melee level, then to a draw in which the side that went first
+# last round has a small edge, and a perfect tie goes to the *second* side (``b``).
+INITIATIVE_RANDOM_RANGE = (0, 15)
+INITIATIVE_PREVIOUS_FIRST_BONUS = 4
+
+
+def initiative_tiebreak(
+    rng: random.Random, *, melee_a: int = 0, melee_b: int = 0, a_first_last: bool = False, b_first_last: bool = False
+) -> bool:
+    """True if side ``a`` acts first when the tactic's abilities are equal (see above)."""
+
+    if melee_a != melee_b:
+        return melee_a > melee_b
+    low, high = INITIATIVE_RANDOM_RANGE
+    span = high - low + 1
+    # Drawn with random() (like every other roll in this module), so a scripted generator can drive it.
+    score_a = low + int(rng.random() * span) + (INITIATIVE_PREVIOUS_FIRST_BONUS if a_first_last else 0)
+    score_b = low + int(rng.random() * span) + (INITIATIVE_PREVIOUS_FIRST_BONUS if b_first_last else 0)
+    return score_a > score_b
+
+
 def _acts_first(
-    skill_a: int, skill_b: int, rng: random.Random, *, a_always_first: bool = False, b_always_first: bool = False
+    skill_a: int,
+    skill_b: int,
+    rng: random.Random,
+    *,
+    a_always_first: bool = False,
+    b_always_first: bool = False,
+    melee_a: int | None = None,
+    melee_b: int | None = None,
+    a_first_last: bool = False,
+    b_first_last: bool = False,
 ) -> bool:
     """Rulebook [5.0]: "The character with the greater skill level relevant to the
     tactic he is using generally goes first in the combat round... If
@@ -3984,7 +4021,13 @@ def _acts_first(
         return True
     if skill_b > skill_a:
         return False
-    return rng.random() < 0.5
+    return initiative_tiebreak(
+        rng,
+        melee_a=skill_a if melee_a is None else melee_a,
+        melee_b=skill_b if melee_b is None else melee_b,
+        a_first_last=a_first_last,
+        b_first_last=b_first_last,
+    )
 
 
 @dataclass(slots=True)
@@ -4165,8 +4208,19 @@ def resolve_one_melee_round(
 
     skill_a, skill_b = effective_melee_skill(a), effective_melee_skill(b)
     first, second = (
-        (a, b) if _acts_first(skill_a, skill_b, rng, a_always_first=a.always_acts_first, b_always_first=b.always_acts_first) else (b, a)
+        (a, b)
+        if _acts_first(
+            skill_a,
+            skill_b,
+            rng,
+            a_always_first=a.always_acts_first,
+            b_always_first=b.always_acts_first,
+            a_first_last=a.went_first_last_round,
+            b_first_last=b.went_first_last_round,
+        )
+        else (b, a)
     )
+    first.went_first_last_round, second.went_first_last_round = True, False
     outcome = MeleeRoundOutcome(result=None)
     swings: list[MeleeSwing] = []
     for attacker, defender in ((first, second), (second, first)):
@@ -4472,9 +4526,20 @@ def resolve_fire_arrow_duel(
     for round_number in range(1, total_rounds + 1):
         order = (
             (side_a, side_b)
-            if _acts_first(skill_a, skill_b, rng, a_always_first=a.always_acts_first, b_always_first=b.always_acts_first)
+            if _acts_first(
+                skill_a,
+                skill_b,
+                rng,
+                a_always_first=a.always_acts_first,
+                b_always_first=b.always_acts_first,
+                melee_a=effective_melee_skill(a),
+                melee_b=effective_melee_skill(b),
+                a_first_last=a.went_first_last_round,
+                b_first_last=b.went_first_last_round,
+            )
             else (side_b, side_a)
         )
+        order[0].shooter.went_first_last_round, order[1].shooter.went_first_last_round = True, False
         for side in order:
             if a.hit_points <= 0 or b.hit_points <= 0:
                 break
