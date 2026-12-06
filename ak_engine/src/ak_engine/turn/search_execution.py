@@ -600,6 +600,7 @@ from ak_engine.turn.encounter import (
     FireArrowShot,
     MeleeSwing,
     MirrorImageIntelligenceTier,
+    MONSTER_OWN_FLIGHT_BASE_CHANCE,
     MONSTER_TEMPERS_THAT_FLEE_BY_THEMSELVES,
     MonsterTalkReply,
     MONSTER_STEAL_GOLD_IF_NO_ITEM,
@@ -2396,6 +2397,7 @@ def _resolve_search_encounter_body(
         temper=MONSTER_RUNTIME_PROFILE[feature.guardian_monster].temper,
         # ...and decides when it runs by itself (monster_wants_to_flee_by_temper()).
         flees_by_temper=MONSTER_RUNTIME_PROFILE[feature.guardian_monster].temper in MONSTER_TEMPERS_THAT_FLEE_BY_THEMSELVES,
+        flight_base_chance=MONSTER_OWN_FLIGHT_BASE_CHANCE[stats.speed],
     )
     # [5.6] / Temper Table: a Cautious or Cowardly character who is not a King "may even refuse your
     # command to encounter a character or monster, depending on how strong the opponent is" (the Table's

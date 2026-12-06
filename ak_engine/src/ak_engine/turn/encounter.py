@@ -3815,6 +3815,14 @@ MONSTER_TEMPERS_THAT_FLEE_BY_THEMSELVES = frozenset({Temper.BRAVE, Temper.CAUTIO
 # [5.6]: getting away from "other characters" is a 50-50 proposition, and "(NOVITA') I personaggi Cauti hanno
 # il 30% in piu' di possibilita' di fuggire" (the Cautious and Cowardly alike).
 MONSTER_FLIGHT_BASE_CHANCE = 0.50
+# AK.OVR's flee routine (0xCEFD) gives 50 + 30 x (the fleeing side's speed - the pursuer's speed) points, a hero
+# having speed "medium": a monster running from a hero therefore gets away 80% of the time if it is fast, 50% if
+# medium, 20% if slow -- the mirror of the [5.6] table for a hero running from the monster.
+MONSTER_OWN_FLIGHT_BASE_CHANCE: "dict[MonsterSpeed, float]" = {
+    MonsterSpeed.FAST: 0.80,
+    MonsterSpeed.MEDIUM: 0.50,
+    MonsterSpeed.SLOW: 0.20,
+}
 MONSTER_FLIGHT_WEAK_TEMPER_BONUS = 0.30
 
 

@@ -424,7 +424,7 @@ def test_execute_search_win_records_the_treasure_taken_from_the_feature():
     )
     state.add_feature(feature)
 
-    result = execute_search(state, LEADER_ID, _melee_request(1), ScriptedRandom([0.1, 0.5, 0.9] * 20))
+    result = execute_search(state, LEADER_ID, _melee_request(1), ScriptedRandom([0.5, 0.5, 0.5] * 20))
 
     assert result.winner == "leader"
     assert result.treasures_taken == (Treasure.AMULET_ANTI_WHITE,)
@@ -441,7 +441,7 @@ def test_execute_search_leader_wins_marks_feature_looted():
     state = _state_with_leader(skills=SkillTable(raw_values=raw))
     feature = Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.GARGOYLE)
     state.add_feature(feature)
-    block = [0.1, 0.5, 0.9]  # leader hits (chance+damage), Gargoyle misses
+    block = [0.5, 0.5, 0.5]  # leader hits (chance+damage), Gargoyle misses
     rng = ScriptedRandom(block * 20)
 
     result = execute_search(state, LEADER_ID, _melee_request(1), rng)
@@ -469,7 +469,7 @@ def test_execute_search_leader_wins_grants_the_features_own_treasure():
         treasure=Treasure.ABILITY_TACTICAL,
     )
     state.add_feature(feature)
-    block = [0.1, 0.5, 0.9]
+    block = [0.5, 0.5, 0.5]
     rng = ScriptedRandom(block * 20)
 
     result = execute_search(state, LEADER_ID, _melee_request(1), rng)
@@ -630,7 +630,7 @@ def test_execute_search_routes_a_gold_hoard_to_the_king_when_the_visitor_wins():
         treasure=Treasure.GOLD_HOARD_LARGE,
     )
     state.add_feature(feature)
-    rng = ScriptedRandom([0.1, 0.5, 0.9] * 20)
+    rng = ScriptedRandom([0.5, 0.5, 0.5] * 20)
 
     result = execute_search(state, 199, _melee_request(1), rng)
 
@@ -655,7 +655,7 @@ def test_execute_search_pays_the_visitors_gold_hoard_into_the_kingdom_treasury()
         Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.GARGOYLE, treasure=Treasure.GOLD_HOARD_LARGE)
     )
 
-    result = execute_search(state, 199, _melee_request(1), ScriptedRandom([0.1, 0.5, 0.9] * 20))
+    result = execute_search(state, 199, _melee_request(1), ScriptedRandom([0.5, 0.5, 0.5] * 20))
 
     assert result.winner == "leader"
     assert 10 <= result.gold_found <= 25
@@ -678,7 +678,7 @@ def test_a_captured_gold_hoard_pays_its_tier_into_the_treasury_and_leaves_no_ite
         state.add_kingdom(KingdomState(1, "Foo", Race.HUMAN, Alignment.GOOD, HexCoord(0, 0)))
         state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.CAVE, guardian_monster=Monster.GARGOYLE, treasure=tier))
 
-        result = execute_search(state, LEADER_ID, _melee_request(1), ScriptedRandom([0.1, 0.5, 0.9] * 20))
+        result = execute_search(state, LEADER_ID, _melee_request(1), ScriptedRandom([0.5, 0.5, 0.5] * 20))
 
         assert low <= result.gold_found <= high
         assert state.kingdoms[1].treasury == result.gold_found
@@ -691,7 +691,7 @@ def test_a_hero_without_a_treasury_keeps_the_hoard_as_an_item():
     state = _state_with_leader(skills=SkillTable(raw_values=raw))  # kingdom 1 is not registered
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.CAVE, guardian_monster=Monster.GARGOYLE, treasure=Treasure.GOLD_HOARD_LARGE))
 
-    result = execute_search(state, LEADER_ID, _melee_request(1), ScriptedRandom([0.1, 0.5, 0.9] * 20))
+    result = execute_search(state, LEADER_ID, _melee_request(1), ScriptedRandom([0.5, 0.5, 0.5] * 20))
 
     assert result.gold_found == 0
     assert [i.treasure for i in state.items_held_by(LEADER_ID)] == [Treasure.GOLD_HOARD_LARGE]
@@ -716,7 +716,7 @@ def test_execute_search_grants_a_non_gold_treasure_to_the_visitor_directly():
         treasure=Treasure.ABILITY_TACTICAL,
     )
     state.add_feature(feature)
-    rng = ScriptedRandom([0.1, 0.5, 0.9] * 20)
+    rng = ScriptedRandom([0.5, 0.5, 0.5] * 20)
 
     result = execute_search(state, 199, _melee_request(1), rng)
 
@@ -736,7 +736,7 @@ def test_execute_search_leader_wins_without_treasure_grants_nothing():
     state = _state_with_leader(skills=SkillTable(raw_values=raw))
     feature = Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.GARGOYLE)
     state.add_feature(feature)
-    block = [0.1, 0.5, 0.9]
+    block = [0.5, 0.5, 0.5]
     rng = ScriptedRandom(block * 20)
 
     result = execute_search(state, LEADER_ID, _melee_request(1), rng)

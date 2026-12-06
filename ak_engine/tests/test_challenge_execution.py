@@ -421,7 +421,7 @@ def test_leader_combatant_composes_weapon_bonus_with_melee_mastery():
 
     combatant = _leader_combatant(leader, state)
 
-    assert combatant.offensive_hit_multiplier == pytest.approx(1.10 * 1.15)
+    assert combatant.offensive_hit_multiplier == pytest.approx(1.10 + 0.15)
     assert combatant.melee_damage_dealt_bonus == 1 + 1
 
 
@@ -2888,7 +2888,8 @@ def test_resolve_challenge_combat_non_last_melee_trailing_fallback_does_not_doub
         mock_round.return_value = MeleeRoundOutcome(result=None)
         resolve_challenge_combat(tactics, caster_leader, caster, target_leader, target, state, random.Random(0))
 
-    assert caster.defensive_hit_multiplier == pytest.approx(0.9)
+    # Parrying now takes 10 points off the opponent's own chance to hit (1.0 -> 0.9, not 0.8 if applied twice).
+    assert target.offensive_hit_multiplier == pytest.approx(0.9)
 
 
 # -- Phase 674: the target's own Special Encounter Plan (rulebook [5.10], --

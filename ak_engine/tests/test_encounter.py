@@ -4588,3 +4588,15 @@ def test_cautious_parrying_and_berserk_intimidation_subtract_points_from_the_att
     apply_temper_melee_setup(hero, berserk, random.Random(0))
     # Intimidation on a Cowardly attacker: 5 x (3 - 0) = 15 points off its 50%.
     assert melee_swing_terms(hero, berserk, 0, 0)["hit_chance_bonus"] == pytest.approx(-0.15)
+
+
+def test_a_monster_runs_away_by_its_own_speed_against_a_hero_of_medium_speed():
+    # AK.OVR flee routine: 50 + 30 x (fleeing side's speed - pursuer's speed): fast 80%, medium 50%, slow 20%.
+    from ak_engine.models.monster import MonsterSpeed
+    from ak_engine.turn.encounter import MONSTER_OWN_FLIGHT_BASE_CHANCE, monster_flight_succeeds
+
+    assert MONSTER_OWN_FLIGHT_BASE_CHANCE == {MonsterSpeed.FAST: 0.80, MonsterSpeed.MEDIUM: 0.50, MonsterSpeed.SLOW: 0.20}
+    slow = Combatant("slow", flight_base_chance=MONSTER_OWN_FLIGHT_BASE_CHANCE[MonsterSpeed.SLOW])
+    fast = Combatant("fast", flight_base_chance=MONSTER_OWN_FLIGHT_BASE_CHANCE[MonsterSpeed.FAST])
+    assert monster_flight_succeeds(slow, ScriptedRandom([0.25])) is False
+    assert monster_flight_succeeds(fast, ScriptedRandom([0.75])) is True

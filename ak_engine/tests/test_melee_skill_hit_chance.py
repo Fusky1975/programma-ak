@@ -18,7 +18,7 @@ from ak_engine.turn.encounter import (
 from _helpers import ScriptedRandom
 
 
-@pytest.mark.parametrize("attacker,defender,bonus", [(3, 2, 0.1), (2, 3, -0.1), (3, 3, 0.0), (5, 0, 0.5), (0, 5, -0.5)])
+@pytest.mark.parametrize("attacker,defender,bonus", [(3, 2, 0.1), (2, 3, -0.1), (3, 3, 0.0), (5, 0, 0.4), (0, 5, -0.4)])
 def test_the_bonus_is_ten_points_per_level_of_difference(attacker, defender, bonus):
     assert melee_skill_hit_bonus(attacker, defender) == pytest.approx(bonus)
 
@@ -62,9 +62,11 @@ def test_a_round_hits_at_sixty_percent_for_the_better_fighter_and_forty_for_the_
     assert _hit_rate(2, 2) == pytest.approx(0.50, abs=0.02)
 
 
-def test_a_level_five_gap_is_a_certain_hit_and_a_certain_miss():
-    assert _hit_rate(5, 0) == 1.0
-    assert _hit_rate(0, 5) == 0.0
+def test_a_gap_beyond_four_levels_adds_nothing_more():
+    # AK.OVR takes Min(4, level) on both sides: the best and the worst odds are 90% and 10%.
+    assert _hit_rate(9, 0) == pytest.approx(0.90, abs=0.02)
+    assert _hit_rate(0, 9) == pytest.approx(0.10, abs=0.02)
+    assert _hit_rate(5, 0) == pytest.approx(_hit_rate(9, 0), abs=0.02)
 
 
 def test_the_reactive_swing_uses_the_adjusted_chance_too():

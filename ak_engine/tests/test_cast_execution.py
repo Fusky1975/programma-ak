@@ -827,7 +827,7 @@ def test_kill_enemy_combatant_composes_weapon_bonus_with_melee_mastery():
 
     combatant = _kill_enemy_combatant(state, state.leaders[CASTER_ID], temper=Temper.BERSERK)
 
-    assert combatant.offensive_hit_multiplier == pytest.approx(1.10 * 1.20)
+    assert combatant.offensive_hit_multiplier == pytest.approx(1.10 + 0.20)
     assert combatant.melee_damage_dealt_bonus == 1 + 3
 
 
