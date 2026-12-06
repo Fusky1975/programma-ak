@@ -190,6 +190,10 @@ from ak_engine.turn.encounter import (
     resolve_fulfill_honored,
     BERSERK_FURY_BONUS_HIT_POINTS_RANGE,
     BERSERK_INTIMIDATION_HIT_CHANCE_REDUCTION,
+    combine_melee_hit_multipliers,
+    melee_skill_damage_bonus,
+    melee_skill_hit_bonus,
+    melee_swing_terms,
     BRAVE_MOMENTUM_HIT_CHANCE_BONUS,
     CAUTIOUS_DODGE_HIT_CHANCE_REDUCTION,
     MELEE_HIT_POINTS_ABILITY_BONUS_RANGE,
@@ -390,8 +394,9 @@ def test_resolve_one_melee_round_more_skilled_attacker_gets_a_damage_bonus():
 
     outcome = resolve_one_melee_round(a, b, rng, round_number=1)
 
-    assert outcome.damage_dealt_to_b == 1 + 5  # base die + the +5 skill-difference bonus
-    assert b.hit_points == 10 - 6
+    # base die + the skill-difference bonus, the levels capped at 4 like AK.OVR's damage routine (Min(4, level))
+    assert outcome.damage_dealt_to_b == 1 + 4
+    assert b.hit_points == 10 - 5
 
 
 def test_resolve_one_melee_round_less_skilled_attacker_gets_no_penalty():
@@ -1058,7 +1063,8 @@ def test_resolve_melee_duel_skip_temper_setup_default_still_applies_setup():
 
     resolve_melee_duel(a, b, rng, max_rounds=1)
 
-    assert a.defensive_hit_multiplier == pytest.approx(0.90)
+    # Parrying: the opponent's chance to hit loses 10 points (AK.OVR adds it to the 50% base, it does not scale it).
+    assert b.offensive_hit_multiplier == pytest.approx(0.90)
 
 
 def test_resolve_melee_duel_skip_temper_setup_true_skips_the_internal_call():
@@ -3612,10 +3618,12 @@ def test_apply_temper_melee_setup_intimidazione_reduces_defense_by_opponent_own_
 
         apply_temper_melee_setup(a, b, random.Random(0))
 
-        # Only the Berserk side's own defense is under test here -- b's
-        # own temper may separately trigger its own unrelated mechanic
-        # (e.g. Cautious's own Schivare), which isn't what this asserts.
-        assert a.defensive_hit_multiplier == pytest.approx(1.0 - expected_reduction)
+        # Intimidation takes points off the *opponent's* chance to hit: 5 x (3 - its temper), as AK.OVR's hit
+        # routine does ("Berserk-defender" term). Only that is asserted -- b's own temper may separately trigger
+        # an unrelated mechanic of its own (e.g. Cautious's Schivare, on a's chance).
+        elan = BRAVE_MOMENTUM_HIT_CHANCE_BONUS if opponent_temper is Temper.BRAVE else 0.0
+        assert b.offensive_hit_multiplier == pytest.approx(1.0 - expected_reduction + elan)
+        assert a.defensive_hit_multiplier == 1.0
 
 
 def test_apply_temper_melee_setup_berserk_vs_berserk_has_no_intimidation():
@@ -3649,8 +3657,9 @@ def test_apply_temper_melee_setup_schivare_reduces_the_opponents_own_chance_to_h
 
     apply_temper_melee_setup(a, b, ScriptedRandom([]))
 
-    assert a.defensive_hit_multiplier == pytest.approx(0.90)
+    assert b.offensive_hit_multiplier == pytest.approx(0.90)  # Parrying: -10 points on the opponent's chance
     assert a.offensive_hit_multiplier == 1.0
+    assert a.defensive_hit_multiplier == 1.0
     assert b.defensive_hit_multiplier == 1.0
 
 
@@ -3672,10 +3681,10 @@ def test_apply_temper_melee_setup_multipliers_compose_independently_for_both_sid
 
     apply_temper_melee_setup(a, b, ScriptedRandom([]))
 
-    assert a.offensive_hit_multiplier == pytest.approx(1.10)
+    assert a.offensive_hit_multiplier == pytest.approx(1.10 - 0.10)  # Elan +10, minus the foe's Parrying -10
     assert a.defensive_hit_multiplier == 1.0
-    assert b.offensive_hit_multiplier == 1.0
-    assert b.defensive_hit_multiplier == pytest.approx(0.90)
+    assert b.offensive_hit_multiplier == pytest.approx(1.0)
+    assert b.defensive_hit_multiplier == 1.0
 
 
 def test_apply_temper_melee_setup_melee_hit_points_ability_adds_bonus_only_to_the_holder():
@@ -3893,9 +3902,8 @@ def test_apply_temper_melee_setup_duellists_medal_applies_symmetrically_when_bot
 
     apply_temper_melee_setup(a, b, ScriptedRandom([]))
 
-    # Each side's own medal boosts itself and weakens the other -- net
-    # multiplier composes both effects on each combatant.
-    expected = (1.0 + MELEE_DUELLISTS_MEDAL_HIT_CHANCE_BONUS) * (1.0 - MELEE_DUELLISTS_MEDAL_HIT_CHANCE_BONUS)
+    # Each side's own medal boosts itself and weakens the other -- the points cancel on each combatant.
+    expected = 1.0 + MELEE_DUELLISTS_MEDAL_HIT_CHANCE_BONUS - MELEE_DUELLISTS_MEDAL_HIT_CHANCE_BONUS
     assert a.offensive_hit_multiplier == pytest.approx(expected)
     assert b.offensive_hit_multiplier == pytest.approx(expected)
     assert a.melee_damage_dealt_bonus == 0
@@ -3956,13 +3964,13 @@ def test_apply_temper_melee_setup_holy_sword_upgrade_survives_composition_with_m
         "Holy Knight",
         hit_points=CHARACTER_HIT_POINTS,
         equipped_weapon=Treasure.WEAPON_1,
-        offensive_hit_multiplier=mastery_multiplier * (1.0 + WEAPON_HIT_BONUS[Treasure.WEAPON_1] / 100),
+        offensive_hit_multiplier=combine_melee_hit_multipliers(mastery_multiplier, 1.0 + WEAPON_HIT_BONUS[Treasure.WEAPON_1] / 100),
     )
     b = Combatant("Undead Foe", hit_points=CHARACTER_HIT_POINTS, is_undead_or_anti_holy=True)
 
     apply_temper_melee_setup(a, b, ScriptedRandom([]))
 
-    assert a.offensive_hit_multiplier == pytest.approx(mastery_multiplier * (1.0 + HOLY_SWORD_HIT_BONUS_VS_UNDEAD / 100))
+    assert a.offensive_hit_multiplier == pytest.approx(combine_melee_hit_multipliers(mastery_multiplier, 1.0 + HOLY_SWORD_HIT_BONUS_VS_UNDEAD / 100))
 
 
 def test_apply_temper_melee_setup_holy_sword_has_no_extra_effect_against_a_living_opponent():
@@ -4536,3 +4544,59 @@ def test_melee_round_lets_the_better_fighter_swing_first():
     outcome = resolve_one_melee_round(a, b, ScriptedRandom([0.99] * 40))
 
     assert outcome.swings[0].attacker == "b"
+
+
+# -- AK.OVR (original code, run in an emulator): the terms of one melee swing --
+
+
+def test_melee_skill_levels_are_capped_at_four_in_hit_chance_and_damage():
+    # AK.OVR's hit (0x40F2) and damage (0x4339) routines take Min(4, level) on both sides.
+    assert melee_skill_hit_bonus(9, 0) == pytest.approx(0.40)
+    assert melee_skill_hit_bonus(5, 4) == 0.0
+    assert melee_skill_hit_bonus(0, 9) == pytest.approx(-0.40)
+    assert melee_skill_damage_bonus(9, 0) == 4
+    assert melee_skill_damage_bonus(6, 5) == 0
+    assert melee_skill_damage_bonus(1, 3) == 0  # the user's floor at 0 (the original subtracts, with 1 as minimum)
+
+
+def test_melee_bonuses_are_added_as_points_then_scaled_by_protection():
+    # AK.OVR: chance = (100 - protection%) x (50 + 10 x skill diff + Elan + Mastery + weapon - Parrying ...) / 100.
+    # A Brave hero (Elan +10) with Melee Mastery (+10) and Excalibur (+25) against a Cautious foe (Parrying -10)
+    # that is invisible (protection 50%): 50 + 10 + 10 + 25 - 10 = 85 points, halved -> 42.5%.
+    a = Combatant(
+        "Hero",
+        temper=Temper.BRAVE,
+        offensive_hit_multiplier=combine_melee_hit_multipliers(1.10, 1.25),
+    )
+    b = Combatant("Foe", temper=Temper.CAUTIOUS, defensive_hit_multiplier=0.5)
+    apply_temper_melee_setup(a, b, ScriptedRandom([]))
+
+    terms = melee_swing_terms(a, b, 0, 0)
+
+    assert terms["hit_chance_bonus"] == pytest.approx(0.10 + 0.25 + 0.10 - 0.10)
+    assert terms["hit_chance_multiplier"] == 0.5
+    assert (MELEE_HIT_CHANCE + terms["skill_hit_bonus"] + terms["hit_chance_bonus"]) * terms[
+        "hit_chance_multiplier"
+    ] == pytest.approx(0.425)
+    # b's own swing is not touched by a's Elan; a is not Cautious, so b has no Parrying to suffer either.
+    assert melee_swing_terms(b, a, 0, 0)["hit_chance_bonus"] == pytest.approx(0.0)
+
+
+def test_cautious_parrying_and_berserk_intimidation_subtract_points_from_the_attackers_chance():
+    hero = Combatant("Hero", temper=Temper.COWARDLY)
+    berserk = Combatant("Berserker", temper=Temper.BERSERK)
+    apply_temper_melee_setup(hero, berserk, random.Random(0))
+    # Intimidation on a Cowardly attacker: 5 x (3 - 0) = 15 points off its 50%.
+    assert melee_swing_terms(hero, berserk, 0, 0)["hit_chance_bonus"] == pytest.approx(-0.15)
+
+
+def test_a_monster_runs_away_by_its_own_speed_against_a_hero_of_medium_speed():
+    # AK.OVR flee routine: 50 + 30 x (fleeing side's speed - pursuer's speed): fast 80%, medium 50%, slow 20%.
+    from ak_engine.models.monster import MonsterSpeed
+    from ak_engine.turn.encounter import MONSTER_OWN_FLIGHT_BASE_CHANCE, monster_flight_succeeds
+
+    assert MONSTER_OWN_FLIGHT_BASE_CHANCE == {MonsterSpeed.FAST: 0.80, MonsterSpeed.MEDIUM: 0.50, MonsterSpeed.SLOW: 0.20}
+    slow = Combatant("slow", flight_base_chance=MONSTER_OWN_FLIGHT_BASE_CHANCE[MonsterSpeed.SLOW])
+    fast = Combatant("fast", flight_base_chance=MONSTER_OWN_FLIGHT_BASE_CHANCE[MonsterSpeed.FAST])
+    assert monster_flight_succeeds(slow, ScriptedRandom([0.25])) is False
+    assert monster_flight_succeeds(fast, ScriptedRandom([0.75])) is True

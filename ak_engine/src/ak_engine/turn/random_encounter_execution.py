@@ -109,6 +109,7 @@ from ak_engine.turn.discovery_effects import (
 from ak_engine.turn.encounter import (
     CHARACTER_HIT_POINTS,
     FIRE_ARROW_DAMAGE_RANGE,
+    MONSTER_OWN_FLIGHT_BASE_CHANCE,
     MONSTER_TEMPERS_THAT_FLEE_BY_THEMSELVES,
     Combatant,
     FireArrowShot,
@@ -117,6 +118,7 @@ from ak_engine.turn.encounter import (
     bow_of_elven_kings_archery_damage_bonus,
     bow_of_elven_kings_archery_hit_multiplier,
     melee_mastery_damage_bonus,
+    combine_melee_hit_multipliers,
     melee_mastery_offensive_hit_multiplier,
     weapon_defensive_hit_multiplier,
     weapon_grants_auto_invisibility,
@@ -169,6 +171,7 @@ def monster_combatant(monster: Monster, rng: random.Random) -> Combatant:
         is_undead_or_anti_holy=monster in (HAND_OF_DEATH_ANTI_HOLY_MONSTERS | SPIRITWRACK_UNDEAD_MONSTERS),
         is_humanoid=monster in HUMANOID_MONSTERS,
         temper=MONSTER_RUNTIME_PROFILE[monster].temper,  # Furia/Intimidazione, Slancio, Schivare
+        flight_base_chance=MONSTER_OWN_FLIGHT_BASE_CHANCE[stats.speed],
     )
 
 
@@ -275,7 +278,9 @@ def _leader_combatant(leader: LeaderState, state: GameState) -> Combatant:
         damage_reduction=damage_reduction,
         has_melee_hit_points_ability=has_melee_hit_points_ability,
         offensive_hit_multiplier=(
-            melee_mastery_offensive_hit_multiplier(leader.advanced_abilities) * weapon_offensive_hit_multiplier(weapon)
+            combine_melee_hit_multipliers(
+                melee_mastery_offensive_hit_multiplier(leader.advanced_abilities), weapon_offensive_hit_multiplier(weapon)
+            )
         ),
         melee_damage_dealt_bonus=(
             melee_mastery_damage_bonus(leader.advanced_abilities) + weapon_melee_damage_bonus(weapon)

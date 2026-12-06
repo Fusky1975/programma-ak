@@ -344,9 +344,9 @@ from ak_engine.turn.encounter import (
     bow_of_elven_kings_archery_damage_bonus,
     bow_of_elven_kings_archery_hit_multiplier,
     control_undead_anti_holy_resist_chance,
-    effective_melee_skill,
-    melee_skill_hit_bonus,
+    melee_swing_terms,
     melee_mastery_damage_bonus,
+    combine_melee_hit_multipliers,
     melee_mastery_offensive_hit_multiplier,
     weapon_melee_damage_bonus,
     weapon_offensive_hit_multiplier,
@@ -804,7 +804,9 @@ def _leader_combatant(
         damage_reduction=damage_reduction,
         has_melee_hit_points_ability=has_melee_hit_points_ability,
         offensive_hit_multiplier=(
-            melee_mastery_offensive_hit_multiplier(leader.advanced_abilities) * weapon_offensive_hit_multiplier(weapon)
+            combine_melee_hit_multipliers(
+                melee_mastery_offensive_hit_multiplier(leader.advanced_abilities), weapon_offensive_hit_multiplier(weapon)
+            )
         ),
         melee_damage_dealt_bonus=(
             melee_mastery_damage_bonus(leader.advanced_abilities) + weapon_melee_damage_bonus(weapon)
@@ -1615,9 +1617,7 @@ def _consume_bonus_attacks(
         raw_damage = roll_melee_attack(
             rng,
             damage_range=attacker.melee_damage_range,
-            hit_chance_multiplier=defender.defensive_hit_multiplier,
-            skill_difference_bonus=max(0, effective_melee_skill(attacker) - effective_melee_skill(defender)),
-            skill_hit_bonus=melee_skill_hit_bonus(effective_melee_skill(attacker), effective_melee_skill(defender)),
+            **melee_swing_terms(attacker, defender),
         )
         damage = max(0, raw_damage - attacker.melee_damage_dealt_reduction)
         if melee_swings is not None:
