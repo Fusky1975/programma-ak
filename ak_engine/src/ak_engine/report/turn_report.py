@@ -17120,7 +17120,12 @@ def _special_abilities_lines(leader: LeaderState, offices: list[Office]) -> list
 
 
 def describe_characters_report(
-    state: GameState, kingdom_id: int, *, pascal_layout: bool = False, numbered_with_hash: bool = False
+    state: GameState,
+    kingdom_id: int,
+    *,
+    pascal_layout: bool = False,
+    numbered_with_hash: bool = False,
+    turn_zero: bool = False,
 ) -> list[str]:
     """Assembles the "CHARACTERS" section (Phase 221) -- a deliberately
     much narrower slice of `REPORTS.PAS Rep_Leaders`, one of the largest
@@ -17358,7 +17363,9 @@ def describe_characters_report(
     # Computed *before* the "None at present" check: the real `none`
     # flag is shared across all three impulses, not just impulse 1 --
     # an empty impulse 1 must not skip real impulse 2/3 content.
-    priest = _resolve_viewer_priest(state, kingdom_id)
+    # `state.turn_number` already reads 1 in a freshly created game (it is
+    # never 0 there), so the webapp's Turn-0 report says so with `turn_zero`.
+    priest = None if turn_zero else _resolve_viewer_priest(state, kingdom_id)
     impulse2 = _impulse2_candidates(state, kingdom_id, state.turn_number)
     impulse3 = _impulse3_candidates(state, kingdom_id, priest, state.turn_number)
 
@@ -22908,7 +22915,11 @@ def compose_letter_report(
         lines.extend(describe_map_report(state, kingdom_id))
 
     characters_lines = describe_characters_report(
-        state, kingdom_id, pascal_layout=pascal_layout, numbered_with_hash=include_home_province_narrative
+        state,
+        kingdom_id,
+        pascal_layout=pascal_layout,
+        numbered_with_hash=include_home_province_narrative,
+        turn_zero=include_home_province_narrative,
     )
     if characters_lines:
         _emit_section(characters_lines[0], characters_lines[1:])

@@ -98,3 +98,24 @@ def test_turn_zero_report_includes_the_home_province_neighbor_paragraph():
     lines = turn_zero_report(state, 1)
 
     assert any("The province of Edited Capital belongs to your Majesty." in line for line in lines)
+
+
+def test_turn_zero_report_never_shows_the_priest_rod():
+    # A freshly created game reads turn_number == 1 (never 0) and the
+    # Priest title is already computable, so the Rod used to leak into the
+    # Turn-0 CHARACTERS section ("...the Rod senses ...") for foreign Kings
+    # near the reader's Priest. No title has been awarded yet at Turn 0.
+    state = GameState()
+    setup = ((1, Race.HUMAN), (2, Race.ELVEN), (3, Race.ORCISH))
+    for kingdom_id, race in setup:
+        state.add_kingdom(KingdomState(kingdom_id, f"K{kingdom_id}", race, Alignment.NEUTRAL, HexCoord(0, 0)))
+        state.add_leader(
+            LeaderState(kingdom_id, kingdom_id=kingdom_id, name=f"K{kingdom_id}", location=HexCoord(0, 0), is_king=True, race=race)
+        )
+    kings = [KingSetup(leader_id=i, race=r, home_coord=None) for i, r in setup]
+    generate_new_game(PascalRandom(51), state, kings, width=18, height=9)
+    for kingdom_id in (2, 3):
+        state.leaders[kingdom_id].alignment = Alignment.EVIL
+    assert state.turn_number == 1
+
+    assert "Rod senses" not in "\n".join(turn_zero_report(state, 1))
