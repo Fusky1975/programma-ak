@@ -636,10 +636,12 @@ from ak_engine.turn.encounter import (
     weapon_grants_auto_invisibility,
     resolve_hand_of_death_channel,
     resolve_illusory_hero_duel,
+    lava_pool_leader_speed,
     resolve_lava_pool_escape,
     resolve_melee_duel,
     resolve_mirror_image_duel,
     resolve_one_melee_round,
+    kill_enemy_retaliator_hit_points,
     resolve_personal_combat_spell_cast,
     resolve_reactive_melee_swing,
     resolve_spell_disruption,
@@ -3005,6 +3007,8 @@ def _resolve_search_encounter_body(
             # `target`, temporarily overriding/restoring its own
             # `.temper` instead of `replace()`-ing a throwaway copy.
             original_temper = target.temper
+            if original_temper is not Temper.BERSERK:  # AK.OVR 0x7CC0: +25% hit points, rounded half up
+                target.hit_points = kill_enemy_retaliator_hit_points(target.hit_points)
             target.temper = Temper.BERSERK
             duel_result = resolve_melee_duel(target, caster, rng, skip_temper_setup=melee_setup_done)
             target.temper = original_temper
@@ -3534,7 +3538,7 @@ def _resolve_search_encounter_body(
                 # CHARACTERS is a 50-50 proposition" -- a character
                 # target defaults to MEDIUM, the same tier the rulebook's
                 # own Flee text already groups characters into.
-                target_speed = MonsterSpeed.MEDIUM
+                target_speed = lava_pool_leader_speed(AdvancedAbility.MELEE_EVASION in leader.advanced_abilities)
             if resolve_lava_pool_escape(target_speed, rng):
                 return None  # escaped
             # LAVA_POOL_KILLS_INSTANTLY -- a failed escape is a full kill.

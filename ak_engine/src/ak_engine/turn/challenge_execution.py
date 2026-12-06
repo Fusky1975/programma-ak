@@ -368,10 +368,12 @@ from ak_engine.turn.encounter import (
     resolve_gate_demon_refusal,
     resolve_hand_of_death_channel,
     resolve_illusory_hero_duel,
+    lava_pool_leader_speed,
     resolve_lava_pool_escape,
     resolve_melee_duel,
     resolve_mirror_image_duel,
     resolve_one_melee_round,
+    kill_enemy_retaliator_hit_points,
     resolve_personal_combat_spell_cast,
     resolve_reactive_melee_swing,
     resolve_spell_disruption,
@@ -1184,6 +1186,8 @@ def _resolve_personal_combat_cast_inner(
         # only for this one call, then restored (the rule's own "per
         # l'occasione" wording -- not a permanent Temper change).
         original_temper = target.temper
+        if original_temper is not Temper.BERSERK:  # AK.OVR 0x7CC0: +25% hit points, rounded half up
+            target.hit_points = kill_enemy_retaliator_hit_points(target.hit_points)
         target.temper = Temper.BERSERK
         skip_setup = melee_setup_done[0] if melee_setup_done is not None else True
         duel_result = resolve_melee_duel(target, caster, rng, skip_temper_setup=skip_setup)
@@ -1566,7 +1570,7 @@ def _resolve_personal_combat_cast_inner(
         return None
 
     if spell is Spell.LAVA_POOL:
-        target_speed = MonsterSpeed.MEDIUM
+        target_speed = lava_pool_leader_speed(AdvancedAbility.MELEE_EVASION in target_leader.advanced_abilities)
         if resolve_lava_pool_escape(target_speed, rng):
             return None
         return "a"

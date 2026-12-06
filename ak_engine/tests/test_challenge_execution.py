@@ -1091,6 +1091,33 @@ def test_resolve_personal_combat_cast_kill_enemy_failed_roll_berserk_retaliation
     assert outcome == "b"
 
 
+def test_resolve_personal_combat_cast_kill_enemy_retaliator_gets_25_percent_more_hit_points_unless_already_berserk():
+    # AK.OVR 0x7CC0 (emulated): a victim that is not Berserk gains 25% hit points (rounded half up) when it
+    # turns on its caster; a victim that is already Berserk keeps its hit points.
+    for original_temper, expected in ((Temper.CAUTIOUS, 25), (Temper.BERSERK, 20)):
+        state = _base_state()
+        caster_leader = LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.NECROMANCY, 0, 9))
+        target_leader = LeaderState(2, kingdom_id=2, name="B", location=FIELD)
+        state.add_leader(caster_leader)
+        state.add_leader(target_leader)
+        caster = _leader_combatant(caster_leader, state)
+        target = _leader_combatant(target_leader, state)
+        target.temper = original_temper
+        target.hit_points = 20
+        observed = []
+
+        def _record(a, b, rng, **kwargs):
+            observed.append(a.hit_points)
+            return EncounterCombatResult(winner="b", rounds=1)
+
+        with patch("ak_engine.turn.challenge_execution.resolve_melee_duel", side_effect=_record):
+            _resolve_personal_combat_cast(
+                caster, caster_leader, target, target_leader, SearchTactic(Maneuver.CAST, Spell.KILL_ENEMY.value), state,
+                ScriptedRandom([0.99]), is_first_tactic=True, cast_slots_used={}, cast_spells_attempted=set(),
+            )
+        assert observed == [expected]
+
+
 def test_resolve_personal_combat_cast_kill_enemy_failed_roll_berserk_retaliation_the_caster_survives():
     state = _base_state()
     caster_leader = LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.NECROMANCY, 0, 9))
@@ -5737,6 +5764,24 @@ def test_a_lava_pool_cast_records_whether_the_victim_was_swallowed():
 
         assert result.cast_events[0].spell is Spell.LAVA_POOL
         assert result.cast_events[0].outcome == outcome
+
+
+def test_a_lava_pool_victim_with_melee_evasion_dodges_at_the_fast_tier():
+    # AK.OVR 0x7F3B: escape = 30% x (speed - 1), a hero's speed being 2 + Melee Evasion slots.
+    for evasion, tier in ((False, MonsterSpeed.MEDIUM), (True, MonsterSpeed.FAST)):
+        state = _base_state()
+        state.add_leader(LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.ELEMENTAL, 5, 9)))
+        abilities = {AdvancedAbility.MELEE_EVASION} if evasion else set()
+        state.add_leader(LeaderState(2, kingdom_id=2, name="B", location=FIELD, advanced_abilities=abilities))
+        request = _cast_request(2, Spell.LAVA_POOL, Maneuver.MELEE)
+
+        with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
+            "ak_engine.turn.challenge_execution.resolve_lava_pool_escape", return_value=True
+        ) as mock_escape, patch("ak_engine.turn.challenge_execution.resolve_melee_duel") as mock_melee:
+            mock_melee.return_value = EncounterCombatResult(winner="a", rounds=1)
+            execute_challenge(state, 1, request, rng=ScriptedRandom([0.5, 0.5, 0.5]))
+
+        assert mock_escape.call_args[0][0] is tier
 
 
 def test_a_victim_of_a_lava_pool_melts_instead_of_being_pierced():
