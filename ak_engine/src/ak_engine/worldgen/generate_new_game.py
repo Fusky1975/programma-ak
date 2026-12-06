@@ -372,7 +372,6 @@ from ak_engine.models.feature import Feature
 from ak_engine.models.game_state import ArmyState, GameState, LeaderState, ProvinceState, record_newly_known_column
 from ak_engine.models.hero_roster import (
     LEADER_COUNT_BY_GAME_VERSION,
-    RESERVED_ROSTER_HERO_NAME,
     STANDARD_HERO_ROSTER,
     default_hero_sex,
 )
@@ -382,7 +381,6 @@ from ak_engine.models.monster import roll_monster_alignment
 from ak_engine.models.race import Race
 from ak_engine.models.temper import Temper
 from ak_engine.models.treasure import Treasure
-from ak_engine.models.valhalla import VALHALLA_HERO_BY_NAME
 from ak_engine.turn.move_execution import reveal_adjacent_provinces
 from ak_engine.turn.movement import MapBounds
 from ak_engine.turn.rename_province import assign_province_name
@@ -766,10 +764,9 @@ def generate_new_game(
         leader_count = _leader_count_covering_every_lord(
             king_count, sum(1 for coord in humanoid_coords if coord not in king_home_set)
         )
-    reserved_roster_id = leader_count - 1
     hero_pool: dict[int, tuple[Alignment, SkillTable, Temper]] = {}
     for hero_id in range(leader_count):
-        if hero_id in king_leader_ids or hero_id == reserved_roster_id:
+        if hero_id in king_leader_ids:
             continue
         alignment = roll_alignment(rng)
         # Phase 982: roll_temper()'s own docstring explains why this
@@ -930,37 +927,8 @@ def generate_new_game(
             )
         )
 
-    # Phase 979 addendum: the reserved last roster id, closed for the two
-    # leader_count tiers with a confirmed real name behind them
-    # (models/hero_roster.py RESERVED_ROSTER_HERO_NAME's own docstring --
-    # "Kitralus"/"Kelderek", both independently confirmed real-world
-    # names that resolve to a full, real Valhalla stat block). Its own
-    # "attached separately to a Home" placement rule is still too
-    # ambiguous to know *which* Home, so this reuses the same mercenary-
-    # coordinate draw as every other non-Home independent leader above,
-    # rather than inventing a Home-attachment rule with even less
-    # evidence behind it. Any leader_count without a confirmed name here
-    # (e.g. the 175-slot Arcanes_V tier) still leaves this id
-    # unmaterialized, unchanged from before.
-    reserved_hero_name = RESERVED_ROSTER_HERO_NAME.get(leader_count)
-    if reserved_hero_name is not None:
-        valhalla_hero = VALHALLA_HERO_BY_NAME[reserved_hero_name]
-        coord = draw_mercenary_relocation_coordinate(rng, width, height, is_sea, is_king_owned)
-        game_state.add_leader(
-            LeaderState(
-                leader_id=reserved_roster_id,
-                kingdom_id=None,
-                name=valhalla_hero.name,
-                sex=default_hero_sex(reserved_roster_id),
-                location=coord,
-                skills=valhalla_hero.skills,
-                birth_x=coord.x,
-                birth_y=coord.y,
-                alignment=valhalla_hero.true_alignment,
-                temper=valhalla_hero.temper,
-                race=valhalla_hero.race,
-            )
-        )
+    # The last roster id is an ordinary independent hero like every other one (user ruling 2026-12-06): it is rolled
+    # in the hero pool above and placed by the mercenary loop, never taken from the Valhalla visitors' roster.
 
     for coord, terrain in grid.items():
         race = race_grid[coord]

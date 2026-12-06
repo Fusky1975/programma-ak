@@ -8719,3 +8719,25 @@ def test_a_flight_keeps_what_was_done_before_it_in_the_report():
             assert "fled" in text
             return
     raise AssertionError("no flight found")
+
+
+def test_a_monster_never_plans_a_spell_it_has_no_talent_for():
+    from ak_engine.models.monster import MONSTER_MAGIC_ABILITIES
+    from ak_engine.models.monster_encounter_plan import _SPELL_SCHOOL, MONSTER_ENCOUNTER_PLANS, roll_monster_encounter_plan
+
+    for monster in MONSTER_ENCOUNTER_PLANS:
+        abilities = MONSTER_MAGIC_ABILITIES.get(monster, {})
+        for seed in range(40):
+            for undead in (False, True):
+                for tactic in roll_monster_encounter_plan(monster, random.Random(seed), attacker_is_undead=undead) or ():
+                    if tactic.maneuver is Maneuver.CAST:
+                        school = _SPELL_SCHOOL.get(Spell(tactic.sub_object))
+                        assert school is None or abilities.get(school, 0) >= 1, (monster, tactic)
+
+
+def test_the_spectre_with_elemental_1_opens_with_a_fireball_then_melee():
+    from ak_engine.models.monster_encounter_plan import roll_monster_encounter_plan
+
+    plan = roll_monster_encounter_plan(Monster.SPECTRE, random.Random(1))
+
+    assert [(t.maneuver, t.sub_object) for t in plan] == [(Maneuver.CAST, int(Spell.FIREBALL)), (Maneuver.MELEE, None)]
