@@ -3889,6 +3889,26 @@ MONSTER_OWN_FLIGHT_BASE_CHANCE: "dict[MonsterSpeed, float]" = {
     MonsterSpeed.SLOW: 0.50,
 }
 MONSTER_FLIGHT_WEAK_TEMPER_BONUS = 0.30
+# A character's speed in that formula is 2 + his Melee Evasion slots (AK.OVR 0x4CAC), so the Melee Evasion of the
+# *hero* moves a flight by the same 30 points either way: it makes his own run from a monster easier, and a monster's
+# run from him harder (``hero_flight_base_chance`` / ``monster_flight_base_chance_from``).
+MELEE_EVASION_FLIGHT_SHIFT = 0.30
+
+
+def hero_flight_base_chance(monster_speed: MonsterSpeed, hero_has_melee_evasion: bool) -> float:
+    """The base chance of a hero running by himself from a monster of ``monster_speed``: the [5.6] 20/50/80% table
+    after April 1996 (50/80/100%), plus the 30 points of a Melee Evasion."""
+
+    base = {MonsterSpeed.FAST: 0.50, MonsterSpeed.MEDIUM: 0.80, MonsterSpeed.SLOW: 1.00}[monster_speed]
+    return min(1.0, base + (MELEE_EVASION_FLIGHT_SHIFT if hero_has_melee_evasion else 0.0))
+
+
+def monster_flight_base_chance_from(monster_speed: MonsterSpeed, hero_has_melee_evasion: bool) -> float:
+    """The base chance of a monster of ``monster_speed`` running by itself from a hero: ``MONSTER_OWN_FLIGHT_BASE_CHANCE``
+    less the 30 points of the hero's Melee Evasion (never below 0)."""
+
+    base = MONSTER_OWN_FLIGHT_BASE_CHANCE[monster_speed]
+    return max(0.0, base - (MELEE_EVASION_FLIGHT_SHIFT if hero_has_melee_evasion else 0.0))
 
 
 def monster_flight_succeeds(own: "Combatant", rng: random.Random) -> bool:

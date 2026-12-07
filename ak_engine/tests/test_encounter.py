@@ -128,6 +128,8 @@ from ak_engine.turn.encounter import (
     AUGUR_COMBAT_FLEE_THRESHOLD,
     augur_combat_archery_value,
     spell_damage_after_armor,
+    hero_flight_base_chance,
+    monster_flight_base_chance_from,
     augur_combat_average_damage,
     augur_combat_damage_per_round,
     augur_combat_flee_threshold,
@@ -2173,6 +2175,18 @@ def test_augur_combat_win_estimate_is_a_square_law_of_the_two_average_damages():
     assert augur_combat_win_estimate(a, b) == pytest.approx(0.7677543186182447)
     assert augur_combat_win_estimate(b, a) == pytest.approx(1 - 0.7677543186182447)
     assert augur_combat_win_estimate(Combatant("X"), Combatant("Y")) == pytest.approx(0.5)
+
+
+def test_a_heros_melee_evasion_moves_a_flight_thirty_points_either_way():
+    # AK.OVR 0x4CAC / 0xCEFD: a character's speed is 2 + his Melee Evasion slots and the formula takes the difference.
+    assert [hero_flight_base_chance(speed, False) for speed in (MonsterSpeed.FAST, MonsterSpeed.MEDIUM, MonsterSpeed.SLOW)] == [0.5, 0.8, 1.0]
+    assert [hero_flight_base_chance(speed, True) for speed in (MonsterSpeed.FAST, MonsterSpeed.MEDIUM, MonsterSpeed.SLOW)] == [
+        pytest.approx(0.8), 1.0, 1.0
+    ]
+    assert [monster_flight_base_chance_from(speed, False) for speed in (MonsterSpeed.FAST, MonsterSpeed.MEDIUM, MonsterSpeed.SLOW)] == [1.0, 0.8, 0.5]
+    assert [monster_flight_base_chance_from(speed, True) for speed in (MonsterSpeed.FAST, MonsterSpeed.MEDIUM, MonsterSpeed.SLOW)] == [
+        pytest.approx(0.7), pytest.approx(0.5), pytest.approx(0.2)
+    ]
 
 
 def test_spell_damage_after_armor_takes_one_point_off_damage_of_two_or_more():

@@ -602,7 +602,8 @@ from ak_engine.turn.encounter import (
     FireArrowShot,
     MeleeSwing,
     MirrorImageIntelligenceTier,
-    MONSTER_OWN_FLIGHT_BASE_CHANCE,
+    hero_flight_base_chance,
+    monster_flight_base_chance_from,
     initiative_tiebreak,
     MONSTER_TEMPERS_THAT_FLEE_BY_THEMSELVES,
     MonsterTalkReply,
@@ -2399,7 +2400,9 @@ def _resolve_search_encounter_body(
     # get away from this monster's speed. Berserk never runs.
     if leader.temper in MONSTER_TEMPERS_THAT_FLEE_BY_THEMSELVES:
         leader_combatant.flees_by_temper = True
-        leader_combatant.flight_base_chance = FLEE_CHANCE[stats.speed]
+        leader_combatant.flight_base_chance = hero_flight_base_chance(
+            stats.speed, AdvancedAbility.MELEE_EVASION in leader.advanced_abilities
+        )
     monster_combatant = Combatant(
         name=MONSTER_NAMES.get(feature.guardian_monster, "guardian"),
         hit_points=rng.randint(*stats.hit_points_range),
@@ -2415,7 +2418,9 @@ def _resolve_search_encounter_body(
         temper=MONSTER_RUNTIME_PROFILE[feature.guardian_monster].temper,
         # ...and decides when it runs by itself (monster_wants_to_flee_by_temper()).
         flees_by_temper=MONSTER_RUNTIME_PROFILE[feature.guardian_monster].temper in MONSTER_TEMPERS_THAT_FLEE_BY_THEMSELVES,
-        flight_base_chance=MONSTER_OWN_FLIGHT_BASE_CHANCE[stats.speed],
+        flight_base_chance=monster_flight_base_chance_from(
+            stats.speed, AdvancedAbility.MELEE_EVASION in leader.advanced_abilities
+        ),
     )
     # [5.6] / Temper Table: a Cautious or Cowardly character who is not a King "may even refuse your
     # command to encounter a character or monster, depending on how strong the opponent is" (the Table's
