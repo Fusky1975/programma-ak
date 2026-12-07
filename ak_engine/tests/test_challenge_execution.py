@@ -23,6 +23,7 @@ from ak_engine.turn.challenge_execution import (
     FLEE_CHANCE,
     INVISIBILITY_FLEE_CHANCE_BONUS,
     MELEE_EVASION_FLEE_CHANCE_BONUS,
+    ALLIED_FLEE_CHANCE_PENALTY,
     WEAK_TEMPER_FLEE_CHANCE_BONUS,
     ChallengeCombatOutcome,
     ChallengeExecutionResult,
@@ -33,6 +34,7 @@ from ak_engine.turn.challenge_execution import (
     _apply_treasury_raid,
     _close_to,
     _leader_combatant,
+    _leaders_are_allied,
     _resolve_cast_disruption,
     _resolve_personal_combat_cast,
     _augur_estimate_for_cast,
@@ -2741,6 +2743,44 @@ def test_effective_flee_chance_melee_evasion_adds_its_own_bonus_independently():
 
 def test_effective_flee_chance_bonuses_stack_and_clamp_at_certainty():
     assert effective_flee_chance(0.80, temper=Temper.CAUTIOUS, is_invisible=True) == 1.0
+
+
+def test_effective_flee_chance_from_an_ally_is_thirty_points_lower():
+    # AK.OVR 0xCEFD: 50 + 30 x (speed - chaser's speed - ally + ...).
+    assert ALLIED_FLEE_CHANCE_PENALTY == 0.30
+    assert effective_flee_chance(0.80, temper=None, is_invisible=False, allied_with_opponent=True) == pytest.approx(0.50)
+    assert effective_flee_chance(0.20, temper=None, is_invisible=False, allied_with_opponent=True) == pytest.approx(0.0)
+    # it cancels a bonus instead of going below it: Cowardly +30, ally -30
+    assert effective_flee_chance(
+        0.50, temper=Temper.COWARDLY, is_invisible=False, allied_with_opponent=True
+    ) == pytest.approx(0.50)
+
+
+def test_flee_tactic_from_an_allied_leader_uses_the_lower_chance():
+    state, caster_leader, caster, target_leader, target = _combatants()
+    tactics = [SearchTactic(Maneuver.FLEE)]
+
+    free = resolve_challenge_combat(tactics, caster_leader, caster, target_leader, target, state, ScriptedRandom([0.6]))
+    assert free.fled is True  # 80%: 0.6 gets away
+
+    state.allied_kingdoms.add(frozenset({caster_leader.kingdom_id, target_leader.kingdom_id}))
+    with patch("ak_engine.turn.challenge_execution.resolve_melee_duel") as mock_melee:
+        mock_melee.return_value = EncounterCombatResult(winner="a", rounds=1)
+        allied = resolve_challenge_combat(
+            tactics, caster_leader, caster, target_leader, target, state, ScriptedRandom([0.6])
+        )
+    assert allied.fled is False  # from an ally only 50%
+
+
+def test_leaders_of_the_same_kingdom_and_independents():
+    state = _base_state()
+    first = LeaderState(1, kingdom_id=1, name="A", location=FIELD)
+    same = LeaderState(2, kingdom_id=1, name="B", location=FIELD)
+    independent = LeaderState(3, kingdom_id=None, name="C", location=FIELD)
+    assert _leaders_are_allied(state, first, same)
+    assert not _leaders_are_allied(state, first, independent)
+    assert not _leaders_are_allied(state, independent, independent)
+    assert not _leaders_are_allied(state, first, None)
 
 
 def test_effective_flee_chance_air_elemental_familiar_guarantees_success():

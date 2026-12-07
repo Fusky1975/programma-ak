@@ -12092,6 +12092,12 @@ complete (Phases 209-211).
     from `defensive_hit_multiplier`'s own value (fragile once more than
     one multiplier composes), read by this phase's own flee-chance
     helper. Default `False` leaves every pre-Phase-286 caller unaffected.
+  - **Added from AK.OVR** (0xCEFD with the relation routine 0x1B21, run in an emulator): a
+    character running from another character of the *same Kingdom or of an allied Kingdom*
+    has 30 points less (`challenge_execution.py ALLIED_FLEE_CHANCE_PENALTY`,
+    `effective_flee_chance(..., allied_with_opponent=...)`, `_leaders_are_allied()`); an
+    independent character is nobody's ally. Applied to the Flee tactic and to Augur Combat's
+    flee in Challenge (hero against hero); Search flees from monsters, which are never allies.
   - `turn/search_execution.py`: new `WEAK_TEMPER_FLEE_CHANCE_BONUS = 0.30`
     (`Temper.CAUTIOUS`/`Temper.COWARDLY`) and `INVISIBILITY_FLEE_CHANCE_
     BONUS = 0.30` constants, and a new `effective_flee_chance(base_chance,
