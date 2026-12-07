@@ -6957,6 +6957,19 @@ def resolve_refusal_to_meet(
     return chance > 0.0 and rng.random() < chance
 
 
+def meeting_refusal_by_estimate(temper: "Temper | None", win_estimate: float, rng: random.Random) -> bool:
+    """AK.OVR's refusal to go into a combat (0xEBB2..0xED05, checked with the emulator against the original's fights):
+    a non-King Cowardly character refuses when a draw ``U`` in [0, 1) is above his estimated chance of winning ``E``
+    (``augur_combat_win_estimate()``), a Cautious one when it is above ``(E + 1) / 2``; a Brave or Berserk one never
+    does. One draw is made, only for the two Tempers that can refuse."""
+
+    if temper is Temper.COWARDLY:
+        return rng.random() > win_estimate
+    if temper is Temper.CAUTIOUS:
+        return rng.random() > (win_estimate + 1.0) / 2.0
+    return False
+
+
 def loot_defeated_leader(state: GameState, *, winner_id: int, loser_id: int) -> list[ItemInstance]:
     """[5.9] "Victory and Death": "looting a vanquished foe's treasure, magic
     items changing hands" -- transfers every item ``loser_id`` owned to

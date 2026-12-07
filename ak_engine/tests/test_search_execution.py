@@ -1297,7 +1297,7 @@ def test_execute_search_flee_tactic_cowardly_temper_gets_the_same_bonus_as_cauti
     )
 
     # (This is about the Flee bonus, not the refusal to face the guardian -- patched out.)
-    with patch("ak_engine.turn.search_execution.resolve_refusal_to_meet", return_value=False):
+    with patch("ak_engine.turn.search_execution.meeting_refusal_by_estimate", return_value=False):
         result = execute_search(state, LEADER_ID, request, ScriptedRandom([0.35] * 20))
 
     assert result.fled is True
@@ -4277,7 +4277,7 @@ def test_execute_search_cast_augur_combat_not_first_tactic_flee_succeeds():
     with patch("ak_engine.turn.search_execution.augur_combat_win_estimate", return_value=0.0), patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
         "ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=()
     ), patch("ak_engine.turn.search_execution.resolve_melee_duel") as mock_melee, patch(
-        "ak_engine.turn.search_execution.resolve_refusal_to_meet", return_value=False
+        "ak_engine.turn.search_execution.meeting_refusal_by_estimate", return_value=False
     ):
         result = execute_search(state, LEADER_ID, request, ScriptedRandom([0.01] * 20))
 
@@ -4343,7 +4343,7 @@ def test_execute_search_cast_augur_combat_high_estimate_never_shirks():
     with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
         "ak_engine.turn.search_execution.augur_combat_win_estimate", return_value=0.95
     ), patch("ak_engine.turn.search_execution.resolve_melee_duel") as mock_melee, patch(
-        "ak_engine.turn.search_execution.resolve_refusal_to_meet", return_value=False
+        "ak_engine.turn.search_execution.meeting_refusal_by_estimate", return_value=False
     ):
         mock_melee.return_value = EncounterCombatResult(winner="a", rounds=1)
         result = execute_search(state, LEADER_ID, request, random.Random(5))
@@ -4407,7 +4407,7 @@ def test_execute_search_cast_augur_combat_cast_later_with_a_high_estimate_does_n
         "ak_engine.turn.search_execution.augur_combat_win_estimate", return_value=0.95
     ), patch("ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=()), patch(
         "ak_engine.turn.search_execution.resolve_melee_duel"
-    ) as mock_melee, patch("ak_engine.turn.search_execution.resolve_refusal_to_meet", return_value=False):
+    ) as mock_melee, patch("ak_engine.turn.search_execution.meeting_refusal_by_estimate", return_value=False):
         mock_melee.return_value = EncounterCombatResult(winner="a", rounds=1)
         result = execute_search(state, LEADER_ID, request, ScriptedRandom([0.01] * 20))
 
@@ -7798,19 +7798,55 @@ def test_a_cowardly_searcher_refuses_to_face_a_powerful_guardian():
     assert not state.features[1].looted
 
 
-def test_a_cautious_searcher_faces_a_weak_guardian_unless_the_one_percent_roll_hits():
-    state = _state_with_leader(temper=Temper.CAUTIOUS)
-    _guarded_feature(state, Monster.GARGOYLE)  # 10-20 hit points: the low end, 1%
+def test_a_cowardly_or_cautious_searcher_refuses_when_a_draw_is_above_his_estimated_chance_of_winning():
+    # AK.OVR 0xEBB2..0xED05: Cowardly refuses when U > E, Cautious when U > (E + 1) / 2; here E = 0.5.
+    cases = (
+        (Temper.COWARDLY, 0.6, True),
+        (Temper.COWARDLY, 0.4, False),
+        (Temper.CAUTIOUS, 0.9, True),
+        (Temper.CAUTIOUS, 0.6, False),
+        (Temper.BRAVE, 0.99, False),
+        (Temper.BERSERK, 0.99, False),
+    )
+    for temper, draw, refuses in cases:
+        state = _state_with_leader(temper=temper)
+        _guarded_feature(state, Monster.GARGOYLE)
+        with patch("ak_engine.turn.search_execution.augur_combat_win_estimate", return_value=0.5), patch(
+            "ak_engine.turn.search_execution.resolve_melee_duel"
+        ) as mock_melee:
+            mock_melee.return_value = EncounterCombatResult(winner="a", rounds=1)
+            result = execute_search(state, LEADER_ID, _melee_request(1), ScriptedRandom([0.5, draw] + [0.5] * 30))
+        assert (result.reason == "refused to face the guardian") is refuses, (temper, draw)
 
-    refused = execute_search(state, LEADER_ID, _melee_request(1), ScriptedRandom([0.5, 0.005]))
-    assert refused.accepted is False and refused.reason == "refused to face the guardian"
 
-    state2 = _state_with_leader(temper=Temper.CAUTIOUS)
-    _guarded_feature(state2, Monster.GARGOYLE)
-    with patch("ak_engine.turn.search_execution.resolve_melee_duel") as mock_melee:
+def test_a_searcher_with_a_peaceful_first_tactic_is_only_checked_on_a_coin_toss():
+    from ak_engine.turn.search_execution import _first_tactic_is_peaceful
+
+    assert _first_tactic_is_peaceful([SearchTactic(maneuver=Maneuver.TALK), SearchTactic(maneuver=Maneuver.MELEE)]) is True
+    assert _first_tactic_is_peaceful([SearchTactic(maneuver=Maneuver.SCOUT), SearchTactic(maneuver=Maneuver.MELEE)]) is False
+    assert _first_tactic_is_peaceful([SearchTactic(maneuver=Maneuver.BEG), SearchTactic(maneuver=Maneuver.GIVE)]) is True
+    assert _first_tactic_is_peaceful([SearchTactic(maneuver=Maneuver.FLEE)]) is False
+    state = _state_with_leader(temper=Temper.COWARDLY)
+    _guarded_feature(state, Monster.GARGOYLE)
+    request = SearchRequest(feature_id=1, unconfirmed_extra0=0, tactics=[SearchTactic(maneuver=Maneuver.TALK)])
+    with patch("ak_engine.turn.search_execution.augur_combat_win_estimate", return_value=0.0) as estimate:
+        # the coin toss (0.9 >= 0.5) skips the check altogether: no estimate is even asked for
+        execute_search(state, LEADER_ID, request, ScriptedRandom([0.5, 0.9] + [0.5] * 30))
+    assert not estimate.called
+
+
+def test_a_king_and_a_character_with_melee_control_temper_never_refuse_to_search():
+    from ak_engine.models.advanced_ability import AdvancedAbility
+
+    state = _state_with_leader(temper=Temper.COWARDLY)
+    state.leaders[LEADER_ID].advanced_abilities = {AdvancedAbility.MELEE_CONTROL_TEMPER}
+    _guarded_feature(state, Monster.ROC)
+    with patch("ak_engine.turn.search_execution.augur_combat_win_estimate", return_value=0.0), patch(
+        "ak_engine.turn.search_execution.resolve_melee_duel"
+    ) as mock_melee:
         mock_melee.return_value = EncounterCombatResult(winner="a", rounds=1)
-        faced = execute_search(state2, LEADER_ID, _melee_request(1), ScriptedRandom([0.5] * 30))
-    assert faced.accepted is True and faced.reason != "refused to face the guardian"
+        result = execute_search(state, LEADER_ID, _melee_request(1), ScriptedRandom([0.99] * 40))
+    assert result.reason != "refused to face the guardian"
 
 
 def test_a_king_of_any_temper_never_refuses_to_search():
@@ -9045,8 +9081,8 @@ def test_execute_search_a_character_who_is_not_berserk_runs_by_the_characters_ru
         state = _state_with_leader(temper=temper)
         state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.CAVE, guardian_monster=Monster.GRYPHON))
         with patch("ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=()), patch(
-            "ak_engine.turn.search_execution.resolve_melee_duel"
-        ) as mock_duel:
+            "ak_engine.turn.search_execution.meeting_refusal_by_estimate", return_value=False
+        ), patch("ak_engine.turn.search_execution.resolve_melee_duel") as mock_duel:
             mock_duel.return_value = EncounterCombatResult(winner="a", rounds=1)
             execute_search(state, LEADER_ID, _melee_request(1), random.Random(0))
         hero = mock_duel.call_args.args[0]

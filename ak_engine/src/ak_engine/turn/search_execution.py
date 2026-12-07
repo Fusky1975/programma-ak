@@ -581,7 +581,7 @@ from ak_engine.turn.movement import MapBounds, hex_distance_wrapped, neighbors
 from ak_engine.turn.encounter import (
     FULFILL_VISIT_BONUS,
     FULFILL_WISH_BONUS,
-    resolve_refusal_to_meet,
+    meeting_refusal_by_estimate,
     SUMMON_SPELLS,
     CHARACTER_HIT_POINTS,
     DAMP_MAGIC_CAST_CHANCE_MULTIPLIER,
@@ -1237,6 +1237,21 @@ class SearchExecutionResult:
     quest_reply: MonsterTalkReply | None = None  # the quest the notes above are about
     guardian_talk_treasure: Treasure | None = None
     guardian_talk_coord: HexCoord | None = None
+
+
+PEACEFUL_FIRST_TACTICS = frozenset({Maneuver.TALK, Maneuver.SAY, Maneuver.GIVE, Maneuver.FULFILL})
+SKIPPED_FIRST_TACTICS = frozenset({Maneuver.SCOUT, Maneuver.BEG, Maneuver.NONE, Maneuver.SQUEEZE})
+
+
+def _first_tactic_is_peaceful(tactics) -> bool:
+    """AK.OVR's plan classification (1A66:3BEE) for the refusal check: the first tactic that counts decides, Scout, Beg,
+    Squeeze and No-Maneuver being passed over; Talk, Say, Give and Fulfill make the plan a peaceful one."""
+
+    for tactic in tactics:
+        if tactic.maneuver in SKIPPED_FIRST_TACTICS:
+            continue
+        return tactic.maneuver in PEACEFUL_FIRST_TACTICS
+    return False
 
 
 def execute_search(
@@ -2424,21 +2439,6 @@ def _resolve_search_encounter_body(
             stats.speed, AdvancedAbility.MELEE_EVASION in leader.advanced_abilities
         ),
     )
-    # [5.6] / Temper Table: a Cautious or Cowardly character who is not a King "may even refuse your
-    # command to encounter a character or monster, depending on how strong the opponent is" (the Table's
-    # Refusal column: Cautious 1-50%, Cowardly 51-100%). The strength-to-percentage mapping is the user's
-    # own choice (2026-11-24): a guardian "Powerful" or stronger by hit points ([3.2]: 30+ PF) takes the
-    # high end of the range, a weaker one the low end -- the same binary signal the character-versus-
-    # character refusals use. A refusal means the Search never takes place.
-    if resolve_refusal_to_meet(
-        leader.temper,
-        is_king=leader.is_king,
-        opponent_leads_army=monster_combatant.hit_points >= POWERFUL_GUARDIAN_MIN_HIT_POINTS,
-        rng=rng,
-    ):
-        return SearchExecutionResult(
-            accepted=False, reason="refused to face the guardian", guardian_monster=feature.guardian_monster
-        )
     # [5.0]: a Neutral Kingdom's Order of Duelists (+1 Melee/Archery) counts "negli scontri con Eroi
     # o mostri umanoidi, come ad esempio gli Spadaccini Rinnegati" -- so against a humanoid guardian.
     leader_kingdom = state.kingdoms.get(leader.kingdom_id) if leader.kingdom_id is not None else None
@@ -2471,6 +2471,38 @@ def _resolve_search_encounter_body(
     # hit points, not whatever's left when it dies (always <=0 by then).
     # Captured once, right after roll, before any combat mutates it.
     monster_starting_hit_points = monster_combatant.hit_points
+
+    # [5.6] / Temper Table: a Cautious or Cowardly character who is not a King "may even refuse your command to
+    # encounter a character or monster, depending on how strong the opponent is". AK.OVR's own rule (0xEBB2..0xED05):
+    # a Cowardly character refuses when a draw is above his estimated chance of winning, a Cautious one when it is above
+    # half-way between that and 1 (``meeting_refusal_by_estimate()``); the estimate is the one of Augur Combat, at the
+    # range the Search starts at. A King, a character with Melee Control Temper, and a Brave or Berserk one never refuse;
+    # when his first tactic is a peaceful one (Talk, Say, Give, Fulfill) the check is made on a coin toss only. A refusal
+    # means the Search never takes place.
+    if (
+        leader.temper in (Temper.COWARDLY, Temper.CAUTIOUS)
+        and not leader.is_king
+        and AdvancedAbility.MELEE_CONTROL_TEMPER not in leader.advanced_abilities
+        and (not _first_tactic_is_peaceful(request.tactics) or rng.random() < 0.5)
+    ):
+        leader_combatant.augur_profile = augur_profile_for_leader(state, leader, {}, set())
+        monster_combatant.augur_profile = augur_profile_for_monster_side(feature.guardian_monster, {}, set())
+        estimate = augur_combat_win_estimate(
+            leader_combatant,
+            monster_combatant,
+            CombatRange.SPELL_RANGE,
+            school_damped=augur_combat_school_damper(
+                damp_college=(
+                    feature_power_event.ability_parameter if feature_power_event.power is Power.DAMP_COLLEGE else None
+                ),
+                damp_magic=feature_power_event.power is Power.DAMP_MAGIC,
+                rng=rng,
+            ),
+        )
+        if meeting_refusal_by_estimate(leader.temper, estimate, rng):
+            return SearchExecutionResult(
+                accepted=False, reason="refused to face the guardian", guardian_monster=feature.guardian_monster
+            )
 
     # Phase 178: the guardian's own Special Encounter Plan, independent
     # of the leader's -- only consulted for whether it wants to Shoot

@@ -21208,3 +21208,34 @@ def test_kill_enemy_that_backfires_and_augur_combat_that_flees_a_monster_use_the
         " and Teleko, deeming discretion the better part of valor, declined to encounter the Chimera."
     )
     assert told(Spell.AUGUR_COMBAT, outcome="fled").endswith(", and, foreseeing defeat, Teleko fled.")
+
+
+def test_a_search_refused_by_the_estimate_rule_is_told_with_the_originals_declined_to_encounter_sentence():
+    # SAY.PAS _LCow ("<, deeming discretion the better part of valor, declined to encounter [."), what AK.OVR prints
+    # (0xECF9, message 0xC4F) when a Cowardly or Cautious character refuses to meet a monster.
+    from unittest.mock import patch
+
+    from ak_engine.models.alignment import Alignment
+    from ak_engine.models.feature import Feature, FeatureType
+    from ak_engine.models.game_state import GameState, LeaderState
+    from ak_engine.models.map import HexCoord
+    from ak_engine.models.monster import Monster
+    from ak_engine.models.temper import Temper
+    from ak_engine.report.turn_report import describe_search
+    from ak_engine.turn.search_decode import SearchRequest, SearchTactic
+    from ak_engine.turn.search_execution import execute_search
+    from ak_engine.models.enums import Maneuver
+
+    where = HexCoord(8, 5)
+    state = GameState()
+    state.add_leader(LeaderState(1, 1, "Hero", where, temper=Temper.COWARDLY))
+    state.add_feature(
+        Feature(feature_id=5, coord=where, kind=FeatureType.DUNGEON, guardian_monster=Monster.R_DRAGON,
+                guardian_alignment=Alignment.NEUTRAL)
+    )
+    request = SearchRequest(feature_id=5, unconfirmed_extra0=0, tactics=[SearchTactic(maneuver=Maneuver.MELEE)])
+    with patch("ak_engine.turn.search_execution.augur_combat_win_estimate", return_value=0.1):
+        result = execute_search(state, 1, request, random.Random(0))
+    assert result.accepted is False and result.reason == "refused to face the guardian"
+    lines = describe_search(result, state=state, character_name="Hero", feature_name="Vulgard", rng=random.Random(0), leader_id=1)
+    assert lines == ["Hero, deeming discretion the better part of valor, declined to encounter the Red Dragon."]

@@ -7909,6 +7909,21 @@ archive (only compiled as `AK.EXE`/`AK.OVR`).
     (the Temper Table's Refusal column, user ruling 2026-11-24: 58% of a Cowardly hero's Searches against a Gryphon, 13% in
     the original, where the refusal depends on the same estimate). A *monster's* flight is still the thresholds of
     ``monster_wants_to_flee_by_temper()`` (the original uses another routine for it, not worked out).
+  - **The refusal to face a guardian, as in the original** (AK.OVR 0xEC6B..0xECF4, user request 2026-12-07; Search only): the
+    Temper Table's Refusal column no longer applies to the Search of a feature with a guardian. A Cowardly or Cautious
+    non-King hero without *Melee Control Temper* is checked once before the fight, and only if his first plan node is not
+    peaceful (Talk, Say, Give, Fulfill) or on a coin toss when it is (Scout, Beg, Squeeze and an empty plan are skipped when
+    looking for that first node). With ``E`` the estimate of his chance to win at spell range (`augur_combat_win_estimate()`,
+    Damp College/Magic included) and ``U`` a draw in [0, 1): Cowardly refuses if ``U > E``, Cautious if ``U > (E + 1) / 2``;
+    Brave and Berserk never (`encounter.py meeting_refusal_by_estimate()`). The refusal is told with the original `_LCow`
+    sentence ("..., deeming discretion the better part of valor, declined to encounter the ..."). Measured on 200 fights of the
+    original against 1500 Searches of the project (hero Melee 3 or 1, Cowardly / Cautious): Gryphon 21% / 5% against 38% /
+    18% for Melee 3 and 87% / 37% against 79% / 40% for Melee 1; species 5: 97% / 52% against 88% / 44%; species 2: 99% / 50%
+    against 98% / 49%; species 36: 2% / 0.5% against 7% / 3%. Same order and size, but not identical: the harness hero
+    of the original is not exactly the project's (equipment, spells), and trying the estimate at melee range fits worse, so the
+    gap is probably in the estimate's inputs and is not worked out. Challenge, Pursue, Patrol and battle duels still use the
+    Temper Table, and a refused Challenge/Pursue says nothing in the report (the original's text there is BLUFF.X, with a
+    condition not worked out).
   - **Pagan bonus: who gets it (ruling)**: the +10% on a personal-combat spell goes to every character of a Pagan Kingdom,
     King and heroes alike, whatever their own alignment (the original also asks for the caster's own Pagan alignment; not
     applied, by the project owner's decision). Independent characters never get it. `challenge_execution.py
