@@ -12098,6 +12098,10 @@ complete (Phases 209-211).
     `effective_flee_chance(..., allied_with_opponent=...)`, `_leaders_are_allied()`); an
     independent character is nobody's ally. Applied to the Flee tactic and to Augur Combat's
     flee in Challenge (hero against hero); Search flees from monsters, which are never allies.
+    The same formula subtracts the chaser's speed, and a character's speed is 2 + his Melee Evasion
+    slots (AK.OVR 0x4CAC), so running from a character who has Melee Evasion costs another 30 points
+    (`CHASER_MELEE_EVASION_FLEE_CHANCE_PENALTY`, `opponent_has_melee_evasion`); a wandering monster's
+    stand-in leader has none (its speed is the species'). Both having it cancel out.
   - `turn/search_execution.py`: new `WEAK_TEMPER_FLEE_CHANCE_BONUS = 0.30`
     (`Temper.CAUTIOUS`/`Temper.COWARDLY`) and `INVISIBILITY_FLEE_CHANCE_
     BONUS = 0.30` constants, and a new `effective_flee_chance(base_chance,

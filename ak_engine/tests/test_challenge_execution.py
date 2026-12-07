@@ -24,6 +24,7 @@ from ak_engine.turn.challenge_execution import (
     INVISIBILITY_FLEE_CHANCE_BONUS,
     MELEE_EVASION_FLEE_CHANCE_BONUS,
     ALLIED_FLEE_CHANCE_PENALTY,
+    CHASER_MELEE_EVASION_FLEE_CHANCE_PENALTY,
     WEAK_TEMPER_FLEE_CHANCE_BONUS,
     ChallengeCombatOutcome,
     ChallengeExecutionResult,
@@ -34,6 +35,7 @@ from ak_engine.turn.challenge_execution import (
     _apply_treasury_raid,
     _close_to,
     _leader_combatant,
+    _chaser_has_melee_evasion,
     _leaders_are_allied,
     _resolve_cast_disruption,
     _resolve_personal_combat_cast,
@@ -2770,6 +2772,45 @@ def test_flee_tactic_from_an_allied_leader_uses_the_lower_chance():
             tactics, caster_leader, caster, target_leader, target, state, ScriptedRandom([0.6])
         )
     assert allied.fled is False  # from an ally only 50%
+
+
+def test_effective_flee_chance_from_a_chaser_with_melee_evasion_is_thirty_points_lower():
+    # AK.OVR 0x4CAC: a character's speed is 2 + his Melee Evasion slots, and the flee formula subtracts the chaser's.
+    assert CHASER_MELEE_EVASION_FLEE_CHANCE_PENALTY == 0.30
+    assert effective_flee_chance(0.80, temper=None, is_invisible=False, opponent_has_melee_evasion=True) == pytest.approx(0.50)
+    # both have it: the two cancel, as the original's speed difference does
+    assert effective_flee_chance(
+        0.80, temper=None, is_invisible=False, has_melee_evasion=True, opponent_has_melee_evasion=True
+    ) == pytest.approx(0.80)
+    # and with an ally chasing as well it is 30 + 30 lower
+    assert effective_flee_chance(
+        0.80, temper=None, is_invisible=False, allied_with_opponent=True, opponent_has_melee_evasion=True
+    ) == pytest.approx(0.20)
+
+
+def test_flee_tactic_from_a_leader_with_melee_evasion_uses_the_lower_chance():
+    state, caster_leader, caster, target_leader, target = _combatants()
+    tactics = [SearchTactic(Maneuver.FLEE)]
+
+    target_leader.advanced_abilities.add(AdvancedAbility.MELEE_EVASION)
+    with patch("ak_engine.turn.challenge_execution.resolve_melee_duel") as mock_melee:
+        mock_melee.return_value = EncounterCombatResult(winner="a", rounds=1)
+        chased = resolve_challenge_combat(
+            tactics, caster_leader, caster, target_leader, target, state, ScriptedRandom([0.6])
+        )
+    assert chased.fled is False  # 80% - 30 = 50%
+
+    caster_leader.advanced_abilities.add(AdvancedAbility.MELEE_EVASION)
+    both = resolve_challenge_combat(tactics, caster_leader, caster, target_leader, target, state, ScriptedRandom([0.6]))
+    assert both.fled is True  # his own Melee Evasion brings it back to 80%
+
+
+def test_a_wandering_monsters_stand_in_leader_has_no_melee_evasion_to_chase_with():
+    leader = LeaderState(2, kingdom_id=2, name="B", location=FIELD)
+    leader.advanced_abilities.add(AdvancedAbility.MELEE_EVASION)
+    assert _chaser_has_melee_evasion(leader, None)
+    assert not _chaser_has_melee_evasion(leader, Monster.TROLL)
+    assert not _chaser_has_melee_evasion(None, None)
 
 
 def test_leaders_of_the_same_kingdom_and_independents():
