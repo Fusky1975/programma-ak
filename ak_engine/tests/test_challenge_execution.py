@@ -5870,6 +5870,25 @@ def test_challenge_charm_does_nothing_against_a_mechanical_opponent():
         assert outcome == expected, alignment
 
 
+def test_challenge_charm_does_nothing_to_a_lich_that_drifted_to_mechanical():
+    # AK.OVR 0xAC2: a Lich is Mechanical one time in four (the others Undead or Hellish) and Charm then does nothing.
+    for roll, expected in ((0.1, None), (0.6, "fled")):
+        state = _base_state()
+        caster_leader = LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.PSYCHIC, 5, 9))
+        target_leader = LeaderState(2, kingdom_id=2, name="B", location=FIELD)
+        state.add_leader(caster_leader)
+        state.add_leader(target_leader)
+        caster = _leader_combatant(caster_leader, state)
+        target = _leader_combatant(target_leader, state)
+        with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True):
+            outcome = _resolve_personal_combat_cast(
+                caster, caster_leader, target, target_leader, SearchTactic(Maneuver.CAST, Spell.CHARM.value), state,
+                ScriptedRandom([roll]), is_first_tactic=True, cast_slots_used={}, cast_spells_attempted=set(),
+                target_monster=Monster.LICH,
+            )
+        assert outcome == expected, roll
+
+
 def test_resolve_challenge_combat_a_monster_that_runs_by_temper_ends_the_melee_with_the_hero_holding_the_field():
     state, caster_leader, caster, target_leader, target = _combatants()
     with patch("ak_engine.turn.challenge_execution.resolve_melee_duel") as mock_duel:

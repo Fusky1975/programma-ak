@@ -308,6 +308,7 @@ from ak_engine.models.monster import (
     SUBMARINE_MONSTERS,
     Monster,
     MonsterSpeed,
+    monster_reads_as_mechanical,
     roll_gate_demon_type,
     roll_monster_alignment,
 )
@@ -1401,10 +1402,10 @@ def _resolve_personal_combat_cast_inner(
                 return None
 
     if spell is Spell.CHARM:
-        # AK.OVR 0x862B: Charm does nothing against a Mechanical-aligned opponent (a Golem, a Giant Amoeba), the cast
+        # AK.OVR 0x862B: Charm does nothing against a Mechanical-aligned opponent (a Golem, a Giant Amoeba, one Lich in four), the cast
         # having been made all the same.
         if (target_leader is not None and target_leader.alignment is Alignment.MECHANICAL) or (
-            target_monster is not None and MONSTER_RUNTIME_PROFILE[target_monster].base_view is Alignment.MECHANICAL
+            target_monster is not None and monster_reads_as_mechanical(target_monster, rng)
         ):
             return None
         # Phase 529: AKGEN_reverse_engineering_report (3).md SS8.3/SS10.1

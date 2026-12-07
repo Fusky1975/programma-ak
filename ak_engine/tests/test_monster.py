@@ -15,6 +15,8 @@ from ak_engine.models.monster import (
     MONSTER_RUNTIME_PROFILE,
     MONSTER_STATS,
     GATE_DEMON_SPECIES,
+    LICH_MECHANICAL_DRIFT_CHANCE,
+    monster_reads_as_mechanical,
     HAND_OF_DEATH_ANTI_HOLY_MONSTERS,
     HAND_OF_DEATH_IMMUNE_MONSTERS,
     ICE_SUSPENSION_FLYING_MONSTERS,
@@ -328,6 +330,29 @@ def test_roll_gate_demon_type_consumes_exactly_one_roll():
     rng = ScriptedRandom([0.5])  # a second .random() call would raise IndexError
     roll_gate_demon_type(rng)
     assert rng._randoms == []  # and confirms it wasn't skipped either -- exactly one
+
+
+# -- monster_reads_as_mechanical -- AK.OVR 0xAC2/0x111C: only a Golem, a Giant Amoeba and one Lich in four --
+
+
+def test_golem_and_amoeba_always_read_as_mechanical_without_a_roll():
+    for monster in (Monster.GOLEM, Monster.GI_AMOEBA):
+        rng = ScriptedRandom([])  # a draw would raise IndexError
+        assert monster_reads_as_mechanical(monster, rng) is True
+
+
+def test_a_lich_reads_as_mechanical_one_time_in_four():
+    # emulator, every monster slot: Lich alignment Hellish 25% / Undead 50% / Mechanical 25%
+    assert LICH_MECHANICAL_DRIFT_CHANCE == 0.25
+    assert monster_reads_as_mechanical(Monster.LICH, ScriptedRandom([0.24])) is True
+    assert monster_reads_as_mechanical(Monster.LICH, ScriptedRandom([0.25])) is False
+
+
+def test_no_other_species_reads_as_mechanical():
+    for monster in Monster:
+        if monster in (Monster.GOLEM, Monster.GI_AMOEBA, Monster.LICH) or monster not in MONSTER_RUNTIME_PROFILE:
+            continue
+        assert monster_reads_as_mechanical(monster, ScriptedRandom([])) is False, monster
 
 
 # -- MONSTER_MAGIC_ABILITIES (Phase 177, project-original, same Desktop/

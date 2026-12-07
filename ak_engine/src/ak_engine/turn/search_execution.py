@@ -558,6 +558,7 @@ from ak_engine.models.monster import (
     Monster,
     MonsterSpeed,
     monster_intelligence_at_least_medium,
+    monster_reads_as_mechanical,
     roll_gate_demon_type,
     roll_monster_alignment,
 )
@@ -3053,7 +3054,7 @@ def _resolve_search_encounter_body(
         if spell is Spell.CHARM:
             # AK.OVR 0x862B: Charm does nothing against a Mechanical-aligned opponent (a Golem, a Giant Amoeba), the
             # cast having been made all the same.
-            if target_is_monster and MONSTER_RUNTIME_PROFILE[monster_species].base_view is Alignment.MECHANICAL:
+            if target_is_monster and monster_reads_as_mechanical(monster_species, rng):
                 return None
             # Discovery.ANALYTICAL_PSYCHOLOGY (Phase 529, `turn/challenge_execution.py`'s own Charm branch):
             # in Personal Combat the spell is simply ineffective against a character of a Kingdom that
