@@ -20907,7 +20907,8 @@ def test_a_commander_tells_his_own_stay_in_the_first_person():
 
 
 def test_the_five_secret_combat_spells_tell_what_they_did():
-    # No Pascal text exists for them: the sentences are the project's own (user-approved 2026-12-02).
+    # No SPNOTE text exists for them: where SAY.PAS has no sentence either the text is the project's own (user-approved
+    # 2026-12-02); Lava Pool's evasion, the Demon's refusal and Augur Combat's "decided to fight" are the original's.
     from ak_engine.report.turn_report import render_combat_spell_cast
 
     def told(spell, **kwargs):
@@ -20916,14 +20917,14 @@ def test_the_five_secret_combat_spells_tell_what_they_did():
     assert told(Spell.HEAL, healed=9).endswith(", and all of Teleko's wounds were healed.")
     assert told(Spell.HEAL, healed=0).endswith(", but Teleko had no wounds to heal.")
     assert told(Spell.LAVA_POOL, outcome="won").endswith(", and a pool of molten lava opened beneath Kwoth, swallowing Kwoth.")
-    assert told(Spell.LAVA_POOL, outcome="").endswith(", but Kwoth leaped clear of the molten pool.")
+    assert told(Spell.LAVA_POOL, outcome="").endswith(" but Kwoth was just quick enough to evade it.")
     assert told(Spell.AUGUR_COMBAT, outcome="fled").endswith(", and, foreseeing defeat, Teleko fled.")
-    assert told(Spell.AUGUR_COMBAT).endswith(", and read the omens of the coming fight.")
+    assert told(Spell.AUGUR_COMBAT).endswith(" and Teleko decided to fight.")
     assert told(Spell.GATE_DEMON, outcome="won", detail="Succubus").endswith(
         ", and a gate to the nether worlds opened and a Succubus stepped through and slew Kwoth."
     )
     assert told(Spell.GATE_DEMON, detail="Imp").endswith("and an Imp stepped through to fight Kwoth, but Kwoth held out against it.")
-    assert told(Spell.GATE_DEMON, detail="refused").endswith(", and a gate to the nether worlds opened, but the demon refused to fight Kwoth.")
+    assert told(Spell.GATE_DEMON, detail="refused").endswith(" but the Demon refused to fight against an opponent of Kwoth's alignment.")
     assert told(Spell.ILLUS_HERO, outcome="won", detail="Quintilian").endswith(
         ", and the image of Quintilian rose to fight for Teleko and struck Kwoth down."
     )

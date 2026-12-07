@@ -6794,14 +6794,25 @@ _DAMAGE_COMBAT_SPELLS = frozenset({Spell.FIREBALL, Spell.TELEK_STORM})
 _SELF_TARGET_NOTE_SPELLS = frozenset({Spell.MIRROR_IMAGE})
 
 
+# SAY.PAS lines for the secret spells' outcomes in a personal combat. The spells themselves have no SPNOTE.X2 note, but
+# the engine (AK.OVR) prints these around them: _LTFast from Lava Pool's escape test (0x804F), _LGDRef from Gate Demon's
+# refusal (0x922D; the real report SE3__T10.K1 reads "cast a Gate Demon spell but the Demon refused to fight against an
+# opponent of the Chimera's alignment."), _LDFite from Augur Combat's verdict "fight" (0x8DCB). Like _LSpInEff they follow
+# the cast opening with a space and no comma.
+_LAVA_POOL_EVADED_TEMPLATE = " but [1 was just quick enough to evade it."
+_GATE_DEMON_REFUSED_TEMPLATE = " but the Demon refused to fight against an opponent of [\'s alignment."
+_AUGUR_DECIDED_TO_FIGHT_TEMPLATE = " and < decided to fight."
+
+
 def _secret_combat_spell_outcome(
     spell: Spell, caster_name: str, target_name: str, outcome: str, healed: int, detail: str
 ) -> str | None:
-    """What a Words of Healing, Gate Demon, Lava Pool, Augur Combat or Illusory Hero did in a personal combat. No Pascal text
-    survives for the five secret spells (they have no SPNOTE.X2 note), so the sentences are the project's own (user-approved
-    2026-12-02), in the style of the other spell notes. ``outcome`` is how the fight went for the caster ("won": the target
-    is dead; "lost": the caster is; "fled"; "": it goes on), ``healed`` the hit points Words of Healing gave back and
-    ``detail`` the demon that answered, "refused" when it would not fight, or the Valhalla hero shown."""
+    """What a Words of Healing, Gate Demon, Lava Pool, Augur Combat or Illusory Hero did in a personal combat. The five
+    secret spells have no SPNOTE.X2 note, so where SAY.PAS has no sentence for the outcome the text is the project's own
+    (user-approved 2026-12-02); where it has one (Lava Pool's evasion, the Demon's refusal, Augur Combat's "decided to
+    fight") the original sentence is used. ``outcome`` is how the fight went for the caster ("won": the target is dead;
+    "lost": the caster is; "fled"; "": it goes on), ``healed`` the hit points Words of Healing gave back and ``detail``
+    the demon that answered, "refused" when it would not fight, or the Valhalla hero shown."""
 
     if spell is Spell.HEAL:
         if healed > 0:
@@ -6810,14 +6821,14 @@ def _secret_combat_spell_outcome(
     if spell is Spell.LAVA_POOL:
         if outcome == "won":
             return f", and a pool of molten lava opened beneath {target_name}, swallowing {target_name}."
-        return f", but {target_name} leaped clear of the molten pool."
+        return _LAVA_POOL_EVADED_TEMPLATE.replace("[1", target_name)
     if spell is Spell.AUGUR_COMBAT:
         if outcome == "fled":
             return f", and, foreseeing defeat, {caster_name} fled."
-        return f", and read the omens of the coming fight."
+        return _AUGUR_DECIDED_TO_FIGHT_TEMPLATE.replace("<", caster_name)
     if spell is Spell.GATE_DEMON:
         if detail == "refused":
-            return f", and a gate to the nether worlds opened, but the demon refused to fight {target_name}."
+            return _GATE_DEMON_REFUSED_TEMPLATE.replace("[", target_name).replace("\\'", "'")
         if not detail:
             return ", and a gate to the nether worlds opened."
         article = "an" if detail[:1].lower() in "aeiou" else "a"
