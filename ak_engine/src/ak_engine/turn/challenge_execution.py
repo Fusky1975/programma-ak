@@ -485,6 +485,10 @@ MELEE_EVASION_FLEE_CHANCE_BONUS = 0.30
 # belong to the same Kingdom or to allied Kingdoms (relation 2 or more): a character runs 30 points worse from an
 # ally than from anybody else.
 ALLIED_FLEE_CHANCE_PENALTY = 0.30
+# The same formula counts the chaser's speed too, and a character's speed is 2 + one per Melee Evasion slot (AK.OVR
+# 0x4CAC: ``2 + abilities(Melee Evasion)``): running from a character who has Melee Evasion costs the runner as many
+# points as his own Melee Evasion gains him.
+CHASER_MELEE_EVASION_FLEE_CHANCE_PENALTY = 0.30
 
 
 def effective_flee_chance(
@@ -495,8 +499,11 @@ def effective_flee_chance(
     has_melee_evasion: bool = False,
     has_air_elemental_familiar: bool = False,
     allied_with_opponent: bool = False,
+    opponent_has_melee_evasion: bool = False,
 ) -> float:
-    """``allied_with_opponent`` lowers the chance by ``ALLIED_FLEE_CHANCE_PENALTY`` (AK.OVR 0xCEFD).
+    """``allied_with_opponent`` lowers the chance by ``ALLIED_FLEE_CHANCE_PENALTY`` and
+    ``opponent_has_melee_evasion`` (the chaser is a character with Melee Evasion) by
+    ``CHASER_MELEE_EVASION_FLEE_CHANCE_PENALTY`` (AK.OVR 0xCEFD).
 
     Phase 286 (via Phase 743): applies the Weak-Temperament,
     Invisibility, Melee Evasion, and Air Elemental flee bonuses to a
@@ -515,6 +522,8 @@ def effective_flee_chance(
         bonus += MELEE_EVASION_FLEE_CHANCE_BONUS
     if allied_with_opponent:
         bonus -= ALLIED_FLEE_CHANCE_PENALTY
+    if opponent_has_melee_evasion:
+        bonus -= CHASER_MELEE_EVASION_FLEE_CHANCE_PENALTY
     return max(0.0, min(1.0, base_chance + bonus))
 
 
@@ -525,6 +534,17 @@ def _leaders_are_allied(state: GameState, leader: LeaderState | None, other: Lea
     if leader is None or other is None:
         return False
     return state.is_allied(leader.kingdom_id, other.kingdom_id)
+
+
+def _chaser_has_melee_evasion(target_leader: LeaderState | None, target_monster: Monster | None) -> bool:
+    """The leader a character runs from has Melee Evasion (a wandering monster's stand-in leader has no talents:
+    its speed is the species')."""
+
+    return (
+        target_leader is not None
+        and target_monster is None
+        and AdvancedAbility.MELEE_EVASION in target_leader.advanced_abilities
+    )
 
 
 def _has_air_elemental_familiar(state: GameState, leader_id: int) -> bool:
@@ -1191,6 +1211,7 @@ def _resolve_personal_combat_cast_inner(
             has_melee_evasion=AdvancedAbility.MELEE_EVASION in caster_leader.advanced_abilities,
             has_air_elemental_familiar=_has_air_elemental_familiar(state, caster_leader.leader_id),
             allied_with_opponent=_leaders_are_allied(state, caster_leader, target_leader),
+            opponent_has_melee_evasion=_chaser_has_melee_evasion(target_leader, target_monster),
         )
         if rng.random() < flee_chance:
             return "fled"
@@ -2936,6 +2957,7 @@ def resolve_challenge_combat(
                 has_melee_evasion=caster_leader is not None and AdvancedAbility.MELEE_EVASION in caster_leader.advanced_abilities,
                 has_air_elemental_familiar=caster_leader is not None and _has_air_elemental_familiar(state, caster_leader.leader_id),
                 allied_with_opponent=_leaders_are_allied(state, caster_leader, target_leader),
+                opponent_has_melee_evasion=_chaser_has_melee_evasion(target_leader, target_monster),
             )
             if rng.random() < flee_chance:
                 return _outcome(fled=True)
