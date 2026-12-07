@@ -1103,6 +1103,7 @@ def test_execute_pursue_cowardly_target_refuses_an_armyless_encounter():
 
     assert result.caught_up is True
     assert result.reason == "encounter refused"
+    assert result.refused_by_temper is not None
 
 
 def test_execute_pursue_spy_assassinate_skips_the_temper_refusal_gate():

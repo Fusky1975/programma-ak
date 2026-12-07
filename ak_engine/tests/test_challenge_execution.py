@@ -5282,6 +5282,7 @@ def test_execute_challenge_cowardly_target_refuses_a_strong_challenger():
 
     assert result.accepted is False
     assert result.reason == "encounter refused"
+    assert result.refused_by_temper is Temper.COWARDLY
 
 
 def test_execute_challenge_cowardly_target_still_accepts_when_the_refusal_roll_misses():
@@ -5471,6 +5472,7 @@ def test_execute_challenge_steal_only_plan_against_a_king_still_refused_without_
 
     assert result.accepted is False
     assert result.reason == "encounter refused"
+    assert result.refused_by_temper is None  # a King's refusal is not a temper refusal
 
 
 def _give_request(target_id: int, item_id: int, *following: Maneuver) -> ChallengeRequest:

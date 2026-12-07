@@ -849,6 +849,7 @@ def test_execute_patrol_cowardly_target_refuses_the_encounter():
 
     assert result.intercepted is True
     assert result.reason == "encounter refused"
+    assert result.refused_by_temper is Temper.COWARDLY
 
 
 def test_execute_patrol_sense_danger_talent_can_refuse_the_encounter():

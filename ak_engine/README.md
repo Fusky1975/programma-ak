@@ -7936,6 +7936,19 @@ archive (only compiled as `AK.EXE`/`AK.OVR`).
     ``monster_wants_to_flee_by_temper()`` (user ruling 2026-11-26) are therefore the project's own rule, not the original's;
     they are kept until the author decides otherwise. (An old audit note, "after every blow a class 4 monster runs with probability
     (4 - temper) x damage / base hit points", could not be found again in the overlay and is withdrawn.)
+  - **The refusal of a Challenge, Pursue or Patrol is told, and the Hand of Death against an immune victim**
+    (AK.OVR 0xE342 and 0xD246, 2026-12-07): when the target turns the meeting down by his temper ([5.6]'s Refusal column,
+    still decided by the Temper Table here, `refused_by_temper` on the three results) the report says it with the original
+    text. A Cautious target (and the third of the cases below) gets ``_LCow`` ("..., deeming discretion the better part of
+    valor, declined to encounter ..."); a Cowardly one in a meeting of two characters draws a Random against 0.33 and below it
+    gets ``_LCow`` too, otherwise BLUFF.X's excuse ("... wormed his way out of the showdown, claiming his warhorse was
+    ill", `render_cowardly_excuse()`): the original does the same for a battle duel and a character-to-character meeting
+    alike, only in a game after April 1996 (the one played here). The refusals of a King or by a failed [3.12] roll (a King
+    challenger, an army leader, Sense Danger) are not temper refusals and stay silent, as before. `_LSquit` is what the
+    original says when the Hand of Death's victim is out of its reach: the squeeze sentence, then " but did no damage, so
+    <caster> deactivated the spell." (it replaces the project's own "squeezed his fist in vain" text). The original's
+    refusal check itself (0xEBB2..0xED05) runs for *both* characters of a meeting between two characters, with the same
+    estimate rule as the Search; Challenge/Pursue/Patrol keep the Temper Table for the target only.
   - **Pagan bonus: who gets it (ruling)**: the +10% on a personal-combat spell goes to every character of a Pagan Kingdom,
     King and heroes alike, whatever their own alignment (the original also asks for the caster's own Pagan alignment; not
     applied, by the project owner's decision). Independent characters never get it. `challenge_execution.py
