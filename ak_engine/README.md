@@ -7869,14 +7869,29 @@ archive (only compiled as `AK.EXE`/`AK.OVR`).
     caster had struck them). Still the project's own: Words of Healing, Illusory Hero, Lava Pool's kill, the demon losing.
     Not done: `_LSquit` (a spell that did no damage is deactivated, 0xD272) -- the engine prints it from a state flag of the
     round routine whose meaning is not worked out.
-  - **Whole-fight replay of the original (AK.OVR 0xE824), not finished**: 0xE824 is the whole personal combat (arguments:
-    first character, opponent -- a monster is 0x100 + species --, then four more); it prepares both sides (0xDE87, 0x54A9),
-    runs the Augur-style estimate (0x62D4) and repeats rounds (0xF173..0xF943, each round 0xAB18) until [bp-0x2E5] is set.
-    In the emulator it runs end to end once the species flag (DS:0x9BD0 + species) is set and 3EE5:023F (GetMem) is imitated;
-    the prologue builds the side records itself (hit points, temper, speed, die). What stops a real comparison: the hero's
-    tactics list and skills come from the world's own tables (skill level 35EB:02C1 over the packed table read by 35EB:0CBE,
-    the leader record's far pointers at +2/+4, the plan), not rebuilt here, so with an empty world no side acts. Each piece of
-    the fight (hit, damage, flight, initiative, spells, estimate) was checked in the emulator on its own and agrees.
+  - **Whole-fight replay of the original (AK.OVR 0xE824), done and compared with the project**: 0xE824 is the whole
+    personal combat (arguments: first character, opponent -- a monster is 0x100 + species --, the plan slot, a flag). It
+    prepares both sides (0xDE87, 0x54A9), runs the pre-fight estimate (0x62D4) and repeats actions (0xF173..0xF943, each
+    through 0xAB18) until [bp-0x2E5] is set (1 = side 1 died, 2 = side 2 died, -1 / -2 = that side fled). The world it reads,
+    rebuilt for the emulator from the Pascal sources: the array of 56-byte plan records `lparr` (far pointer at DS:0x89E8; a
+    `planrec`: planstart, planend, septr, `lactions[0..4]`, `lobjects`, `lextra`, then `pexrec[0..4]` of 5 bytes -- type byte 2
+    = Byte_List -- whose far pointer is the head of the character's tactic list), the tactic nodes (`desigrec`, 12 bytes:
+    dn = maneuver code, dobj, sayeth, nextbyte), the per-character tables (temper DS:0x80E4 + id, alignment 0x81DF + id, master
+    0x75DF + id = 0xFF, species class 0x9AE9 + slot, species-present flag 0x9BD0 + species, leader count 0xC306, item count
+    0xC3A9), the skill levels (35EB:0CBE, stubbed) and a heap (3EE5:023F, stubbed). Hero hit points are fixed at 10, a monster's
+    come from the species tables of the executable. 300 fights per case in the original against 1,500 in the project (Search,
+    tactic Melee only), a Berserk hero -- so that no temper flight is involved -- against Berserk monsters (the hero's death
+    rate, original / project with the original's damage rule): Gryphon with Melee 3 2.0% / 2.3%, with Melee 1 89.7% / 92.5%;
+    Red Dragon 99.7% / 99.5%; Sphinx 91.7% / 94.2%; Golem 92.3% / 91.1%; Werewolf 0% / 0%; Swordsman 27.7% / 20.9% (the one
+    gap, a monster with a weapon). So the Melee core (hit chance, damage, initiative, rounds, deaths) composes as in the original.
+    Two differences, both known or explained. (1) The project does not take damage off an attacker less skilled than his
+    opponent (user ruling 2026-10-28, `melee_skill_damage_bonus`); the original does, with 1 as the least: with the ruling the
+    project's hero dies 17.2% of the time against the Gryphon (Melee 3), without it 2.3% like the original. (2) Temper-driven
+    flights (user ruling 2026-11-26, simple thresholds checked every round) are far more frequent than the original's, which
+    checks after each blow: against a Gryphon a Brave hero with Melee 3 ran away in 2.3% of the fights of the original and 54.6%
+    of the project's, a Cautious one 8.3% / 63.8%, a Cowardly one 44.3% / 34.9% (and 55% of the project's fights end with
+    neither side dead or fled for a Cowardly hero). Species that cast (Marilith Demon, the Mages) cannot be compared this way:
+    the replay's monsters do not cast, because the ability lookups (35EB:0393 / 02C1) are stubbed for monsters.
   - **Pagan bonus: who gets it (ruling)**: the +10% on a personal-combat spell goes to every character of a Pagan Kingdom,
     King and heroes alike, whatever their own alignment (the original also asks for the caster's own Pagan alignment; not
     applied, by the project owner's decision). Independent characters never get it. `challenge_execution.py
