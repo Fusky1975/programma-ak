@@ -1521,7 +1521,7 @@ def test_execute_challenge_cast_augur_combat_not_blocked_by_target_anti_magic_am
 
     with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
         "ak_engine.turn.challenge_execution.resolve_melee_duel", return_value=EncounterCombatResult(winner="b", rounds=1)
-    ), patch("ak_engine.turn.challenge_execution.resolve_augur_combat", return_value=True):
+    ), patch("ak_engine.turn.challenge_execution.augur_combat_win_estimate", return_value=0.0):
         result = execute_challenge(state, 1, request, rng=ScriptedRandom([0.5, 0.5]))
 
     assert result.fled is True
@@ -2325,7 +2325,7 @@ def test_execute_challenge_cast_psychic_blast_target_kingdom_without_lead_lined_
     assert mock_stun.call_args.kwargs["target_has_lead_lined_helmet"] is False
 
 
-def test_augur_combat_cast_first_shirks_and_flees_on_a_simulated_loss():
+def test_augur_combat_cast_first_shirks_and_flees_on_a_low_win_estimate():
     state = _base_state()
     caster_leader = LeaderState(
         1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.PSYCHIC, 5, 9), temper=Temper.COWARDLY
@@ -2339,13 +2339,56 @@ def test_augur_combat_cast_first_shirks_and_flees_on_a_simulated_loss():
 
     with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
         "ak_engine.turn.challenge_execution.resolve_melee_duel"
-    ) as mock_melee, patch("ak_engine.turn.challenge_execution.resolve_augur_combat", return_value=True):
+    ) as mock_melee, patch("ak_engine.turn.challenge_execution.augur_combat_win_estimate", return_value=0.0):
         mock_melee.return_value = EncounterCombatResult(winner="b", rounds=1)
         outcome = _resolve_personal_combat_cast(
             caster, caster_leader, target, target_leader, tactic, state, ScriptedRandom([]), is_first_tactic=True, cast_slots_used={}, cast_spells_attempted=set()
         )
 
     assert outcome == "fled"
+
+
+def test_augur_combat_cast_first_with_a_high_win_estimate_stays_and_fights():
+    state = _base_state()
+    caster_leader = LeaderState(
+        1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.PSYCHIC, 5, 9), temper=Temper.COWARDLY
+    )
+    target_leader = LeaderState(2, kingdom_id=2, name="B", location=FIELD)
+    state.add_leader(caster_leader)
+    state.add_leader(target_leader)
+    caster = _leader_combatant(caster_leader, state)
+    target = _leader_combatant(target_leader, state)
+    tactic = SearchTactic(Maneuver.CAST, Spell.AUGUR_COMBAT.value)
+
+    with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
+        "ak_engine.turn.challenge_execution.augur_combat_win_estimate", return_value=0.95
+    ), patch("ak_engine.turn.challenge_execution.resolve_melee_duel") as mock_melee:
+        outcome = _resolve_personal_combat_cast(
+            caster, caster_leader, target, target_leader, tactic, state, ScriptedRandom([]), is_first_tactic=True, cast_slots_used={}, cast_spells_attempted=set()
+        )
+
+    assert outcome is None
+    assert not mock_melee.called  # the estimate is not a simulated duel
+
+
+def test_augur_combat_cast_later_with_a_high_win_estimate_does_nothing():
+    state = _base_state()
+    caster_leader = LeaderState(
+        1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.PSYCHIC, 5, 9), temper=Temper.COWARDLY
+    )
+    target_leader = LeaderState(2, kingdom_id=2, name="B", location=FIELD)
+    state.add_leader(caster_leader)
+    state.add_leader(target_leader)
+    caster = _leader_combatant(caster_leader, state)
+    target = _leader_combatant(target_leader, state)
+    tactic = SearchTactic(Maneuver.CAST, Spell.AUGUR_COMBAT.value)
+
+    with patch("ak_engine.turn.challenge_execution.augur_combat_win_estimate", return_value=0.95):
+        outcome = _resolve_personal_combat_cast(
+            caster, caster_leader, target, target_leader, tactic, state, ScriptedRandom([0.0]), is_first_tactic=False, cast_slots_used={}, cast_spells_attempted=set()
+        )
+
+    assert outcome is None  # a flee attempt would have succeeded on the 0.0 roll
 
 
 def test_augur_combat_cast_later_flee_succeeds():
@@ -2365,7 +2408,7 @@ def test_augur_combat_cast_later_flee_succeeds():
     target = _leader_combatant(target_leader, state)
     tactic = SearchTactic(Maneuver.CAST, Spell.AUGUR_COMBAT.value)
 
-    with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast") as mock_roll:
+    with patch("ak_engine.turn.challenge_execution.augur_combat_win_estimate", return_value=0.0), patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast") as mock_roll:
         outcome = _resolve_personal_combat_cast(
             caster,
             caster_leader,
@@ -2395,7 +2438,7 @@ def test_augur_combat_cast_later_flee_fails_falls_through():
     target = _leader_combatant(target_leader, state)
     tactic = SearchTactic(Maneuver.CAST, Spell.AUGUR_COMBAT.value)
 
-    with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast") as mock_roll:
+    with patch("ak_engine.turn.challenge_execution.augur_combat_win_estimate", return_value=0.0), patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast") as mock_roll:
         outcome = _resolve_personal_combat_cast(
             caster,
             caster_leader,

@@ -628,7 +628,8 @@ from ak_engine.turn.encounter import (
     ice_suspension_is_frozen,
     ice_suspension_slowed_bonus_rounds,
     illusory_hero_alignments_are_implacably_hostile,
-    resolve_augur_combat,
+    augur_combat_shirks,
+    augur_combat_win_estimate,
     resolve_beg_for_mercy,
     resolve_fire_arrow_duel,
     resolve_fulfill_honored,
@@ -3564,6 +3565,10 @@ def _resolve_search_encounter_body(
                 # flee," reusing the exact real Flee mechanic
                 # `Maneuver.FLEE` itself already uses (Phase 286: now
                 # including that same mechanic's own flee-chance bonuses).
+                # AK.OVR 0x8C94: only when the win estimate is under the
+                # caster's Temper threshold; otherwise the cast does nothing.
+                if leader.temper is None or not augur_combat_shirks(augur_combat_win_estimate(caster, target), leader.temper):
+                    return None
                 flee_chance = effective_flee_chance(
                     FLEE_CHANCE[stats.speed], temper=leader.temper, is_invisible=caster.is_invisible,
                     has_melee_evasion=AdvancedAbility.MELEE_EVASION in leader.advanced_abilities,
@@ -3579,20 +3584,11 @@ def _resolve_search_encounter_body(
                 # happens.
                 return None
             # "The computer will estimate the percentage chance of
-            # victory, if combat were to occur" -- the user's own
-            # clarification confirms this is a silent, binary outcome,
-            # not a displayed percentage (module docstring's own Phase
-            # 205 addendum). Modeled here as one real, throwaway
-            # `resolve_melee_duel()` on cloned combatants -- reusing the
-            # exact mechanic that would actually decide the encounter,
-            # rather than inventing a separate estimator formula. The
-            # clones are discarded after reading only the winner; the
-            # real `caster`/`target` are untouched.
-            simulated_caster = replace(caster)
-            simulated_target = replace(target)
-            simulated_result = resolve_melee_duel(simulated_caster, simulated_target, rng)
-            would_lose_simulated_combat = simulated_result.winner == "b"
-            if resolve_augur_combat(would_lose_simulated_combat, leader.temper, rng):
+            # victory, if combat were to occur" -- AK.OVR's own estimator
+            # (``augur_combat_win_estimate``, 0x62D4/0x5885), deterministic:
+            # the caster flees when the estimate is below its Temper's
+            # threshold (no random roll, no simulated duel).
+            if augur_combat_shirks(augur_combat_win_estimate(caster, target), leader.temper):
                 return _flee_outcome()
             return None
 
