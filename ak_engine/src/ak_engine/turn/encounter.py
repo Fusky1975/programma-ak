@@ -1699,7 +1699,8 @@ difference (no intermediate Bow-Range step exists in that engine).
 from __future__ import annotations
 
 import random
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
+from fractions import Fraction
 from enum import Enum
 from typing import Literal
 
@@ -1714,6 +1715,14 @@ from ak_engine.models.monster import (
     Monster,
     MonsterIntelligence,
     MonsterSpeed,
+)
+from ak_engine.models.monster import (
+    AUGUR_ETHEREAL_MONSTERS,
+    HAND_OF_DEATH_ANTI_HOLY_MONSTERS,
+    ICE_SUSPENSION_FLYING_MONSTERS,
+    SPIRITWRACK_MECHANICAL_MONSTERS,
+    SPIRITWRACK_UNDEAD_MONSTERS,
+    SUBMARINE_MONSTERS,
 )
 from ak_engine.models.temper import Temper
 from ak_engine.models.treasure import (
@@ -3367,6 +3376,9 @@ class Combatant:
     # Set for a character who runs by himself from a *monster*: the [5.6] base chance to get away from that monster's
     # speed (20% fast, 50% medium, 80% slow); the weak-Temper and Invisibility bonuses are added when he runs.
     flight_base_chance: float | None = None
+    # What Augur Combat's estimator reads besides the melee and archery terms (see ``AugurCombatProfile``); ``None``
+    # means "no spells known and nothing special about this side", which leaves the estimate unchanged.
+    augur_profile: "AugurCombatProfile | None" = None
 
 
 def effective_melee_skill(combatant: Combatant) -> int:
@@ -3957,6 +3969,131 @@ def augur_combat_damage_per_round(attacker: "Combatant", defender: "Combatant") 
     return min(AUGUR_COMBAT_ESTIMATE_RATE_CAP, max(1, rate))
 
 
+# A hero reads Medium (3) on the original's intelligence scale (Mechanical 0, Animal 1, Low 2, Medium 3, High 4, Divine 5).
+AUGUR_HERO_INTELLIGENCE_TIER = 3
+
+
+@dataclass(frozen=True)
+class AugurCombatProfile:
+    """What AK.OVR's win estimator (0x5885) reads of a side besides its hit points and its melee/archery figures.
+
+    As the *caster side* it supplies the spells it may still use: ``school_levels`` (the effective level of each of the
+    five magic schools), ``slots_used`` (the combat-cast slots already spent per school: one spent lowers the level
+    the estimator counts by one) and ``spells_used`` (spells already attempted, which the estimator no longer counts).
+    As the *opponent* it supplies how the other side's spells read it: the species predicates the original tests
+    (Undead, Mechanical, Demon, "ethereal", submarine, flying), its alignment ordinal and its intelligence tier.
+    ``enhanced_*`` are the caster's Advanced Abilities Enhanced Holy Symbol / Enhanced Combat NE / Enhanced Combat EL
+    (the original tests them as hero ability codes 31, 37 and 43). ``is_hero`` is false for a monster; ``is_king``
+    for a Kingdom's King (the decisive Necromancy spells skip a King)."""
+
+    school_levels: dict[Ability, int] = field(default_factory=dict)
+    slots_used: dict[Ability, int] = field(default_factory=dict)
+    spells_used: frozenset[int] = frozenset()
+    enhanced_holy_symbol: bool = False
+    enhanced_necromancy_combat: bool = False
+    enhanced_elemental_combat: bool = False
+    is_hero: bool = False
+    is_king: bool = False
+    alignment_ordinal: int | None = None
+    undead: bool = False
+    mechanical: bool = False
+    demon: bool = False
+    ethereal: bool = False
+    submarine: bool = False
+    flying: bool = False
+    intelligence_tier: int = AUGUR_HERO_INTELLIGENCE_TIER
+    # An Illusory Hero already stands in this combat (the original's spell state 0x22): Mirror Image then counts one
+    # more level against the opponent's intelligence.
+    illusory_hero_active: bool = False
+
+
+AUGUR_COMBAT_SPELL_SCHOOLS: tuple[Ability, ...] = (
+    Ability.WHITE,
+    Ability.NECROMANCY,
+    Ability.ELEMENTAL,
+    Ability.PSYCHIC,
+    Ability.ILLUSION,
+)
+_AUGUR_SPELL_LEVEL_CAP = 4
+_AUGUR_SPELL_SLOT_COUNT = 3
+_AUGUR_NO_SPELL_VALUE = -30000
+_AUGUR_SPELL_VALUE_CAP = 300
+# The opponent's strength discount: ``Min(19, 4 x (level + 1)) x 0.05``, in the original's Real48 arithmetic.
+_AUGUR_POWER_CONSTANT = (1 + Fraction(0x4CCCCCCCCD, 1 << 39)) * Fraction(1, 32)
+# Spells whose estimated value is added to the melee rate of the later rounds / to the total of the leading rounds.
+_AUGUR_SUPPORT_SPELLS = frozenset({7, 0x13, 0x14, 3})
+_AUGUR_DAMAGE_SPELLS = frozenset({0x16, 0xB, 0xF, 0x17, 0x18})
+
+
+# The original's intelligence scale (AK.OVR 0x55A7).
+_AUGUR_INTELLIGENCE_ORDINAL: "dict[MirrorImageIntelligenceTier, int]" = {}
+
+
+def augur_profile_for_monster(
+    monster: Monster,
+    base_alignment: Alignment | None,
+    *,
+    school_levels: "dict[Ability, int] | None" = None,
+    slots_used: "dict[Ability, int] | None" = None,
+    spells_used: "frozenset[int] | set[Spell] | set[int]" = frozenset(),
+) -> AugurCombatProfile:
+    """The estimator's view of a monster: the species predicates of the original (Undead, Mechanical, the seven
+    demons, "ethereal", submarine, flying) from the project's own species sets, its alignment (``base_alignment``, the
+    species' base: the project rolls a monster's alignment only when a spell needs it) and its intelligence tier."""
+
+    return AugurCombatProfile(
+        school_levels=dict(school_levels or {}),
+        slots_used=dict(slots_used or {}),
+        spells_used=frozenset(int(spell) for spell in spells_used),
+        is_hero=False,
+        alignment_ordinal=ALIGNMENT_ORDINAL[base_alignment] if base_alignment is not None else None,
+        undead=monster in SPIRITWRACK_UNDEAD_MONSTERS,
+        mechanical=monster in SPIRITWRACK_MECHANICAL_MONSTERS,
+        demon=monster in HAND_OF_DEATH_ANTI_HOLY_MONSTERS,
+        ethereal=monster in AUGUR_ETHEREAL_MONSTERS,
+        submarine=monster in SUBMARINE_MONSTERS,
+        flying=monster in ICE_SUSPENSION_FLYING_MONSTERS,
+        intelligence_tier=_AUGUR_INTELLIGENCE_ORDINAL[MIRROR_IMAGE_MONSTER_INTELLIGENCE_TIER[monster]],
+    )
+
+
+def _real48(value: Fraction) -> Fraction:
+    """Rounds to the nearest Turbo Pascal ``Real`` (6 bytes: 1 + 39 bit significand): the original's estimator does its
+    percentages in that type, and a figure that lands exactly on a whole number can fall just below it."""
+
+    if value == 0:
+        return Fraction(0)
+    sign = 1 if value > 0 else -1
+    magnitude = abs(value)
+    exponent = 0
+    while magnitude >= 2:
+        magnitude /= 2
+        exponent += 1
+    while magnitude < 1:
+        magnitude *= 2
+        exponent -= 1
+    scaled = magnitude * (1 << 39)
+    whole = int(scaled)
+    fraction = scaled - whole
+    if fraction > Fraction(1, 2) or (fraction == Fraction(1, 2) and whole & 1):
+        whole += 1
+    return sign * Fraction(whole, 1 << 39) * Fraction(2) ** exponent
+
+
+def _int16(value: int) -> int:
+    """The estimator's arithmetic is Turbo Pascal 16-bit: a product or sum wraps to a signed word."""
+
+    value &= 0xFFFF
+    return value - 0x10000 if value >= 0x8000 else value
+
+
+def _idiv(numerator: int, denominator: int) -> int:
+    """Whole-number division truncating toward zero (the processor's ``idiv``)."""
+
+    quotient = abs(numerator) // abs(denominator)
+    return quotient if (numerator >= 0) == (denominator > 0) else -quotient
+
+
 def augur_combat_archery_value(attacker: "Combatant", defender: "Combatant", combat_range: "CombatRange") -> int:
     """The extra figure the estimator (AK.OVR 0x5885) adds for a side's Archery: only at Bow Range, and only for a
     side that can still shoot. ``Trunc(shots x faces x hit% x 0.55 / opponent hit points)`` -- the shots are the
@@ -3987,11 +4124,29 @@ def augur_combat_average_damage(rate: int, archery: int = 0) -> int:
     at least 1 (AK.OVR 0x5885's closing loop). A side with an ``archery`` value adds it once, in place of that
     round's ``rate``, from the second round on (round index 1), and then keeps adding ``rate`` from the third."""
 
+    return augur_combat_side_figure(rate, archery, ())[0]
+
+
+def augur_combat_side_figure(rate: int, archery: int, leading_spells: "tuple[tuple[int, int], ...]") -> tuple[int, int]:
+    """The estimator's closing loop (AK.OVR 0x5885, 0x61B4-0x6267) for one side: ``leading_spells`` are the
+    (spell, value) pairs of its first rounds, best first; each leading round adds a damage spell's value to the total
+    or a support spell's value to the melee ``rate`` of the later rounds. The rounds after them add the archery value
+    once (from round index 1) and then ``rate``, from round index 2. Stops at a total of 100 or 100 rounds; the figure
+    is the whole-number total / rounds, at least 1. Returns ``(figure, 0)`` (the second item is the win-chance floor,
+    set by ``augur_combat_figure_with_spells``)."""
+
     total = 0
     rounds = 0
     pending_archery = archery
+    leading = list(leading_spells)
     while True:
-        if pending_archery > 0 and rounds > 0:
+        if leading:
+            spell, value = leading.pop(0)
+            if spell in _AUGUR_SUPPORT_SPELLS:
+                rate += value
+            elif spell in _AUGUR_DAMAGE_SPELLS:
+                total += value
+        elif pending_archery > 0 and rounds > 0:
             total += pending_archery
             pending_archery = 0
         elif rounds >= AUGUR_COMBAT_ESTIMATE_IDLE_ROUNDS:
@@ -3999,26 +4154,182 @@ def augur_combat_average_damage(rate: int, archery: int = 0) -> int:
         rounds += 1
         if not (rounds < AUGUR_COMBAT_ESTIMATE_ROUND_LIMIT and total < 100):
             break
-    return max(1, total // rounds)
+    return max(1, _idiv(total, rounds)), 0
+
+
+def _augur_melee_rate_and_archery(
+    own: "Combatant", opp: "Combatant", combat_range: "CombatRange"
+) -> tuple[int, int]:
+    return augur_combat_damage_per_round(own, opp), augur_combat_archery_value(own, opp, combat_range)
+
+
+def augur_combat_figure_with_spells(
+    own: "Combatant",
+    opp: "Combatant",
+    combat_range: "CombatRange",
+    *,
+    opponent_is_second_side: bool = True,
+    decisive_flag_a: bool = False,
+    decisive_flag_b: bool = False,
+) -> tuple[int, int]:
+    """One side's ``(figure, floor)`` as AK.OVR's estimator (0x5885) computes them, spells included. ``floor`` is the
+    win chance (percent) that this side's instantly decisive Necromancy spells guarantee it. Verified against the
+    original on 1200 random cases (every figure and floor equal), see the module notes of the Augur Combat estimator.
+
+    The spells only count at Bow and Spell range (never in melee). Per school the original considers up to two
+    spells, values them from the melee rate, the archery value and the two sides' hit points, scales each by
+    ``(15 x level + 30) / 100`` and by what the opponent's own best school leaves (``1 - 0.05 x Min(19, 4 x (level +
+    1))``, for an opponent whose best level beats this side's), and keeps the best three; the number of leading rounds
+    they take is set by the sum of the levels (0 -> 0, 1-2 -> 1, 3-5 -> 2, otherwise 3), at most one more than the original's range number (3 leading rounds at Spell Range, 2 at Bow Range).
+    ``decisive_flag_a`` / ``decisive_flag_b`` are the two unidentified flags of the original's outer routine (bytes
+    +6 and +0xA); both default to false.
+    """
+
+    rate, archery = _augur_melee_rate_and_archery(own, opp, combat_range)
+    profile = own.augur_profile
+    if profile is None or combat_range is CombatRange.MELEE_RANGE:
+        return augur_combat_side_figure(rate, archery, ())[0], 0
+    opponent = opp.augur_profile or AugurCombatProfile()
+    opp_hit_points = max(1, opp.hit_points)
+    own_hit_points = own.hit_points
+    best_own_level = max((profile.school_levels.get(school, 0) for school in AUGUR_COMBAT_SPELL_SCHOOLS), default=0)
+    best_own_level = max(0, best_own_level)
+    opponent_level = 0
+    for school in AUGUR_COMBAT_SPELL_SCHOOLS:
+        level = opponent.school_levels.get(school, 0)
+        if level > best_own_level:
+            opponent_level = level
+    power = _real48(min(19, 4 * (opponent_level + 1)) * _AUGUR_POWER_CONSTANT) if opponent_level > 0 else Fraction(0)
+    one_minus_power = _real48(1 - power)
+    slots: list[tuple[int, int]] = [(0x23, _AUGUR_NO_SPELL_VALUE)] * _AUGUR_SPELL_SLOT_COUNT
+    floor = 0
+    level_sum = 0
+
+    def scaled(level: int, value: int) -> int:
+        base = _idiv(_int16((15 * level + 30) * value), 100)
+        return int(_real48(base * one_minus_power))
+
+    def insert(level: int, spell: int, value: int) -> None:
+        if spell in profile.spells_used:
+            return
+        adjusted = scaled(level, min(_AUGUR_SPELL_VALUE_CAP, value))
+        for index in range(_AUGUR_SPELL_SLOT_COUNT):
+            if slots[index][1] < adjusted:
+                # The original shifts the lower slots down one at a time from the top of the insertion point, which
+                # copies the slot being replaced into every slot below it -- the two lower spells are not both kept.
+                for lower in range(index + 1, _AUGUR_SPELL_SLOT_COUNT):
+                    slots[lower] = slots[lower - 1]
+                slots[index] = (spell, adjusted)
+                return
+
+    for school in AUGUR_COMBAT_SPELL_SCHOOLS:
+        level = min(_AUGUR_SPELL_LEVEL_CAP, profile.school_levels.get(school, 0))
+        if profile.slots_used.get(school, 0) > 0:
+            level -= 1
+        level_sum += level
+        if level <= 0:
+            continue
+        undead, mechanical, ethereal = opponent.undead, opponent.mechanical, opponent.ethereal
+        if school is Ability.WHITE:
+            if not undead and not mechanical:
+                insert(level, 0x14, _idiv(_int16(_int16(rate * level) * 2), 8))
+            holy = (
+                opponent.demon
+                or undead
+                or (profile.enhanced_holy_symbol and opponent.alignment_ordinal == ALIGNMENT_ORDINAL[Alignment.EVIL])
+            )
+            shift = 1 if holy else 0
+            first = _idiv(_int16(200 * rate), 100 - _int16(_int16(10 * level) << shift))
+            insert(level, 3, _int16(first + _int16(shift * _idiv(_int16(100 * level), opp_hit_points))))
+        elif school is Ability.NECROMANCY:
+            immune = ethereal or undead or mechanical
+            if not immune or profile.enhanced_necromancy_combat:
+                insert(level, 7, _int16(2 * (_idiv(_int16((level + 2) * 50), opp_hit_points) - rate)))
+            if not opponent.is_king and not immune and not (opponent_is_second_side and not decisive_flag_a):
+                floor = max(floor, scaled(level, 100 if (opponent.is_hero and not decisive_flag_b) else 50))
+            if undead:
+                floor = max(floor, scaled(level, 100))
+            elif opponent.demon and profile.enhanced_necromancy_combat:
+                floor = max(floor, scaled(level, 100))
+        elif school is Ability.ELEMENTAL:
+            if not opponent.submarine or profile.enhanced_elemental_combat:
+                insert(level, 0xB, level + 5)
+            if not (opponent.ethereal and not profile.enhanced_elemental_combat):
+                if opponent.flying:
+                    insert(level, 0x16, 2 * archery + 8)
+                else:
+                    insert(level, 0x16, _idiv(archery + rate, 2) * min(4, _idiv(12 * level, opp_hit_points)))
+        elif school is Ability.PSYCHIC:
+            insert(level, 0xF, _int16(2 * rate + archery))
+            if not opponent.submarine:
+                insert(level, 0x17, _idiv(1000, opp_hit_points) - _idiv(150, own_hit_points))
+        elif school is Ability.ILLUSION:
+            percent = min(
+                100,
+                max(1, (opponent.intelligence_tier + 1) * 20 - (level + (1 if profile.illusory_hero_active else 0)) * 15),
+            )
+            opponent_faces = max(1, opp.melee_damage_range[1] - opp.melee_damage_range[0] + 1)
+            insert(level, 0x18, _idiv(_int16(_int16(opponent_faces * (_idiv(100, percent) - 1)) * 25), opp_hit_points))
+            insert(level, 0x13, _int16(2 * rate))
+
+    if level_sum == 0:
+        count = 0
+    elif level_sum in (1, 2):
+        count = 1
+    elif 3 <= level_sum <= 5:
+        count = 2
+    else:
+        count = 3
+    count = min(count, 3 - combat_range.value)  # the original's range is 2 at Spell, 1 at Bow, 0 in melee
+    return augur_combat_side_figure(rate, archery, tuple(slots[:count]))[0], floor
 
 
 def augur_combat_win_estimate(
-    caster: "Combatant", target: "Combatant", combat_range: "CombatRange" = CombatRange.SPELL_RANGE
+    caster: "Combatant",
+    target: "Combatant",
+    combat_range: "CombatRange" = CombatRange.SPELL_RANGE,
+    *,
+    caster_is_second_side: bool = False,
+    decisive_flag_a: bool = False,
+    decisive_flag_b: bool = False,
 ) -> float:
     """The caster's estimated chance of winning, as AK.OVR's estimator (0x62D4) computes it: a square law,
-    ``a^2 / (a^2 + b^2)``, of the two sides' ``augur_combat_average_damage`` figures (the melee part checked against
-    the original on 400 random pairs, the Archery part on 300). At Bow Range each side also counts its arrows
-    (``augur_combat_archery_value``). The original's estimate also counts the spells a side can use at Bow and Spell
-    range (extra damage in the first rounds, and a floor/ceiling from instantly decisive spells); those terms are not
-    modeled here: no ``Combatant`` carries a spell list."""
+    ``a^2 / (a^2 + b^2)``, of the two sides' figures (``augur_combat_figure_with_spells``: melee, archery at Bow Range,
+    and the spells each side can still use at Bow and Spell range), then kept between the caster's guaranteed floor and
+    the complement of the target's (the instantly decisive Necromancy spells). The squares wrap to 16 bits like the
+    original's (a figure over 181 overflows: the original's own quirk, kept). Verified against the original on 1200
+    random cases.
 
-    a = augur_combat_average_damage(
-        augur_combat_damage_per_round(caster, target), augur_combat_archery_value(caster, target, combat_range)
+    ``combat_range`` is the range the estimate is made at; ``caster_is_second_side`` says the caster is the second
+    side of the original's combat (the target is then the first)."""
+
+    a, floor_a = augur_combat_figure_with_spells(
+        caster,
+        target,
+        combat_range,
+        opponent_is_second_side=not caster_is_second_side,
+        decisive_flag_a=decisive_flag_a,
+        decisive_flag_b=decisive_flag_b,
     )
-    b = augur_combat_average_damage(
-        augur_combat_damage_per_round(target, caster), augur_combat_archery_value(target, caster, combat_range)
+    b, floor_b = augur_combat_figure_with_spells(
+        target,
+        caster,
+        combat_range,
+        opponent_is_second_side=caster_is_second_side,
+        decisive_flag_a=decisive_flag_a,
+        decisive_flag_b=decisive_flag_b,
     )
-    return (a * a) / (a * a + b * b)
+    square_a, square_b = _int16(a * a), _int16(b * b)
+    total = _int16(square_a + square_b)
+    if total == 0:
+        return 0.5
+    chance = square_a / total
+    floor_chance, ceiling = floor_a / 100, floor_b / 100
+    if floor_chance > chance:
+        chance = floor_chance
+    if ceiling > 1 - chance:
+        chance = 1 - ceiling
+    return chance
 
 
 def roll_melee_attack(
@@ -5008,6 +5319,17 @@ MIRROR_IMAGE_MONSTER_INTELLIGENCE_TIER: dict[Monster, MirrorImageIntelligenceTie
     Monster.GW_WHALE: MirrorImageIntelligenceTier.LOW_HUMAN,
     Monster.MERMAID: MirrorImageIntelligenceTier.MEDIUM_HUMAN,
 }
+
+_AUGUR_INTELLIGENCE_ORDINAL.update(
+    {
+        MirrorImageIntelligenceTier.MECHANICAL: 0,
+        MirrorImageIntelligenceTier.ANIMAL: 1,
+        MirrorImageIntelligenceTier.LOW_HUMAN: 2,
+        MirrorImageIntelligenceTier.MEDIUM_HUMAN: 3,
+        MirrorImageIntelligenceTier.HIGH_HUMAN: 4,
+        MirrorImageIntelligenceTier.DIVINE_OR_SUPERHUMAN: 5,
+    }
+)
 
 # A King or Hero opponent's own intelligence tier for Mirror-Image's
 # Stage 1 disbelief roll.

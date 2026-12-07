@@ -35,7 +35,10 @@ from ak_engine.turn.challenge_execution import (
     _leader_combatant,
     _resolve_cast_disruption,
     _resolve_personal_combat_cast,
+    _augur_estimate_for_cast,
     _resolve_steal_tactic,
+    augur_profile_for_leader,
+    augur_profile_for_monster_side,
     effective_flee_chance,
     execute_challenge,
     has_combat_intent,
@@ -2323,6 +2326,53 @@ def test_execute_challenge_cast_psychic_blast_target_kingdom_without_lead_lined_
         execute_challenge(state, 1, request, rng=ScriptedRandom([0.5, 0.5]))
 
     assert mock_stun.call_args.kwargs["target_has_lead_lined_helmet"] is False
+
+
+def test_augur_profile_for_leader_reads_schools_slots_enhancements_and_alignment():
+    state = _base_state()
+    leader = LeaderState(
+        1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.NECROMANCY, 3, 9), alignment=Alignment.UNDEAD
+    )
+    leader.advanced_abilities.add(AdvancedAbility.ENHANCED_COMBAT_NE_SPELLS)
+    state.add_leader(leader)
+
+    profile = augur_profile_for_leader(state, leader, {Ability.NECROMANCY: 1}, {Spell.HAND_OF_DEATH})
+
+    assert profile.school_levels[Ability.NECROMANCY] == 3
+    assert profile.slots_used == {Ability.NECROMANCY: 1}
+    assert profile.spells_used == frozenset({int(Spell.HAND_OF_DEATH)})
+    assert profile.enhanced_necromancy_combat and not profile.enhanced_holy_symbol
+    assert profile.is_hero and profile.undead and not profile.mechanical
+
+
+def test_augur_profile_for_monster_side_uses_the_original_species_predicates():
+    spectre = augur_profile_for_monster_side(Monster.SPECTRE)
+    assert spectre.undead and spectre.ethereal and not spectre.is_hero
+    golem = augur_profile_for_monster_side(Monster.GOLEM)
+    assert golem.mechanical and golem.intelligence_tier == 0
+    assert augur_profile_for_monster_side(Monster.IMP).demon
+    assert not augur_profile_for_monster_side(Monster.IMP).ethereal  # the user's ruling adds Imp only to Hand of Death
+    assert augur_profile_for_monster_side(Monster.GI_OCTOPUS).submarine
+
+
+def test_augur_estimate_counts_the_casters_decisive_necromancy_against_an_undead_target():
+    state = _base_state()
+    caster_leader = LeaderState(
+        1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.NECROMANCY, 4, 9), temper=Temper.COWARDLY
+    )
+    target_leader = LeaderState(2, kingdom_id=2, name="B", location=FIELD, alignment=Alignment.UNDEAD)
+    state.add_leader(caster_leader)
+    state.add_leader(target_leader)
+    caster = _leader_combatant(caster_leader, state)
+    target = _leader_combatant(target_leader, state)
+    caster.hit_points = 1  # on melee alone the caster would be hopeless
+    target.hit_points = 100
+
+    estimate = _augur_estimate_for_cast(
+        caster, caster_leader, target, target_leader, None, state, CombatRange.SPELL_RANGE, {}, set(), {}, set(), False
+    )
+
+    assert estimate >= 0.9  # (15 x 4 + 30)% guaranteed by Control Undead / Hand of Death against an Undead
 
 
 def test_augur_combat_cast_first_shirks_and_flees_on_a_low_win_estimate():

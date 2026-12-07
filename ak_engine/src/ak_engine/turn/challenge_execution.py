@@ -299,6 +299,7 @@ from ak_engine.models.monster import (
     ICE_SUSPENSION_FLYING_MONSTERS,
     ICE_SUSPENSION_IMMUNE_MONSTERS,
     MONSTER_COMBAT_STATS,
+    MONSTER_MAGIC_ABILITIES,
     MONSTER_NAMES,
     MONSTER_RUNTIME_PROFILE,
     SPIRITWRACK_ANIMAL_INTELLIGENCE_MONSTERS,
@@ -364,8 +365,11 @@ from ak_engine.turn.encounter import (
     ice_suspension_slowed_bonus_rounds,
     illusory_hero_alignments_are_implacably_hostile,
     loot_defeated_leader,
+    AUGUR_COMBAT_SPELL_SCHOOLS,
+    AugurCombatProfile,
     augur_combat_shirks,
     augur_combat_win_estimate,
+    augur_profile_for_monster,
     weapon_grants_auto_invisibility,
     resolve_fire_arrow_duel,
     resolve_gate_demon_refusal,
@@ -898,6 +902,75 @@ def _resolve_personal_combat_cast(
     return result
 
 
+def augur_profile_for_leader(
+    state: GameState,
+    leader: LeaderState,
+    slots_used: dict[Ability, int] | None = None,
+    spells_attempted: set[Spell] | None = None,
+) -> AugurCombatProfile:
+    """What Augur Combat's estimator reads of a character (``AugurCombatProfile``): the effective level of each magic
+    school, the combat-cast slots and spells it has already spent, the three Enhanced abilities the original tests
+    (Enhanced Holy Symbol, Enhanced Combat NE, Enhanced Combat EL), and its alignment (Undead and Mechanical
+    characters read as such)."""
+
+    alignment = leader.alignment
+    return AugurCombatProfile(
+        school_levels={school: effective_skill_level(state, leader, school) for school in AUGUR_COMBAT_SPELL_SCHOOLS},
+        slots_used=dict(slots_used or {}),
+        spells_used=frozenset(int(spell) for spell in (spells_attempted or ())),
+        enhanced_holy_symbol=AdvancedAbility.ENHANCED_HOLY_SYMBOL in leader.advanced_abilities,
+        enhanced_necromancy_combat=AdvancedAbility.ENHANCED_COMBAT_NE_SPELLS in leader.advanced_abilities,
+        enhanced_elemental_combat=AdvancedAbility.ENHANCED_COMBAT_EL_SPELLS in leader.advanced_abilities,
+        is_hero=True,
+        is_king=leader.is_king,
+        alignment_ordinal=ALIGNMENT_ORDINAL[alignment] if alignment is not None else None,
+        undead=alignment is Alignment.UNDEAD,
+        mechanical=alignment is Alignment.MECHANICAL,
+    )
+
+
+def augur_profile_for_monster_side(
+    monster: Monster,
+    slots_used: dict[Ability, int] | None = None,
+    spells_attempted: set[Spell] | None = None,
+) -> AugurCombatProfile:
+    """``augur_profile_for_monster`` for a species of ``MONSTER_RUNTIME_PROFILE``: its base alignment and its own
+    spell levels (``MONSTER_MAGIC_ABILITIES``)."""
+
+    return augur_profile_for_monster(
+        monster,
+        MONSTER_RUNTIME_PROFILE[monster].base_view,
+        school_levels=dict(MONSTER_MAGIC_ABILITIES.get(monster, {})),
+        slots_used=slots_used,
+        spells_used=set(spells_attempted or ()),
+    )
+
+
+def _augur_estimate_for_cast(
+    caster: Combatant,
+    caster_leader: LeaderState | None,
+    target: Combatant,
+    target_leader: LeaderState | None,
+    target_monster: Monster | None,
+    state: GameState,
+    combat_range: CombatRange,
+    caster_slots_used: dict[Ability, int],
+    caster_spells_attempted: set[Spell],
+    opponent_slots_used: dict[Ability, int] | None,
+    opponent_spells_attempted: set[Spell] | None,
+    caster_is_second_side: bool,
+) -> float:
+    """Augur Combat's win estimate with both sides' spell data filled in (``augur_combat_win_estimate``)."""
+
+    if caster_leader is not None:
+        caster.augur_profile = augur_profile_for_leader(state, caster_leader, caster_slots_used, caster_spells_attempted)
+    if target_monster is not None:
+        target.augur_profile = augur_profile_for_monster_side(target_monster, opponent_slots_used, opponent_spells_attempted)
+    elif target_leader is not None:
+        target.augur_profile = augur_profile_for_leader(state, target_leader, opponent_slots_used, opponent_spells_attempted)
+    return augur_combat_win_estimate(caster, target, combat_range, caster_is_second_side=caster_is_second_side)
+
+
 def _resolve_personal_combat_cast_inner(
     caster: Combatant,
     caster_leader: LeaderState | None,
@@ -920,8 +993,13 @@ def _resolve_personal_combat_cast_inner(
     opponent_summon_counter: "Callable[[], Spell | None] | None" = None,
     combat_range: CombatRange = CombatRange.SPELL_RANGE,
     target_monster: Monster | None = None,
+    opponent_cast_slots_used: dict[Ability, int] | None = None,
+    opponent_cast_spells_attempted: set[Spell] | None = None,
 ) -> str | None:
-    """``target_monster``: the species of the wandering monster ``target`` stands for (its stand-in leader
+    """``opponent_cast_slots_used`` / ``opponent_cast_spells_attempted``: the *other* side's own per-encounter
+    cast bookkeeping, which Augur Combat's estimate reads for the spells that side can still use.
+
+    ``target_monster``: the species of the wandering monster ``target`` stands for (its stand-in leader
     carries the alignment and talents, but the species decides what the spells of the *character* do to
     it -- the same rules ``turn/search_execution.py`` applies to a guardian: submarine monsters shrug off
     Telekinetic Storm and Fireball, mechanical and Undead ones Spiritwrack, animals take half of it, flying
@@ -1080,7 +1158,12 @@ def _resolve_personal_combat_cast_inner(
         # `turn/search_execution.py`'s own identical AUGUR_COMBAT branch.
         # AK.OVR 0x8C94: only when the win estimate is under the caster's Temper threshold.
         if caster_leader.temper is None or not augur_combat_shirks(
-            augur_combat_win_estimate(caster, target, combat_range), caster_leader.temper
+            _augur_estimate_for_cast(
+                caster, caster_leader, target, target_leader, target_monster, state, combat_range,
+                cast_slots_used, cast_spells_attempted, opponent_cast_slots_used, opponent_cast_spells_attempted,
+                is_defensive,
+            ),
+            caster_leader.temper,
         ):
             return None
         flee_chance = effective_flee_chance(
@@ -1602,7 +1685,14 @@ def _resolve_personal_combat_cast_inner(
         if caster_leader.temper is None:
             return None
         # AK.OVR's own estimator (``augur_combat_win_estimate``): deterministic, no simulated duel and no roll.
-        if augur_combat_shirks(augur_combat_win_estimate(caster, target, combat_range), caster_leader.temper):
+        if augur_combat_shirks(
+            _augur_estimate_for_cast(
+                caster, caster_leader, target, target_leader, target_monster, state, combat_range,
+                cast_slots_used, cast_spells_attempted, opponent_cast_slots_used, opponent_cast_spells_attempted,
+                is_defensive,
+            ),
+            caster_leader.temper,
+        ):
             return "fled"
         return None
 
@@ -2569,6 +2659,8 @@ def resolve_challenge_combat(
             is_first_tactic=is_first,
             cast_slots_used=target_cast_slots_used,
             cast_spells_attempted=target_cast_spells_attempted,
+            opponent_cast_slots_used=caster_cast_slots_used,
+            opponent_cast_spells_attempted=caster_cast_spells_attempted,
             fizzled_spells=fizzled_spells,
             is_defensive=True,
             summon_probe=True,
@@ -2594,6 +2686,8 @@ def resolve_challenge_combat(
             is_first_tactic=(cursor == 0),
             cast_slots_used=caster_cast_slots_used,
             cast_spells_attempted=caster_cast_spells_attempted,
+            opponent_cast_slots_used=target_cast_slots_used,
+            opponent_cast_spells_attempted=target_cast_spells_attempted,
             fizzled_spells=fizzled_spells,
             summon_probe=True,
             target_monster=target_monster,
@@ -2630,6 +2724,8 @@ def resolve_challenge_combat(
             is_first_tactic=is_first,
             cast_slots_used=target_cast_slots_used,
             cast_spells_attempted=target_cast_spells_attempted,
+            opponent_cast_slots_used=caster_cast_slots_used,
+            opponent_cast_spells_attempted=caster_cast_spells_attempted,
             fizzled_spells=fizzled_spells,
             cast_successes=cast_successes,
             cast_events=cast_events,
@@ -3037,6 +3133,8 @@ def resolve_challenge_combat(
                 is_first_tactic=(index == 0),
                 cast_slots_used=caster_cast_slots_used,
                 cast_spells_attempted=caster_cast_spells_attempted,
+                opponent_cast_slots_used=target_cast_slots_used,
+                opponent_cast_spells_attempted=target_cast_spells_attempted,
                 fizzled_spells=fizzled_spells,
                 cast_successes=cast_successes,
                 cast_events=cast_events,

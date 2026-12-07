@@ -667,7 +667,13 @@ from ak_engine.turn.encounter import (
 )
 from ak_engine.models.item import ItemInstance
 from ak_engine.models.treasure import TREASURE_CATEGORY, TREASURE_NAME, TREASURE_WAND_SPELL, Treasure, TreasureCategory
-from ak_engine.turn.challenge_execution import COMBAT_CAST_DETAIL, CombatCastEvent, award_combat_cast_experience
+from ak_engine.turn.challenge_execution import (
+    COMBAT_CAST_DETAIL,
+    CombatCastEvent,
+    augur_profile_for_leader,
+    augur_profile_for_monster_side,
+    award_combat_cast_experience,
+)
 from ak_engine.turn.command_experience import award_talk_experience
 from ak_engine.turn.sickness import make_sick
 from ak_engine.turn.experience import add_experience
@@ -3551,6 +3557,16 @@ def _resolve_search_encounter_body(
             # LAVA_POOL_KILLS_INSTANTLY -- a failed escape is a full kill.
             return _outcome_from(EncounterCombatResult(winner=caster_slot, rounds=0))
 
+        def _augur_win_estimate() -> float:
+            """The original's win estimate (``augur_combat_win_estimate``) with the spells both sides can still use:
+            the leader's schools and spent slots, the guardian's own spell levels."""
+
+            caster.augur_profile = augur_profile_for_leader(state, leader, leader_cast_slots_used, leader_cast_spells_attempted)
+            target.augur_profile = augur_profile_for_monster_side(
+                monster_species, monster_cast_slots_used, monster_cast_spells_attempted
+            )
+            return augur_combat_win_estimate(caster, target, current_range)
+
         if spell is Spell.AUGUR_COMBAT:
             if not caster_is_leader:
                 # Never appears in any real `monster_encounter_plan.py`
@@ -3567,7 +3583,7 @@ def _resolve_search_encounter_body(
                 # including that same mechanic's own flee-chance bonuses).
                 # AK.OVR 0x8C94: only when the win estimate is under the
                 # caster's Temper threshold; otherwise the cast does nothing.
-                if leader.temper is None or not augur_combat_shirks(augur_combat_win_estimate(caster, target, current_range), leader.temper):
+                if leader.temper is None or not augur_combat_shirks(_augur_win_estimate(), leader.temper):
                     return None
                 flee_chance = effective_flee_chance(
                     FLEE_CHANCE[stats.speed], temper=leader.temper, is_invisible=caster.is_invisible,
@@ -3588,7 +3604,7 @@ def _resolve_search_encounter_body(
             # (``augur_combat_win_estimate``, 0x62D4/0x5885), deterministic:
             # the caster flees when the estimate is below its Temper's
             # threshold (no random roll, no simulated duel).
-            if augur_combat_shirks(augur_combat_win_estimate(caster, target, current_range), leader.temper):
+            if augur_combat_shirks(_augur_win_estimate(), leader.temper):
                 return _flee_outcome()
             return None
 

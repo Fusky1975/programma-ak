@@ -1273,6 +1273,24 @@ HAND_OF_DEATH_IMMUNE_MONSTERS: frozenset[Monster] = frozenset(
     }
 ) | SPIRITWRACK_UNDEAD_MONSTERS | HAND_OF_DEATH_ANTI_HOLY_MONSTERS
 
+# The original's "ethereal" flag alone (AK.OVR 0xFA2), as the Augur Combat estimator reads it: Titan, Genie, the five
+# Anti-Holy demons Balrog, Marilith, Succubus, Ice Devil and Bone Devil, Ghost, Banshee and Spectre -- without the Imp
+# and the Rakshasha (the user's ruling above adds those two to Hand of Death / Kill Enemy only).
+AUGUR_ETHEREAL_MONSTERS: frozenset[Monster] = frozenset(
+    {
+        Monster.TITAN,
+        Monster.GENIE,
+        Monster.BAL_DEMON,
+        Monster.MAR_DEMON,
+        Monster.SUCCUBUS,
+        Monster.ICE_DEVIL,
+        Monster.BONE_DEVIL,
+        Monster.GHOST,
+        Monster.BANSHEE,
+        Monster.SPECTRE,
+    }
+)
+
 # Kill Enemy shares the very same test.
 KILL_ENEMY_UNKILLABLE_MONSTERS: frozenset[Monster] = HAND_OF_DEATH_IMMUNE_MONSTERS
 
