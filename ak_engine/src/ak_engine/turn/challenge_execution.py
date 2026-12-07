@@ -3401,6 +3401,9 @@ def resolve_challenge_combat(
 class ChallengeExecutionResult:
     accepted: bool
     reason: str | None = None
+    # The temper of the target who turned the meeting down by his own temper ([5.6]'s Refusal column); ``None``
+    # for every other outcome. Lets the report tell the refusal with the original's text (AK.OVR 0xE342).
+    refused_by_temper: "Temper | None" = None
     combat_occurred: bool = False
     winner_leader_id: int | None = None
     loser_leader_id: int | None = None
@@ -3733,6 +3736,7 @@ def execute_challenge(
         has_sense_danger_evasion=target_evades_via_sense_danger(state, target, challenger),
         king_evasion_applies=king_challenge_evasion_applies(state, challenger, target, request),
     )
+    refused_by_temper = None
     # Phase 898: [5.6]'s own separate Temper-based refusal gate -- see
     # this function's own Phase 898 addendum above for why it's skipped
     # when an unconditional-accept ability already fired.
@@ -3742,11 +3746,12 @@ def execute_challenge(
             target.temper, is_king=target.is_king, opponent_leads_army=challenger_leads_army, rng=rng
         ):
             accepted = False
+            refused_by_temper = target.temper
     if not accepted:
         _apply_duel_encounter_merit(
             state, challenger, target, accepted=False, winner_leader=None, loser_leader=None, challenger_combatant=None
         )
-        return ChallengeExecutionResult(accepted=False, reason="encounter refused")
+        return ChallengeExecutionResult(accepted=False, reason="encounter refused", refused_by_temper=refused_by_temper)
 
     # Phase 793: only meaningful once `accepted` is True -- `SANOTE.X2`
     # record 79 accompanies a real, successful bypass, not a refusal.

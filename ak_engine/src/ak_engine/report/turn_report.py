@@ -1387,7 +1387,7 @@ from ak_engine.models.discovery import (
     sorted_kingdom_discoveries,
 )
 from ak_engine.models.sex import Sex
-from ak_engine.models.temper import TEMPER_ABBREVIATION, TEMPER_NAME
+from ak_engine.models.temper import TEMPER_ABBREVIATION, TEMPER_NAME, Temper
 from ak_engine.models.valhalla import VALHALLA_VISITOR_LEADER_ID
 from ak_engine.models.treasure import (
     GOLD_HOARD_DISPLAY_NAME,
@@ -9861,6 +9861,10 @@ def _describe_encounter_combat_lines(
     display_names()` itself already documents.
     """
 
+    refused_by_temper = getattr(result, "refused_by_temper", None)
+    if refused_by_temper is not None and not result.combat_occurred:
+        # ``b`` (the target) turned the meeting down by his own temper: AK.OVR's own sentence (0xE342).
+        return [render_encounter_refusal(b_name, a_name, refused_by_temper, rng)]
     if not result.combat_occurred:
         return []
 
@@ -13341,6 +13345,29 @@ def render_cowardly_excuse(coward_name: str, challenger_name: str, rng: random.R
     return render(variant, values, rng=rng)
 
 
+# AK.OVR 0xE342 (the refusal to meet in a combat, told once the check at 0xEBB2..0xED05 has decided it): a Cautious character
+# (and any refusal in a game before April 1996, or against a monster) is told with ``_LCow``; a Cowardly one in a meeting of
+# two characters draws a Random against 0.33: below it, ``_LCow`` as well (he found no excuse, ``_BNoEx``'s marker is set
+# and the end-of-example marker said), otherwise BLUFF.X's excuse (``_BBluff``). ``<`` is who refuses, ``[`` the other.
+_NO_EXCUSE_SHARE = 0.33
+
+
+def render_declined_to_encounter(refuser_name: str, other_name: str) -> str:
+    """``_LCow`` (SAY.PAS): the refusal told when no excuse is made."""
+
+    return f"{refuser_name}, deeming discretion the better part of valor, declined to encounter {other_name}."
+
+
+def render_encounter_refusal(refuser_name: str, other_name: str, temper: Temper | None, rng: random.Random) -> str:
+    """The sentence AK.OVR 0xE342 tells when a character turns a meeting with another character down by his temper:
+    a Cowardly one makes BLUFF.X's excuse two times in three (``render_cowardly_excuse()``), anyone else (and the
+    remaining third) is told with ``_LCow``."""
+
+    if temper is Temper.COWARDLY and rng.random() >= _NO_EXCUSE_SHARE:
+        return render_cowardly_excuse(refuser_name, other_name, rng)
+    return render_declined_to_encounter(refuser_name, other_name)
+
+
 def render_no_excuse_found(coward_name: str, rng: random.Random) -> str:
     """_BNoEx + _ADishF: the Coward refused the duel but could not invent an excuse, so his forces are
     disappointed by his cowardice and lose 25%."""
@@ -14579,7 +14606,10 @@ def render_search_feature_already_sacked(character_name: str, feature_name: str,
 # order had never been carried out. `<` = caster, `[` = target.
 HAND_OF_DEATH_INTERRUPTED_TEMPLATE = "[ broke <'s concentration with a counter-blow"
 HAND_OF_DEATH_FADED_TEMPLATE = "<'s Hand Of Death spell faded away."
-HAND_OF_DEATH_NO_EFFECT_TEMPLATE = "< squeezed <'s fist in vain, for [ is beyond the reach of the Hand Of Death spell."
+# 2026-12-07: ``_LSquit`` (SAY.PAS), told by AK.OVR 0xD246 right after the ``_LSquee`` squeeze sentence when the victim is out of
+# the spell's reach (the Hand of Death is cast with the victim's counter set to 1 instead of 2): "...squeezed it but did no
+# damage, so < deactivated the spell." Replaces the project-original "squeezed his fist in vain" sentence.
+HAND_OF_DEATH_NO_EFFECT_TEMPLATE = " but did no damage, so < deactivated the spell."
 
 
 def render_hand_of_death_channel(
@@ -14599,7 +14629,7 @@ def render_hand_of_death_channel(
 
     values = {"<": caster_name, "[": target_name}
     if ending == "immune":
-        return [render(HAND_OF_DEATH_NO_EFFECT_TEMPLATE, values, rng=rng)]
+        return [render_squeeze_attack(caster_name, target_name, rng) + render(HAND_OF_DEATH_NO_EFFECT_TEMPLATE, values, rng=rng)]
     lines = [render_squeeze_attack(caster_name, target_name, rng) + render_attack_hit(target_name, damage, rng) for damage in squeeze_hits]
     if ending in ("interrupted", "caster_killed") and interrupt_damage is not None:
         lines.append(render(HAND_OF_DEATH_INTERRUPTED_TEMPLATE, values, rng=rng) + render_attack_hit(caster_name, interrupt_damage, rng))

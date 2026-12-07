@@ -134,6 +134,7 @@ from ak_engine.models.enums import Ability, Spell
 from ak_engine.models.game_state import GameState, LeaderState
 from ak_engine.models.office import Office
 from ak_engine.models.race import HUMANOID_RACES
+from ak_engine.models.temper import Temper
 from ak_engine.turn.challenge_execution import (
     CombatCastEvent,
     award_combat_cast_experience,
@@ -364,6 +365,8 @@ class PatrolExecutionResult:
     intercepted: bool
     target_leader_id: int | None = None
     reason: str | None = None
+    # The temper of the target who turned the meeting down by his own temper; see ``ChallengeExecutionResult``.
+    refused_by_temper: Temper | None = None
     combat_occurred: bool = False
     winner_leader_id: int | None = None
     loser_leader_id: int | None = None
@@ -457,11 +460,18 @@ def execute_patrol(
     # sourcing. opponent_leads_army is always False here: find_patrol_
     # target()'s own rule (a) filter already guarantees an armied
     # patroller never reaches this point.
+    refused_by_temper = None
     if accepted and not has_spy_assassinate:
         if resolve_refusal_to_meet(target.temper, is_king=target.is_king, opponent_leads_army=False, rng=rng):
             accepted = False
+            refused_by_temper = target.temper
     if not accepted:
-        return PatrolExecutionResult(intercepted=True, target_leader_id=target.leader_id, reason="encounter refused")
+        return PatrolExecutionResult(
+            intercepted=True,
+            target_leader_id=target.leader_id,
+            reason="encounter refused",
+            refused_by_temper=refused_by_temper,
+        )
 
     # Efficiency (Phase 1193): one shared office-holder cache for both
     # sibling Combatants built in this one call -- see

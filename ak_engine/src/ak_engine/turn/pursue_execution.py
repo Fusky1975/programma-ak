@@ -182,6 +182,7 @@ from ak_engine.models.game_state import GameState, LeaderState
 from ak_engine.models.map import HexCoord
 from ak_engine.models.office import Office
 from ak_engine.models.race import HUMANOID_RACES
+from ak_engine.models.temper import Temper
 from ak_engine.turn.battle_orchestrator import BattleReport, fight_battle, snapshot_army_types
 from ak_engine.turn.diplomacy import is_attackable_at
 from ak_engine.turn.sea_transport import apply_battle_carrier_destruction
@@ -318,6 +319,8 @@ def _leader_combatant(
 class PursueExecutionResult:
     caught_up: bool
     reason: str | None = None
+    # The temper of the target who turned the meeting down by his own temper; see ``ChallengeExecutionResult``.
+    refused_by_temper: Temper | None = None
     combat_occurred: bool = False
     winner_leader_id: int | None = None
     loser_leader_id: int | None = None
@@ -553,11 +556,18 @@ def execute_pursue(
     # otherwise-identical Challenge against the same target. Skipped
     # when an unconditional-accept ability already fired, the same
     # scoping Challenge's own Phase 898 addendum uses.
+    refused_by_temper = None
     if accepted and not has_spy_assassinate:
         if resolve_refusal_to_meet(target.temper, is_king=target.is_king, opponent_leads_army=pursuer_leads_army, rng=rng):
             accepted = False
+            refused_by_temper = target.temper
     if not accepted:
-        return PursueExecutionResult(caught_up=True, reason="encounter refused", guessed_distance=guessed_distance)
+        return PursueExecutionResult(
+            caught_up=True,
+            reason="encounter refused",
+            guessed_distance=guessed_distance,
+            refused_by_temper=refused_by_temper,
+        )
 
     # Efficiency (Phase 1193): one shared office-holder cache for both
     # sibling Combatants built in this one call -- see

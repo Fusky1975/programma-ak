@@ -19225,10 +19225,62 @@ def test_render_hand_of_death_abort_interrupted_narrates_the_squeezes_the_hit_an
     assert lines[3] == "Bagmore's Hand Of Death spell faded away."
 
 
-def test_render_hand_of_death_abort_with_no_interrupt_damage_says_the_target_is_beyond_reach():
+def test_render_hand_of_death_abort_with_no_interrupt_damage_is_the_originals_squeeze_then_no_damage_sentence():
+    # AK.OVR 0xD246: the _LSquee sentence, then _LSquit ("but did no damage, so < deactivated the spell.").
     lines = render_hand_of_death_abort("Bagmore", "Vampire", (), None, ScriptedRandom([0.1] * 60, [0] * 20))
 
-    assert lines == ["Bagmore squeezed Bagmore's fist in vain, for Vampire is beyond the reach of the Hand Of Death spell."]
+    assert len(lines) == 1
+    assert lines[0].endswith(" but did no damage, so Bagmore deactivated the spell.")
+    assert lines[0].startswith("Bagmore ")
+    assert "Vampire" in lines[0]
+    assert "in vain" not in lines[0]
+
+
+def test_a_challenge_refused_by_a_cautious_target_is_told_with_the_declined_to_encounter_sentence():
+    refused = ChallengeExecutionResult(accepted=False, reason="encounter refused", refused_by_temper=Temper.CAUTIOUS)
+
+    lines = describe_challenge(
+        refused,
+        challenger_leader_id=1,
+        challenger_name="Aldric",
+        target_name="Borin",
+        province_name="Mongu",
+        rng=ScriptedRandom([0.1] * 10, choice_indices=[0]),
+    )
+
+    assert lines == [
+        "Aldric searched throughout Mongu for Borin.",
+        "Borin, deeming discretion the better part of valor, declined to encounter Aldric.",
+    ]
+
+
+def test_a_cowardly_target_makes_bluff_xs_excuse_two_times_in_three_and_is_told_with_lcow_otherwise():
+    refused = ChallengeExecutionResult(accepted=False, reason="encounter refused", refused_by_temper=Temper.COWARDLY)
+
+    def told(first_draw: float) -> list[str]:
+        return describe_challenge(
+            refused,
+            challenger_leader_id=1,
+            challenger_name="Aldric",
+            target_name="Borin",
+            province_name="Mongu",
+            rng=ScriptedRandom([first_draw] * 60, choice_indices=[0] * 20),
+        )
+
+    below = told(0.2)  # under 0.33: no excuse found, _LCow
+    assert below[1] == "Borin, deeming discretion the better part of valor, declined to encounter Aldric."
+    above = told(0.9)  # BLUFF.X: the excuse
+    assert len(above) == 2 and "Borin" in above[1] and "declined to encounter" not in above[1]
+
+
+def test_a_pursue_refusal_by_temper_is_told_after_the_catch_up_in_the_shared_encounter_lines():
+    refused = PursueExecutionResult(caught_up=True, reason="encounter refused", refused_by_temper=Temper.CAUTIOUS)
+
+    lines = describe_encounter_combat(
+        refused, a_leader_id=1, a_name="Aldric", b_name="Borin", rng=ScriptedRandom([0.5] * 10, choice_indices=[0] * 10)
+    )
+
+    assert lines == ["Borin, deeming discretion the better part of valor, declined to encounter Aldric."]
 
 
 def test_describe_search_narrates_an_interrupted_hand_of_death():
