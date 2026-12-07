@@ -3454,13 +3454,17 @@ def _resolve_search_encounter_body(
             target_alignment = (
                 roll_monster_alignment(monster_species, rng) if target_is_monster else leader.alignment
             )
+            # AK.OVR 0x916A: the demon may refuse an opponent of alignment Evil, Anti-Holy or Undead (ordinals 5..7) only.
             opponent_eligible_for_refusal = (
-                target_alignment is not None and ALIGNMENT_ORDINAL[target_alignment] >= ALIGNMENT_ORDINAL[Alignment.EVIL]
+                target_alignment is not None
+                and ALIGNMENT_ORDINAL[Alignment.EVIL]
+                <= ALIGNMENT_ORDINAL[target_alignment]
+                <= ALIGNMENT_ORDINAL[Alignment.UNDEAD]
             )
             if opponent_eligible_for_refusal and resolve_gate_demon_refusal(rng):
                 COMBAT_CAST_DETAIL.set("refused")
                 return None  # the gate opened, but the demon refused to fight
-            demon_species = roll_gate_demon_type(rng)
+            demon_species = roll_gate_demon_type(rng, monster_species if target_is_monster else None)
             demon_stats = MONSTER_COMBAT_STATS.get(demon_species)
             if demon_stats is None:
                 return None

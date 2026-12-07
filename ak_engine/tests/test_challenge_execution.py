@@ -2252,6 +2252,30 @@ def test_execute_challenge_cast_gate_demon_summons_and_the_demon_wins():
     assert demon_combatant.is_undead_or_anti_holy is True
 
 
+def _gate_demon_refusal_asked(alignment: Alignment) -> bool:
+    state = _base_state()
+    state.add_leader(LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.NECROMANCY, 5, 9)))
+    state.add_leader(LeaderState(2, kingdom_id=2, name="B", location=FIELD, alignment=alignment))
+    request = _cast_request(2, Spell.GATE_DEMON)
+    with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
+        "ak_engine.turn.challenge_execution.roll_gate_demon_type", return_value=Monster.SUCCUBUS
+    ), patch("ak_engine.turn.challenge_execution.resolve_melee_duel") as mock_melee, patch(
+        "ak_engine.turn.challenge_execution.resolve_gate_demon_refusal", return_value=False
+    ) as refusal:
+        mock_melee.return_value = EncounterCombatResult(winner="a", rounds=1)
+        execute_challenge(state, 1, request, rng=ScriptedRandom([0.5, 0.5, 0.5]))
+    return refusal.called
+
+
+def test_gate_demon_may_refuse_only_an_evil_anti_holy_or_undead_opponent():
+    # AK.OVR 0x916A: alignment ordinals 5..7 -- a Mechanical or Special opponent never makes the demon balk.
+    assert _gate_demon_refusal_asked(Alignment.EVIL)
+    assert _gate_demon_refusal_asked(Alignment.UNDEAD)
+    assert not _gate_demon_refusal_asked(Alignment.GOOD)
+    assert not _gate_demon_refusal_asked(Alignment.MECHANICAL)
+    assert not _gate_demon_refusal_asked(Alignment.SPECIAL)
+
+
 def test_execute_challenge_cast_gate_demon_duel_passes_skip_temper_setup_and_surfaces_its_swings():
     # Phase 1042 bug fix: the summoned demon's own duel used to call
     # resolve_melee_duel() with no skip_temper_setup at all (so it

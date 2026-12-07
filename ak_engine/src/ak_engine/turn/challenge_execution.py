@@ -1639,13 +1639,15 @@ def _resolve_personal_combat_cast_inner(
 
     if spell is Spell.GATE_DEMON:
         target_alignment = target_leader.alignment if target_leader is not None else None
+        # AK.OVR 0x916A: the demon may refuse an opponent of alignment Evil, Anti-Holy or Undead (ordinals 5..7) only.
         opponent_eligible_for_refusal = (
-            target_alignment is not None and ALIGNMENT_ORDINAL[target_alignment] >= ALIGNMENT_ORDINAL[Alignment.EVIL]
+            target_alignment is not None
+            and ALIGNMENT_ORDINAL[Alignment.EVIL] <= ALIGNMENT_ORDINAL[target_alignment] <= ALIGNMENT_ORDINAL[Alignment.UNDEAD]
         )
         if opponent_eligible_for_refusal and resolve_gate_demon_refusal(rng):
             COMBAT_CAST_DETAIL.set("refused")
             return None  # the gate opened, but the demon refused to fight
-        demon_species = roll_gate_demon_type(rng)
+        demon_species = roll_gate_demon_type(rng, target_monster)
         demon_stats = MONSTER_COMBAT_STATS.get(demon_species)
         if demon_stats is None:
             return None

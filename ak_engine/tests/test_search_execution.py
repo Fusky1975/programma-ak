@@ -4524,6 +4524,23 @@ def test_execute_search_cast_gate_demon_level_gate_allows_exactly_level_5():
     assert mock_demon_type.called
 
 
+def test_execute_search_gate_demon_is_never_the_guardians_own_species():
+    leader = _skilled_leader(Ability.NECROMANCY, 5)
+    state = GameState()
+    state.add_leader(leader)
+    state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.BAL_DEMON))
+    request = _cast_request(1, Spell.GATE_DEMON)
+
+    with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
+        "ak_engine.turn.search_execution.roll_monster_alignment", return_value=Alignment.GOOD
+    ), patch("ak_engine.turn.search_execution.roll_gate_demon_type", return_value=Monster.ARCHER) as mock_demon_type, patch(
+        "ak_engine.turn.search_execution.resolve_melee_duel", return_value=EncounterCombatResult(winner="a", rounds=1)
+    ):
+        execute_search(state, LEADER_ID, request, random.Random(0))
+
+    assert mock_demon_type.call_args.args[1] is Monster.BAL_DEMON
+
+
 def test_execute_search_cast_lava_pool_level_gate_blocks_low_elemental_skill():
     leader = _skilled_leader(Ability.ELEMENTAL, 4)
     state = GameState()
