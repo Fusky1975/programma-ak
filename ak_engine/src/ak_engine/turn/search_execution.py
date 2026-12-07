@@ -3567,7 +3567,7 @@ def _resolve_search_encounter_body(
                 # including that same mechanic's own flee-chance bonuses).
                 # AK.OVR 0x8C94: only when the win estimate is under the
                 # caster's Temper threshold; otherwise the cast does nothing.
-                if leader.temper is None or not augur_combat_shirks(augur_combat_win_estimate(caster, target), leader.temper):
+                if leader.temper is None or not augur_combat_shirks(augur_combat_win_estimate(caster, target, current_range), leader.temper):
                     return None
                 flee_chance = effective_flee_chance(
                     FLEE_CHANCE[stats.speed], temper=leader.temper, is_invisible=caster.is_invisible,
@@ -3588,7 +3588,7 @@ def _resolve_search_encounter_body(
             # (``augur_combat_win_estimate``, 0x62D4/0x5885), deterministic:
             # the caster flees when the estimate is below its Temper's
             # threshold (no random roll, no simulated duel).
-            if augur_combat_shirks(augur_combat_win_estimate(caster, target), leader.temper):
+            if augur_combat_shirks(augur_combat_win_estimate(caster, target, current_range), leader.temper):
                 return _flee_outcome()
             return None
 

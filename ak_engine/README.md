@@ -8019,8 +8019,13 @@ archive (only compiled as `AK.EXE`/`AK.OVR`).
     `a^2 / (a^2 + b^2)` of the two sides' `augur_combat_average_damage()` -- is
     strictly below `AUGUR_COMBAT_FLEE_THRESHOLD[temper]` (80/60/40/20%, the same
     figures); cast later in the plan it only attempts the flee when the estimate is
-    under the threshold too. The estimate covers the melee; the original's Archery
-    and spell terms at Bow and Spell range are not modeled. The next entries describe
+    under the threshold too. The estimate covers the melee and, at Bow Range, the
+    arrows (`augur_combat_archery_value()`: shots x missile-die faces x hit% x 0.55 /
+    opponent hit points, added once in the second round; the rulebook's [5.2] hit
+    chance replaces the original's fixed `50 + 5 x level`); the original's spell
+    terms at Bow and Spell range (a few extra damage rounds per school and a
+    win-chance floor from decisive spells) are not modeled, since no `Combatant`
+    carries a spell list. The next entries describe
     the earlier model (`AUGUR_COMBAT_SHIRK_CHANCE`, `resolve_augur_combat*`), now removed.
   - `turn/encounter.py AUGUR_COMBAT_SHIRK_CHANCE: dict[Temper, float]`
     (Coward 80%, Cautious 60%, Brave 40%, Berserk 20%, `models/
