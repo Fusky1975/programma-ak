@@ -36,6 +36,7 @@ from ak_engine.turn.challenge_execution import (
     _close_to,
     _leader_combatant,
     _chaser_has_melee_evasion,
+    _flee_base_chance,
     _leaders_are_allied,
     _resolve_cast_disruption,
     _resolve_personal_combat_cast,
@@ -2803,6 +2804,27 @@ def test_flee_tactic_from_a_leader_with_melee_evasion_uses_the_lower_chance():
     caster_leader.advanced_abilities.add(AdvancedAbility.MELEE_EVASION)
     both = resolve_challenge_combat(tactics, caster_leader, caster, target_leader, target, state, ScriptedRandom([0.6]))
     assert both.fled is True  # his own Melee Evasion brings it back to 80%
+
+
+def test_flee_base_chance_follows_the_species_speed_of_a_monster():
+    # AK.OVR 0xCEFD with the per-species speed table: fast 50%, medium 80%, slow 100% (after April 1996).
+    assert _flee_base_chance(None) == FLEE_CHANCE[MonsterSpeed.MEDIUM] == 0.80
+    assert _flee_base_chance(Monster.ROC) == FLEE_CHANCE[MonsterSpeed.FAST] == 0.50
+    assert _flee_base_chance(Monster.TROLL) == FLEE_CHANCE[MonsterSpeed.MEDIUM]
+    assert _flee_base_chance(Monster.GOLEM) == FLEE_CHANCE[MonsterSpeed.SLOW] == 1.00
+
+
+def test_flee_tactic_from_a_wandering_monster_uses_its_species_speed():
+    tactics = [SearchTactic(Maneuver.FLEE)]
+    for monster, roll, fled in ((Monster.ROC, 0.6, False), (Monster.ROC, 0.4, True), (Monster.GOLEM, 0.99, True)):
+        state, caster_leader, caster, target_leader, target = _combatants()
+        with patch("ak_engine.turn.challenge_execution.resolve_melee_duel") as mock_melee:
+            mock_melee.return_value = EncounterCombatResult(winner="a", rounds=1)
+            outcome = resolve_challenge_combat(
+                tactics, caster_leader, caster, target_leader, target, state, ScriptedRandom([roll]),
+                target_monster=monster,
+            )
+        assert outcome.fled is fled, (monster, roll)
 
 
 def test_a_wandering_monsters_stand_in_leader_has_no_melee_evasion_to_chase_with():

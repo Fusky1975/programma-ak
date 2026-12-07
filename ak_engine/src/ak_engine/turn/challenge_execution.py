@@ -536,6 +536,16 @@ def _leaders_are_allied(state: GameState, leader: LeaderState | None, other: Lea
     return state.is_allied(leader.kingdom_id, other.kingdom_id)
 
 
+def _flee_base_chance(target_monster: Monster | None) -> float:
+    """The chance of running from what chases: a wandering monster's own speed (``MONSTER_COMBAT_STATS``, equal to the
+    original's per-species speed table for all 60 species -- fast 50%, medium 80%, slow 100%), or the medium one of
+    "other characters" for a leader."""
+
+    if target_monster is None or target_monster not in MONSTER_COMBAT_STATS:
+        return FLEE_CHANCE[MonsterSpeed.MEDIUM]
+    return FLEE_CHANCE[MONSTER_COMBAT_STATS[target_monster].speed]
+
+
 def _chaser_has_melee_evasion(target_leader: LeaderState | None, target_monster: Monster | None) -> bool:
     """The leader a character runs from has Melee Evasion (a wandering monster's stand-in leader has no talents:
     its speed is the species')."""
@@ -1205,7 +1215,7 @@ def _resolve_personal_combat_cast_inner(
         ):
             return None
         flee_chance = effective_flee_chance(
-            FLEE_CHANCE[MonsterSpeed.MEDIUM],
+            _flee_base_chance(target_monster),
             temper=caster_leader.temper,
             is_invisible=caster.is_invisible,
             has_melee_evasion=AdvancedAbility.MELEE_EVASION in caster_leader.advanced_abilities,
@@ -2951,7 +2961,7 @@ def resolve_challenge_combat(
             # [50%]" -- MonsterSpeed.MEDIUM needs no per-unit lookup
             # here, see this function's own module-docstring addendum.
             flee_chance = effective_flee_chance(
-                FLEE_CHANCE[MonsterSpeed.MEDIUM],
+                _flee_base_chance(target_monster),
                 temper=caster_leader.temper if caster_leader is not None else None,
                 is_invisible=caster.is_invisible,
                 has_melee_evasion=caster_leader is not None and AdvancedAbility.MELEE_EVASION in caster_leader.advanced_abilities,
