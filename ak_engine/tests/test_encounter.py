@@ -127,6 +127,7 @@ from ak_engine.turn.encounter import (
     AUGUR_COMBAT_FREE_WHEN_CAST_FIRST,
     AUGUR_COMBAT_FLEE_THRESHOLD,
     augur_combat_archery_value,
+    spell_damage_after_armor,
     augur_combat_average_damage,
     augur_combat_damage_per_round,
     augur_combat_flee_threshold,
@@ -2172,6 +2173,13 @@ def test_augur_combat_win_estimate_is_a_square_law_of_the_two_average_damages():
     assert augur_combat_win_estimate(a, b) == pytest.approx(0.7677543186182447)
     assert augur_combat_win_estimate(b, a) == pytest.approx(1 - 0.7677543186182447)
     assert augur_combat_win_estimate(Combatant("X"), Combatant("Y")) == pytest.approx(0.5)
+
+
+def test_spell_damage_after_armor_takes_one_point_off_damage_of_two_or_more():
+    defender = Combatant("D", damage_reduction=1)
+    plain = Combatant("P")
+    assert [spell_damage_after_armor(d, defender) for d in (0, 1, 2, 3, 16)] == [0, 1, 1, 2, 15]
+    assert [spell_damage_after_armor(d, plain) for d in (0, 1, 2, 3, 16)] == [0, 1, 2, 3, 16]
 
 
 def test_augur_combat_average_damage_with_archery_matches_the_originals_loop():

@@ -49,9 +49,9 @@ VECTORS = [
     ({'id': 304, 'hp': 1, 'meldie': 2, 'levels': {5: 7, 6: 7, 7: 7, 8: 7, 9: 0}, 'usage': {5: 0, 6: 2, 7: 0, 8: 0, 9: 1}, 'used': [], 'align': 0, 'abil': [37, 43], 'pred': ['demon', 'sub'], 'tier': 2},
      {'id': 288, 'hp': 8, 'meldie': 2, 'levels': {5: 7, 6: 0, 7: 4, 8: 3, 9: 0}, 'usage': {5: 0, 6: 1, 7: 0, 8: 2, 9: 2}, 'used': [], 'align': 1, 'abil': [31, 43], 'pred': ['mech', 'eth'], 'tier': 2},
      1, 0, 0, [(8, 0), (60, 0)], 0.259898477158),
-    ({'id': 5, 'hp': 1, 'meldie': 6, 'levels': {5: 3, 6: 0, 7: 0, 8: 1, 9: 7}, 'usage': {5: 0, 6: 0, 7: 0, 8: 0, 9: 0}, 'used': [], 'align': 0, 'abil': [31, 43], 'pred': ['sub'], 'tier': 2},
-     {'id': 3, 'hp': 20, 'meldie': 2, 'levels': {5: 5, 6: 4, 7: 3, 8: 2, 9: 0}, 'usage': {5: 0, 6: 0, 7: 0, 8: 1, 9: 0}, 'used': [], 'align': 3, 'abil': [31, 37, 43], 'pred': ['eth'], 'tier': 2},
-     2, 3, 0, [(15, 0), (60, 0)], 0.96),
+    ({'id': 261, 'hp': 10, 'meldie': 8, 'levels': {5: 3, 6: 7, 7: 5, 8: 4, 9: 0}, 'usage': {5: 2, 6: 0, 7: 0, 8: 2, 9: 0}, 'used': [], 'align': 2, 'abil': [43], 'pred': ['sub'], 'tier': 2},
+     {'id': 3, 'hp': 300, 'meldie': 6, 'levels': {5: 2, 6: 0, 7: 1, 8: 4, 9: 2}, 'usage': {5: 0, 6: 0, 7: 2, 8: 0, 9: 0}, 'used': [], 'align': 5, 'abil': [37, 43], 'pred': [], 'tier': 0},
+     2, 0, 34, [(1, 0), (30, 0)], 0.900000000001),
     ({'id': 2, 'hp': 40, 'meldie': 4, 'levels': {5: 0, 6: 0, 7: 0, 8: 7, 9: 0}, 'usage': {5: 1, 6: 0, 7: 0, 8: 0, 9: 0}, 'used': [], 'align': 2, 'abil': [], 'pred': [], 'tier': 0},
      {'id': 288, 'hp': 100, 'meldie': 4, 'levels': {5: 0, 6: 1, 7: 0, 8: 3, 9: 2}, 'usage': {5: 0, 6: 1, 7: 1, 8: 1, 9: 2}, 'used': [], 'align': 1, 'abil': [37, 43], 'pred': ['mech', 'sub'], 'tier': 0},
      2, 0, 0, [(2, 0), (6, 0)], 0.038461538462),
@@ -60,7 +60,7 @@ VECTORS = [
      2, 0, 0, [(20, 0), (8, 0)], 0.995135135136),
     ({'id': 304, 'hp': 40, 'meldie': 8, 'levels': {5: 5, 6: 7, 7: 0, 8: 4, 9: 1}, 'usage': {5: 0, 6: 0, 7: 1, 8: 0, 9: 0}, 'used': [22], 'align': 5, 'abil': [], 'pred': [], 'tier': 3},
      {'id': 320, 'hp': 20, 'meldie': 4, 'levels': {5: 4, 6: 2, 7: 0, 8: 0, 9: 0}, 'usage': {5: 2, 6: 0, 7: 2, 8: 0, 9: 1}, 'used': [], 'align': 5, 'abil': [31, 37, 43], 'pred': ['undead', 'eth', 'demon', 'sub'], 'tier': 1},
-     2, 0, 0, [(18, 0), (6, 0)], 0.99),
+     2, 0, 0, [(18, 0), (6, 0)], 0.990417886612),
     ({'id': 5, 'hp': 100, 'meldie': 6, 'levels': {5: 0, 6: 3, 7: 5, 8: 0, 9: 7}, 'usage': {5: 0, 6: 0, 7: 0, 8: 1, 9: 0}, 'used': [], 'align': 4, 'abil': [31], 'pred': ['eth', 'demon', 'fly'], 'tier': 1},
      {'id': 320, 'hp': 3, 'meldie': 8, 'levels': {5: 4, 6: 3, 7: 0, 8: 1, 9: 3}, 'usage': {5: 0, 6: 1, 7: 0, 8: 1, 9: 0}, 'used': [], 'align': 0, 'abil': [], 'pred': [], 'tier': 3},
      1, 0, 34, [(100, 0), (4, 0)], 0.997831978319),
@@ -132,6 +132,23 @@ def test_hand_of_death_like_decisive_floor_against_undead():
     _, floor = augur_combat_figure_with_spells(caster, undead, CombatRange.SPELL_RANGE)
     assert floor == 45
     assert augur_combat_win_estimate(caster, undead) >= 0.45
+
+
+def test_decisive_floor_is_skipped_against_a_first_side_opponent_unless_the_flag_is_set():
+    # AK.OVR 0x5885: the floor against an ordinary (non-King, non-Undead) opponent is skipped when that opponent is the
+    # first side of the combat (its id is the word at +0x10 of the outer routine) and the flag at +6 is false.
+    caster = _plain(school_levels={Ability.NECROMANCY: 1})
+    hero = _plain(is_hero=True)
+    assert augur_combat_figure_with_spells(caster, hero, CombatRange.SPELL_RANGE, opponent_is_first_side=False)[1] == 45
+    assert augur_combat_figure_with_spells(caster, hero, CombatRange.SPELL_RANGE, opponent_is_first_side=True)[1] == 0
+    assert (
+        augur_combat_figure_with_spells(
+            caster, hero, CombatRange.SPELL_RANGE, opponent_is_first_side=True, decisive_flag_a=True
+        )[1]
+        == 45
+    )
+    # the win estimate puts the caster on the first side by default
+    assert augur_combat_win_estimate(caster, hero, caster_is_second_side=True) < augur_combat_win_estimate(caster, hero)
 
 
 def test_a_stronger_opponent_discounts_the_spells():

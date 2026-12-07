@@ -398,6 +398,7 @@ from ak_engine.turn.encounter import (
     roll_melee_attack,
     roll_psychic_blast_stun_rounds,
     roll_telekinetic_storm_caster_damage,
+    spell_damage_after_armor,
     roll_telekinetic_storm_victim_damage,
     spiritwrack_melee_damage_reduction,
     steal_ransom_amount,
@@ -1499,8 +1500,12 @@ def _resolve_personal_combat_cast_inner(
 
     if spell is Spell.TELEK_STORM:
         telek_immune = target_monster in SUBMARINE_MONSTERS
-        target.hit_points -= roll_telekinetic_storm_victim_damage(rng, target_is_immune=telek_immune)
-        caster.hit_points -= roll_telekinetic_storm_caster_damage(combat_range, rng, target_is_immune=telek_immune)
+        target.hit_points -= spell_damage_after_armor(
+            roll_telekinetic_storm_victim_damage(rng, target_is_immune=telek_immune), target
+        )
+        caster.hit_points -= spell_damage_after_armor(
+            roll_telekinetic_storm_caster_damage(combat_range, rng, target_is_immune=telek_immune), caster
+        )
         # Phase 1042 -- reviewed and confirmed intentional (user-decided):
         # on a genuine double-KO (both target and caster drop to <= 0 HP
         # from this same cast), the target's own death is checked first
@@ -1557,8 +1562,11 @@ def _resolve_personal_combat_cast_inner(
         fireball_immune = target_monster in SUBMARINE_MONSTERS and (
             AdvancedAbility.ENHANCED_COMBAT_EL_SPELLS not in caster_leader.advanced_abilities
         )
-        target.hit_points -= roll_fireball_damage(
-            level, rng, target_is_immune=fireball_immune, target_has_asbestos_clothing=target_has_asbestos_clothing
+        target.hit_points -= spell_damage_after_armor(
+            roll_fireball_damage(
+                level, rng, target_is_immune=fireball_immune, target_has_asbestos_clothing=target_has_asbestos_clothing
+            ),
+            target,
         )
         if target.hit_points <= 0:
             return "a"
@@ -1573,7 +1581,7 @@ def _resolve_personal_combat_cast_inner(
                 return None
             if target_monster in ICE_SUSPENSION_FLYING_MONSTERS:
                 # Flying monsters are never frozen or slowed ([4.2.4]): they crash, whatever their hit points.
-                target.hit_points -= roll_ice_suspension_flying_crash_damage(rng)
+                target.hit_points -= spell_damage_after_armor(roll_ice_suspension_flying_crash_damage(rng), target)
                 caster.bonus_unanswered_attacks += roll_ice_suspension_flying_bonus_rounds(rng)
                 return "a" if target.hit_points <= 0 else None
         if ice_suspension_is_frozen(target.hit_points, level):
