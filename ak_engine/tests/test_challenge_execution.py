@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import dataclasses
+
 import random
 from unittest.mock import ANY, patch
 
@@ -1205,7 +1207,8 @@ def test_resolve_personal_combat_cast_kill_enemy_retaliation_threads_skip_temper
         )
 
     assert mock_melee.call_args.kwargs["skip_temper_setup"] is True
-    assert melee_swings == [swing]
+    # the victim's blows are the target's ("b") in the encounter's own convention, and told after the cast
+    assert melee_swings == [dataclasses.replace(swing, attacker="b", follows_cast=True)]
     assert setup_box == [True]
     assert outcome == "a"
 

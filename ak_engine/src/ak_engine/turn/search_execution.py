@@ -3034,7 +3034,14 @@ def _resolve_search_encounter_body(
             target.temper = Temper.BERSERK
             duel_result = resolve_melee_duel(target, caster, rng, skip_temper_setup=melee_setup_done)
             target.temper = original_temper
-            melee_swings.extend(duel_result.melee_swings)
+            COMBAT_CAST_DETAIL.set("backfired")  # _LSIBers: "... serving only to enrage [ to a berserk temper."
+            # the retaliator (the victim) is the sub-duel's "a": the encounter's "b" unless the victim started it
+            retaliation = [
+                replace(swing, attacker="b" if swing.attacker == "a" else "a", follows_cast=True) if caster_is_leader
+                else replace(swing, follows_cast=True)
+                for swing in duel_result.melee_swings
+            ]
+            melee_swings.extend(retaliation)
             if not melee_setup_done:
                 melee_setup_done = True
             if duel_result.winner == "a":  # the designated victim's Berserk retaliation kills the caster
@@ -3371,6 +3378,7 @@ def _resolve_search_encounter_body(
                         (leader.kingdom_id,) if leader.kingdom_id is not None else (),
                     )
                 )
+                COMBAT_CAST_DETAIL.set("nullified")  # told in place (_LM2Diss): "... and both summoned phantasms dissipated."
                 return None
 
         if spell is Spell.MIRROR_IMAGE:
@@ -3508,7 +3516,14 @@ def _resolve_search_encounter_body(
             # execution.py`'s own "Phase 1042 bug fix" for this same
             # Gate Demon duel).
             duel_result = resolve_melee_duel(demon, target, rng, skip_temper_setup=melee_setup_done)
-            melee_swings.extend(duel_result.melee_swings)
+            for demon_swing in duel_result.melee_swings:
+                if demon_swing.attacker == "a":
+                    demon_swing.demon = demon_species  # the report names the demon, not the caster
+            # the demon is the sub-duel's "a" and fights for the caster: the encounter's "a" only for the leader
+            melee_swings.extend(
+                swing if caster_is_leader else replace(swing, attacker="b" if swing.attacker == "a" else "a")
+                for swing in duel_result.melee_swings
+            )
             if not melee_setup_done:
                 melee_setup_done = True
             if duel_result.winner == "a":

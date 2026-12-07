@@ -208,12 +208,15 @@ def test_the_guardians_summon_dissolves_the_leaders_next_queued_one():
 # -- the report --
 
 
-def test_the_report_tells_each_kingdom_involved():
+def test_the_report_tells_the_meeting_in_place_not_in_the_story_lines():
+    import random
+
+    from ak_engine.report.turn_report import render_combat_spell_cast
+
     state = GameState()
     state.summon_nullifications.append(("Attacker", Spell.GATE_DEMON, "Defender", Spell.MIRROR_IMAGE, (1, 2)))
 
-    assert describe_summon_nullifications(state, 1) == [
-        "Attacker's Gate Demon spell and Defender's Mirror-Image Phantasm spell met, and both dissolved."
-    ]
-    assert describe_summon_nullifications(state, 2) == describe_summon_nullifications(state, 1)
-    assert describe_summon_nullifications(state, 3) == []
+    # _LM2Diss, told as the cast's own outcome ("... cast a Mirror-Image Phantasm spell and both summoned phantasms dissipated.")
+    line = render_combat_spell_cast("Attacker", "Defender", Spell.GATE_DEMON, 0, random.Random(1), detail="nullified")
+    assert line.endswith(" and both summoned phantasms dissipated.")
+    assert describe_summon_nullifications(state, 1) == []

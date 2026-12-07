@@ -6802,6 +6802,29 @@ _SELF_TARGET_NOTE_SPELLS = frozenset({Spell.MIRROR_IMAGE})
 _LAVA_POOL_EVADED_TEMPLATE = " but [1 was just quick enough to evade it."
 _GATE_DEMON_REFUSED_TEMPLATE = " but the Demon refused to fight against an opponent of [\'s alignment."
 _AUGUR_DECIDED_TO_FIGHT_TEMPLATE = " and < decided to fight."
+_SUMMONS_DISSIPATED = " and both summoned phantasms dissipated."
+_GATE_DEMON_APPEARED = " and a flaming portal appeared, through which stepped a horrible demon!"
+# _GDDisp ("[1 disappeared to whence [1 came."), told when the summoned demon has won: right after the victim's death
+# sentence and before the generic death trailer (real reports SE3__T6.K1, SE3__T8.K5, SE3__T11.K1).
+_GATE_DEMON_DISAPPEARED_TEMPLATE = "[1 disappeared to whence [1 came."
+
+
+def _gate_demon_winner(events) -> str:
+    """The name of the Gate Demon that won a personal combat for its caster ("" when none did)."""
+
+    for event in events or ():
+        if event.spell is Spell.GATE_DEMON and event.succeeded and getattr(event, "outcome", "") == "won":
+            detail = getattr(event, "detail", "")
+            if detail and detail != "refused":
+                return detail
+    return ""
+
+
+def render_gate_demon_departs(demon_name: str) -> str:
+    """``_GDDisp``: "The Succubus disappeared to whence the Succubus came." (a demon that won returns to the Abyss)."""
+
+    first = f"The {demon_name}"
+    return _GATE_DEMON_DISAPPEARED_TEMPLATE.replace("[1", first, 1).replace("[1", f"the {demon_name}")
 
 
 def _secret_combat_spell_outcome(
@@ -6824,6 +6847,9 @@ def _secret_combat_spell_outcome(
         return _LAVA_POOL_EVADED_TEMPLATE.replace("[1", target_name)
     if spell is Spell.AUGUR_COMBAT:
         if outcome == "fled":
+            if target_name.startswith("the "):
+                # _LCow, what AK.OVR 0x8DF5 prints when the opponent is a monster
+                return f" and {caster_name}, deeming discretion the better part of valor, declined to encounter {target_name}."
             return f", and, foreseeing defeat, {caster_name} fled."
         return _AUGUR_DECIDED_TO_FIGHT_TEMPLATE.replace("<", caster_name)
     if spell is Spell.GATE_DEMON:
@@ -6831,10 +6857,10 @@ def _secret_combat_spell_outcome(
             return _GATE_DEMON_REFUSED_TEMPLATE.replace("[", target_name).replace("\\'", "'")
         if not detail:
             return ", and a gate to the nether worlds opened."
-        article = "an" if detail[:1].lower() in "aeiou" else "a"
-        if outcome == "won":
-            return f", and a gate to the nether worlds opened and {article} {detail} stepped through and slew {target_name}."
-        return f", and a gate to the nether worlds opened and {article} {detail} stepped through to fight {target_name}, but {target_name} held out against it."
+        # The real report SE3__T11.K1: "Uga-Buga Makumb let fly a Gate Demon spell and a flaming portal appeared, through
+        # which stepped a horrible demon!"; the demon's own name comes with its blows ("The Rakshasha thrust at the
+        # Medusa...").
+        return _GATE_DEMON_APPEARED
     if spell is Spell.ILLUS_HERO:
         if not detail:
             return ", but no hero of Valhalla answered."
@@ -6844,6 +6870,22 @@ def _secret_combat_spell_outcome(
             return f", and the image of {detail} rose to fight for {caster_name}, but it turned on its master."
         return f", and the image of {detail} rose to fight for {caster_name}, but {target_name} did not believe in it."
     return None
+
+
+def _cast_bound(swing) -> bool:
+    """A blow the report tells right after the spell that set it off: a summoned demon's, or the retaliation of a Kill
+    Enemy victim."""
+
+    return getattr(swing, "demon", None) is not None or getattr(swing, "follows_cast", False)
+
+
+def _cast_starts_blows(event) -> bool:
+    """A cast after which such blows follow: a Gate Demon that answered, or a Kill Enemy that backfired."""
+
+    detail = getattr(event, "detail", "")
+    return (event.spell is Spell.GATE_DEMON and detail not in ("", "refused", "nullified")) or (
+        event.spell is Spell.KILL_ENEMY and detail == "backfired"
+    )
 
 
 def render_combat_spell_cast(
@@ -6867,6 +6909,9 @@ def render_combat_spell_cast(
     if spell is Spell.HAND_OF_DEATH:
         return ""
     opening = render_cast_no_treasure(caster_name, SPELL_NAME[spell], rng, is_sea=is_sea)
+    if detail == "nullified":
+        # AK.OVR 0x8F86/0x90BB/0x9248, _LM2Diss: a summons cast against one already fighting dissolves both.
+        return opening + _SUMMONS_DISSIPATED
     secret = _secret_combat_spell_outcome(spell, caster_name, target_name, outcome, healed, detail)
     if secret is not None:
         return opening + secret
@@ -6874,6 +6919,9 @@ def render_combat_spell_cast(
         if damage_dealt > 0:
             return opening + render_attack_hit(target_name, damage_dealt, rng)
         return opening + f", but the spell seemed ineffective against {target_name}."
+    if spell is Spell.KILL_ENEMY and detail == "backfired":
+        # _LSIBers (AK.OVR 0x7DD3): the coin toss went against the caster, or the victim cannot be killed.
+        return opening + f" but the spell seemed ineffective, serving only to enrage {target_name} to a berserk temper."
     if spell is Spell.KILL_ENEMY:
         note = ", and destroyed [ with > powerful dark magic."
     elif spell is Spell.CONTROL_UNDEAD:
@@ -9845,6 +9893,8 @@ def _describe_encounter_combat_lines(
                     )
                     if cast_line:
                         lines.append(cast_line)
+                    if _cast_starts_blows(event):
+                        _tell_demon_swings()
                 else:
                     lines.append(render_spell_fizzled_in_combat(caster_label, SPELL_NAME[event.spell], rng))
         elif done["cast"] == 0:
@@ -9871,20 +9921,35 @@ def _describe_encounter_combat_lines(
             lines.append(attack_line)
         done["shot"] = max(done["shot"], upto)
 
+    def _tell_swing(swing) -> None:
+        attacker_name, defender_name = (a_name, b_name) if swing.attacker == "a" else (b_name, a_name)
+        swinger = getattr(swing, "demon", None)
+        if swinger is not None:
+            attacker_name = f"the {MONSTER_NAMES.get(swinger, 'demon')}"  # a Gate Demon fighting in the caster's place
+        attack_line = render_melee_attack(attacker_name, defender_name, melee_attack_method(rng, swinger), rng)
+        attack_line += (
+            render_attack_hit(defender_name, swing.damage, rng)
+            if swing.hit
+            else render_attack_missed(attacker_name, defender_name, melee_weapon_noun(swinger) if swinger is not None else "sword", rng, is_sea=is_sea)
+        )
+        lines.append(attack_line)
+        proc_line = render_weapon_proc_line(swing.weapon_proc, attacker_name, defender_name, swing.weapon_proc_hit_points, rng)
+        if proc_line is not None:
+            lines.append(proc_line)
     def _tell_swings(upto: int) -> None:
         for swing in result.melee_swings[done["swing"]:upto]:
-            attacker_name, defender_name = (a_name, b_name) if swing.attacker == "a" else (b_name, a_name)
-            attack_line = render_melee_attack(attacker_name, defender_name, melee_attack_method(rng), rng)
-            attack_line += (
-                render_attack_hit(defender_name, swing.damage, rng)
-                if swing.hit
-                else render_attack_missed(attacker_name, defender_name, "sword", rng, is_sea=is_sea)
-            )
-            lines.append(attack_line)
-            proc_line = render_weapon_proc_line(swing.weapon_proc, attacker_name, defender_name, swing.weapon_proc_hit_points, rng)
-            if proc_line is not None:
-                lines.append(proc_line)
+            if not _cast_bound(swing):
+                _tell_swing(swing)
         done["swing"] = max(done["swing"], upto)
+
+    told_demon_swings: set[int] = set()
+
+    def _tell_demon_swings() -> None:
+        """A summoned Gate Demon's blows, told right after the cast that brought it."""
+        for swing in result.melee_swings:
+            if _cast_bound(swing) and id(swing) not in told_demon_swings:
+                told_demon_swings.add(id(swing))
+                _tell_swing(swing)
 
     if markers:
         for kind, side, to_range, casts, shots, swings, channels in markers:
@@ -9920,6 +9985,8 @@ def _describe_encounter_combat_lines(
             lines.append(render_melted_in_lava(loser_name))
         else:
             lines.append(render_mortally_wounded(loser_name, rng, is_sea=is_sea))
+            if _gate_demon_winner(cast_events):
+                lines.append(render_gate_demon_departs(_gate_demon_winner(cast_events)))
             lines.append(render_character_death(loser_name, rng))
         # Phase 859: THATT.X/THFAIL.X (Phase 592) -- a real, tested,
         # zero-caller pair: THATT.X's own docstring already says it
@@ -9985,6 +10052,8 @@ def describe_random_encounter_combat(
                 )
                 if cast_line:
                     lines.append(cast_line)
+                if _cast_starts_blows(event):
+                    _tell_demon_swings()
             else:
                 lines.append(render_spell_fizzled_in_combat(event.caster_name, SPELL_NAME[event.spell], rng))
         done["cast"] = max(done["cast"], upto)
@@ -10001,20 +10070,35 @@ def describe_random_encounter_combat(
             lines.append(attack_line)
         done["shot"] = max(done["shot"], upto)
 
+    def _tell_swing(swing) -> None:
+        attacker_name, defender_name = (character_name, opponent_name) if swing.attacker == "a" else (opponent_name, character_name)
+        swinger = getattr(swing, "demon", None) or (None if swing.attacker == "a" else result.monster)
+        if getattr(swing, "demon", None) is not None:
+            attacker_name = f"the {MONSTER_NAMES.get(swing.demon, 'demon')}"  # a Gate Demon fighting in the caster's place
+        attack_line = render_melee_attack(attacker_name, defender_name, melee_attack_method(rng, swinger), rng)
+        attack_line += (
+            render_attack_hit(defender_name, swing.damage, rng)
+            if swing.hit
+            else render_attack_missed(attacker_name, defender_name, melee_weapon_noun(swinger), rng, is_sea=is_sea)
+        )
+        lines.append(attack_line)
+        proc_line = render_weapon_proc_line(swing.weapon_proc, attacker_name, defender_name, swing.weapon_proc_hit_points, rng)
+        if proc_line is not None:
+            lines.append(proc_line)
     def _tell_swings(upto: int) -> None:
         for swing in result.melee_swings[done["swing"]:upto]:
-            attacker_name, defender_name = (character_name, opponent_name) if swing.attacker == "a" else (opponent_name, character_name)
-            attack_line = render_melee_attack(attacker_name, defender_name, melee_attack_method(rng, None if swing.attacker == "a" else result.monster), rng)
-            attack_line += (
-                render_attack_hit(defender_name, swing.damage, rng)
-                if swing.hit
-                else render_attack_missed(attacker_name, defender_name, melee_weapon_noun(None if swing.attacker == "a" else result.monster), rng, is_sea=is_sea)
-            )
-            lines.append(attack_line)
-            proc_line = render_weapon_proc_line(swing.weapon_proc, attacker_name, defender_name, swing.weapon_proc_hit_points, rng)
-            if proc_line is not None:
-                lines.append(proc_line)
+            if not _cast_bound(swing):
+                _tell_swing(swing)
         done["swing"] = max(done["swing"], upto)
+
+    told_demon_swings: set[int] = set()
+
+    def _tell_demon_swings() -> None:
+        """A summoned Gate Demon's blows, told right after the cast that brought it."""
+        for swing in result.melee_swings:
+            if _cast_bound(swing) and id(swing) not in told_demon_swings:
+                told_demon_swings.add(id(swing))
+                _tell_swing(swing)
 
     markers = tuple(getattr(result, "round_markers", ()))
     if markers:
@@ -10047,6 +10131,8 @@ def describe_random_encounter_combat(
             lines.append(render_melted_in_lava(character_name))
         else:
             lines.append(render_mortally_wounded(character_name, rng, is_sea=is_sea))
+            if _gate_demon_winner(result.cast_events):
+                lines.append(render_gate_demon_departs(_gate_demon_winner(result.cast_events)))
             lines.append(render_character_death(character_name, rng))
     else:
         if result.monster_fled:
@@ -10058,6 +10144,8 @@ def describe_random_encounter_combat(
             else:
                 death = render_mortally_wounded(opponent_name, rng, is_sea=is_sea)
                 lines.append(death[:1].upper() + death[1:])
+                if _gate_demon_winner(result.cast_events):
+                    lines.append(render_gate_demon_departs(_gate_demon_winner(result.cast_events)))
         if result.gold_found > 0:
             lines.append(render_gold_spoils(character_name, opponent_name, result.gold_found, rng))
 
@@ -15098,6 +15186,8 @@ def _describe_search_lines(
                     )
                     if cast_line:
                         lines.append(cast_line)
+                    if _cast_starts_blows(event):
+                        _tell_demon_swings()
                 else:
                     lines.append(render_spell_fizzled_in_combat(caster_name, SPELL_NAME[event.spell], rng))
         elif done['cast'] == 0:
@@ -15169,6 +15259,24 @@ def _describe_search_lines(
             lines.append(render_squeeze_attack(squeeze_attacker, squeeze_defender, rng) + render_attack_hit(squeeze_defender, damage, rng))
 
 
+    def _tell_swing(swing) -> None:
+        melee_attacker, melee_defender = (
+            (character_name, foe) if swing.attacker == "a" else (foe, character_name)
+        )
+        swinger = getattr(swing, "demon", None) or (None if swing.attacker == "a" else result.guardian_monster)
+        if getattr(swing, "demon", None) is not None:
+            melee_attacker = f"the {MONSTER_NAMES.get(swing.demon, 'demon')}"  # a Gate Demon fighting in the caster's place
+        attack_line = render_melee_attack(melee_attacker, melee_defender, melee_attack_method(rng, swinger), rng)
+        attack_line += (
+            render_attack_hit(melee_defender, swing.damage, rng)
+            if swing.hit
+            else render_attack_missed(melee_attacker, melee_defender, melee_weapon_noun(swinger), rng, is_sea=is_sea)
+        )
+        lines.append(attack_line)
+        proc_line = render_weapon_proc_line(swing.weapon_proc, melee_attacker, melee_defender, swing.weapon_proc_hit_points, rng)
+        if proc_line is not None:
+            lines.append(proc_line)
+
     def _tell_swings(upto: int) -> None:
         # Phase 415: each Melee swing (result.melee_swings, chronological
         # across every round actually fought at melee range) narrated
@@ -15180,24 +15288,18 @@ def _describe_search_lines(
         # round to round, so there's no single "the attacker" to read off
         # result.winner here.
         for swing in result.melee_swings[done['swing']:upto]:
-            melee_attacker, melee_defender = (
-                (character_name, foe) if swing.attacker == "a" else (foe, character_name)
-            )
-            attack_line = render_melee_attack(
-                melee_attacker, melee_defender,
-                melee_attack_method(rng, None if swing.attacker == "a" else result.guardian_monster), rng,
-            )
-            attack_line += (
-                render_attack_hit(melee_defender, swing.damage, rng)
-                if swing.hit
-                else render_attack_missed(melee_attacker, melee_defender, melee_weapon_noun(None if swing.attacker == "a" else result.guardian_monster), rng, is_sea=is_sea)
-            )
-            lines.append(attack_line)
-            proc_line = render_weapon_proc_line(swing.weapon_proc, melee_attacker, melee_defender, swing.weapon_proc_hit_points, rng)
-            if proc_line is not None:
-                lines.append(proc_line)
-
+            if not _cast_bound(swing):
+                _tell_swing(swing)
         done['swing'] = max(done['swing'], upto)
+
+    told_demon_swings: set[int] = set()
+
+    def _tell_demon_swings() -> None:
+        """A summoned Gate Demon's blows, told right after the cast that brought it."""
+        for swing in result.melee_swings:
+            if _cast_bound(swing) and id(swing) not in told_demon_swings:
+                told_demon_swings.add(id(swing))
+                _tell_swing(swing)
 
     markers = tuple(getattr(result, "round_markers", ()))
     if markers:
@@ -15266,6 +15368,8 @@ def _describe_search_lines(
             else:
                 death = render_mortally_wounded(foe, rng, is_sea=is_sea)
                 lines.append(death[:1].upper() + death[1:])
+                if _gate_demon_winner(result.cast_events):
+                    lines.append(render_gate_demon_departs(_gate_demon_winner(result.cast_events)))
         killed_for = [t for t in result.treasures_taken if t not in result.stolen_treasures]
         if killed_for:
             if not result.monster_fled:
@@ -22445,16 +22549,11 @@ def _pascal_action_report_body(
 
 
 def describe_summon_nullifications(state: GameState, kingdom_id: int) -> list[str]:
-    """Two summoning spells (Mirror Image, Gate Demon, Gate Angel, Illusory Hero) that met in an
-    encounter of one of this Kingdom's characters and dissolved each other. Project-original
-    sentence (no Pascal text for it)."""
+    """Two summoning spells that met in an encounter and dissolved each other are now told in place, as the cast's own
+    outcome (``_LM2Diss``, "... cast a Gate Demon spell and both summoned phantasms dissipated."), so nothing is added
+    to the story lines any more; the record stays on ``GameState.summon_nullifications``."""
 
-    return [
-        f"{first_name}'s {SPELL_NAME[first_spell]} spell and {second_name}'s {SPELL_NAME[second_spell]} spell "
-        "met, and both dissolved."
-        for first_name, first_spell, second_name, second_spell, kingdom_ids in state.summon_nullifications
-        if kingdom_id in kingdom_ids
-    ]
+    return []
 
 
 def compose_letter_report(

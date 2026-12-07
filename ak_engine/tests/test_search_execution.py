@@ -4144,7 +4144,8 @@ def test_execute_search_cast_kill_enemy_backfire_triggers_berserk_retaliation_th
     assert mock_melee.call_args.kwargs["skip_temper_setup"] is False
     assert result.winner == "monster"
     assert result.leader_killed is True
-    assert result.melee_swings == (swing,)
+    # the victim's blows are the monster's ("b") in the encounter's own convention, and told after the cast
+    assert result.melee_swings == (dataclasses.replace(swing, attacker="b", follows_cast=True),)
 
 
 def test_execute_search_cast_kill_enemy_backfire_berserk_retaliation_the_caster_survives():
