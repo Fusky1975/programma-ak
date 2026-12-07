@@ -7854,6 +7854,15 @@ archive (only compiled as `AK.EXE`/`AK.OVR`).
     one never makes the demon balk. The original also skips a species whose world state is 0
     (not modeled). The d100 table below stays only as the rulebook's text
     (`models/advanced_ability.py GATE_DEMON_TABLE`); the entries that follow describe the earlier model.
+  - **Telekinetic Storm's backlash and the Defender's armor** (AK.OVR 0x89AE with the backlash hook 0x677E and the damage
+    routine 0x6884, run in an emulator): the caster's own damage by range is the project's table (melee 4-16, bow 2-8,
+    spell 1-4, i.e. ``4 >> range`` to ``16 >> range``), unchanged, and it is dealt even if the victim dies. The damage
+    routine every damaging spell goes through also takes one point off any damage of 2 or more suffered by the
+    Imperial Defender -- the victim's and the caster's own backlash, Fireball, Ice Suspension's crash -- which the
+    project only did for melee, arrows and Hand of Death (`encounter.py spell_damage_after_armor()`).
+  - **Augur Combat estimate, correction**: the original's decisive-Necromancy floor is skipped when the *opponent* is
+    the first side of the combat (its id is the word at +0x10 of the outer routine, which holds side 1's id; the first
+    version had it the other way round): `augur_combat_figure_with_spells(..., opponent_is_first_side=...)`.
   - **Charm and a Lich** (AK.OVR 0x862B with the alignment routine 0xAC2 / 0x111C, run in an emulator over every monster
     slot): Charm does nothing to a Mechanical-aligned opponent; besides the Golem and the Giant Amoeba (always) a Lich
     is Mechanical one time in four -- its Undead base alignment drifts one step, to Hellish or Mechanical, half the

@@ -5611,6 +5611,36 @@ def test_telekinetic_storm_hurts_the_caster_according_to_the_range_it_is_cast_fr
     assert mock_self_damage.call_args.args[0] is CombatRange[combat_range_name]
 
 
+def _telekinetic_storm_hit_points(victim_damage: int, self_damage: int, *, caster_armor: int, target_armor: int):
+    state = _base_state()
+    caster_leader = LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.PSYCHIC, 4, 9))
+    target_leader = LeaderState(2, kingdom_id=2, name="B", location=FIELD)
+    state.add_leader(caster_leader)
+    state.add_leader(target_leader)
+    caster = _leader_combatant(caster_leader, state)
+    target = _leader_combatant(target_leader, state)
+    caster.hit_points = target.hit_points = 100
+    caster.damage_reduction, target.damage_reduction = caster_armor, target_armor
+    with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
+        "ak_engine.turn.challenge_execution.roll_telekinetic_storm_victim_damage", return_value=victim_damage
+    ), patch("ak_engine.turn.challenge_execution.roll_telekinetic_storm_caster_damage", return_value=self_damage):
+        _resolve_personal_combat_cast(
+            caster, caster_leader, target, target_leader, SearchTactic(Maneuver.CAST, Spell.TELEK_STORM.value), state,
+            ScriptedRandom([0.1]), is_first_tactic=True, cast_slots_used={}, cast_spells_attempted=set(),
+        )
+    return 100 - target.hit_points, 100 - caster.hit_points
+
+
+def test_the_defenders_armor_takes_a_point_off_telekinetic_storm_damage_to_either_side():
+    # AK.OVR 0x6884 (every spell's damage routine), checked in the emulator: the Defender loses one point less of any
+    # damage of 2 or more -- the victim's, and the caster's own backlash too -- and a single point stays.
+    assert _telekinetic_storm_hit_points(10, 6, caster_armor=0, target_armor=0) == (10, 6)
+    assert _telekinetic_storm_hit_points(10, 6, caster_armor=0, target_armor=1) == (9, 6)
+    assert _telekinetic_storm_hit_points(10, 6, caster_armor=1, target_armor=0) == (10, 5)
+    assert _telekinetic_storm_hit_points(10, 1, caster_armor=1, target_armor=0) == (10, 1)
+    assert _telekinetic_storm_hit_points(4, 2, caster_armor=1, target_armor=1) == (3, 1)
+
+
 def test_kill_enemy_used_in_an_encounter_plan_is_always_halved_by_its_own_coin_toss():
     # User ruling 2026-11-25: the halving of Kill Enemy applies to its use in an encounter plan. In AK.OVR (0x7CC0)
     # it is the spell's own coin toss once the ordinary cast roll has succeeded, never a cut of that roll.

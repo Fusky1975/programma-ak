@@ -2173,6 +2173,17 @@ def roll_telekinetic_storm_caster_damage(
     return rng.randint(*TELEKINETIC_STORM_CASTER_DAMAGE_RANGE_BY_COMBAT_RANGE[caster_combat_range])
 
 
+def spell_damage_after_armor(damage: int, defender: "Combatant") -> int:
+    """The Imperial Defender's armor on spell damage: AK.OVR's damage routine (0x6884, which every damaging spell goes
+    through -- Fireball, Telekinetic Storm on both the victim and the caster, Ice Suspension's crash...) takes one point
+    off any damage of 2 or more suffered by the Defender; a single point stays. ``defender.damage_reduction`` is that
+    armor (1 for the Defender, 0 for everybody else). Verified in the emulator on Fireball and Telekinetic Storm."""
+
+    if damage <= 1:
+        return damage
+    return max(1, damage - defender.damage_reduction)
+
+
 # Invisibility [IN], module docstring's own Phase 186 addendum --
 # project-original, user-supplied. No skill-level scaling on either of
 # its two independent effects.
@@ -4168,7 +4179,7 @@ def augur_combat_figure_with_spells(
     opp: "Combatant",
     combat_range: "CombatRange",
     *,
-    opponent_is_second_side: bool = True,
+    opponent_is_first_side: bool = False,
     decisive_flag_a: bool = False,
     decisive_flag_b: bool = False,
 ) -> tuple[int, int]:
@@ -4182,7 +4193,9 @@ def augur_combat_figure_with_spells(
     1))``, for an opponent whose best level beats this side's), and keeps the best three; the number of leading rounds
     they take is set by the sum of the levels (0 -> 0, 1-2 -> 1, 3-5 -> 2, otherwise 3), at most one more than the original's range number (3 leading rounds at Spell Range, 2 at Bow Range).
     ``decisive_flag_a`` / ``decisive_flag_b`` are the two unidentified flags of the original's outer routine (bytes
-    +6 and +0xA); both default to false.
+    +6 and +0xA); both default to false. The original skips the decisive Necromancy floor against a non-King opponent
+    when that opponent is the *first* side (its id equals the word at +0x10 of the outer routine, which holds the id of
+    side 1, the flag at +6 being false); ``opponent_is_first_side`` says so.
     """
 
     rate, archery = _augur_melee_rate_and_archery(own, opp, combat_range)
@@ -4245,7 +4258,7 @@ def augur_combat_figure_with_spells(
             immune = ethereal or undead or mechanical
             if not immune or profile.enhanced_necromancy_combat:
                 insert(level, 7, _int16(2 * (_idiv(_int16((level + 2) * 50), opp_hit_points) - rate)))
-            if not opponent.is_king and not immune and not (opponent_is_second_side and not decisive_flag_a):
+            if not opponent.is_king and not immune and not (opponent_is_first_side and not decisive_flag_a):
                 floor = max(floor, scaled(level, 100 if (opponent.is_hero and not decisive_flag_b) else 50))
             if undead:
                 floor = max(floor, scaled(level, 100))
@@ -4301,13 +4314,13 @@ def augur_combat_win_estimate(
     random cases.
 
     ``combat_range`` is the range the estimate is made at; ``caster_is_second_side`` says the caster is the second
-    side of the original's combat (the target is then the first)."""
+    side of the original's combat (the target is then the first, and the caster's decisive floor is skipped)."""
 
     a, floor_a = augur_combat_figure_with_spells(
         caster,
         target,
         combat_range,
-        opponent_is_second_side=not caster_is_second_side,
+        opponent_is_first_side=caster_is_second_side,
         decisive_flag_a=decisive_flag_a,
         decisive_flag_b=decisive_flag_b,
     )
@@ -4315,7 +4328,7 @@ def augur_combat_win_estimate(
         target,
         caster,
         combat_range,
-        opponent_is_second_side=caster_is_second_side,
+        opponent_is_first_side=not caster_is_second_side,
         decisive_flag_a=decisive_flag_a,
         decisive_flag_b=decisive_flag_b,
     )

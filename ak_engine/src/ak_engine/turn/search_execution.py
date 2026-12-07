@@ -660,6 +660,7 @@ from ak_engine.turn.encounter import (
     roll_melee_attack,
     roll_psychic_blast_stun_rounds,
     roll_telekinetic_storm_caster_damage,
+    spell_damage_after_armor,
     roll_telekinetic_storm_victim_damage,
     spiritwrack_melee_damage_reduction,
     resolve_words_of_healing_disruption,
@@ -3125,9 +3126,11 @@ def _resolve_search_encounter_body(
 
         if spell is Spell.TELEK_STORM:
             target_is_immune = target_is_monster and monster_species in SUBMARINE_MONSTERS
-            target.hit_points -= roll_telekinetic_storm_victim_damage(rng, target_is_immune=target_is_immune)
-            caster.hit_points -= roll_telekinetic_storm_caster_damage(
-                current_range, rng, target_is_immune=target_is_immune
+            target.hit_points -= spell_damage_after_armor(
+                roll_telekinetic_storm_victim_damage(rng, target_is_immune=target_is_immune), target
+            )
+            caster.hit_points -= spell_damage_after_armor(
+                roll_telekinetic_storm_caster_damage(current_range, rng, target_is_immune=target_is_immune), caster
             )
             # Phase 1042 -- reviewed and confirmed intentional (user-decided,
             # same review as turn/challenge_execution.py's own identical
@@ -3223,8 +3226,11 @@ def _resolve_search_encounter_body(
             # monster, which has no Kingdom) and their own Kingdom
             # holds it.
             target_has_asbestos_clothing = target_kingdom is not None and Discovery.ASBESTOS_CLOTHING in target_kingdom.discoveries
-            target.hit_points -= roll_fireball_damage(
-                level, rng, target_is_immune=target_is_immune, target_has_asbestos_clothing=target_has_asbestos_clothing
+            target.hit_points -= spell_damage_after_armor(
+                roll_fireball_damage(
+                    level, rng, target_is_immune=target_is_immune, target_has_asbestos_clothing=target_has_asbestos_clothing
+                ),
+                target,
             )
             if target.hit_points <= 0:
                 return _outcome_from(EncounterCombatResult(winner=caster_slot, rounds=0))
@@ -3242,7 +3248,7 @@ def _resolve_search_encounter_body(
             if target_is_monster and monster_species in ICE_SUSPENSION_FLYING_MONSTERS:
                 # Flying monsters are never frozen or slowed ([4.2.4]: "funziona in maniera
                 # differente contro mostri volanti"): they crash, whatever their hit points.
-                target.hit_points -= roll_ice_suspension_flying_crash_damage(rng)
+                target.hit_points -= spell_damage_after_armor(roll_ice_suspension_flying_crash_damage(rng), target)
                 caster.bonus_unanswered_attacks += roll_ice_suspension_flying_bonus_rounds(rng)
                 if target.hit_points <= 0:
                     return _outcome_from(EncounterCombatResult(winner=caster_slot, rounds=0))
