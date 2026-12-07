@@ -17,6 +17,7 @@ from ak_engine.turn.encounter import (
     CombatRange,
     Combatant,
     augur_combat_figure_with_spells,
+    augur_combat_school_damper,
     augur_combat_win_estimate,
 )
 
@@ -158,6 +159,42 @@ def test_a_stronger_opponent_discounts_the_spells():
     floor_strong = augur_combat_figure_with_spells(caster, strong, CombatRange.SPELL_RANGE)[1]
     floor_weak = augur_combat_figure_with_spells(caster, weak, CombatRange.SPELL_RANGE)[1]
     assert floor_strong < floor_weak == 45
+
+
+class _Coins:
+    def __init__(self, *values):
+        self.values = list(values)
+
+    def random(self):
+        return self.values.pop(0)
+
+
+def test_school_damper_follows_the_places_field():
+    nothing = augur_combat_school_damper()
+    assert [nothing(school) for school in Ability] == [False] * len(list(Ability))
+    college = augur_combat_school_damper(damp_college=Ability.ELEMENTAL)
+    assert college(Ability.ELEMENTAL) is True and college(Ability.WHITE) is False
+    # Dampening Magic: a coin toss for every school asked, the original's Random(2) = 1 (one draw per school)
+    coins = _Coins(0.2, 0.7, 0.49)
+    magic = augur_combat_school_damper(damp_magic=True, rng=coins)
+    assert [magic(Ability.WHITE), magic(Ability.NECROMANCY), magic(Ability.ELEMENTAL)] == [True, False, True]
+    assert coins.values == []
+
+
+def test_a_damped_school_adds_nothing_to_the_estimate():
+    # AK.OVR 0x177E, checked in the emulator over random sides in all three modes (same win chance, same coin draws).
+    caster = _plain(school_levels={Ability.NECROMANCY: 1})
+    undead = _plain(undead=True)
+    free = augur_combat_figure_with_spells(caster, undead, CombatRange.SPELL_RANGE)
+    damped = augur_combat_figure_with_spells(
+        caster, undead, CombatRange.SPELL_RANGE, school_damped=lambda school: school is Ability.NECROMANCY
+    )
+    assert free[1] == 45  # the decisive floor against an Undead
+    assert damped[1] == 0
+    elsewhere = augur_combat_figure_with_spells(
+        caster, undead, CombatRange.SPELL_RANGE, school_damped=lambda school: school is Ability.WHITE
+    )
+    assert elsewhere == free
 
 
 def test_squares_wrap_to_sixteen_bits_like_the_original():

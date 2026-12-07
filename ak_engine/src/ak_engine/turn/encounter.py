@@ -1700,6 +1700,7 @@ from __future__ import annotations
 
 import random
 from dataclasses import dataclass, field, replace
+from collections.abc import Callable
 from fractions import Fraction
 from enum import Enum
 from typing import Literal
@@ -4182,6 +4183,7 @@ def augur_combat_figure_with_spells(
     opponent_is_first_side: bool = False,
     decisive_flag_a: bool = False,
     decisive_flag_b: bool = False,
+    school_damped: "Callable[[Ability], bool] | None" = None,
 ) -> tuple[int, int]:
     """One side's ``(figure, floor)`` as AK.OVR's estimator (0x5885) computes them, spells included. ``floor`` is the
     win chance (percent) that this side's instantly decisive Necromancy spells guarantee it. Verified against the
@@ -4196,6 +4198,10 @@ def augur_combat_figure_with_spells(
     +6 and +0xA); both default to false. The original skips the decisive Necromancy floor against a non-King opponent
     when that opponent is the *first* side (its id equals the word at +0x10 of the outer routine, which holds the id of
     side 1, the flag at +6 being false); ``opponent_is_first_side`` says so.
+
+    ``school_damped`` (AK.OVR 0x177E): asked once per school, in order, for every school of a side that is alive; a
+    school it reports damped adds nothing at all -- not even to the count of leading rounds. See
+    ``augur_combat_school_damper()``.
     """
 
     rate, archery = _augur_melee_rate_and_archery(own, opp, combat_range)
@@ -4236,6 +4242,8 @@ def augur_combat_figure_with_spells(
                 return
 
     for school in AUGUR_COMBAT_SPELL_SCHOOLS:
+        if school_damped is not None and school_damped(school):
+            continue
         level = min(_AUGUR_SPELL_LEVEL_CAP, profile.school_levels.get(school, 0))
         if profile.slots_used.get(school, 0) > 0:
             level -= 1
@@ -4297,6 +4305,24 @@ def augur_combat_figure_with_spells(
     return augur_combat_side_figure(rate, archery, tuple(slots[:count]))[0], floor
 
 
+def augur_combat_school_damper(
+    *, damp_college: "Ability | None" = None, damp_magic: bool = False, rng: "random.Random | None" = None
+) -> "Callable[[Ability], bool]":
+    """AK.OVR 0x177E, the check the estimator makes per school against the field of the place: a *Dampening College*
+    (``Power.DAMP_COLLEGE``) blocks that one school, always; a *Dampening Magic* field (``Power.DAMP_MAGIC``) blocks the
+    school it is asked about on a coin toss (``rng.random() < 0.5``, one draw per school asked, the original's
+    ``Random(2) = 1``); with neither nothing is blocked and nothing is drawn."""
+
+    def damped(school: Ability) -> bool:
+        if damp_college is not None:
+            return school is damp_college
+        if damp_magic and rng is not None:
+            return rng.random() < 0.5
+        return False
+
+    return damped
+
+
 def augur_combat_win_estimate(
     caster: "Combatant",
     target: "Combatant",
@@ -4305,6 +4331,7 @@ def augur_combat_win_estimate(
     caster_is_second_side: bool = False,
     decisive_flag_a: bool = False,
     decisive_flag_b: bool = False,
+    school_damped: "Callable[[Ability], bool] | None" = None,
 ) -> float:
     """The caster's estimated chance of winning, as AK.OVR's estimator (0x62D4) computes it: a square law,
     ``a^2 / (a^2 + b^2)``, of the two sides' figures (``augur_combat_figure_with_spells``: melee, archery at Bow Range,
@@ -4314,7 +4341,9 @@ def augur_combat_win_estimate(
     random cases.
 
     ``combat_range`` is the range the estimate is made at; ``caster_is_second_side`` says the caster is the second
-    side of the original's combat (the target is then the first, and the caster's decisive floor is skipped)."""
+    side of the original's combat (the target is then the first, and the caster's decisive floor is skipped).
+    ``school_damped`` is the feature's field (``augur_combat_school_damper()``); it is asked first for the caster's
+    five schools, then the target's."""
 
     a, floor_a = augur_combat_figure_with_spells(
         caster,
@@ -4323,6 +4352,7 @@ def augur_combat_win_estimate(
         opponent_is_first_side=caster_is_second_side,
         decisive_flag_a=decisive_flag_a,
         decisive_flag_b=decisive_flag_b,
+        school_damped=school_damped,
     )
     b, floor_b = augur_combat_figure_with_spells(
         target,
@@ -4331,6 +4361,7 @@ def augur_combat_win_estimate(
         opponent_is_first_side=not caster_is_second_side,
         decisive_flag_a=decisive_flag_a,
         decisive_flag_b=decisive_flag_b,
+        school_damped=school_damped,
     )
     square_a, square_b = _int16(a * a), _int16(b * b)
     total = _int16(square_a + square_b)

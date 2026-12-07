@@ -629,6 +629,7 @@ from ak_engine.turn.encounter import (
     ice_suspension_is_frozen,
     ice_suspension_slowed_bonus_rounds,
     illusory_hero_alignments_are_implacably_hostile,
+    augur_combat_school_damper,
     augur_combat_shirks,
     augur_combat_win_estimate,
     resolve_beg_for_mercy,
@@ -3575,7 +3576,16 @@ def _resolve_search_encounter_body(
             target.augur_profile = augur_profile_for_monster_side(
                 monster_species, monster_cast_slots_used, monster_cast_spells_attempted
             )
-            return augur_combat_win_estimate(caster, target, current_range)
+            # The place's field (AK.OVR 0x177E): a Dampening College blocks that school, a Dampening Magic field blocks
+            # each school it is asked about on a coin toss.
+            damper = augur_combat_school_damper(
+                damp_college=(
+                    feature_power_event.ability_parameter if feature_power_event.power is Power.DAMP_COLLEGE else None
+                ),
+                damp_magic=feature_power_event.power is Power.DAMP_MAGIC,
+                rng=rng,
+            )
+            return augur_combat_win_estimate(caster, target, current_range, school_damped=damper)
 
         if spell is Spell.AUGUR_COMBAT:
             if not caster_is_leader:
