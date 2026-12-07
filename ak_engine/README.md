@@ -7892,6 +7892,23 @@ archive (only compiled as `AK.EXE`/`AK.OVR`).
     of the project's, a Cautious one 8.3% / 63.8%, a Cowardly one 44.3% / 34.9% (and 55% of the project's fights end with
     neither side dead or fled for a Cowardly hero). Species that cast (Marilith Demon, the Mages) cannot be compared this way:
     the replay's monsters do not cast, because the ability lookups (35EB:0393 / 02C1) are stubbed for monsters.
+  - **A character's flight after a blow, as in the original** (AK.OVR 0xF3AE..0xF67B, found while comparing whole fights): a
+    Cowardly, Cautious or Brave character does not run at the start of every round on thresholds any more; he is checked
+    only once he has lost hit points since the last check, and he makes **one** attempt to get away in a combat (the [5.6]
+    chance by the monster's speed, ``monster_flight_succeeds()``), which costs him that action
+    (`encounter.py character_flight_triggers()`, `_character_flees_before_swinging()`, `Combatant.flees_like_a_character`).
+    With ``maximum`` the opponent's biggest blow (its die plus its weapon, no Melee-level bonus) and ``U`` a draw in [0, 1):
+    Cowardly runs if his hit points are at most ``trunc(10 U)`` or at most ``maximum``; Cautious if ``(hp / (maximum + 1))^2
+    < (U + 0.2) / 1.2``; Brave if ``hp / (maximum + 1) < (U + 0.2) / 1.2`` and ``E / (E + 1) x (2 + U2 - U1) < 1`` with ``E``
+    the estimate of his chance to win (`augur_combat_win_estimate()`, at melee range); Berserk never. Checked against 300
+    fights per case of the original (a Melee 3 hero against a Gryphon): the original checks a Brave hero 1.7 times a fight and
+    he runs on 10% of the checks, the project 1.7 times and 11%; Cautious 23.5% against 19.6%; Cowardly 51% against 44%. The
+    hero got away in 6.3% / 12.7% of the fights (Brave / Cautious) in the original and 10.5% / 21.7% in the project, where the
+    rest comes from three rulings that stay: the Cautious +30% to get away (the original gives +10), the Cowardly begging for
+    mercy on a coin toss (the original) against a plain run (here), and the refusal to face the guardian before the fight
+    (the Temper Table's Refusal column, user ruling 2026-11-24: 58% of a Cowardly hero's Searches against a Gryphon, 13% in
+    the original, where the refusal depends on the same estimate). A *monster's* flight is still the thresholds of
+    ``monster_wants_to_flee_by_temper()`` (the original uses another routine for it, not worked out).
   - **Pagan bonus: who gets it (ruling)**: the +10% on a personal-combat spell goes to every character of a Pagan Kingdom,
     King and heroes alike, whatever their own alignment (the original also asks for the caster's own Pagan alignment; not
     applied, by the project owner's decision). Independent characters never get it. `challenge_execution.py

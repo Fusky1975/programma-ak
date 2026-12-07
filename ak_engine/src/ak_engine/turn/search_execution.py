@@ -2396,10 +2396,12 @@ def _resolve_search_encounter_body(
 
     leader_combatant = _leader_combatant(state, leader)
     # Temper Table: a Brave, Cautious or Cowardly character (a King too) "may flee without being ordered to flee,
-    # regardless of his tactical plan" -- the same thresholds that make a monster run, against the [5.6] chance to
-    # get away from this monster's speed. Berserk never runs.
+    # regardless of his tactical plan" -- by AK.OVR's own rule for a character (hit points against the opponent's
+    # biggest blow, once he has been hurt), then the [5.6] chance to get away from this monster's speed. Berserk never
+    # runs.
     if leader.temper in MONSTER_TEMPERS_THAT_FLEE_BY_THEMSELVES:
-        leader_combatant.flees_by_temper = True
+        # AK.OVR's own routine for a character (``character_flight_triggers()``), not the monster's thresholds.
+        leader_combatant.flees_like_a_character = True
         leader_combatant.flight_base_chance = hero_flight_base_chance(
             stats.speed, AdvancedAbility.MELEE_EVASION in leader.advanced_abilities
         )

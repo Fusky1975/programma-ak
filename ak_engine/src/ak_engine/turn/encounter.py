@@ -3385,6 +3385,12 @@ class Combatant:
     # A monster whose own Temper makes it run by itself (``monster_wants_to_flee_by_temper()``); False for
     # every character and for a monster that never does.
     flees_by_temper: bool = False
+    # A character (not a monster) whose Temper makes him run after a blow, by AK.OVR's own routine (0xF2A2..0xF67B,
+    # ``character_flight_triggers()``): checked once the character has lost hit points since the last check, and only
+    # one attempt to get away is ever made in a combat. Used instead of ``flees_by_temper``'s thresholds.
+    flees_like_a_character: bool = False
+    last_checked_hit_points: int | None = None
+    flight_attempted: bool = False
     # Set for a character who runs by himself from a *monster*: the [5.6] base chance to get away from that monster's
     # speed (20% fast, 50% medium, 80% slow); the weak-Temper and Invisibility bonuses are added when he runs.
     flight_base_chance: float | None = None
@@ -4669,6 +4675,57 @@ class MeleeRoundOutcome:
     swings: tuple[MeleeSwing, ...] = ()
 
 
+CHARACTER_FLIGHT_STAGE_ONE_OFFSET = 0.2
+CHARACTER_FLIGHT_STAGE_ONE_DIVISOR = 1.2
+
+
+def character_flight_triggers(runner: "Combatant", other: "Combatant", rng: random.Random) -> bool:
+    """Whether a character hit in this combat decides to try to get away, as AK.OVR does for a character (0xF3AE..0xF67B;
+    checked with the emulator against the original's fights). ``maximum`` is the opponent's biggest possible blow (its
+    die plus its weapon, without the Melee-level bonus), ``U`` a draw in [0, 1):
+
+    - Cowardly: his hit points are at most ``trunc(10 U)`` or at most ``maximum`` (the original then begs for mercy on a
+      coin toss; here he runs);
+    - Cautious: ``(hit points / (maximum + 1))^2 < (U + 0.2) / 1.2``;
+    - Brave: ``hit points / (maximum + 1) < (U + 0.2) / 1.2`` *and*, with the estimate ``E`` of his chance to win
+      (``augur_combat_win_estimate()``, at melee range), ``E / (E + 1) x (2 + U2 - U1) < 1``;
+    - Berserk: never.
+    """
+
+    maximum = max(1, other.melee_damage_range[1] + other.melee_damage_dealt_bonus)
+    hit_points = runner.hit_points
+    if runner.temper is Temper.COWARDLY:
+        return hit_points <= int(rng.random() * 10) or hit_points <= maximum
+    if runner.temper is Temper.CAUTIOUS:
+        quotient = hit_points / (maximum + 1)
+        return quotient * quotient < (rng.random() + CHARACTER_FLIGHT_STAGE_ONE_OFFSET) / CHARACTER_FLIGHT_STAGE_ONE_DIVISOR
+    if runner.temper is Temper.BRAVE:
+        if not hit_points / (maximum + 1) < (rng.random() + CHARACTER_FLIGHT_STAGE_ONE_OFFSET) / CHARACTER_FLIGHT_STAGE_ONE_DIVISOR:
+            return False
+        first, second = rng.random(), rng.random()
+        estimate = augur_combat_win_estimate(runner, other, CombatRange.MELEE_RANGE)
+        return estimate / (estimate + 1.0) * (second + 2.0 - first) < 1.0
+    return False
+
+
+def _character_flees_before_swinging(attacker: "Combatant", defender: "Combatant", rng: random.Random) -> str:
+    """For a character that runs after a blow: "fled" (he got away), "failed" (he tried and lost his action) or ""
+    (nothing to do, he swings)."""
+
+    if not attacker.flees_like_a_character or attacker.flight_attempted:
+        return ""
+    if attacker.last_checked_hit_points is None:
+        attacker.last_checked_hit_points = attacker.hit_points
+    if attacker.hit_points >= attacker.last_checked_hit_points:
+        attacker.last_checked_hit_points = max(attacker.last_checked_hit_points, attacker.hit_points)
+        return ""
+    attacker.last_checked_hit_points = attacker.hit_points
+    if not character_flight_triggers(attacker, defender, rng):
+        return ""
+    attacker.flight_attempted = True
+    return "fled" if monster_flight_succeeds(attacker, rng) else "failed"
+
+
 def resolve_one_melee_round(
     a: Combatant, b: Combatant, rng: random.Random, *, round_number: int = 1
 ) -> MeleeRoundOutcome:
@@ -4733,6 +4790,15 @@ def resolve_one_melee_round(
     for attacker, defender in ((first, second), (second, first)):
         if attacker.hit_points <= 0 or defender.hit_points <= 0:
             continue
+        flight = _character_flees_before_swinging(attacker, defender, rng)
+        if flight == "fled":
+            outcome.result = EncounterCombatResult(
+                winner=None, rounds=round_number, fled_side="a" if attacker is a else "b"
+            )
+            outcome.swings = tuple(swings)
+            return outcome
+        if flight == "failed":
+            continue  # the attempt was his action
         # Phase 1051: both already computed once, above, as skill_a/
         # skill_b -- reused here instead of calling effective_melee_
         # skill() again for every swing (regular and bonus alike) this

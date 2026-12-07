@@ -4701,3 +4701,78 @@ def test_kill_enemy_retaliator_hit_points_matches_the_original_codes_table():
     from ak_engine.turn.encounter import kill_enemy_retaliator_hit_points
 
     assert [kill_enemy_retaliator_hit_points(hp) for hp in (1, 2, 3, 6, 10, 14, 20, 30)] == [1, 3, 4, 8, 13, 18, 25, 38]
+
+
+# -- a character runs after a blow by AK.OVR's own routine (0xF3AE..0xF67B), checked against the original's fights --
+
+
+def _character_pair(temper, hit_points, *, opponent_die=(1, 6), opponent_bonus=0):
+    runner = Combatant("Hero", hit_points=hit_points, melee_skill=3, temper=temper, flees_like_a_character=True)
+    other = Combatant(
+        "Gryphon", hit_points=25, melee_skill=1, melee_damage_range=opponent_die, melee_damage_dealt_bonus=opponent_bonus
+    )
+    return runner, other
+
+
+def test_a_cowardly_character_runs_when_a_blow_could_kill_him_or_he_is_below_a_ten_sided_draw():
+    from ak_engine.turn.encounter import character_flight_triggers
+
+    # the biggest blow is the opponent's die plus its weapon, 6 here: hit points up to 6 always trigger it
+    assert character_flight_triggers(*_character_pair(Temper.COWARDLY, 6), ScriptedRandom([0.95])) is True
+    # above that only the draw ``trunc(10 U)`` can: 7 hit points against a 9 triggers, against a 2 they do not
+    assert character_flight_triggers(*_character_pair(Temper.COWARDLY, 7), ScriptedRandom([0.95])) is True
+    assert character_flight_triggers(*_character_pair(Temper.COWARDLY, 7), ScriptedRandom([0.25])) is False
+    # the weapon of the opponent counts in the biggest blow
+    assert character_flight_triggers(*_character_pair(Temper.COWARDLY, 8, opponent_bonus=2), ScriptedRandom([0.0])) is True
+
+
+def test_a_cautious_character_runs_when_the_squared_ratio_of_his_hit_points_to_the_biggest_blow_is_below_a_draw():
+    from ak_engine.turn.encounter import character_flight_triggers
+
+    # 3 hit points against a biggest blow of 6: (3 / 7)^2 = 0.18, the bar is (U + 0.2) / 1.2
+    assert character_flight_triggers(*_character_pair(Temper.CAUTIOUS, 3), ScriptedRandom([0.5])) is True
+    assert character_flight_triggers(*_character_pair(Temper.CAUTIOUS, 3), ScriptedRandom([0.0])) is False
+    # a healthy character never runs: (10 / 7)^2 = 2.04 is above any bar
+    assert character_flight_triggers(*_character_pair(Temper.CAUTIOUS, 10), ScriptedRandom([0.99])) is False
+
+
+def test_a_brave_character_runs_only_when_both_the_ratio_and_the_estimate_say_so():
+    from unittest.mock import patch
+
+    from ak_engine.turn.encounter import character_flight_triggers
+
+    pair = _character_pair(Temper.BRAVE, 3)
+    with patch("ak_engine.turn.encounter.augur_combat_win_estimate", return_value=1.0):
+        # ratio 3 / 7 = 0.43 below (0.5 + 0.2) / 1.2 = 0.58; then E / (E + 1) x (2 + U2 - U1) = 0.5 x 1.2 < 1
+        assert character_flight_triggers(*pair, ScriptedRandom([0.5, 0.9, 0.1])) is True
+        # ... but 0.5 x (2 + 0.9 - 0.0) = 1.45: he stays
+        assert character_flight_triggers(*pair, ScriptedRandom([0.5, 0.0, 0.9])) is False
+        # the first test failing ends it (no other draw is needed)
+        assert character_flight_triggers(*_character_pair(Temper.BRAVE, 9), ScriptedRandom([0.5])) is False
+    assert character_flight_triggers(*_character_pair(Temper.BERSERK, 1), ScriptedRandom([])) is False
+
+
+def test_a_character_tries_to_get_away_once_and_only_after_he_has_been_hurt():
+    from ak_engine.turn.encounter import _character_flees_before_swinging
+
+    hero, gryphon = _character_pair(Temper.COWARDLY, 10)
+    hero.flight_base_chance = 1.0
+    # untouched: nothing happens, and no draw is made
+    assert _character_flees_before_swinging(hero, gryphon, ScriptedRandom([])) == ""
+    hero.hit_points = 4  # a blow landed
+    assert _character_flees_before_swinging(hero, gryphon, ScriptedRandom([0.5, 0.0])) == "fled"
+    hero.flight_attempted = False
+    hero.last_checked_hit_points = 10
+    hero.flight_base_chance = 0.0
+    assert _character_flees_before_swinging(hero, gryphon, ScriptedRandom([0.5, 0.99])) == "failed"
+    # one attempt only, however hurt he gets
+    hero.hit_points = 1
+    assert _character_flees_before_swinging(hero, gryphon, ScriptedRandom([])) == ""
+
+
+def test_a_melee_round_ends_with_the_character_gone_when_his_flight_succeeds():
+    hero, gryphon = _character_pair(Temper.COWARDLY, 4)
+    hero.last_checked_hit_points = 10  # he has lost 6 since he last looked
+    hero.flight_base_chance = 1.0
+    outcome = resolve_one_melee_round(hero, gryphon, ScriptedRandom([0.5] * 12))
+    assert outcome.result is not None and outcome.result.fled_side == "a"
