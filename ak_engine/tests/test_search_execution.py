@@ -9037,3 +9037,21 @@ def test_a_weak_tempered_character_runs_by_himself_in_melee_but_a_berserker_neve
     assert outcomes[Temper.BERSERK][0] == 0
     assert outcomes[Temper.COWARDLY][0] > 0
     assert outcomes[Temper.COWARDLY][1] < outcomes[Temper.BERSERK][1]
+
+
+def test_execute_search_a_character_who_is_not_berserk_runs_by_the_characters_rule_not_the_monsters():
+    seen = {}
+    for temper in (Temper.COWARDLY, Temper.CAUTIOUS, Temper.BRAVE, Temper.BERSERK):
+        state = _state_with_leader(temper=temper)
+        state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.CAVE, guardian_monster=Monster.GRYPHON))
+        with patch("ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=()), patch(
+            "ak_engine.turn.search_execution.resolve_melee_duel"
+        ) as mock_duel:
+            mock_duel.return_value = EncounterCombatResult(winner="a", rounds=1)
+            execute_search(state, LEADER_ID, _melee_request(1), random.Random(0))
+        hero = mock_duel.call_args.args[0]
+        seen[temper] = (hero.flees_like_a_character, hero.flees_by_temper)
+    assert seen[Temper.COWARDLY] == (True, False)
+    assert seen[Temper.CAUTIOUS] == (True, False)
+    assert seen[Temper.BRAVE] == (True, False)
+    assert seen[Temper.BERSERK] == (False, False)
