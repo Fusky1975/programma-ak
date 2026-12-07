@@ -7847,6 +7847,13 @@ archive (only compiled as `AK.EXE`/`AK.OVR`).
   `GATE_DEMON_TABLE` already existed in the codebase from an earlier
   phase (pre-transcribed rule text, per this project's usual practice)
   -- this phase adds the actual mechanic.
+  - **Superseded by AK.OVR's own routine** (0xDD62 and 0x916A, run in an emulator): the demon
+    is drawn with the *same probability* among the seven (`GATE_DEMON_SPECIES`) and is never the
+    opponent's own species (`roll_gate_demon_type(rng, opponent)`); the refusal applies only to an
+    opponent of alignment Evil, Anti-Holy or Undead (ordinals 5..7), so a Mechanical or Special
+    one never makes the demon balk. The original also skips a species whose world state is 0
+    (not modeled). The d100 table below stays only as the rulebook's text
+    (`models/advanced_ability.py GATE_DEMON_TABLE`); the entries that follow describe the earlier model.
   - `models/monster.py GATE_DEMON_TYPE_PERCENT`/`roll_gate_demon_type
     (rng)` implements the rulebook's own d100 table (1-20 Imp, 21-40
     Succubus, 41-55 Bone Devil, 56-70 Ice Devil, 71-80 Marilith Demon,

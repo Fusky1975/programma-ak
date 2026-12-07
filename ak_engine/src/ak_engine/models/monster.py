@@ -334,6 +334,9 @@ silently misclassify four species. `HAND_OF_DEATH_IMMUNE_MONSTERS` is
 the union of all three (two reused, one new), provided as a single
 convenience set matching every other spell's own immune-set name.
 
+**Superseded**: the demon is now drawn with equal probability among the seven (and never the opponent's own species), as
+AK.OVR's routine does -- see ``GATE_DEMON_SPECIES``; the rulebook's d100 table below stays in ``GATE_DEMON_TABLE``.
+
 **Phase 202 addendum -- Gate Demon [GD]'s own d100 demon-roster roll,
 project-original, user-supplied.** `turn/encounter.py`'s Gate Demon
 spell (Phase 202 addendum there) summons one of the same seven
@@ -1060,42 +1063,28 @@ def roll_monster_alignment(monster: Monster, rng: random.Random) -> Alignment | 
     return options[-1].alignment
 
 
-# "Gate Demon" spell's own d100 roster table (Phase 202, user-supplied,
-# turn/encounter.py's own docstring addendum). Restates ``models/
-# advanced_ability.py GATE_DEMON_TABLE`` (a display-label-only string
-# table, e.g. ``("1-20", Monster.IMP)``) as cumulative percentages for
-# ``roll_gate_demon_type()`` below -- imported the other way around
-# would be circular (``advanced_ability.py`` already imports from this
-# module). ``GATE_DEMON_TABLE``'s own "20-40" label for Succubus (one
-# off from "21-40") is a source-text quirk, kept verbatim there per
-# this project's convention; this table uses the real, non-overlapping
-# 20/20/15/15/10/10/10 percentages the ranges actually describe, which
-# sum to exactly 100.
-GATE_DEMON_TYPE_PERCENT: tuple[tuple[Monster, float], ...] = (
-    (Monster.IMP, 20),
-    (Monster.SUCCUBUS, 20),
-    (Monster.BONE_DEVIL, 15),
-    (Monster.ICE_DEVIL, 15),
-    (Monster.MAR_DEMON, 10),
-    (Monster.RAKSHASHA, 10),
-    (Monster.BAL_DEMON, 10),
+# "Gate Demon" spell's demon roster. The rulebook text gives a d100 table (1-20 Imp, 20-40 Succubus, 41-55 Bone Devil,
+# 56-70 Ice Devil, 71-80 Marilith, 81-90 Rakshasha, 91-100 Balrog; kept as ``models/advanced_ability.py
+# GATE_DEMON_TABLE``), but AK.OVR's own routine (0xDD62: a random species is drawn until it is one of the seven
+# demons, species 29..35, and different from the opponent's species) picks every eligible demon with the same
+# probability. The original's order of the seven (its species numbers 29..35):
+GATE_DEMON_SPECIES: tuple[Monster, ...] = (
+    Monster.BAL_DEMON,
+    Monster.MAR_DEMON,
+    Monster.SUCCUBUS,
+    Monster.RAKSHASHA,
+    Monster.ICE_DEVIL,
+    Monster.BONE_DEVIL,
+    Monster.IMP,
 )
 
 
-def roll_gate_demon_type(rng: random.Random) -> Monster:
-    """Which of the seven demon species Gate Demon summons -- same cumulative-
-    percentage-walk shape as ``roll_monster_alignment()`` above
-    (``rng.random() * 100``, strict ``<`` per step, last entry catches
-    any floating-point roundoff at the top of the range).
-    """
+def roll_gate_demon_type(rng: random.Random, opponent: Monster | None = None) -> Monster:
+    """Which of the seven demon species Gate Demon summons: any of them with equal probability, except the
+    ``opponent``'s own species (a demon is never summoned against its own kind). Draws exactly one ``random()``."""
 
-    roll = rng.random() * 100
-    cumulative = 0.0
-    for monster, percent in GATE_DEMON_TYPE_PERCENT[:-1]:
-        cumulative += percent
-        if roll < cumulative:
-            return monster
-    return GATE_DEMON_TYPE_PERCENT[-1][0]
+    eligible = [demon for demon in GATE_DEMON_SPECIES if demon is not opponent]
+    return eligible[min(len(eligible) - 1, int(rng.random() * len(eligible)))]
 
 
 # Phase 177 -- project-original, same Desktop/MOSTRI con statistiche.txt
