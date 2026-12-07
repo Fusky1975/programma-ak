@@ -364,7 +364,8 @@ from ak_engine.turn.encounter import (
     ice_suspension_slowed_bonus_rounds,
     illusory_hero_alignments_are_implacably_hostile,
     loot_defeated_leader,
-    resolve_augur_combat,
+    augur_combat_shirks,
+    augur_combat_win_estimate,
     weapon_grants_auto_invisibility,
     resolve_fire_arrow_duel,
     resolve_gate_demon_refusal,
@@ -1077,6 +1078,11 @@ def _resolve_personal_combat_cast_inner(
         # later, then the result will be an attempt to flee." Phase 743:
         # now wired via this module's own real Flee formula -- mirrors
         # `turn/search_execution.py`'s own identical AUGUR_COMBAT branch.
+        # AK.OVR 0x8C94: only when the win estimate is under the caster's Temper threshold.
+        if caster_leader.temper is None or not augur_combat_shirks(
+            augur_combat_win_estimate(caster, target), caster_leader.temper
+        ):
+            return None
         flee_chance = effective_flee_chance(
             FLEE_CHANCE[MonsterSpeed.MEDIUM],
             temper=caster_leader.temper,
@@ -1595,11 +1601,8 @@ def _resolve_personal_combat_cast_inner(
         # already returned above, before the cast roll).
         if caster_leader.temper is None:
             return None
-        simulated_caster = replace(caster)
-        simulated_target = replace(target)
-        simulated_result = resolve_melee_duel(simulated_caster, simulated_target, rng)
-        would_lose_simulated_combat = simulated_result.winner == "b"
-        if resolve_augur_combat(would_lose_simulated_combat, caster_leader.temper, rng):
+        # AK.OVR's own estimator (``augur_combat_win_estimate``): deterministic, no simulated duel and no roll.
+        if augur_combat_shirks(augur_combat_win_estimate(caster, target), caster_leader.temper):
             return "fled"
         return None
 

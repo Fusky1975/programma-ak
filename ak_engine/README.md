@@ -8013,6 +8013,15 @@ archive (only compiled as `AK.EXE`/`AK.OVR`).
   (Italian): the "estimate" is not a number shown to the player but a
   binary internal outcome from a silent simulation -- only a simulated
   *loss* ever triggers the courage-gated shirk roll.
+  - **Superseded by AK.OVR's own routine** (0x8C94 with the estimator 0x62D4/0x5885,
+    run in an emulator): there is no shirk roll and no simulated duel. The caster
+    flees when `augur_combat_win_estimate(caster, target)` -- a square law
+    `a^2 / (a^2 + b^2)` of the two sides' `augur_combat_average_damage()` -- is
+    strictly below `AUGUR_COMBAT_FLEE_THRESHOLD[temper]` (80/60/40/20%, the same
+    figures); cast later in the plan it only attempts the flee when the estimate is
+    under the threshold too. The estimate covers the melee; the original's Archery
+    and spell terms at Bow and Spell range are not modeled. The next entries describe
+    the earlier model (`AUGUR_COMBAT_SHIRK_CHANCE`, `resolve_augur_combat*`), now removed.
   - `turn/encounter.py AUGUR_COMBAT_SHIRK_CHANCE: dict[Temper, float]`
     (Coward 80%, Cautious 60%, Brave 40%, Berserk 20%, `models/
     temper.py Temper`, Phase 82) and `augur_combat_shirk_chance(temper)`/

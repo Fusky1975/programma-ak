@@ -3068,10 +3068,15 @@ def resolve_lava_pool_escape(speed: MonsterSpeed, rng: random.Random) -> bool:
 
 
 # Augur Combat [AC], module docstring's own Phase 205 addendum -- tied to
-# Ability.PSYCHIC. No skill-level scaling (the chance is keyed to the
-# caster's own Temper, not Psychic skill), so PERSONAL_COMBAT_SPELL_
-# LEVEL_CAP doesn't apply here either.
-AUGUR_COMBAT_SHIRK_CHANCE: dict[Temper, float] = {
+# Ability.PSYCHIC. No skill-level scaling (the threshold is keyed to the
+# caster's own Temper, not Psychic skill), so PERSONAL_COMBAT_SPELL_LEVEL_CAP
+# doesn't apply here either.
+#
+# AK.OVR (the Augur Combat routine 0x8C94, with the estimator 0x62D4/0x5885, run in an emulator): there is no random
+# "shirk" roll. The routine estimates the caster's chance of winning (``augur_combat_win_estimate``) and the caster
+# flees when that estimate is *below* a threshold set by its Temper -- 80% for a Cowardly caster, 60% Cautious, 40%
+# Brave, 20% Berserk (the same four figures the project used as a shirk chance after a simulated loss).
+AUGUR_COMBAT_FLEE_THRESHOLD: dict[Temper, float] = {
     Temper.COWARDLY: 0.80,
     Temper.CAUTIOUS: 0.60,
     Temper.BRAVE: 0.40,
@@ -3080,36 +3085,25 @@ AUGUR_COMBAT_SHIRK_CHANCE: dict[Temper, float] = {
 AUGUR_COMBAT_FREE_WHEN_CAST_FIRST = True
 AUGUR_COMBAT_ACTS_AS_FLEE_WHEN_CAST_LATER = True
 
-
-def augur_combat_shirk_chance(temper: Temper) -> float:
-    """The caster's own chance to shirk combat after a simulated loss,
-    keyed by its ``Temper``. See ``AUGUR_COMBAT_SHIRK_CHANCE`` above and
-    the module docstring's own Phase 205 addendum for sourcing.
-    """
-
-    return AUGUR_COMBAT_SHIRK_CHANCE[temper]
+# The estimator's constants (AK.OVR 0x5885): a side's damage per round is capped at 200% of the opponent's hit points
+# and floored at 1; the average runs over the rounds needed to reach 100%, at most 100, the first two rounds being idle.
+AUGUR_COMBAT_ESTIMATE_RATE_CAP = 200
+AUGUR_COMBAT_ESTIMATE_ROUND_LIMIT = 100
+AUGUR_COMBAT_ESTIMATE_IDLE_ROUNDS = 2
 
 
-def resolve_augur_combat_shirk(temper: Temper, rng: random.Random) -> bool:
-    """Returns True if the caster shirks combat. Only call this once a
-    silent battle simulation (the caller's own job -- see the module
-    docstring's own Phase 205 addendum) has already predicted a loss;
-    ``resolve_augur_combat`` below composes that precondition in.
-    """
+def augur_combat_flee_threshold(temper: Temper) -> float:
+    """The win-chance estimate under which an Augur Combat caster of this ``Temper`` flees (``AUGUR_COMBAT_FLEE_
+    THRESHOLD``)."""
 
-    return rng.random() < augur_combat_shirk_chance(temper)
+    return AUGUR_COMBAT_FLEE_THRESHOLD[temper]
 
 
-def resolve_augur_combat(would_lose_simulated_combat: bool, temper: Temper, rng: random.Random) -> bool:
-    """"if the chances are too low for the character's courage, he will shirk
-    combat" -- only rolls at all when ``would_lose_simulated_combat`` is
-    True (the caller's own silent-simulation result); a simulated win
-    never shirks. Returns True if the caster shirks combat.
-    """
+def augur_combat_shirks(win_estimate: float, temper: Temper) -> bool:
+    """True if the caster flees: its estimated chance of winning is below its Temper's threshold (an estimate equal
+    to the threshold stays and fights, as in the original's strict comparison)."""
 
-    if not would_lose_simulated_combat:
-        return False
-    return resolve_augur_combat_shirk(temper, rng)
+    return win_estimate < augur_combat_flee_threshold(temper)
 
 
 @dataclass(slots=True)
@@ -3933,6 +3927,63 @@ def combine_melee_hit_multipliers(*multipliers: float) -> float:
     it does not multiply them."""
 
     return 1.0 + sum(m - 1.0 for m in multipliers)
+
+
+def augur_combat_damage_per_round(attacker: "Combatant", defender: "Combatant") -> int:
+    """One side's *melee* damage per round, in percent of the opponent's hit points, as Augur Combat's estimator
+    (AK.OVR 0x5885) computes it: ``Min(200, Max(1, Round(hit% x damage / opponent hit points)))``.
+
+    ``hit%`` is the whole-number chance to land a blow (the same terms as a real swing, ``melee_swing_terms``);
+    ``damage`` is the *expected* blow -- the original's own formula for a deterministic estimate, ``((faces // 2) + 1)
+    % faces + 1`` for a die of ``faces`` sides (5 for the character's 1-6) -- plus the same flat terms as a real
+    blow (Melee level difference, bonuses, Spiritwrack, the defender's damage reduction), never below 1.
+    """
+
+    terms = melee_swing_terms(attacker, defender)
+    chance = min(1.0, max(0.0, (MELEE_HIT_CHANCE + terms["skill_hit_bonus"] + terms["hit_chance_bonus"]) * terms["hit_chance_multiplier"]))
+    hit_percent = int(chance * 100 + 1e-6)
+    low, high = attacker.melee_damage_range
+    faces = max(1, high - low + 1)
+    expected_die = ((faces // 2) + 1) % faces + 1 + (low - 1)
+    damage = max(
+        1,
+        expected_die
+        + int(terms["skill_difference_bonus"])
+        + attacker.melee_damage_dealt_bonus
+        - attacker.melee_damage_dealt_reduction
+        - defender.damage_reduction,
+    )
+    rate = int(hit_percent * damage / max(1, defender.hit_points) + 0.5)
+    return min(AUGUR_COMBAT_ESTIMATE_RATE_CAP, max(1, rate))
+
+
+def augur_combat_average_damage(rate: int) -> int:
+    """The estimator's per-side figure: the average damage per round over the rounds needed to accumulate 100%.
+    Rounds 0 and 1 add nothing (``AUGUR_COMBAT_ESTIMATE_IDLE_ROUNDS``); every later round adds ``rate``; the count
+    stops at 100% or ``AUGUR_COMBAT_ESTIMATE_ROUND_LIMIT`` rounds; the result is the whole-number total / rounds,
+    at least 1 (AK.OVR 0x5885's closing loop)."""
+
+    total = 0
+    rounds = 0
+    while True:
+        if rounds >= AUGUR_COMBAT_ESTIMATE_IDLE_ROUNDS:
+            total += rate
+        rounds += 1
+        if not (rounds < AUGUR_COMBAT_ESTIMATE_ROUND_LIMIT and total < 100):
+            break
+    return max(1, total // rounds)
+
+
+def augur_combat_win_estimate(caster: "Combatant", target: "Combatant") -> float:
+    """The caster's estimated chance of winning, as AK.OVR's estimator (0x62D4) computes it for the melee: a square
+    law, ``a^2 / (a^2 + b^2)``, of the two sides' ``augur_combat_average_damage`` figures (checked against the
+    original on 400 random pairs). The original's estimate also counts the Archery and the spells a side can use at
+    Bow and Spell range (extra damage in the first rounds, and a floor/ceiling from instantly decisive spells); those
+    terms are not modeled here."""
+
+    a = augur_combat_average_damage(augur_combat_damage_per_round(caster, target))
+    b = augur_combat_average_damage(augur_combat_damage_per_round(target, caster))
+    return (a * a) / (a * a + b * b)
 
 
 def roll_melee_attack(

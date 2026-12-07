@@ -125,11 +125,13 @@ from ak_engine.turn.encounter import (
     MonsterSpeed,
     AUGUR_COMBAT_ACTS_AS_FLEE_WHEN_CAST_LATER,
     AUGUR_COMBAT_FREE_WHEN_CAST_FIRST,
-    AUGUR_COMBAT_SHIRK_CHANCE,
+    AUGUR_COMBAT_FLEE_THRESHOLD,
+    augur_combat_average_damage,
+    augur_combat_damage_per_round,
+    augur_combat_flee_threshold,
+    augur_combat_shirks,
+    augur_combat_win_estimate,
     Temper,
-    augur_combat_shirk_chance,
-    resolve_augur_combat,
-    resolve_augur_combat_shirk,
     ILLUSORY_HERO_DISBELIEF_REDUCTION,
     ILLUSORY_HERO_TURNS_ON_MASTER_BY_DEFAULT,
     illusory_hero_disbelief_chance,
@@ -2109,53 +2111,73 @@ def test_resolve_lava_pool_escape_consumes_exactly_one_roll():
 def test_augur_combat_constants():
     assert AUGUR_COMBAT_FREE_WHEN_CAST_FIRST is True
     assert AUGUR_COMBAT_ACTS_AS_FLEE_WHEN_CAST_LATER is True
-    assert AUGUR_COMBAT_SHIRK_CHANCE[Temper.COWARDLY] == 0.80
-    assert AUGUR_COMBAT_SHIRK_CHANCE[Temper.CAUTIOUS] == 0.60
-    assert AUGUR_COMBAT_SHIRK_CHANCE[Temper.BRAVE] == 0.40
-    assert AUGUR_COMBAT_SHIRK_CHANCE[Temper.BERSERK] == 0.20
+    assert AUGUR_COMBAT_FLEE_THRESHOLD[Temper.COWARDLY] == 0.80
+    assert AUGUR_COMBAT_FLEE_THRESHOLD[Temper.CAUTIOUS] == 0.60
+    assert AUGUR_COMBAT_FLEE_THRESHOLD[Temper.BRAVE] == 0.40
+    assert AUGUR_COMBAT_FLEE_THRESHOLD[Temper.BERSERK] == 0.20
 
 
-def test_augur_combat_shirk_chance_looks_up_by_temper():
-    assert augur_combat_shirk_chance(Temper.COWARDLY) == 0.80
-    assert augur_combat_shirk_chance(Temper.CAUTIOUS) == 0.60
-    assert augur_combat_shirk_chance(Temper.BRAVE) == 0.40
-    assert augur_combat_shirk_chance(Temper.BERSERK) == 0.20
+def test_augur_combat_flee_threshold_looks_up_by_temper():
+    assert augur_combat_flee_threshold(Temper.COWARDLY) == 0.80
+    assert augur_combat_flee_threshold(Temper.BERSERK) == 0.20
 
 
-def test_resolve_augur_combat_shirk_cowardly_threshold():
-    assert resolve_augur_combat_shirk(Temper.COWARDLY, ScriptedRandom([0.0])) is True
-    assert resolve_augur_combat_shirk(Temper.COWARDLY, ScriptedRandom([0.79])) is True
-    assert resolve_augur_combat_shirk(Temper.COWARDLY, ScriptedRandom([0.80])) is False
-    assert resolve_augur_combat_shirk(Temper.COWARDLY, ScriptedRandom([0.99])) is False
+def test_augur_combat_shirks_when_the_estimate_is_strictly_below_the_threshold():
+    # AK.OVR 0x8C94: a deterministic comparison, no roll.
+    assert augur_combat_shirks(0.79, Temper.COWARDLY) is True
+    assert augur_combat_shirks(0.80, Temper.COWARDLY) is False
+    assert augur_combat_shirks(0.19, Temper.BERSERK) is True
+    assert augur_combat_shirks(0.20, Temper.BERSERK) is False
+    # two evenly matched fighters (0.5): the Cowardly and the Cautious flee, the Brave and the Berserk stay
+    assert [augur_combat_shirks(0.5, t) for t in (Temper.COWARDLY, Temper.CAUTIOUS, Temper.BRAVE, Temper.BERSERK)] == [
+        True,
+        True,
+        False,
+        False,
+    ]
 
 
-def test_resolve_augur_combat_shirk_berserk_threshold():
-    assert resolve_augur_combat_shirk(Temper.BERSERK, ScriptedRandom([0.0])) is True
-    assert resolve_augur_combat_shirk(Temper.BERSERK, ScriptedRandom([0.19])) is True
-    assert resolve_augur_combat_shirk(Temper.BERSERK, ScriptedRandom([0.20])) is False
-    assert resolve_augur_combat_shirk(Temper.BERSERK, ScriptedRandom([0.99])) is False
+def test_augur_combat_average_damage_matches_the_originals_estimator():
+    # AK.OVR 0x5885 run in an emulator: the average damage per round over the rounds needed to reach 100%, the first
+    # two rounds idle (rate 30 -> 120 after 4 active rounds / 6 rounds = 20).
+    assert [augur_combat_average_damage(rate) for rate in (3, 6, 8, 15, 30, 60, 72, 200)] == [2, 5, 6, 11, 20, 30, 36, 66]
+    assert augur_combat_average_damage(1) >= 1
 
 
-def test_resolve_augur_combat_shirk_consumes_exactly_one_roll():
-    rng = ScriptedRandom([0.5])  # a second .random() call would raise IndexError
-    resolve_augur_combat_shirk(Temper.BRAVE, rng)
-    assert rng._randoms == []  # and confirms it wasn't skipped either -- exactly one
+def test_augur_combat_damage_per_round_is_hit_percent_times_expected_damage_over_hit_points():
+    # hit 60% (Brave's +10), the character's 1-6 die (expected blow 5), against 10 hit points -> 30; against 20 -> 15.
+    attacker = Combatant("A", hit_points=20, offensive_hit_multiplier=1.1)
+    assert augur_combat_damage_per_round(attacker, Combatant("B", hit_points=10)) == 30
+    assert augur_combat_damage_per_round(attacker, Combatant("B", hit_points=20)) == 15
+    assert augur_combat_damage_per_round(attacker, Combatant("B", hit_points=100)) == 3
+    assert augur_combat_damage_per_round(attacker, Combatant("B", hit_points=1000)) == 1  # never below 1
+    assert augur_combat_damage_per_round(attacker, Combatant("B", hit_points=1)) == 200  # capped at 200%
 
 
-def test_resolve_augur_combat_never_shirks_on_a_simulated_win():
-    rng = ScriptedRandom([])  # a simulated win must not consume a roll at all
-    assert resolve_augur_combat(would_lose_simulated_combat=False, temper=Temper.COWARDLY, rng=rng) is False
+def test_augur_combat_expected_blow_follows_the_originals_formula_for_every_die():
+    # AK.OVR 0x4339 with its "expected" flag, run in an emulator: ((faces // 2) + 1) % faces + 1 -- 4, 5, 6, 7, 8 and
+    # 12 for dice of 4, 6, 8, 10, 12 and 20 faces. Seen through the damage rate at 50% to hit against 10 hit points.
+    target = Combatant("T", hit_points=10)
+    rates = [
+        augur_combat_damage_per_round(Combatant("A", melee_damage_range=(1, faces)), target) for faces in (4, 6, 8, 10, 12, 20)
+    ]
+    assert rates == [20, 25, 30, 35, 40, 60]
 
 
-def test_resolve_augur_combat_rolls_the_shirk_chance_on_a_simulated_loss():
-    assert (
-        resolve_augur_combat(would_lose_simulated_combat=True, temper=Temper.COWARDLY, rng=ScriptedRandom([0.79]))
-        is True
-    )
-    assert (
-        resolve_augur_combat(would_lose_simulated_combat=True, temper=Temper.COWARDLY, rng=ScriptedRandom([0.80]))
-        is False
-    )
+def test_augur_combat_win_estimate_is_a_square_law_of_the_two_average_damages():
+    a = Combatant("A", hit_points=20, offensive_hit_multiplier=1.1)
+    b = Combatant("B", hit_points=10, offensive_hit_multiplier=1.1)
+    # emulator: 20 hit points vs 10, both hitting 60% for 5 -> 0.7677543186...
+    assert augur_combat_win_estimate(a, b) == pytest.approx(0.7677543186182447)
+    assert augur_combat_win_estimate(b, a) == pytest.approx(1 - 0.7677543186182447)
+    assert augur_combat_win_estimate(Combatant("X"), Combatant("Y")) == pytest.approx(0.5)
+
+
+def test_augur_combat_win_estimate_does_not_change_the_combatants():
+    a = Combatant("A", hit_points=17)
+    b = Combatant("B", hit_points=9)
+    augur_combat_win_estimate(a, b)
+    assert (a.hit_points, b.hit_points) == (17, 9)
 
 
 def test_spell_disruption_chance_still_defaults_to_the_normal_rate():
