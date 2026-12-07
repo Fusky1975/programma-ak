@@ -8019,13 +8019,24 @@ archive (only compiled as `AK.EXE`/`AK.OVR`).
     `a^2 / (a^2 + b^2)` of the two sides' `augur_combat_average_damage()` -- is
     strictly below `AUGUR_COMBAT_FLEE_THRESHOLD[temper]` (80/60/40/20%, the same
     figures); cast later in the plan it only attempts the flee when the estimate is
-    under the threshold too. The estimate covers the melee and, at Bow Range, the
+    under the threshold too. The estimate covers the melee, at Bow Range the
     arrows (`augur_combat_archery_value()`: shots x missile-die faces x hit% x 0.55 /
     opponent hit points, added once in the second round; the rulebook's [5.2] hit
-    chance replaces the original's fixed `50 + 5 x level`); the original's spell
-    terms at Bow and Spell range (a few extra damage rounds per school and a
-    win-chance floor from decisive spells) are not modeled, since no `Combatant`
-    carries a spell list. The next entries describe
+    chance replaces the original's fixed `50 + 5 x level`) and, at Bow and Spell
+    Range, the spells each side can still use (`augur_combat_figure_with_spells()`:
+    per school one or two candidate spells valued from the melee rate, the archery
+    value and the two hit-point totals, scaled by `(15 x level + 30) / 100` and by
+    the opponent's best school, the best three taking the first rounds; and the
+    win-chance floor of the decisive Necromancy spells against Undead, demons and
+    non-King opponents). The side data comes from `AugurCombatProfile`
+    (`augur_profile_for_leader()` / `augur_profile_for_monster_side()`). Checked
+    against the original in an emulator on 1200 random sides (every figure, floor and
+    final chance equal), quirks included: the squares wrap to 16 bits and the
+    three-slot insertion keeps only one of the two lower spells. Assumptions, not read
+    from the original: the two unidentified flags of its outer routine (bytes +6 and
+    +0xA) are false, the Enhanced Holy Symbol / Combat NE / Combat EL tests (hero
+    ability codes 31, 37, 43) are those three Advanced Abilities, a monster's alignment
+    is its species' base one, and no feature damps a school. The next entries describe
     the earlier model (`AUGUR_COMBAT_SHIRK_CHANCE`, `resolve_augur_combat*`), now removed.
   - `turn/encounter.py AUGUR_COMBAT_SHIRK_CHANCE: dict[Temper, float]`
     (Coward 80%, Cautious 60%, Brave 40%, Berserk 20%, `models/
