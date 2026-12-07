@@ -7854,6 +7854,12 @@ archive (only compiled as `AK.EXE`/`AK.OVR`).
     one never makes the demon balk. The original also skips a species whose world state is 0
     (not modeled). The d100 table below stays only as the rulebook's text
     (`models/advanced_ability.py GATE_DEMON_TABLE`); the entries that follow describe the earlier model.
+  - **Augur Combat estimate and the place's dampening field** (AK.OVR 0x177E, called per school by the estimator): at a
+    Dampening College (`Power.DAMP_COLLEGE`) the damped school adds nothing to a side's figure, not even to the count of
+    its leading rounds; at a Dampening Magic place (`Power.DAMP_MAGIC`) each school asked about is dropped on a coin toss
+    (`encounter.py augur_combat_school_damper()`, one `random()` draw per school, the caster's five then the target's;
+    no draw without that field). Checked in the emulator against random sides in all three modes (same win chance,
+    same number of draws). Wired in Search (Challenge has no field).
   - **Telekinetic Storm's backlash and the Defender's armor** (AK.OVR 0x89AE with the backlash hook 0x677E and the damage
     routine 0x6884, run in an emulator): the caster's own damage by range is the project's table (melee 4-16, bow 2-8,
     spell 1-4, i.e. ``4 >> range`` to ``16 >> range``), unchanged, and it is dealt even if the victim dies. The damage

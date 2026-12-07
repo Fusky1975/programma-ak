@@ -7082,6 +7082,29 @@ def test_execute_search_damp_college_blocks_casting_the_matching_school():
     assert mock_melee.called  # the blocked Cast falls through, Melee still resolves
 
 
+def test_execute_search_augur_combat_estimate_respects_the_places_dampening_field():
+    # F#137: Dungeon at x=3 -> Damp College / Illusion. AK.OVR 0x177E: the estimator leaves the damped school out.
+    leader = _skilled_leader(Ability.PSYCHIC, 5, temper=Temper.BRAVE)
+    state = GameState()
+    state.add_leader(leader)
+    state.add_feature(
+        Feature(feature_id=137, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.GARGOYLE)
+    )
+    request = _cast_request(137, Spell.AUGUR_COMBAT, Maneuver.MELEE)
+
+    with patch(
+        "ak_engine.turn.search_execution.augur_combat_win_estimate", return_value=1.0
+    ) as estimate, patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
+        "ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=()
+    ), patch("ak_engine.turn.search_execution.resolve_melee_duel") as mock_melee:
+        mock_melee.return_value = EncounterCombatResult(winner="a", rounds=1)
+        execute_search(state, LEADER_ID, request, random.Random(0))
+
+    damped = estimate.call_args.kwargs["school_damped"]
+    assert damped(Ability.ILLUSION) is True
+    assert damped(Ability.WHITE) is False
+
+
 def test_execute_search_damp_college_does_not_block_a_different_school():
     # Same Feature as above (Illusion blocked), but casting a White
     # Magic spell (Holy Symbol) should reach the roll normally.
