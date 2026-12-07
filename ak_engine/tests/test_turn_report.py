@@ -20920,10 +20920,9 @@ def test_the_five_secret_combat_spells_tell_what_they_did():
     assert told(Spell.LAVA_POOL, outcome="").endswith(" but Kwoth was just quick enough to evade it.")
     assert told(Spell.AUGUR_COMBAT, outcome="fled").endswith(", and, foreseeing defeat, Teleko fled.")
     assert told(Spell.AUGUR_COMBAT).endswith(" and Teleko decided to fight.")
-    assert told(Spell.GATE_DEMON, outcome="won", detail="Succubus").endswith(
-        ", and a gate to the nether worlds opened and a Succubus stepped through and slew Kwoth."
-    )
-    assert told(Spell.GATE_DEMON, detail="Imp").endswith("and an Imp stepped through to fight Kwoth, but Kwoth held out against it.")
+    appeared = " and a flaming portal appeared, through which stepped a horrible demon!"
+    assert told(Spell.GATE_DEMON, outcome="won", detail="Succubus").endswith(appeared)
+    assert told(Spell.GATE_DEMON, detail="Imp").endswith(appeared)
     assert told(Spell.GATE_DEMON, detail="refused").endswith(" but the Demon refused to fight against an opponent of Kwoth's alignment.")
     assert told(Spell.ILLUS_HERO, outcome="won", detail="Quintilian").endswith(
         ", and the image of Quintilian rose to fight for Teleko and struck Kwoth down."
@@ -21129,3 +21128,83 @@ def test_the_riddle_and_the_visit_offer_name_the_hero_they_look_at():
     ):
         assert "  " not in reply_text.replace("\n", " ")
         assert " at  " not in reply_text
+
+
+def test_a_gate_demon_that_won_leaves_after_the_victims_death_and_fights_under_its_own_name():
+    # Real reports SE3__T6.K1 / SE3__T8.K5 / SE3__T11.K1: "The Succubus swang at Hokuto ... Hokuto dropped to the ground,
+    # fatally pierced.  The Succubus disappeared to whence the Succubus came.  Thus did Hokuto die ..."
+    from ak_engine.report.turn_report import _gate_demon_winner, render_gate_demon_departs
+
+    class Event:
+        def __init__(self, spell, outcome, detail, succeeded=True):
+            self.spell, self.outcome, self.detail, self.succeeded = spell, outcome, detail, succeeded
+
+    assert render_gate_demon_departs("Succubus") == "The Succubus disappeared to whence the Succubus came."
+    assert _gate_demon_winner([Event(Spell.GATE_DEMON, "won", "Succubus")]) == "Succubus"
+    assert _gate_demon_winner([Event(Spell.GATE_DEMON, "", "Succubus")]) == ""
+    assert _gate_demon_winner([Event(Spell.GATE_DEMON, "won", "refused")]) == ""
+    assert _gate_demon_winner([Event(Spell.FIREBALL, "won", "x")]) == ""
+
+
+def test_a_gate_demon_in_a_search_is_told_cast_then_blows_then_victim_dead_then_departure():
+    from ak_engine.models.advanced_ability import AdvancedAbility
+    from ak_engine.models.alignment import Alignment
+    from ak_engine.models.enums import Ability, Maneuver
+    from ak_engine.models.feature import Feature, FeatureType
+    from ak_engine.models.game_state import GameState, KingdomState, LeaderState
+    from ak_engine.models.kingdom import SkillTable
+    from ak_engine.models.map import HexCoord
+    from ak_engine.models.monster import Monster
+    from ak_engine.models.race import Race
+    from ak_engine.models.temper import Temper
+    from ak_engine.models.treasure import Treasure
+    from ak_engine.report.turn_report import describe_search
+    from ak_engine.turn.search_decode import SearchRequest, SearchTactic
+    from ak_engine.turn.search_execution import execute_search
+
+    where = HexCoord(8, 5)
+    for seed in range(400):
+        state = GameState()
+        state.add_kingdom(KingdomState(1, "K", Race.HUMAN, Alignment.NEUTRAL, where))
+        raw = [0] * 31
+        for ability, level in {Ability.NECROMANCY: 5, Ability.MELEE: 2}.items():
+            raw[ability.value * 2] = raw[ability.value * 2 + 1] = level
+        hero = LeaderState(1, 1, "Hero", where, skills=SkillTable(raw_values=raw), alignment=Alignment.NEUTRAL, temper=Temper.BRAVE)
+        hero.advanced_abilities = {AdvancedAbility.GATE_DEMON_SPELL}
+        state.add_leader(hero)
+        state.add_feature(
+            Feature(feature_id=5, coord=where, kind=FeatureType.DUNGEON, guardian_monster=Monster.MEDUSA,
+                    treasure=Treasure.WEAPON_1, guardian_alignment=Alignment.NEUTRAL)
+        )
+        request = SearchRequest(
+            feature_id=5, unconfirmed_extra0=0,
+            tactics=[SearchTactic(maneuver=Maneuver.CAST, sub_object=Spell.GATE_DEMON.value), SearchTactic(maneuver=Maneuver.MELEE)],
+        )
+        result = execute_search(state, 1, request, random.Random(seed))
+        text = " ".join(describe_search(result, state=state, character_name="Hero", feature_name="Vulgard", rng=random.Random(seed), leader_id=1))
+        if "disappeared to whence" in text:
+            portal = text.index("a flaming portal appeared")
+            demon_blow = text.index(" at the Medusa", portal)
+            dead = text.index("The Medusa dropped to the ground", portal)
+            gone = text.index("disappeared to whence")
+            assert portal < demon_blow < dead < gone
+            return
+    raise AssertionError("no seed produced a demon victory")
+
+
+def test_kill_enemy_that_backfires_and_augur_combat_that_flees_a_monster_use_the_originals_sentences():
+    from ak_engine.report.turn_report import render_combat_spell_cast
+
+    def told(spell, target="Kwoth", **kwargs):
+        return render_combat_spell_cast("Teleko", target, spell, 0, random.Random(1), **kwargs)
+
+    # _LSIBers (AK.OVR 0x7DD3)
+    assert told(Spell.KILL_ENEMY, detail="backfired").endswith(
+        " but the spell seemed ineffective, serving only to enrage Kwoth to a berserk temper."
+    )
+    assert "destroyed" in told(Spell.KILL_ENEMY)
+    # _LCow (AK.OVR 0x8DF5): against a monster; a character keeps the project's own sentence
+    assert told(Spell.AUGUR_COMBAT, target="the Chimera", outcome="fled").endswith(
+        " and Teleko, deeming discretion the better part of valor, declined to encounter the Chimera."
+    )
+    assert told(Spell.AUGUR_COMBAT, outcome="fled").endswith(", and, foreseeing defeat, Teleko fled.")

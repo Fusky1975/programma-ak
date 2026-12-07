@@ -1362,8 +1362,13 @@ def _resolve_personal_combat_cast_inner(
         target.temper = original_temper
         if melee_setup_done is not None:
             melee_setup_done[0] = True
+        COMBAT_CAST_DETAIL.set("backfired")  # _LSIBers: "... serving only to enrage [ to a berserk temper."
         if melee_swings is not None:
-            melee_swings.extend(duel_result.melee_swings)
+            # the retaliator (the victim) is the sub-duel's "a": the encounter's "b" unless the victim started it
+            retaliation = _swings_in_outer_convention(duel_result.melee_swings, flip=not is_defensive)
+            for swing in retaliation:
+                swing.follows_cast = True
+            melee_swings.extend(retaliation)
         if duel_result.winner == "a":  # the designated victim's Berserk retaliation kills the caster
             return "b"
         if duel_result.winner == "b":  # the caster survives and wins the retaliation
@@ -1401,6 +1406,7 @@ def _resolve_personal_combat_cast_inner(
                         ),
                     )
                 )
+                COMBAT_CAST_DETAIL.set("nullified")  # told in place (_LM2Diss): "... and both summoned phantasms dissipated."
                 return None
 
     if spell is Spell.CHARM:
@@ -1754,8 +1760,12 @@ def _resolve_personal_combat_cast_inner(
         duel_result = resolve_melee_duel(demon, target, rng, skip_temper_setup=skip_setup)
         if melee_setup_done is not None:
             melee_setup_done[0] = True
+        for demon_swing in duel_result.melee_swings:
+            if demon_swing.attacker == "a":
+                demon_swing.demon = demon_species  # the report names the demon, not the caster
         if melee_swings is not None:
-            melee_swings.extend(duel_result.melee_swings)
+            # the demon is the sub-duel's "a" and fights for the caster: that is the encounter's "a" unless it answered
+            melee_swings.extend(_swings_in_outer_convention(duel_result.melee_swings, flip=bool(is_defensive)))
         if duel_result.winner == "a":
             return "a"
         return None
@@ -1788,6 +1798,15 @@ def _resolve_personal_combat_cast_inner(
         return None
 
     return None
+
+
+def _swings_in_outer_convention(swings, *, flip: bool):
+    """A sub-duel's swings ("a" is whoever the sub-duel passed first) in the encounter's own convention, where "a" is the
+    side that started it; ``flip`` swaps the two labels."""
+
+    if not flip:
+        return list(swings)
+    return [replace(swing, attacker="b" if swing.attacker == "a" else "a") for swing in swings]
 
 
 def _consume_bonus_attacks(

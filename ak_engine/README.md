@@ -7854,17 +7854,29 @@ archive (only compiled as `AK.EXE`/`AK.OVR`).
     one never makes the demon balk. The original also skips a species whose world state is 0
     (not modeled). The d100 table below stays only as the rulebook's text
     (`models/advanced_ability.py GATE_DEMON_TABLE`); the entries that follow describe the earlier model.
-  - **Prose of the secret spells in a personal combat** (`report/turn_report.py _secret_combat_spell_outcome()`): three of
-    the outcome sentences the project wrote itself have an original in SAY.PAS, and are now the original's: Lava Pool's
-    evasion (`_LTFast`, " but [1 was just quick enough to evade it."; AK.OVR 0x804F, the same speed test the project
-    already uses), the Gate Demon's refusal (`_LGDRef`; the real report SE3__T10.K1 reads "cast a Gate Demon spell but the
-    Demon refused to fight against an opponent of the Chimera's alignment.") and Augur Combat's verdict "fight"
-    (`_LDFite`, 0x8DCB). Still the project's own: the Demon's appearance and win/loss, Words of Healing, Illusory Hero,
-    Lava Pool's kill. Seen in the real reports but not narrated yet: the demon's appearance ("a flaming portal
-    appeared, through which stepped a horrible demon!") and its leaving after a win ("The Succubus disappeared to whence
-    the Succubus came.", `_GDDisp`, placed after the victim's death sentence and before the death trailer). Original
-    messages the engine can print for events the project has no sentence for: `_LSIBers` (Kill Enemy that only enrages),
-    `_LSquit` (a spell that did no damage is deactivated), `_LM2Diss` (two summons dissipating together), `_LCow`.
+  - **Prose of the spells in a personal combat** (`report/turn_report.py`, `_secret_combat_spell_outcome()`,
+    `render_combat_spell_cast()`): sentences the project had written itself now follow the original wherever SAY.PAS or a
+    real report has one: Lava Pool's evasion (`_LTFast`, AK.OVR 0x804F, the speed test the project already used), the Gate
+    Demon's refusal (`_LGDRef`; real report SE3__T10.K1), Augur Combat's "decided to fight" (`_LDFite`, 0x8DCB) and, against
+    a monster, its flight (`_LCow`, 0x8DF5), a Kill Enemy that backfires (`_LSIBers`, 0x7DD3: "serving only to enrage [ to a
+    berserk temper") and two summons meeting (`_LM2Diss`, 0x8F86: "and both summoned phantasms dissipated", told in place
+    instead of the old story line). The Gate Demon is told as in the real reports SE3__T11.K1, SE3__T6.K1 and SE3__T8.K5: "...
+    cast a Gate Demon spell and a flaming portal appeared, through which stepped a horrible demon!", then the demon's own
+    blows under its own name ("The Succubus swang at Hokuto"), then the victim's death sentence and "The Succubus disappeared
+    to whence the Succubus came." (`_GDDisp`) before the death trailer. The blows of a summoned demon and the retaliation of a
+    Kill Enemy victim are told right after the cast that set them off (`MeleeSwing.demon` / `follows_cast`), and the
+    retaliation blows are now the victim's, not the caster's (they used to be told with the labels of the sub-duel, as if the
+    caster had struck them). Still the project's own: Words of Healing, Illusory Hero, Lava Pool's kill, the demon losing.
+    Not done: `_LSquit` (a spell that did no damage is deactivated, 0xD272) -- the engine prints it from a state flag of the
+    round routine whose meaning is not worked out.
+  - **Whole-fight replay of the original (AK.OVR 0xE824), not finished**: 0xE824 is the whole personal combat (arguments:
+    first character, opponent -- a monster is 0x100 + species --, then four more); it prepares both sides (0xDE87, 0x54A9),
+    runs the Augur-style estimate (0x62D4) and repeats rounds (0xF173..0xF943, each round 0xAB18) until [bp-0x2E5] is set.
+    In the emulator it runs end to end once the species flag (DS:0x9BD0 + species) is set and 3EE5:023F (GetMem) is imitated;
+    the prologue builds the side records itself (hit points, temper, speed, die). What stops a real comparison: the hero's
+    tactics list and skills come from the world's own tables (skill level 35EB:02C1 over the packed table read by 35EB:0CBE,
+    the leader record's far pointers at +2/+4, the plan), not rebuilt here, so with an empty world no side acts. Each piece of
+    the fight (hit, damage, flight, initiative, spells, estimate) was checked in the emulator on its own and agrees.
   - **Pagan bonus: who gets it (ruling)**: the +10% on a personal-combat spell goes to every character of a Pagan Kingdom,
     King and heroes alike, whatever their own alignment (the original also asks for the caster's own Pagan alignment; not
     applied, by the project owner's decision). Independent characters never get it. `challenge_execution.py

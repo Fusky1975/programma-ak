@@ -4570,6 +4570,12 @@ class MeleeSwing:
     damage: int  # net, post-reduction -- 0 on a miss, possibly also 0 on a reduced hit
     weapon_proc: "WeaponOnHitProc | None" = None
     weapon_proc_hit_points: int | None = None  # the wielder's own new total, only for "shadow_sword_drain"
+    # The Gate Demon species that swung, when the demon fights in place of the caster (the report then names it, "The
+    # Succubus swang at Hokuto", as the real reports do); None for every other swing.
+    demon: "object | None" = None
+    # The blow belongs to what a spell set off (the victim of a backfiring Kill Enemy striking back): the report tells it
+    # right after the cast that caused it, not before.
+    follows_cast: bool = False
 
 
 @dataclass(slots=True)
