@@ -326,6 +326,35 @@ def test_only_a_wild_monster_with_a_running_temper_gets_the_flag():
     assert flagged(Monster.BIGFOOT, patrol=True) is False  # a patrol is the King's own men
 
 
+def test_a_heros_melee_evasion_lowers_a_wild_monsters_flight_by_thirty_points():
+    from ak_engine.turn.challenge_execution import resolve_challenge_combat as real_challenge  # noqa: F401
+
+    def flight(monster, *, evasion, patrol=False):
+        state = _base_state()
+        hero = _hero()
+        if evasion:
+            hero.advanced_abilities = set(hero.advanced_abilities) | {AdvancedAbility.MELEE_EVASION}
+        state.add_leader(hero)
+        plan = _plan(PlanPhase("P0", ActionCode.LMOVE, 0))
+        seen = []
+
+        def _spy(tactics, caster_leader, caster, target_leader, target, *a, **kw):
+            seen.append(target.flight_base_chance)
+            return ChallengeCombatOutcome(winner=None)
+
+        with patch("ak_engine.turn.random_encounter_execution.terrain_roll", return_value=True), patch(
+            "ak_engine.turn.random_encounter_execution.select_random_monster", return_value=monster
+        ), patch("ak_engine.turn.random_encounter_execution.is_patrol_framing", return_value=patrol), patch(
+            "ak_engine.turn.random_encounter_execution.patrol_evades_via_diplomacy", return_value=False
+        ), patch("ak_engine.turn.random_encounter_execution.resolve_challenge_combat", side_effect=_spy):
+            resolve_random_encounter(state, 1, HOME, plan, check_escort=True, rng=ScriptedRandom([0.5] * 8))
+        return seen[0]
+
+    plain = flight(Monster.BIGFOOT, evasion=False)
+    assert flight(Monster.BIGFOOT, evasion=True) == max(0.0, plain - 0.30)
+    assert flight(Monster.BIGFOOT, evasion=True, patrol=True) == flight(Monster.BIGFOOT, evasion=False, patrol=True)
+
+
 def test_a_wandering_monster_with_a_missile_plan_opens_with_missiles():
     _result, mock_combat = _run_with_stubbed_combat(Monster.ARCHER, ChallengeCombatOutcome(winner=None))
     assert mock_combat.call_args.kwargs["target_opens_with_missiles"] is True

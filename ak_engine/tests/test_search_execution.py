@@ -7082,6 +7082,30 @@ def test_execute_search_damp_college_blocks_casting_the_matching_school():
     assert mock_melee.called  # the blocked Cast falls through, Melee still resolves
 
 
+def _flight_chances_with(leader_kwargs: dict, monster: Monster):
+    leader = _skilled_leader(Ability.MELEE, 1, temper=Temper.CAUTIOUS, **leader_kwargs)
+    state = GameState()
+    state.add_leader(leader)
+    state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=monster))
+    with patch("ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=()), patch(
+        "ak_engine.turn.search_execution.resolve_melee_duel"
+    ) as mock_melee:
+        mock_melee.return_value = EncounterCombatResult(winner="a", rounds=1)
+        execute_search(state, LEADER_ID, _melee_request(1), ScriptedRandom([0.5] * 40))
+    hero, monster_combatant = mock_melee.call_args[0][0], mock_melee.call_args[0][1]
+    return hero.flight_base_chance, monster_combatant.flight_base_chance
+
+
+def test_execute_search_a_heros_melee_evasion_shifts_both_flights_by_thirty_points():
+    # AK.OVR: speed = 2 + Melee Evasion slots, the flee formula subtracts the other side's. Roc is fast.
+    plain_hero, plain_monster = _flight_chances_with({}, Monster.ROC)
+    evasive_hero, evasive_monster = _flight_chances_with(
+        {"advanced_abilities": {AdvancedAbility.MELEE_EVASION}}, Monster.ROC
+    )
+    assert plain_hero == pytest.approx(0.5) and evasive_hero == pytest.approx(0.8)
+    assert plain_monster == pytest.approx(1.0) and evasive_monster == pytest.approx(0.7)
+
+
 def test_execute_search_augur_combat_estimate_respects_the_places_dampening_field():
     # F#137: Dungeon at x=3 -> Damp College / Illusion. AK.OVR 0x177E: the estimator leaves the damped school out.
     leader = _skilled_leader(Ability.PSYCHIC, 5, temper=Temper.BRAVE)

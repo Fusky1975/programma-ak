@@ -7854,6 +7854,13 @@ archive (only compiled as `AK.EXE`/`AK.OVR`).
     one never makes the demon balk. The original also skips a species whose world state is 0
     (not modeled). The d100 table below stays only as the rulebook's text
     (`models/advanced_ability.py GATE_DEMON_TABLE`); the entries that follow describe the earlier model.
+  - **Melee Evasion in temper-driven flights** (AK.OVR 0x4CAC and the flee formula at 0xCEFD): the hero's speed is 2 plus his
+    Melee Evasion slots, and a flight's chance moves by 30 points per point of speed difference. In Search and in
+    random encounters a hero with Melee Evasion therefore adds 30 points to his own flight from a monster and takes 30
+    points off a monster's flight from him (`encounter.py hero_flight_base_chance()`,
+    `monster_flight_base_chance_from()`, `MELEE_EVASION_FLIGHT_SHIFT`; a patrol is the King's own men and keeps its
+    chance). Read from the code, not replayed as a whole encounter; the project treats Melee Evasion as present or absent,
+    while the original counts its slots.
   - **Augur Combat estimate and the place's dampening field** (AK.OVR 0x177E, called per school by the estimator): at a
     Dampening College (`Power.DAMP_COLLEGE`) the damped school adds nothing to a side's figure, not even to the count of
     its leading rounds; at a Dampening Magic place (`Power.DAMP_MAGIC`) each school asked about is dropped on a coin toss

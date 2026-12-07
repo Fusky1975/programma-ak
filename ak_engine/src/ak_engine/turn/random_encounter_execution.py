@@ -109,6 +109,7 @@ from ak_engine.turn.discovery_effects import (
 from ak_engine.turn.encounter import (
     CHARACTER_HIT_POINTS,
     FIRE_ARROW_DAMAGE_RANGE,
+    MELEE_EVASION_FLIGHT_SHIFT,
     MONSTER_OWN_FLIGHT_BASE_CHANCE,
     MONSTER_TEMPERS_THAT_FLEE_BY_THEMSELVES,
     Combatant,
@@ -402,6 +403,9 @@ def resolve_random_encounter(
     monster_starting_hit_points = opponent.hit_points
     # A wild monster runs by itself when its Temper says so; a patrol (the King's own men) does not.
     opponent.flees_by_temper = not is_patrol and opponent.temper in MONSTER_TEMPERS_THAT_FLEE_BY_THEMSELVES
+    # ...and a hero with Melee Evasion is harder to run from (his speed is 2 + his Melee Evasion slots, AK.OVR 0x4CAC).
+    if not is_patrol and AdvancedAbility.MELEE_EVASION in leader.advanced_abilities:
+        opponent.flight_base_chance = max(0.0, (opponent.flight_base_chance or 0.0) - MELEE_EVASION_FLIGHT_SHIFT)
     outcome = resolve_challenge_combat(
         decoded_sep,
         leader,
