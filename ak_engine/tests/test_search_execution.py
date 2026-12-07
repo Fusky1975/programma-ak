@@ -2170,6 +2170,24 @@ def test_execute_search_cast_charm_does_nothing_against_a_mechanical_monster():
         assert result.fled is expect_flee, monster
 
 
+def test_execute_search_cast_charm_does_nothing_to_a_lich_that_drifted_to_mechanical():
+    # AK.OVR 0xAC2: one Lich in four is Mechanical; the draw is the first the Charm check makes.
+    for roll, expect_flee in ((0.1, False), (0.6, True)):
+        state = _state_with_leader()
+        state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.LICH))
+        request = _cast_request(1, Spell.CHARM, Maneuver.MELEE)
+
+        with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
+            "ak_engine.turn.search_execution.monster_reads_as_mechanical", return_value=roll < 0.25
+        ), patch("ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=()), patch(
+            "ak_engine.turn.search_execution.resolve_melee_duel"
+        ) as mock_melee:
+            mock_melee.return_value = EncounterCombatResult(winner="a", rounds=1)
+            result = execute_search(state, LEADER_ID, request, random.Random(0))
+
+        assert result.fled is expect_flee, roll
+
+
 def test_execute_search_cast_charm_success_makes_the_caster_flee():
     state = _state_with_leader()
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.GARGOYLE))

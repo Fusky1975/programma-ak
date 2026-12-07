@@ -1280,6 +1280,23 @@ AUGUR_ETHEREAL_MONSTERS: frozenset[Monster] = frozenset(
     }
 )
 
+# AK.OVR 0xAC2 (the alignment of a monster, read by 0x111C for "Mechanical"): a species' base alignment, shifted by up
+# its "drift" count (AK.EXE table: 1 or 2 steps, 0 for most) one step along the scale Heavenly 0 .. Undead 7, Mechanical
+# 8 -- up or down, each with the same probability, and not at all half of the time for a count of 1. Checked in the
+# emulator over every monster slot: only a Lich (base Undead 7, drift 1) can end up Mechanical (8): 25% of the time
+# (Hellish 6 another 25%, Undead 7 the rest); a Golem and a Giant Amoeba always are.
+LICH_MECHANICAL_DRIFT_CHANCE = 0.25
+
+
+def monster_reads_as_mechanical(monster: Monster, rng: random.Random) -> bool:
+    """Whether this individual monster has Mechanical alignment, as the original tests it (Charm does nothing to one).
+    A Golem and a Giant Amoeba always do and draw nothing; a Lich does one time in four; no other species ever."""
+
+    if MONSTER_RUNTIME_PROFILE[monster].base_view is Alignment.MECHANICAL:
+        return True
+    return monster is Monster.LICH and rng.random() < LICH_MECHANICAL_DRIFT_CHANCE
+
+
 # Kill Enemy shares the very same test.
 KILL_ENEMY_UNKILLABLE_MONSTERS: frozenset[Monster] = HAND_OF_DEATH_IMMUNE_MONSTERS
 

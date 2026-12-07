@@ -7854,6 +7854,12 @@ archive (only compiled as `AK.EXE`/`AK.OVR`).
     one never makes the demon balk. The original also skips a species whose world state is 0
     (not modeled). The d100 table below stays only as the rulebook's text
     (`models/advanced_ability.py GATE_DEMON_TABLE`); the entries that follow describe the earlier model.
+  - **Charm and a Lich** (AK.OVR 0x862B with the alignment routine 0xAC2 / 0x111C, run in an emulator over every monster
+    slot): Charm does nothing to a Mechanical-aligned opponent; besides the Golem and the Giant Amoeba (always) a Lich
+    is Mechanical one time in four -- its Undead base alignment drifts one step, to Hellish or Mechanical, half the
+    time (`models/monster.py monster_reads_as_mechanical()`, `LICH_MECHANICAL_DRIFT_CHANCE`; one `random()` draw, only
+    for a Lich). The same routine moves *every* species' alignment by its own drift (1 or 2 steps, 0 for most); the
+    project's `MONSTER_ALIGNMENT_DISTRIBUTION` (the user's table) differs from it for most species and was not touched.
   - `models/monster.py GATE_DEMON_TYPE_PERCENT`/`roll_gate_demon_type
     (rng)` implements the rulebook's own d100 table (1-20 Imp, 21-40
     Succubus, 41-55 Bone Devil, 56-70 Ice Devil, 71-80 Marilith Demon,
