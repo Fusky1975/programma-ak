@@ -2638,9 +2638,9 @@ PERSONAL_COMBAT_SPELL_CAST_CHANCE_PER_LEVEL = 0.15
 PERSONAL_COMBAT_SPELL_CAST_CHANCE_CAP = 0.95
 
 # "I Reami Pagani... un modificatore +10%... fuorché quelli di Magia
-# Bianca." Caller decides applicability (see docstring): pass
-# ``caster_is_pagan=False`` for White Magic spells regardless of the
-# caster's own kingdom.
+# Bianca." Caller decides applicability (see docstring): ``turn/challenge_execution.py
+# personal_combat_pagan_bonus_applies()`` -- every school but White, and White too for the Kingdom that holds the
+# Pagan King title (AK.OVR 0x027B).
 PERSONAL_COMBAT_PAGAN_MAGE_ORDER_BONUS = 0.10
 
 # Phase 617: Power.DAMP_MAGIC (Special Features.md section 5.2,
