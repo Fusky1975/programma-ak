@@ -538,7 +538,8 @@ def personal_combat_pagan_bonus_applies(state: GameState, leader: LeaderState | 
     spells). An independent character has no Kingdom and never gets it.
 
     Not applied here: the original also requires the caster's own alignment to be Pagan, so a character of another
-    outlook serving a Pagan Kingdom would not get it; the rulebook says "all characters of that Realm".
+    outlook serving a Pagan Kingdom would not get it. **Ruling of the project's owner**: all the heroes of a Pagan
+    Kingdom, besides its King, get the +10%, whatever their own alignment ("all characters of that Realm").
     """
 
     if leader is None or leader.kingdom_id is None:

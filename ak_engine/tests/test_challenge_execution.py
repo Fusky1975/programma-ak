@@ -2856,6 +2856,16 @@ def test_pagan_bonus_on_a_personal_combat_cast_is_every_school_but_white():
     assert not personal_combat_pagan_bonus_applies(state, caster, Ability.WHITE)
 
 
+def test_pagan_bonus_is_for_every_character_of_the_kingdom_king_and_heroes_alike():
+    # The ruling: all heroes of a Pagan Kingdom, besides its King, get the +10%, whatever their own alignment.
+    state, hero = _pagan_state(with_title=False)
+    hero.alignment = Alignment.GOOD
+    king = LeaderState(2, kingdom_id=1, name="King", location=FIELD, is_king=True)
+    state.add_leader(king)
+    assert personal_combat_pagan_bonus_applies(state, hero, Ability.PSYCHIC)
+    assert personal_combat_pagan_bonus_applies(state, king, Ability.PSYCHIC)
+
+
 def test_pagan_bonus_reaches_white_magic_only_through_the_pagan_king_title():
     # AK.OVR 0x027B: the White branch compares the caster's Kingdom with that of the Pagan King title holder.
     state, caster = _pagan_state(with_title=True)

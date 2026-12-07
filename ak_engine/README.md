@@ -7854,6 +7854,10 @@ archive (only compiled as `AK.EXE`/`AK.OVR`).
     one never makes the demon balk. The original also skips a species whose world state is 0
     (not modeled). The d100 table below stays only as the rulebook's text
     (`models/advanced_ability.py GATE_DEMON_TABLE`); the entries that follow describe the earlier model.
+  - **Pagan bonus: who gets it (ruling)**: the +10% on a personal-combat spell goes to every character of a Pagan Kingdom,
+    King and heroes alike, whatever their own alignment (the original also asks for the caster's own Pagan alignment; not
+    applied, by the project owner's decision). Independent characters never get it. `challenge_execution.py
+    personal_combat_pagan_bonus_applies()`; one test covers a hero of another outlook and the King.
   - **Melee Evasion in temper-driven flights** (AK.OVR 0x4CAC and the flee formula at 0xCEFD): the hero's speed is 2 plus his
     Melee Evasion slots, and a flight's chance moves by 30 points per point of speed difference. In Search and in
     random encounters a hero with Melee Evasion therefore adds 30 points to his own flight from a monster and takes 30
