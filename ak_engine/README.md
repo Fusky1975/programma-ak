@@ -12102,6 +12102,9 @@ complete (Phases 209-211).
     slots (AK.OVR 0x4CAC), so running from a character who has Melee Evasion costs another 30 points
     (`CHASER_MELEE_EVASION_FLEE_CHANCE_PENALTY`, `opponent_has_melee_evasion`); a wandering monster's
     stand-in leader has none (its speed is the species'). Both having it cancel out.
+    Running from a wandering monster in Challenge now uses the *species'* speed (`_flee_base_chance()`:
+    fast 50%, medium 80%, slow 100%) instead of the medium one of a character; the project's speeds
+    equal the original's table (AK.EXE data) for all 60 species.
   - `turn/search_execution.py`: new `WEAK_TEMPER_FLEE_CHANCE_BONUS = 0.30`
     (`Temper.CAUTIOUS`/`Temper.COWARDLY`) and `INVISIBILITY_FLEE_CHANCE_
     BONUS = 0.30` constants, and a new `effective_flee_chance(base_chance,
