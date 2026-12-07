@@ -7924,6 +7924,18 @@ archive (only compiled as `AK.EXE`/`AK.OVR`).
     gap is probably in the estimate's inputs and is not worked out. Challenge, Pursue, Patrol and battle duels still use the
     Temper Table, and a refused Challenge/Pursue says nothing in the report (the original's text there is BLUFF.X, with a
     condition not worked out).
+  - **A monster's flight by temper does not exist in the original** (AK.OVR 0xF2A2..0xF6DD, 0xF67D; checked 2026-12-07 for
+    "decipher the monsters' flight"): the loop that makes a Cowardly, Cautious or Brave side run without being ordered to
+    (the one ported in `character_flight_triggers()`) starts with ``if the side's id >= 0x100 then skip`` and a monster's id is
+    0x100 + its species, so a monster never enters it. The only branch left for a side that is not "flagged as a character"
+    (``-0x1d2``) is for a *character* of Cowardly temper (``hp <= the opponent's biggest blow``) and it is never reached by a
+    monster either. Run in the emulator over about 900 whole fights against Cowardly, Cautious and Brave monsters (Melee 2 to 4
+    heroes): the monster side was never checked and never ran (no fight ended with the monster fleeing). So in the original a
+    monster runs only if its own plan contains a Flee node (then the ordinary 50 + 30 x (speed difference + 1) roll applies,
+    already ported as ``monster_flight_base_chance_from()``), and a monster has no plan in these fights. The thresholds of
+    ``monster_wants_to_flee_by_temper()`` (user ruling 2026-11-26) are therefore the project's own rule, not the original's;
+    they are kept until the author decides otherwise. (An old audit note, "after every blow a class 4 monster runs with probability
+    (4 - temper) x damage / base hit points", could not be found again in the overlay and is withdrawn.)
   - **Pagan bonus: who gets it (ruling)**: the +10% on a personal-combat spell goes to every character of a Pagan Kingdom,
     King and heroes alike, whatever their own alignment (the original also asks for the caster's own Pagan alignment; not
     applied, by the project owner's decision). Independent characters never get it. `challenge_execution.py
