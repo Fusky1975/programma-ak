@@ -12092,6 +12092,13 @@ complete (Phases 209-211).
     from `defensive_hit_multiplier`'s own value (fragile once more than
     one multiplier composes), read by this phase's own flee-chance
     helper. Default `False` leaves every pre-Phase-286 caller unaffected.
+  - **Pagan Realm bonus on a Personal-Combat cast, corrected from AK.OVR** (the success routine 0x027B;
+    `challenge_execution.py personal_combat_pagan_bonus_applies()`): +10% for a caster of a Pagan Kingdom on every school
+    but White, as before -- and now also on White Magic when the caster's Kingdom holds the Pagan King title (the
+    original compares the caster's Kingdom with that of `holders[Paganking]`, the same perk Action spells already had,
+    `turn/cast_execution.py`). Phase 192 had left White out altogether. Not applied: the original also asks the
+    caster's own alignment to be Pagan (a character of another outlook in a Pagan Kingdom would lose the bonus),
+    against the rulebook's "all characters of that Realm".
   - **Added from AK.OVR** (0xCEFD with the relation routine 0x1B21, run in an emulator): a
     character running from another character of the *same Kingdom or of an allied Kingdom*
     has 30 points less (`challenge_execution.py ALLIED_FLEE_CHANCE_PENALTY`,

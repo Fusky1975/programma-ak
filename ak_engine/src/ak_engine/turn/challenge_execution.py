@@ -527,6 +527,32 @@ def effective_flee_chance(
     return max(0.0, min(1.0, base_chance + bonus))
 
 
+def personal_combat_pagan_bonus_applies(state: GameState, leader: LeaderState | None, ability: Ability) -> bool:
+    """The +10% of a Pagan Kingdom's Order of Mages on a Personal-Combat cast (AK.OVR 0x027B).
+
+    A caster of a Pagan Kingdom gets it on every spell *except White Magic* ([3.10]); a White Magic spell gets it only
+    when the caster's Kingdom holds the Pagan King title (the original compares the Kingdom of the caster with that of
+    ``holders[Paganking]``, its table of title holders -- the same perk ``turn/cast_execution.py`` gives Action
+    spells). An independent character has no Kingdom and never gets it.
+
+    Not applied here: the original also requires the caster's own alignment to be Pagan, so a character of another
+    outlook serving a Pagan Kingdom would not get it; the rulebook says "all characters of that Realm".
+    """
+
+    if leader is None or leader.kingdom_id is None:
+        return False
+    kingdom = state.kingdoms.get(leader.kingdom_id)
+    if kingdom is None or kingdom.alignment is not Alignment.PAGAN:
+        return False
+    if ability is not Ability.WHITE:
+        return True
+    holder = resolve_office_holder(state, Office.PAGAN_KING)
+    if holder is None:
+        return False
+    holder_leader = state.leaders.get(holder.leader_id)
+    return holder_leader is not None and holder_leader.kingdom_id == leader.kingdom_id
+
+
 def _leaders_are_allied(state: GameState, leader: LeaderState | None, other: LeaderState | None) -> bool:
     """AK.OVR 0x1B21 (with the first two flags off): the two characters serve the same Kingdom or Kingdoms that are
     allied. An independent character (no Kingdom) is nobody's ally."""
@@ -1196,8 +1222,7 @@ def _resolve_personal_combat_cast_inner(
     else:
         level = effective_skill_level(state, caster_leader, ability)
 
-    kingdom = state.kingdoms.get(caster_leader.kingdom_id) if caster_leader.kingdom_id is not None else None
-    caster_is_pagan = ability is not Ability.WHITE and kingdom is not None and kingdom.alignment is Alignment.PAGAN
+    caster_is_pagan = personal_combat_pagan_bonus_applies(state, caster_leader, ability)
 
     if spell is Spell.AUGUR_COMBAT and not is_first_tactic:
         # `turn/encounter.py`'s own Phase 205 addendum: "if it comes

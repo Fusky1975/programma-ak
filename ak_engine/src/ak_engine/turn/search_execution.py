@@ -673,6 +673,7 @@ from ak_engine.turn.challenge_execution import (
     augur_profile_for_leader,
     augur_profile_for_monster_side,
     award_combat_cast_experience,
+    personal_combat_pagan_bonus_applies,
 )
 from ak_engine.turn.command_experience import award_talk_experience
 from ak_engine.turn.sickness import make_sick
@@ -2840,11 +2841,9 @@ def _resolve_search_encounter_body(
             caster_is_pagan = False
         elif caster_is_leader:
             level = effective_skill_level(state, leader, ability)
-            kingdom = state.kingdoms.get(leader.kingdom_id) if leader.kingdom_id is not None else None
-            # White Magic never gets the Pagan-Realm bonus (Phase 192).
-            caster_is_pagan = (
-                ability is not Ability.WHITE and kingdom is not None and kingdom.alignment is Alignment.PAGAN
-            )
+            # The Pagan-Realm bonus: every school but White, and White too for the Kingdom that holds the Pagan King
+            # title (AK.OVR 0x027B; Phase 192 had left White out altogether).
+            caster_is_pagan = personal_combat_pagan_bonus_applies(state, leader, ability)
         else:
             level = MONSTER_MAGIC_ABILITIES.get(monster_species, {}).get(ability, 0)
             caster_is_pagan = False  # a monster has no Kingdom

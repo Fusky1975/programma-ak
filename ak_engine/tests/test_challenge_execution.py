@@ -38,6 +38,7 @@ from ak_engine.turn.challenge_execution import (
     _chaser_has_melee_evasion,
     _flee_base_chance,
     _leaders_are_allied,
+    personal_combat_pagan_bonus_applies,
     _resolve_cast_disruption,
     _resolve_personal_combat_cast,
     _augur_estimate_for_cast,
@@ -2833,6 +2834,64 @@ def test_a_wandering_monsters_stand_in_leader_has_no_melee_evasion_to_chase_with
     assert _chaser_has_melee_evasion(leader, None)
     assert not _chaser_has_melee_evasion(leader, Monster.TROLL)
     assert not _chaser_has_melee_evasion(None, None)
+
+
+def _pagan_state(*, with_title: bool):
+    state = _base_state()
+    state.kingdoms[1].alignment = Alignment.PAGAN
+    state.kingdoms[2].alignment = Alignment.PAGAN
+    caster = LeaderState(1, kingdom_id=1, name="A", location=FIELD)
+    state.add_leader(caster)
+    if with_title:
+        # the Pagan King title: a King with the points for it (the fixture of the Action-Cast perk's tests)
+        state.add_leader(LeaderState(501, 1, "Pagan King", FIELD, is_king=True))
+        state.add_province(ProvinceState(ELSEWHERE, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=1, tax=30))
+    return state, caster
+
+
+def test_pagan_bonus_on_a_personal_combat_cast_is_every_school_but_white():
+    state, caster = _pagan_state(with_title=False)
+    for school in (Ability.NECROMANCY, Ability.ELEMENTAL, Ability.PSYCHIC, Ability.ILLUSION):
+        assert personal_combat_pagan_bonus_applies(state, caster, school)
+    assert not personal_combat_pagan_bonus_applies(state, caster, Ability.WHITE)
+
+
+def test_pagan_bonus_reaches_white_magic_only_through_the_pagan_king_title():
+    # AK.OVR 0x027B: the White branch compares the caster's Kingdom with that of the Pagan King title holder.
+    state, caster = _pagan_state(with_title=True)
+    assert personal_combat_pagan_bonus_applies(state, caster, Ability.WHITE)
+    other = LeaderState(78, kingdom_id=2, name="Foreign", location=FIELD)
+    state.add_leader(other)
+    assert not personal_combat_pagan_bonus_applies(state, other, Ability.WHITE)  # another Pagan Kingdom
+    assert personal_combat_pagan_bonus_applies(state, other, Ability.PSYCHIC)
+
+
+def test_pagan_bonus_needs_a_pagan_kingdom_and_a_kingdom():
+    state, caster = _pagan_state(with_title=True)
+    state.kingdoms[1].alignment = Alignment.GOOD
+    assert not personal_combat_pagan_bonus_applies(state, caster, Ability.PSYCHIC)
+    assert not personal_combat_pagan_bonus_applies(state, caster, Ability.WHITE)
+    independent = LeaderState(3, kingdom_id=None, name="C", location=FIELD)
+    assert not personal_combat_pagan_bonus_applies(state, independent, Ability.PSYCHIC)
+    assert not personal_combat_pagan_bonus_applies(state, None, Ability.PSYCHIC)
+
+
+def test_a_white_magic_cast_of_the_pagan_king_titles_kingdom_rolls_with_the_bonus():
+    state, caster_leader = _pagan_state(with_title=True)
+    caster_leader.skills = _skills_with(Ability.WHITE, 2, 9)
+    target_leader = LeaderState(2, kingdom_id=2, name="B", location=FIELD)
+    state.add_leader(target_leader)
+    caster = _leader_combatant(caster_leader, state)
+    target = _leader_combatant(target_leader, state)
+    tactic = SearchTactic(Maneuver.CAST, Spell.HOLY_SYMBOL.value)
+
+    with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=False) as roll:
+        _resolve_personal_combat_cast(
+            caster, caster_leader, target, target_leader, tactic, state, ScriptedRandom([]),
+            is_first_tactic=True, cast_slots_used={}, cast_spells_attempted=set(),
+        )
+
+    assert roll.call_args.kwargs["caster_is_pagan"] is True
 
 
 def test_leaders_of_the_same_kingdom_and_independents():
