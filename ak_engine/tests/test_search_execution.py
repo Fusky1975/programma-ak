@@ -7819,20 +7819,15 @@ def test_a_cowardly_or_cautious_searcher_refuses_when_a_draw_is_above_his_estima
         assert (result.reason == "refused to face the guardian") is refuses, (temper, draw)
 
 
-def test_a_searcher_with_a_peaceful_first_tactic_is_only_checked_on_a_coin_toss():
-    from ak_engine.turn.search_execution import _first_tactic_is_peaceful
-
-    assert _first_tactic_is_peaceful([SearchTactic(maneuver=Maneuver.TALK), SearchTactic(maneuver=Maneuver.MELEE)]) is True
-    assert _first_tactic_is_peaceful([SearchTactic(maneuver=Maneuver.SCOUT), SearchTactic(maneuver=Maneuver.MELEE)]) is False
-    assert _first_tactic_is_peaceful([SearchTactic(maneuver=Maneuver.BEG), SearchTactic(maneuver=Maneuver.GIVE)]) is True
-    assert _first_tactic_is_peaceful([SearchTactic(maneuver=Maneuver.FLEE)]) is False
+def test_a_searchers_refusal_check_does_not_depend_on_his_plan():
+    # AK.OVR makes the check before it loads the plan lists: a Talk first is checked like a Melee first.
     state = _state_with_leader(temper=Temper.COWARDLY)
     _guarded_feature(state, Monster.GARGOYLE)
     request = SearchRequest(feature_id=1, unconfirmed_extra0=0, tactics=[SearchTactic(maneuver=Maneuver.TALK)])
     with patch("ak_engine.turn.search_execution.augur_combat_win_estimate", return_value=0.0) as estimate:
-        # the coin toss (0.9 >= 0.5) skips the check altogether: no estimate is even asked for
-        execute_search(state, LEADER_ID, request, ScriptedRandom([0.5, 0.9] + [0.5] * 30))
-    assert not estimate.called
+        result = execute_search(state, LEADER_ID, request, ScriptedRandom([0.5, 0.9] + [0.5] * 30))
+    assert estimate.called
+    assert result.reason == "refused to face the guardian"
 
 
 def test_a_king_and_a_character_with_melee_control_temper_never_refuse_to_search():

@@ -138,6 +138,7 @@ from ak_engine.models.temper import Temper
 from ak_engine.turn.challenge_execution import (
     CombatCastEvent,
     award_combat_cast_experience,
+    character_meeting_refusal,
     is_encounter_accepted,
     plan_needs_combat_dispatch,
     resolve_challenge_combat,
@@ -367,6 +368,7 @@ class PatrolExecutionResult:
     reason: str | None = None
     # The temper of the target who turned the meeting down by his own temper; see ``ChallengeExecutionResult``.
     refused_by_temper: Temper | None = None
+    refused_by_challenger: bool = False
     combat_occurred: bool = False
     winner_leader_id: int | None = None
     loser_leader_id: int | None = None
@@ -461,24 +463,29 @@ def execute_patrol(
     # target()'s own rule (a) filter already guarantees an armied
     # patroller never reaches this point.
     refused_by_temper = None
-    if accepted and not has_spy_assassinate:
-        if resolve_refusal_to_meet(target.temper, is_king=target.is_king, opponent_leads_army=False, rng=rng):
-            accepted = False
-            refused_by_temper = target.temper
-    if not accepted:
-        return PatrolExecutionResult(
-            intercepted=True,
-            target_leader_id=target.leader_id,
-            reason="encounter refused",
-            refused_by_temper=refused_by_temper,
-        )
-
+    refused_by_challenger = False
     # Efficiency (Phase 1193): one shared office-holder cache for both
     # sibling Combatants built in this one call -- see
     # cached_office_holder_leader_id()'s own docstring.
     office_cache: dict[Office, int | None] = {}
     patroller_combatant = _leader_combatant(patroller, state, office_cache=office_cache)
     target_combatant = _leader_combatant(target, state, office_cache=office_cache)
+    # The refusal to meet, as AK.OVR decides it for both characters (``character_meeting_refusal()``).
+    if accepted and not has_spy_assassinate:
+        refusing = character_meeting_refusal(state, patroller, target, patroller_combatant, target_combatant, rng)
+        if refusing is not None:
+            accepted = False
+            refused_by_challenger = refusing == "a"
+            refused_by_temper = patroller.temper if refused_by_challenger else target.temper
+    if not accepted:
+        return PatrolExecutionResult(
+            intercepted=True,
+            target_leader_id=target.leader_id,
+            reason="encounter refused",
+            refused_by_temper=refused_by_temper,
+            refused_by_challenger=refused_by_challenger,
+        )
+
     # Same target_tactics lookup as pursue_execution.py execute_pursue()'s
     # own armyless case -- the target is structurally armyless here too
     # (find_patrol_target()'s own rule (a) filter), so [5.10]'s own

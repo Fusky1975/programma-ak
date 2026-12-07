@@ -1534,7 +1534,7 @@ def test_execute_challenge_cast_augur_combat_not_blocked_by_target_anti_magic_am
     with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
         "ak_engine.turn.challenge_execution.resolve_melee_duel", return_value=EncounterCombatResult(winner="b", rounds=1)
     ), patch("ak_engine.turn.challenge_execution.augur_combat_win_estimate", return_value=0.0):
-        result = execute_challenge(state, 1, request, rng=ScriptedRandom([0.5, 0.5]))
+        result = execute_challenge(state, 1, request, rng=ScriptedRandom([0.5, 0.5, 0.5]))
 
     assert result.fled is True
 
@@ -4193,13 +4193,10 @@ def test_execute_challenge_bravest_inspiration_also_fires_alongside_accepted_com
     # Armyless Hero-vs-Hero always accepts without consuming a roll; the
     # combat itself is scripted to a draw (same all-misses sequence as
     # test_execute_challenge_draw_credits_no_duel_encounter_merit above).
-    # Phase 898: one extra draw up front for the target's own real
-    # Temper.CAUTIOUS refusal-to-Meet roll (0.99 < 1% chance is False,
-    # so the encounter is still accepted -- the challenger leads no army
-    # here) -- 4001, not 4000, the one real behavioral difference this
-    # fixture has from test_execute_challenge_draw_credits_no_duel_
-    # encounter_merit's own Temper-less target above.
-    rng = ScriptedRandom([0.99] * 4001)
+    # One extra draw up front for the target's own Temper.CAUTIOUS refusal check (AK.OVR's rule: he refuses when the draw is
+    # above half-way between his chance of winning and 1; 0.0 never is) -- 4001, not 4000, the one real behavioral
+    # difference this fixture has from test_execute_challenge_draw_credits_no_duel_encounter_merit's own Temper-less target.
+    rng = ScriptedRandom([0.0] + [0.99] * 4000)
 
     result = execute_challenge(state, 1, _talk_then_melee_request(2), rng=rng)
 
@@ -5291,14 +5288,55 @@ def test_execute_challenge_cowardly_target_still_accepts_when_the_refusal_roll_m
     target = LeaderState(2, kingdom_id=2, name="Target", location=FIELD, temper=Temper.COWARDLY)
     state.add_leader(challenger)
     state.add_leader(target)
-    # Armyless challenger -> the range's own low end, 51%; a roll of
-    # exactly 51% does not refuse (strict `<`).
+    # A Cowardly character refuses when the draw is above his estimate of winning (here 0.8): 0.51 is not.
     with patch(
         "ak_engine.turn.challenge_execution.resolve_melee_duel", return_value=EncounterCombatResult(winner=None, rounds=1)
-    ):
+    ), patch("ak_engine.turn.challenge_execution.augur_combat_win_estimate", return_value=0.8):
         result = execute_challenge(state, 1, _melee_request(2), rng=ScriptedRandom([0.51]))
 
     assert result.accepted is True
+
+
+def test_execute_challenge_a_cowardly_challenger_can_turn_his_own_challenge_down():
+    # AK.OVR's check runs for both characters of a meeting of two characters, the first one first.
+    state = _base_state()
+    state.add_leader(LeaderState(1, kingdom_id=1, name="Challenger", location=FIELD, temper=Temper.COWARDLY))
+    state.add_leader(LeaderState(2, kingdom_id=2, name="Target", location=FIELD))
+
+    with patch("ak_engine.turn.challenge_execution.augur_combat_win_estimate", return_value=0.3):
+        result = execute_challenge(state, 1, _melee_request(2), rng=ScriptedRandom([0.9]))
+
+    assert result.accepted is False
+    assert result.reason == "encounter refused"
+    assert result.refused_by_challenger is True
+    assert result.refused_by_temper is Temper.COWARDLY
+
+
+def test_execute_challenge_the_target_is_checked_only_when_the_challenger_goes_on():
+    state = _base_state()
+    state.add_leader(LeaderState(1, kingdom_id=1, name="Challenger", location=FIELD, temper=Temper.CAUTIOUS))
+    state.add_leader(LeaderState(2, kingdom_id=2, name="Target", location=FIELD, temper=Temper.COWARDLY))
+
+    # The Cautious challenger draws 0.1 (not above (0.5 + 1) / 2): he goes on; the Cowardly target draws 0.9 (above 0.5).
+    with patch("ak_engine.turn.challenge_execution.augur_combat_win_estimate", return_value=0.5):
+        result = execute_challenge(state, 1, _melee_request(2), rng=ScriptedRandom([0.1, 0.9]))
+
+    assert result.accepted is False
+    assert result.refused_by_challenger is False
+    assert result.refused_by_temper is Temper.COWARDLY
+
+
+def test_execute_challenge_the_refusal_check_does_not_look_at_the_plan():
+    # In the original the plan lists are not loaded when the check is made: a Talk first is checked like a Melee first.
+    state = _base_state()
+    state.add_leader(LeaderState(1, kingdom_id=1, name="Challenger", location=FIELD))
+    state.add_leader(LeaderState(2, kingdom_id=2, name="Target", location=FIELD, temper=Temper.COWARDLY))
+
+    with patch("ak_engine.turn.challenge_execution.augur_combat_win_estimate", return_value=0.2):
+        result = execute_challenge(state, 1, _talk_then_melee_request(2), rng=ScriptedRandom([0.9]))
+
+    assert result.accepted is False
+    assert result.refused_by_temper is Temper.COWARDLY
 
 
 def test_execute_challenge_king_target_never_refuses_via_temper():

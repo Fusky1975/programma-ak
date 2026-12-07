@@ -370,6 +370,7 @@ from ak_engine.turn.encounter import (
     AugurCombatProfile,
     augur_combat_shirks,
     augur_combat_win_estimate,
+    meeting_refusal_by_estimate,
     augur_profile_for_monster,
     weapon_grants_auto_invisibility,
     resolve_fire_arrow_duel,
@@ -850,6 +851,41 @@ def is_encounter_accepted(
     if has_sense_danger_evasion:
         return rng.random() < 0.5  # "avoided... 50% of the time"
     return True  # "Heroes who don't lead armies can always be Encountered by other Heroes"
+
+
+def character_meeting_refusal(
+    state: GameState,
+    first: LeaderState,
+    second: LeaderState,
+    first_combatant: Combatant,
+    second_combatant: Combatant,
+    rng: random.Random,
+) -> str | None:
+    """AK.OVR's refusal to go into a combat (0xEBB2..0xED05) for a meeting of two characters, as the original runs it for *both*
+    of them: ``"a"`` when the first (the challenger, pursuer or patroller) turns the meeting down, ``"b"`` when the second
+    (the target) does, ``None`` when they go on. For each of the two in turn: a King, a character with Melee Control Temper
+    and a Brave or Berserk one never refuse; a Cowardly one refuses when a draw is above his estimate of winning, a Cautious
+    one when it is above half-way between that and 1 (``meeting_refusal_by_estimate()``, the estimate being Augur Combat's, at
+    spell range; the second side's is the "second side" estimate). One draw per Cowardly or Cautious character, the second
+    only if the first goes on. The plans play no part: the plan lists are not loaded yet when the original makes the check
+    (the same estimate is made whatever the first tactic is, as the emulator shows)."""
+
+    for label, me, other, me_combatant, other_combatant in (
+        ("a", first, second, first_combatant, second_combatant),
+        ("b", second, first, second_combatant, first_combatant),
+    ):
+        if me.temper not in (Temper.COWARDLY, Temper.CAUTIOUS) or me.is_king:
+            continue
+        if AdvancedAbility.MELEE_CONTROL_TEMPER in me.advanced_abilities:
+            continue
+        me_combatant.augur_profile = augur_profile_for_leader(state, me, {}, set())
+        other_combatant.augur_profile = augur_profile_for_leader(state, other, {}, set())
+        estimate = augur_combat_win_estimate(
+            me_combatant, other_combatant, CombatRange.SPELL_RANGE, caster_is_second_side=(label == "b")
+        )
+        if meeting_refusal_by_estimate(me.temper, estimate, rng):
+            return label
+    return None
 
 
 def _leader_combatant(
@@ -3404,6 +3440,8 @@ class ChallengeExecutionResult:
     # The temper of the target who turned the meeting down by his own temper ([5.6]'s Refusal column); ``None``
     # for every other outcome. Lets the report tell the refusal with the original's text (AK.OVR 0xE342).
     refused_by_temper: "Temper | None" = None
+    # True when it is the challenger himself who turned his own meeting down (the original's check runs for both).
+    refused_by_challenger: bool = False
     combat_occurred: bool = False
     winner_leader_id: int | None = None
     loser_leader_id: int | None = None
@@ -3737,30 +3775,7 @@ def execute_challenge(
         king_evasion_applies=king_challenge_evasion_applies(state, challenger, target, request),
     )
     refused_by_temper = None
-    # Phase 898: [5.6]'s own separate Temper-based refusal gate -- see
-    # this function's own Phase 898 addendum above for why it's skipped
-    # when an unconditional-accept ability already fired.
-    if accepted and not has_spy_assassinate and not is_treasury_raid_attempt:
-        challenger_leads_army = bool(state.armies_commanded_by(challenger.leader_id))
-        if resolve_refusal_to_meet(
-            target.temper, is_king=target.is_king, opponent_leads_army=challenger_leads_army, rng=rng
-        ):
-            accepted = False
-            refused_by_temper = target.temper
-    if not accepted:
-        _apply_duel_encounter_merit(
-            state, challenger, target, accepted=False, winner_leader=None, loser_leader=None, challenger_combatant=None
-        )
-        return ChallengeExecutionResult(accepted=False, reason="encounter refused", refused_by_temper=refused_by_temper)
-
-    # Phase 793: only meaningful once `accepted` is True -- `SANOTE.X2`
-    # record 79 accompanies a real, successful bypass, not a refusal.
-    used_spy_assassinate = has_spy_assassinate
-
-    if has_talk_tactic:
-        _apply_bravest_talk_inspiration(state, challenger, target)
-        _apply_spy_brainwash_alignment_shift(challenger, target)
-
+    refused_by_challenger = False
     # Efficiency (Phase 1193): one shared office-holder cache for both
     # sibling Combatants built in this one call -- see
     # cached_office_holder_leader_id()'s own docstring.
@@ -3771,6 +3786,37 @@ def execute_challenge(
     # solicited by another character" (only when the target commands no
     # armies -- `target_leads_army` above already gives that answer).
     target_tactics = list(target.special_encounter_plan) if target_uses_special_encounter_plan(state, target) else None
+    # [5.6]'s Refusal column, as AK.OVR decides it (2026-12-07): a Cowardly or Cautious non-King character, the challenger as
+    # well as the target, turns the meeting down by his estimated chance of winning (``character_meeting_refusal()``). Skipped
+    # when an unconditional-accept ability already fired (see this function's own Phase 898 addendum above).
+    if accepted and not has_spy_assassinate and not is_treasury_raid_attempt:
+        refusing = character_meeting_refusal(state, challenger, target, challenger_combatant, target_combatant, rng)
+        if refusing is not None:
+            accepted = False
+            refused_by_challenger = refusing == "a"
+            refused_by_temper = challenger.temper if refused_by_challenger else target.temper
+    if not accepted:
+        _apply_duel_encounter_merit(
+            state, challenger, target, accepted=False, winner_leader=None, loser_leader=None, challenger_combatant=None
+        )
+        return ChallengeExecutionResult(
+            accepted=False,
+            reason="encounter refused",
+            refused_by_temper=refused_by_temper,
+            refused_by_challenger=refused_by_challenger,
+        )
+
+    # Phase 793: only meaningful once `accepted` is True -- `SANOTE.X2`
+    # record 79 accompanies a real, successful bypass, not a refusal.
+    used_spy_assassinate = has_spy_assassinate
+
+    if has_talk_tactic:
+        _apply_bravest_talk_inspiration(state, challenger, target)
+        _apply_spy_brainwash_alignment_shift(challenger, target)
+        # The Talk's own effects (an inspired alignment, a brainwashed one) are part of what a Combatant is built from.
+        challenger_combatant = _leader_combatant(challenger, state, office_cache=office_cache)
+        target_combatant = _leader_combatant(target, state, office_cache=office_cache)
+
     combat_result = resolve_challenge_combat(
         request.tactics,
         challenger,

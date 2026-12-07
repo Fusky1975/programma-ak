@@ -1096,10 +1096,10 @@ def test_execute_pursue_cowardly_target_refuses_an_armyless_encounter():
     # [0] catch-up roll (co-located, guaranteed); [1:2] add_experience's
     # own trailing pair; is_encounter_accepted() itself needs no roll
     # for an armyless non-King target (its own unconditional-accept
-    # fallback) -- [3] is the new Phase 1041 Temper-refusal roll:
-    # armyless pursuer -> the range's own low end, 51%; any roll under
-    # that refuses.
-    result = execute_pursue(state, 1, request, rng=ScriptedRandom([0.0, 0.5, 0.5, 0.1]))
+    # fallback) -- [3] is the Temper-refusal draw: a Cowardly character
+    # refuses when it is above his estimate of winning (AK.OVR's rule),
+    # which 0.99 is.
+    result = execute_pursue(state, 1, request, rng=ScriptedRandom([0.0, 0.5, 0.5, 0.99]))
 
     assert result.caught_up is True
     assert result.reason == "encounter refused"

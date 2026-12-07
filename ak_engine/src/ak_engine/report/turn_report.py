@@ -9863,7 +9863,10 @@ def _describe_encounter_combat_lines(
 
     refused_by_temper = getattr(result, "refused_by_temper", None)
     if refused_by_temper is not None and not result.combat_occurred:
-        # ``b`` (the target) turned the meeting down by his own temper: AK.OVR's own sentence (0xE342).
+        # One of the two turned the meeting down by his own temper (the target, or the challenger himself): AK.OVR's own
+        # sentence (0xE342).
+        if getattr(result, "refused_by_challenger", False):
+            return [render_encounter_refusal(a_name, b_name, refused_by_temper, rng)]
         return [render_encounter_refusal(b_name, a_name, refused_by_temper, rng)]
     if not result.combat_occurred:
         return []

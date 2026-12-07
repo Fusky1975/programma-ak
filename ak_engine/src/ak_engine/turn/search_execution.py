@@ -1239,21 +1239,6 @@ class SearchExecutionResult:
     guardian_talk_coord: HexCoord | None = None
 
 
-PEACEFUL_FIRST_TACTICS = frozenset({Maneuver.TALK, Maneuver.SAY, Maneuver.GIVE, Maneuver.FULFILL})
-SKIPPED_FIRST_TACTICS = frozenset({Maneuver.SCOUT, Maneuver.BEG, Maneuver.NONE, Maneuver.SQUEEZE})
-
-
-def _first_tactic_is_peaceful(tactics) -> bool:
-    """AK.OVR's plan classification (1A66:3BEE) for the refusal check: the first tactic that counts decides, Scout, Beg,
-    Squeeze and No-Maneuver being passed over; Talk, Say, Give and Fulfill make the plan a peaceful one."""
-
-    for tactic in tactics:
-        if tactic.maneuver in SKIPPED_FIRST_TACTICS:
-            continue
-        return tactic.maneuver in PEACEFUL_FIRST_TACTICS
-    return False
-
-
 def execute_search(
     state: GameState,
     leader_id: int,
@@ -2476,14 +2461,13 @@ def _resolve_search_encounter_body(
     # encounter a character or monster, depending on how strong the opponent is". AK.OVR's own rule (0xEBB2..0xED05):
     # a Cowardly character refuses when a draw is above his estimated chance of winning, a Cautious one when it is above
     # half-way between that and 1 (``meeting_refusal_by_estimate()``); the estimate is the one of Augur Combat, at the
-    # range the Search starts at. A King, a character with Melee Control Temper, and a Brave or Berserk one never refuse;
-    # when his first tactic is a peaceful one (Talk, Say, Give, Fulfill) the check is made on a coin toss only. A refusal
-    # means the Search never takes place.
+    # range the Search starts at. A King, a character with Melee Control Temper, and a Brave or Berserk one never refuse. The
+    # plan plays no part (the original makes the check before it loads the plan lists: the emulator gives the same refusals
+    # for a Talk, a Steal, a Flee or a Melee first). A refusal means the Search never takes place.
     if (
         leader.temper in (Temper.COWARDLY, Temper.CAUTIOUS)
         and not leader.is_king
         and AdvancedAbility.MELEE_CONTROL_TEMPER not in leader.advanced_abilities
-        and (not _first_tactic_is_peaceful(request.tactics) or rng.random() < 0.5)
     ):
         leader_combatant.augur_profile = augur_profile_for_leader(state, leader, {}, set())
         monster_combatant.augur_profile = augur_profile_for_monster_side(feature.guardian_monster, {}, set())

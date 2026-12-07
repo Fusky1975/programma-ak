@@ -19273,6 +19273,23 @@ def test_a_cowardly_target_makes_bluff_xs_excuse_two_times_in_three_and_is_told_
     assert len(above) == 2 and "Borin" in above[1] and "declined to encounter" not in above[1]
 
 
+def test_a_challenger_who_turns_his_own_challenge_down_is_the_one_who_declines():
+    refused = ChallengeExecutionResult(
+        accepted=False, reason="encounter refused", refused_by_temper=Temper.CAUTIOUS, refused_by_challenger=True
+    )
+
+    lines = describe_challenge(
+        refused,
+        challenger_leader_id=1,
+        challenger_name="Aldric",
+        target_name="Borin",
+        province_name="Mongu",
+        rng=ScriptedRandom([0.1] * 10, choice_indices=[0]),
+    )
+
+    assert lines[1] == "Aldric, deeming discretion the better part of valor, declined to encounter Borin."
+
+
 def test_a_pursue_refusal_by_temper_is_told_after_the_catch_up_in_the_shared_encounter_lines():
     refused = PursueExecutionResult(caught_up=True, reason="encounter refused", refused_by_temper=Temper.CAUTIOUS)
 
