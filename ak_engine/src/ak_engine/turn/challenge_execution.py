@@ -481,6 +481,10 @@ WEAK_FLEE_TEMPERS = frozenset({Temper.CAUTIOUS, Temper.COWARDLY})
 # Already inside the post-April-1996 base chance above (the same switch): nothing more for an invisible character.
 INVISIBILITY_FLEE_CHANCE_BONUS = 0.0
 MELEE_EVASION_FLEE_CHANCE_BONUS = 0.30
+# AK.OVR 0xCEFD: ``50 + 30 x (own speed - chaser's speed - ally + ...)``, where ``ally`` is 1 when the two characters
+# belong to the same Kingdom or to allied Kingdoms (relation 2 or more): a character runs 30 points worse from an
+# ally than from anybody else.
+ALLIED_FLEE_CHANCE_PENALTY = 0.30
 
 
 def effective_flee_chance(
@@ -490,8 +494,11 @@ def effective_flee_chance(
     is_invisible: bool,
     has_melee_evasion: bool = False,
     has_air_elemental_familiar: bool = False,
+    allied_with_opponent: bool = False,
 ) -> float:
-    """Phase 286 (via Phase 743): applies the Weak-Temperament,
+    """``allied_with_opponent`` lowers the chance by ``ALLIED_FLEE_CHANCE_PENALTY`` (AK.OVR 0xCEFD).
+
+    Phase 286 (via Phase 743): applies the Weak-Temperament,
     Invisibility, Melee Evasion, and Air Elemental flee bonuses to a
     base [5.6] chance. Duplicated verbatim from `turn/search_execution.
     py`'s own copy -- see that module's own Phase 286/515/665 addenda
@@ -506,7 +513,18 @@ def effective_flee_chance(
         bonus += INVISIBILITY_FLEE_CHANCE_BONUS
     if has_melee_evasion:
         bonus += MELEE_EVASION_FLEE_CHANCE_BONUS
-    return min(1.0, base_chance + bonus)
+    if allied_with_opponent:
+        bonus -= ALLIED_FLEE_CHANCE_PENALTY
+    return max(0.0, min(1.0, base_chance + bonus))
+
+
+def _leaders_are_allied(state: GameState, leader: LeaderState | None, other: LeaderState | None) -> bool:
+    """AK.OVR 0x1B21 (with the first two flags off): the two characters serve the same Kingdom or Kingdoms that are
+    allied. An independent character (no Kingdom) is nobody's ally."""
+
+    if leader is None or other is None:
+        return False
+    return state.is_allied(leader.kingdom_id, other.kingdom_id)
 
 
 def _has_air_elemental_familiar(state: GameState, leader_id: int) -> bool:
@@ -1172,6 +1190,7 @@ def _resolve_personal_combat_cast_inner(
             is_invisible=caster.is_invisible,
             has_melee_evasion=AdvancedAbility.MELEE_EVASION in caster_leader.advanced_abilities,
             has_air_elemental_familiar=_has_air_elemental_familiar(state, caster_leader.leader_id),
+            allied_with_opponent=_leaders_are_allied(state, caster_leader, target_leader),
         )
         if rng.random() < flee_chance:
             return "fled"
@@ -2916,6 +2935,7 @@ def resolve_challenge_combat(
                 is_invisible=caster.is_invisible,
                 has_melee_evasion=caster_leader is not None and AdvancedAbility.MELEE_EVASION in caster_leader.advanced_abilities,
                 has_air_elemental_familiar=caster_leader is not None and _has_air_elemental_familiar(state, caster_leader.leader_id),
+                allied_with_opponent=_leaders_are_allied(state, caster_leader, target_leader),
             )
             if rng.random() < flee_chance:
                 return _outcome(fled=True)
