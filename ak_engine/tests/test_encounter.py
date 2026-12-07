@@ -126,6 +126,7 @@ from ak_engine.turn.encounter import (
     AUGUR_COMBAT_ACTS_AS_FLEE_WHEN_CAST_LATER,
     AUGUR_COMBAT_FREE_WHEN_CAST_FIRST,
     AUGUR_COMBAT_FLEE_THRESHOLD,
+    augur_combat_archery_value,
     augur_combat_average_damage,
     augur_combat_damage_per_round,
     augur_combat_flee_threshold,
@@ -2171,6 +2172,41 @@ def test_augur_combat_win_estimate_is_a_square_law_of_the_two_average_damages():
     assert augur_combat_win_estimate(a, b) == pytest.approx(0.7677543186182447)
     assert augur_combat_win_estimate(b, a) == pytest.approx(1 - 0.7677543186182447)
     assert augur_combat_win_estimate(Combatant("X"), Combatant("Y")) == pytest.approx(0.5)
+
+
+def test_augur_combat_average_damage_with_archery_matches_the_originals_loop():
+    # (melee rate, archery value) -> the original's figure, read from the emulated estimator (0x5885).
+    cases = {(30, 21): 22, (30, 30): 24, (30, 17): 21, (21, 14): 17, (15, 10): 12}
+    for (rate, archery), expected in cases.items():
+        assert augur_combat_average_damage(rate, archery) == expected
+    assert augur_combat_average_damage(30, 0) == augur_combat_average_damage(30)
+
+
+def test_augur_combat_archery_value_only_at_bow_range():
+    archer = Combatant("A", archery_skill=3, missile_damage_range=(1, 2))
+    victim = Combatant("B", hit_points=10)
+    # hit 60% (30% + 10% x 3), 3 shots, 2 faces: 3 x 2 x 60 x 0.55 / 10 = 19.8 -> 19
+    assert augur_combat_archery_value(archer, victim, CombatRange.BOW_RANGE) == 19
+    assert augur_combat_archery_value(archer, victim, CombatRange.SPELL_RANGE) == 0
+    assert augur_combat_archery_value(archer, victim, CombatRange.MELEE_RANGE) == 0
+
+
+def test_augur_combat_archery_value_scales_with_hit_points_and_blocking():
+    archer = Combatant("A", archery_skill=3, missile_damage_range=(1, 2))
+    assert augur_combat_archery_value(archer, Combatant("B", hit_points=20), CombatRange.BOW_RANGE) == 9
+    assert augur_combat_archery_value(Combatant("A"), Combatant("B"), CombatRange.BOW_RANGE) == 0
+    archer.blocked_from_archery = True
+    assert augur_combat_archery_value(archer, Combatant("B", hit_points=10), CombatRange.BOW_RANGE) == 0
+
+
+def test_augur_combat_win_estimate_counts_arrows_at_bow_range():
+    archer = Combatant("A", hit_points=10, archery_skill=3, missile_damage_range=(1, 6))
+    plain = Combatant("B", hit_points=10)
+    at_spell = augur_combat_win_estimate(archer, plain, CombatRange.SPELL_RANGE)
+    at_bow = augur_combat_win_estimate(archer, plain, CombatRange.BOW_RANGE)
+    assert at_spell == pytest.approx(0.5)
+    assert at_bow > 0.5
+    assert augur_combat_win_estimate(plain, archer, CombatRange.BOW_RANGE) == pytest.approx(1 - at_bow)
 
 
 def test_augur_combat_win_estimate_does_not_change_the_combatants():

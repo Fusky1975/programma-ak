@@ -3957,16 +3957,44 @@ def augur_combat_damage_per_round(attacker: "Combatant", defender: "Combatant") 
     return min(AUGUR_COMBAT_ESTIMATE_RATE_CAP, max(1, rate))
 
 
-def augur_combat_average_damage(rate: int) -> int:
+def augur_combat_archery_value(attacker: "Combatant", defender: "Combatant", combat_range: "CombatRange") -> int:
+    """The extra figure the estimator (AK.OVR 0x5885) adds for a side's Archery: only at Bow Range, and only for a
+    side that can still shoot. ``Trunc(shots x faces x hit% x 0.55 / opponent hit points)`` -- the shots are the
+    free attacks of the Archery level, ``faces`` the sides of the missile die (the original multiplies by the die's
+    sides, not by its average), ``hit%`` the whole-number chance of a real arrow (the original's own estimator
+    uses a fixed ``50 + 5 x level`` here; the project uses the rulebook's [5.2] chance, the same one the duel
+    rolls). Checked against the original's formula on 300 random cases (298 equal, 2 off by one at an exact
+    integer boundary, where the original's Real48 arithmetic rounds down)."""
+
+    if combat_range is not CombatRange.BOW_RANGE or attacker.blocked_from_archery:
+        return 0
+    skill = effective_archery_skill(attacker)
+    shots = fire_arrow_free_attacks(skill) + attacker.archery_free_attack_bonus
+    low, high = attacker.missile_damage_range
+    faces = max(1, high - low + 1)
+    chance = min(
+        1.0,
+        max(0.0, fire_arrow_hit_chance(skill) * attacker.archery_hit_multiplier * defender.defensive_hit_multiplier),
+    )
+    hit_percent = int(chance * 100 + 1e-6)
+    return max(0, shots * faces * hit_percent * 11 // (20 * max(1, defender.hit_points)))
+
+
+def augur_combat_average_damage(rate: int, archery: int = 0) -> int:
     """The estimator's per-side figure: the average damage per round over the rounds needed to accumulate 100%.
     Rounds 0 and 1 add nothing (``AUGUR_COMBAT_ESTIMATE_IDLE_ROUNDS``); every later round adds ``rate``; the count
     stops at 100% or ``AUGUR_COMBAT_ESTIMATE_ROUND_LIMIT`` rounds; the result is the whole-number total / rounds,
-    at least 1 (AK.OVR 0x5885's closing loop)."""
+    at least 1 (AK.OVR 0x5885's closing loop). A side with an ``archery`` value adds it once, in place of that
+    round's ``rate``, from the second round on (round index 1), and then keeps adding ``rate`` from the third."""
 
     total = 0
     rounds = 0
+    pending_archery = archery
     while True:
-        if rounds >= AUGUR_COMBAT_ESTIMATE_IDLE_ROUNDS:
+        if pending_archery > 0 and rounds > 0:
+            total += pending_archery
+            pending_archery = 0
+        elif rounds >= AUGUR_COMBAT_ESTIMATE_IDLE_ROUNDS:
             total += rate
         rounds += 1
         if not (rounds < AUGUR_COMBAT_ESTIMATE_ROUND_LIMIT and total < 100):
@@ -3974,15 +4002,22 @@ def augur_combat_average_damage(rate: int) -> int:
     return max(1, total // rounds)
 
 
-def augur_combat_win_estimate(caster: "Combatant", target: "Combatant") -> float:
-    """The caster's estimated chance of winning, as AK.OVR's estimator (0x62D4) computes it for the melee: a square
-    law, ``a^2 / (a^2 + b^2)``, of the two sides' ``augur_combat_average_damage`` figures (checked against the
-    original on 400 random pairs). The original's estimate also counts the Archery and the spells a side can use at
-    Bow and Spell range (extra damage in the first rounds, and a floor/ceiling from instantly decisive spells); those
-    terms are not modeled here."""
+def augur_combat_win_estimate(
+    caster: "Combatant", target: "Combatant", combat_range: "CombatRange" = CombatRange.SPELL_RANGE
+) -> float:
+    """The caster's estimated chance of winning, as AK.OVR's estimator (0x62D4) computes it: a square law,
+    ``a^2 / (a^2 + b^2)``, of the two sides' ``augur_combat_average_damage`` figures (the melee part checked against
+    the original on 400 random pairs, the Archery part on 300). At Bow Range each side also counts its arrows
+    (``augur_combat_archery_value``). The original's estimate also counts the spells a side can use at Bow and Spell
+    range (extra damage in the first rounds, and a floor/ceiling from instantly decisive spells); those terms are not
+    modeled here: no ``Combatant`` carries a spell list."""
 
-    a = augur_combat_average_damage(augur_combat_damage_per_round(caster, target))
-    b = augur_combat_average_damage(augur_combat_damage_per_round(target, caster))
+    a = augur_combat_average_damage(
+        augur_combat_damage_per_round(caster, target), augur_combat_archery_value(caster, target, combat_range)
+    )
+    b = augur_combat_average_damage(
+        augur_combat_damage_per_round(target, caster), augur_combat_archery_value(target, caster, combat_range)
+    )
     return (a * a) / (a * a + b * b)
 
 

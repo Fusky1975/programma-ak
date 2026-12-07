@@ -1080,7 +1080,7 @@ def _resolve_personal_combat_cast_inner(
         # `turn/search_execution.py`'s own identical AUGUR_COMBAT branch.
         # AK.OVR 0x8C94: only when the win estimate is under the caster's Temper threshold.
         if caster_leader.temper is None or not augur_combat_shirks(
-            augur_combat_win_estimate(caster, target), caster_leader.temper
+            augur_combat_win_estimate(caster, target, combat_range), caster_leader.temper
         ):
             return None
         flee_chance = effective_flee_chance(
@@ -1602,7 +1602,7 @@ def _resolve_personal_combat_cast_inner(
         if caster_leader.temper is None:
             return None
         # AK.OVR's own estimator (``augur_combat_win_estimate``): deterministic, no simulated duel and no roll.
-        if augur_combat_shirks(augur_combat_win_estimate(caster, target), caster_leader.temper):
+        if augur_combat_shirks(augur_combat_win_estimate(caster, target, combat_range), caster_leader.temper):
             return "fled"
         return None
 
