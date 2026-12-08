@@ -2261,6 +2261,27 @@ def test_execute_challenge_cast_gate_demon_summons_and_the_demon_wins():
     assert demon_combatant.is_undead_or_anti_holy is True
 
 
+def test_execute_challenge_gate_demon_is_drawn_among_the_species_alive_in_the_world():
+    from ak_engine.models.feature import Feature, FeatureType
+
+    state = _base_state()
+    state.add_leader(LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.NECROMANCY, 5, 9)))
+    state.add_leader(LeaderState(2, kingdom_id=2, name="B", location=FIELD, alignment=Alignment.GOOD))
+    state.add_feature(Feature(feature_id=1, coord=FIELD, kind=FeatureType.CAVERN, guardian_monster=Monster.IMP))
+    state.add_feature(Feature(feature_id=2, coord=FIELD, kind=FeatureType.CAVERN, guardian_monster=Monster.SUCCUBUS, looted=True))
+    state.add_feature(Feature(feature_id=3, coord=FIELD, kind=FeatureType.CAVERN, guardian_monster=None))
+    request = _cast_request(2, Spell.GATE_DEMON)
+
+    with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
+        "ak_engine.turn.challenge_execution.roll_gate_demon_type", return_value=Monster.IMP
+    ) as roll, patch("ak_engine.turn.challenge_execution.resolve_melee_duel") as mock_melee:
+        mock_melee.return_value = EncounterCombatResult(winner="a", rounds=1)
+        execute_challenge(state, 1, request, rng=ScriptedRandom([0.5, 0.5, 0.5]))
+
+    # the Imp's place is untouched; the Succubus's has been sacked; the empty place holds nothing
+    assert roll.call_args[0][2] == frozenset({Monster.IMP})
+
+
 def _gate_demon_refusal_asked(alignment: Alignment) -> bool:
     state = _base_state()
     state.add_leader(LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.NECROMANCY, 5, 9)))

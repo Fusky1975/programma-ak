@@ -7851,8 +7851,12 @@ archive (only compiled as `AK.EXE`/`AK.OVR`).
     is drawn with the *same probability* among the seven (`GATE_DEMON_SPECIES`) and is never the
     opponent's own species (`roll_gate_demon_type(rng, opponent)`); the refusal applies only to an
     opponent of alignment Evil, Anti-Holy or Undead (ordinals 5..7), so a Mechanical or Special
-    one never makes the demon balk. The original also skips a species whose world state is 0
-    (not modeled). The d100 table below stays only as the rulebook's text
+    one never makes the demon balk. The original also skips a species whose world state is 0 (AK.OVR 0xDD62: the species is
+    drawn again until it is a demon, not the opponent's, and its state is not 0, the state check being given up after 300
+    draws): since 2026-12-08 `roll_gate_demon_type()` takes the species that still have a guardian alive in an unsacked place
+    of the world (`encounter.py monsters_alive_in_world()`) and draws among those of the seven that are, the plain list
+    standing when none is. The state itself (`DS:0x9BD0 + species`: 0 slain or absent, 2 awake, 4 asleep -- a sleeping
+    target is easier to hit by 2 --, 7 alerted) has only its "0" modeled, as "no guardian of that species left". The d100 table below stays only as the rulebook's text
     (`models/advanced_ability.py GATE_DEMON_TABLE`); the entries that follow describe the earlier model.
   - **Prose of the spells in a personal combat** (`report/turn_report.py`, `_secret_combat_spell_outcome()`,
     `render_combat_spell_cast()`): sentences the project had written itself now follow the original wherever SAY.PAS or a
@@ -7924,6 +7928,11 @@ archive (only compiled as `AK.EXE`/`AK.OVR`).
     gap is probably in the estimate's inputs and is not worked out. Challenge, Pursue, Patrol and battle duels still use the
     Temper Table, and a refused Challenge/Pursue says nothing in the report (the original's text there is BLUFF.X, with a
     condition not worked out).
+  - **Melee Evasion counted by slots** (AK.OVR 0x4CAC and 35EB:02C1, checked 2026-12-08): a character's speed is ``2 +`` the
+    number of slots (skill levels 5..10 of the Melee skill) whose ability is Melee Evasion; the project reads the ability as
+    present or absent. The two are the same fact: the Melee template of a game holds Melee Evasion in exactly one slot (checked
+    on 199 games, `test_melee_evasion_is_granted_at_exactly_one_level_in_every_game`), so the count is 0 or 1 and each Melee
+    Evasion adds the 30 points already modeled (`MELEE_EVASION_FLIGHT_SHIFT`).
   - **A monster's flight by temper does not exist in the original** (AK.OVR 0xF2A2..0xF6DD, 0xF67D; checked 2026-12-07 for
     "decipher the monsters' flight"): the loop that makes a Cowardly, Cautious or Brave side run without being ordered to
     (the one ported in `character_flight_triggers()`) starts with ``if the side's id >= 0x100 then skip`` and a monster's id is

@@ -390,6 +390,8 @@ into that composer's own feature-discovery narration.
 
 from __future__ import annotations
 
+from collections.abc import Collection
+
 import random
 from dataclasses import dataclass
 from enum import Enum
@@ -1079,11 +1081,21 @@ GATE_DEMON_SPECIES: tuple[Monster, ...] = (
 )
 
 
-def roll_gate_demon_type(rng: random.Random, opponent: Monster | None = None) -> Monster:
+def roll_gate_demon_type(
+    rng: random.Random, opponent: Monster | None = None, alive_in_world: "Collection[Monster] | None" = None
+) -> Monster:
     """Which of the seven demon species Gate Demon summons: any of them with equal probability, except the
-    ``opponent``'s own species (a demon is never summoned against its own kind). Draws exactly one ``random()``."""
+    ``opponent``'s own species (a demon is never summoned against its own kind). ``alive_in_world`` is the set of species
+    that still have a living guardian in the world: the original draws species until it finds a demon whose own state in
+    the world is not 0 (AK.OVR 0xDD62: the check is dropped after 300 draws), so a demon that is absent or already slain is
+    passed over -- unless no eligible demon is alive at all, when the plain list stands. ``None`` means the world is not
+    known (no filter). Draws exactly one ``random()``."""
 
     eligible = [demon for demon in GATE_DEMON_SPECIES if demon is not opponent]
+    if alive_in_world is not None:
+        alive = [demon for demon in eligible if demon in alive_in_world]
+        if alive:
+            eligible = alive
     return eligible[min(len(eligible) - 1, int(rng.random() * len(eligible)))]
 
 

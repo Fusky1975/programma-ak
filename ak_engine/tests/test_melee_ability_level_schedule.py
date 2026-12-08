@@ -50,3 +50,14 @@ def test_build_melee_ability_level_schedule_is_deterministic_for_the_same_game_n
 
 def test_build_melee_ability_level_schedule_differs_across_game_numbers():
     assert build_melee_ability_level_schedule(1) != build_melee_ability_level_schedule(2)
+
+
+def test_melee_evasion_is_granted_at_exactly_one_level_in_every_game():
+    # AK.OVR counts a character's Melee Evasion by the slots (levels 5..10) that grant it and adds one to his speed per slot
+    # (0x4CAC: 2 + ability count). The template holds it once, so the count is 0 or 1 and "has the ability" is the same fact.
+    from ak_engine.worldgen.melee_ability_level_schedule import build_melee_ability_level_schedule
+
+    for game_number in range(1, 200):
+        schedule = build_melee_ability_level_schedule(game_number)
+        slots = [level for level, ability in schedule.items() if ability is AdvancedAbility.MELEE_EVASION]
+        assert len(slots) == 1, game_number
