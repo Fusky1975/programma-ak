@@ -10036,6 +10036,96 @@ def test_a_bad_new_player_form_is_refused_with_a_message_and_changes_nothing(tmp
     assert state.kingdoms[2].out_of_game is True and 2 not in state.leaders
 
 
+# -- "Crea il nuovo Re": the King died, his Royal Heir waits to become a new King -------------------------------------------
+
+
+def _game_with_a_dead_king(tmp_path, client):
+    meta = _game_with_world(tmp_path, client)
+    _, state = open_game(tmp_path, meta.slug)
+    state.remove_leader(2)  # the King of Kingdom 2 dies; the turn boundary installs his Royal Heir
+    state.install_pending_royal_heirs()
+    save_game(tmp_path, meta.slug, state)
+    return meta
+
+
+def _new_king_form(**overrides):
+    data = {"name": "Heiress", "sex": "FEMALE", "temper": "BRAVE", "heir_talent_MELEE": "2", "heir_talent_SAGE": "2"}
+    data.update(overrides)
+    return data
+
+
+def test_turns_hub_offers_crea_il_nuovo_re_only_for_the_kingdom_whose_king_died(tmp_path):
+    client = _client(tmp_path)
+    meta = _game_with_a_dead_king(tmp_path, client)
+
+    response = client.get(f"/games/{meta.slug}/turns")
+
+    assert response.status_code == 200
+    assert response.data.count(b"Crea il nuovo Re") == 1
+    assert b"/turns/kingdoms/2/new-king" in response.data
+    assert b"Compose Manually" in response.data  # the moves can still be put in
+
+
+def test_the_compose_page_of_the_kingdom_whose_king_died_offers_the_button_too(tmp_path):
+    client = _client(tmp_path)
+    meta = _game_with_a_dead_king(tmp_path, client)
+
+    dead = client.get(f"/games/{meta.slug}/turns/2/compose")
+    alive = client.get(f"/games/{meta.slug}/turns/1/compose")
+
+    assert dead.status_code == 200 and b"Crea il nuovo Re" in dead.data
+    assert alive.status_code == 200 and b"Crea il nuovo Re" not in alive.data
+
+
+def test_the_new_king_page_lists_the_talent_fields_and_the_dead_kings_skills(tmp_path):
+    client = _client(tmp_path)
+    meta = _game_with_a_dead_king(tmp_path, client)
+
+    response = client.get(f"/games/{meta.slug}/turns/kingdoms/2/new-king")
+
+    assert response.status_code == 200
+    assert b'name="heir_talent_WHITE"' in response.data and b"Dead King" in response.data
+
+
+def test_the_new_king_page_of_a_kingdom_with_a_living_king_redirects_to_the_hub(tmp_path):
+    client = _client(tmp_path)
+    meta = _game_with_a_dead_king(tmp_path, client)
+
+    response = client.get(f"/games/{meta.slug}/turns/kingdoms/1/new-king", follow_redirects=True)
+
+    assert response.status_code == 200 and b"no Royal Heir" in response.data
+
+
+def test_creating_the_new_king_finalizes_the_heir_and_removes_the_button(tmp_path):
+    client = _client(tmp_path)
+    meta = _game_with_a_dead_king(tmp_path, client)
+
+    response = client.post(f"/games/{meta.slug}/turns/kingdoms/2/new-king", data=_new_king_form(), follow_redirects=True)
+
+    assert response.status_code == 200
+    _, state = open_game(tmp_path, meta.slug)
+    king = state.leaders[2]
+    assert king.name == "Heiress" and king.is_king and not king.is_royal_heir
+    assert b"Crea il nuovo Re" not in response.data
+
+
+def test_a_bad_new_king_form_is_refused_with_a_message_and_changes_nothing(tmp_path):
+    client = _client(tmp_path)
+    meta = _game_with_a_dead_king(tmp_path, client)
+
+    for bad in (
+        _new_king_form(name=""),
+        _new_king_form(temper="NOPE"),
+        _new_king_form(heir_talent_MELEE="x"),
+        _new_king_form(heir_talent_MELEE="1"),  # 3 points, not 4
+    ):
+        response = client.post(f"/games/{meta.slug}/turns/kingdoms/2/new-king", data=bad, follow_redirects=True)
+        assert response.status_code == 200 and b"error-banner" in response.data or b"status-warning" in response.data, bad
+
+    _, state = open_game(tmp_path, meta.slug)
+    assert state.leaders[2].is_royal_heir
+
+
 # -- Turns hub: when a move file was saved and which phases it leaves without an order --------------------------------
 
 

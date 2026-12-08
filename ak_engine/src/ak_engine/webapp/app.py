@@ -818,6 +818,88 @@ def create_app(games_root: Path | None = None) -> Flask:
         save_game(root, slug, state)
         return redirect(url_for("turns_hub", slug=slug))
 
+    def _kingdom_pending_heir(state: GameState, kingdom_id: int) -> LeaderState | None:
+        """The Royal Heir a Kingdom is waiting to turn into its new King (its King died: ``GameState.remove_leader()``
+        installed the Heir), ``None`` when its King is a real one."""
+
+        return next(
+            (
+                leader
+                for leader in state.leaders.values()
+                if leader.kingdom_id == kingdom_id and leader.is_king and leader.is_royal_heir
+            ),
+            None,
+        )
+
+    @app.get("/games/<slug>/turns/kingdoms/<int:kingdom_id>/new-king")
+    def kingdom_new_king(slug: str, kingdom_id: int):
+        """"Crea il nuovo Re": the King of this Kingdom died and his Royal Heir waits, on the page where the next turn's
+        moves are put in, for the player's choices (name, Temper, Sex, 4 Talent points) that make him a real King."""
+
+        root: Path = app.config["GAMES_ROOT"]
+        try:
+            meta, state = open_game(root, slug)
+        except GameNotFoundError:
+            return redirect(url_for("games_list", error="Game not found."))
+        kingdom = state.kingdoms.get(kingdom_id)
+        heir = _kingdom_pending_heir(state, kingdom_id) if kingdom is not None else None
+        if kingdom is None or heir is None:
+            return redirect(url_for("turns_hub", slug=slug, error="That Kingdom has no Royal Heir waiting for a new King."))
+        return render_template(
+            "kingdom_new_king.html",
+            meta=meta,
+            state=state,
+            kingdom=kingdom,
+            heir=heir,
+            dead_king=state.dead_leaders.get(heir.leader_id),
+            tempers=list(Temper),
+            sexes=list(Sex),
+            skill_abilities=list(Ability),
+            max_talent_points=MAX_TALENT_POINTS,
+            max_points_per_ability=MAX_POINTS_PER_ABILITY,
+            error=request.args.get("error"),
+        )
+
+    @app.post("/games/<slug>/turns/kingdoms/<int:kingdom_id>/new-king")
+    def kingdom_new_king_create(slug: str, kingdom_id: int):
+        root: Path = app.config["GAMES_ROOT"]
+        try:
+            _, state = open_game(root, slug)
+        except GameNotFoundError:
+            return redirect(url_for("games_list", error="Game not found."))
+        kingdom = state.kingdoms.get(kingdom_id)
+        heir = _kingdom_pending_heir(state, kingdom_id) if kingdom is not None else None
+        if kingdom is None or heir is None:
+            return redirect(url_for("turns_hub", slug=slug, error="That Kingdom has no Royal Heir waiting for a new King."))
+
+        def _form_error(message: str):
+            return redirect(url_for("kingdom_new_king", slug=slug, kingdom_id=kingdom_id, error=message))
+
+        name = request.form.get("name", "").strip()
+        if not name:
+            return _form_error("Please enter the new King's name.")
+        try:
+            temper = Temper[request.form.get("temper", "")]
+            sex = Sex[request.form.get("sex", "")]
+        except KeyError:
+            return _form_error("Please choose a valid Temper and Sex.")
+        skill_points: dict[Ability, int] = {}
+        for ability in Ability:
+            raw_points = request.form.get(f"heir_talent_{ability.name}", "0").strip()
+            try:
+                points = int(raw_points) if raw_points else 0
+            except ValueError:
+                return _form_error("Talent points must be whole numbers.")
+            if points:
+                skill_points[ability] = points
+
+        result = create_king(state, heir.leader_id, name=name, temper=temper, sex=sex, skill_points=skill_points)
+        if not result.applied:
+            message = result.reason or "couldn't create the new King"
+            return _form_error(message[0].upper() + message[1:])
+        save_game(root, slug, state)
+        return redirect(url_for("turns_hub", slug=slug))
+
     @app.get("/games/<slug>/provinces/<int:x>/<int:y>/kingdoms/new")
     def province_kingdom_new(slug: str, x: int, y: int):
         root: Path = app.config["GAMES_ROOT"]
@@ -3204,6 +3286,11 @@ def create_app(games_root: Path | None = None) -> Flask:
             uploads=uploads,
             upload_summaries={kingdom_id: summarize_move_file(path) for kingdom_id, path in uploads.items()},
             processed_turns=processed_turn_numbers(directory),
+            pending_heirs={
+                kingdom_id: heir
+                for kingdom_id in state.kingdoms
+                if (heir := _kingdom_pending_heir(state, kingdom_id)) is not None
+            },
             error=request.args.get("error"),
             gw_sync_result=request.args.get("gw_sync_result"),
         )
@@ -3416,6 +3503,7 @@ def create_app(games_root: Path | None = None) -> Flask:
             meta=meta,
             state=state,
             kingdom_id=kingdom_id,
+            pending_heir=_kingdom_pending_heir(state, kingdom_id),
             kingdom=state.kingdoms[kingdom_id],
             roster=roster,
             phase_numbers=range(PHASE_COUNT),

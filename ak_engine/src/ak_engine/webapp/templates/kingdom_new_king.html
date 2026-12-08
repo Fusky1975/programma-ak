@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Crea il nuovo Re -- {{ kingdom.name }} -- {{ meta.name }} -- GM Interface{% endblock %}
+{% block content %}
+
+<p><a href="{{ url_for('turns_hub', slug=meta.slug) }}">&larr; Turns</a></p>
+
+<div class="panel" style="border-left: 6px solid var(--phase-editor);">
+  <h2>{{ meta.name }} &mdash; Crea il nuovo Re di {{ kingdom.name }}</h2>
+  <p>The King of {{ kingdom.name }} died and his Royal Heir (#{{ heir.leader_id }}) waits to become a real King (rulebook
+    [2.1]): a name, Temper, Sex and a fresh {{ max_talent_points }}-point Talent allocation (at most
+    {{ max_points_per_ability }} points in any one Ability). Race and Alignment are not chosen again: they carry on from the
+    dead King. At most 1 Talent may end up above the dead King's own preserved skill in that same Ability, and then by at
+    most 1 level &mdash; the right-hand column is that skill, for reference.</p>
+  {% if error %}<p class="status-warning">{{ error }}</p>{% endif %}
+
+  <form method="post" action="{{ url_for('kingdom_new_king_create', slug=meta.slug, kingdom_id=kingdom.kingdom_id) }}">
+    <div class="inline">
+      <label for="name">New King's Name</label>
+      <input type="text" id="name" name="name" required>
+
+      <label for="sex">Sex</label>
+      <select id="sex" name="sex" required>
+        {% for sex in sexes %}
+          <option value="{{ sex.name }}">{{ sex.value }} &mdash; {{ sex|display_name }}</option>
+        {% endfor %}
+      </select>
+
+      <label for="temper">Temper</label>
+      <select id="temper" name="temper" required>
+        {% for temper in tempers %}
+          <option value="{{ temper.name }}">{{ temper|display_name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Ability</th>
+          <th>Talent Points (0-{{ max_points_per_ability }})</th>
+          <th>Dead King's Own Preserved Skill</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ability in skill_abilities %}
+          <tr>
+            <td>{{ ability|display_name }}</td>
+            <td><input type="number" name="heir_talent_{{ ability.name }}" value="0" min="0" max="{{ max_points_per_ability }}" style="width: 4em;"></td>
+            <td>{{ dead_king.skills.pair_for_ability(ability)[0] if dead_king and dead_king.skills else '--' }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <button type="submit">Crea il nuovo Re</button>
+  </form>
+</div>
+
+{% endblock %}
