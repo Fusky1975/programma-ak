@@ -1462,7 +1462,7 @@ from ak_engine.turn.encounter import (
     FireArrowShot,
     MonsterTalkReply,
 )
-from ak_engine.turn.exploration import ExploreResult
+from ak_engine.turn.exploration import ExploreResult, feature_hidden_from
 from ak_engine.turn.move_execution import MoveExecutionResult, TransportIllegalMoveError
 from ak_engine.turn.hex_numbering import decode_hex_number, encode_hex_number
 from ak_engine.turn.imperial_intelligence import known_bordering_kingdom_tax_bases, known_bordering_kingdom_treasuries
@@ -11686,6 +11686,13 @@ def describe_turn_results(
                 continue
             feature = state.features.get(request.feature_id)
             if feature is None:
+                if entry.result.reason == "feature not found":  # ILLEG.X2: the number names no place
+                    lines.extend(
+                        describe_search(
+                            entry.result, state=state, character_name=caster_name, feature_name="", rng=rng,
+                            leader_id=entry.leader_id,
+                        )
+                    )
                 continue
             feature_name = _province_label(state, feature.coord)
             province = state.provinces.get(feature.coord)
@@ -15052,6 +15059,16 @@ def _describe_search_lines(
     if not result.accepted:
         if result.reason == "feature already looted":
             return [render_search_feature_already_sacked(character_name, feature_name, rng)]
+        if result.reason == "feature not found":
+            # ILLEG.X2: "< could not search the feature because it is unknown to 's kingdom." -- a number that names no
+            # place, and a place another Kingdom's Hide Feature hides, are answered the same way.
+            kingdom_id = _kingdom_of_leader(state, leader_id) if state is not None and leader_id is not None else None
+            if state is not None and kingdom_id in state.kingdoms:
+                return [
+                    f"{character_name} could not search the feature because it is unknown to "
+                    f"{_plain_king_name(state, kingdom_id)}'s kingdom."
+                ]
+            return []
         if result.reason == "refused to face the guardian":
             # SAY.PAS _LCow: a Cautious/Cowardly character (not a King) declines to meet the guardian.
             guardian = MONSTER_NAMES.get(result.guardian_monster, "guardian") if result.guardian_monster is not None else "guardian"
@@ -18775,8 +18792,8 @@ def describe_adventure_report(state: GameState, kingdom_id: int, rng: random.Ran
 
     by_province: dict[HexCoord, list[Feature]] = {}
     for feature in state.features.values():
-        if feature.discovery_level(kingdom_id) <= 0:
-            continue
+        if feature.discovery_level(kingdom_id) <= 0 or feature_hidden_from(state, feature, kingdom_id):
+            continue  # a place hidden by another Kingdom's Hide Feature is gone from the report while the spell lasts
         by_province.setdefault(feature.coord, []).append(feature)
 
     if not by_province:
@@ -20939,8 +20956,8 @@ def record_encounter_world_events(
         elif entry.action is ActionCode.SEARCH and isinstance(result, SearchExecutionResult):
             request = result.request
             feature = state.features.get(request.feature_id) if request is not None else None
-            if feature is None:
-                continue
+            if feature is None or result.reason == "feature not found":
+                continue  # a place hidden from the leader's Kingdom (Hide Feature) is no news to the others either
             coord = feature.coord
             name = _gir_name(state, entry.leader_id, announced)
             if name is None:

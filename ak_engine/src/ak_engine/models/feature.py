@@ -258,6 +258,10 @@ class Feature:
     # dissipation roll (`turn/monster_raids.py maybe_dissipate_hidden_
     # feature()`).
     magically_hidden: bool = False
+    # The Kingdom whose Hero cast the Hide Feature that hides this place: only its Heroes may still enter (Search) and see
+    # it in the reports; to every other Kingdom it does not exist while the spell lasts (user ruling 2026-12-08). ``None``:
+    # hidden by hand (the GM editor) or by a game saved before this field -- hidden from every Kingdom.
+    hidden_by_kingdom_id: int | None = None
     # Phase 258: which leader (if any) currently holds a Talk-secured
     # "deal" with this feature's own guardian, pending a later turn's
     # Fulfill -- rulebook [5.6]/[5.7]'s own "dopo aver accettato le sue

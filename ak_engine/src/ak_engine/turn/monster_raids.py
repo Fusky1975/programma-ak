@@ -256,6 +256,7 @@ def maybe_dissipate_hidden_feature(feature: Feature, rng: random.Random) -> None
         return
     if rng.random() < MONSTER_HIDE_DISSIPATION_CHANCE:
         feature.magically_hidden = False
+        feature.hidden_by_kingdom_id = None
 
 
 # [Regolamento, Mappa e giocatori]: "Un Luogo Speciale a volte può venire occupato da un secondo mostro,
