@@ -81,7 +81,7 @@ from ak_engine.turn.kingdom_bridge import KingdomBridgeReport, sync_leaders_from
 from ak_engine.turn.experience import seed_zero_experience_credits
 from ak_engine.turn.move_execution import reveal_east_west_seam_neighbors
 from ak_engine.turn.movement import MapBounds
-from ak_engine.turn.office_holder import commit_army_office_holders, commit_office_holders
+from ak_engine.turn.office_holder import commit_army_office_holders, commit_office_holders, commit_office_knowledge
 from ak_engine.turn.turn_processor import (
     PhaseDispatchResult,
     TurnLeader,
@@ -336,6 +336,7 @@ def process_turn(
     # only the *next* real turn's own resolution is materially affected.
     commit_office_holders(state)
     commit_army_office_holders(state)
+    commit_office_knowledge(state)
 
     # Phase 608: each recorder is turn-global (see record_battle_world_
     # events()'s own docstring) -- called exactly once here, never once

@@ -2386,6 +2386,12 @@ class GameState:
     # -- office -> the army_id who newly became that title's holder this
     # turn. Written by `commit_army_office_holders()`.
     army_office_title_change_notices: dict[Office, int] = field(default_factory=dict)
+    # The ``knowit`` bitmask of ``REPORTS.PAS Pray_Report``: office -> the Kingdoms whose IMPERIAL OFFICE REPORT already told
+    # them how that title is earned (``_OAlert``, TITKNOW.X2), which it does once, the first time the title has a row there.
+    # ``office_title_know_notices`` (Kingdom -> offices) is what this turn's report says; both are written by
+    # ``turn/office_holder.py commit_office_knowledge()``.
+    office_titles_known: dict[Office, set[int]] = field(default_factory=dict)
+    office_title_know_notices: dict[int, list[Office]] = field(default_factory=dict)
     # Phase 614: the Grandfather of Assassins title's own free-attempt
     # queue -- `turn/plan_dispatch.py _dispatch_fire()` sets this instead
     # of running an ordinary Fire when the order-giver holds Office.

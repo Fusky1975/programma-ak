@@ -38416,3 +38416,28 @@ supply of any of these doesn't have to be re-derived from scratch:
     dei livelli 5..10 delle sue abilità (`grant_advanced_abilities_for_skills`), che prima mancavano sotto CHARACTERS.
   - **Break Treaty** (e Break Treaty di un non-morto): l'avviso di diplomazia è la prima cosa dell'ACTION REPORT, come nei
     vecchi report Pascal, non in mezzo al testo.
+
+- **Controllo delle Cariche Imperiali e dei titoli (2026-12-08)** -- confronto con `REPORTS.PAS Pray_Report`/`SAY.PAS`
+  e con i report veri (SE3, SE6) della cartella `tests/fixtures/reports`:
+  - **Best Hope in caso di parità** (`office_holder._best_of_kingdom`/`_best_army_of_kingdom`): la riga nominava l'eroe
+    scansionato per primo, non il titolare vero (Tesoriere: i punti sono il tesoro del Regno, uguali per tutti i suoi
+    personaggi); così l'Abaco d'Oro finiva sotto Prova e la riga diceva Philo. Ora vale lo spareggio del titolare (titolare
+    in carica, tesoro, base fiscale, numero più basso), anche per Air Force/Praetor/Flagship.
+  - **Nessun punto, nessuna riga** (`office_report_top`): lo scorrimento dell'originale parte da 0 e tiene solo un
+    personaggio con punti *maggiori*, quindi una carica senza punti si legge `None                       None` (veri report SE3:
+    "Imperial Grand Marshal    None                       None"), non "Philo ... 0%". Il Second Hope vuole punti > 0 e, prima
+    dell'elezione, almeno un quinto del primo (`nextpts*5 >= bestpts`).
+  - **`_OAlert`** (`commit_office_knowledge`, `GameState.office_titles_known`/`office_title_know_notices`): la prima volta che
+    un titolo oltre le 8 cariche ha una riga nel report di un Regno, dice come si ottiene (TITKNOW.X2) e, dalla versione 4,
+    "The title is worth N prize percentage points on the Imperial Office Table." (come i report SE6). Una volta sola per Regno
+    (`knowit`); i salvataggi vecchi lo dicono una volta al primo turno dopo l'aggiornamento.
+  - **Layout dei paragrafi**: sotto la riga subito, riga vuota dopo (non prima); prima il paragrafo `_OAlert`, poi `_ODesc`;
+    `_ODesc` solo al Regno del titolare (`bestlak = kng`).
+  - **Pronomi dei titoli** (`resolve_person_markers`, `RUMORS.PAS Set_Alt`): "<" ripetuto entro 7 parole diventa he/she ("As
+    Guerin reviewed his troops in parade, he was startled ..."), poi di nuovo il nome; provato su 26 paragrafi dei report veri.
+  - **Special Abilities**: il titolo che precede il perk è quello di `IONAME.X2` ("GRAND MARSHAL", "HIGH CHANCELLOR", "IMPERIAL
+    DEFENDER", "ARCH-MAGE"), non il nome della tabella in maiuscolo (`OFFICE_PERK_TITLE`).
+  - **Cariche di unità** (Air Force, Praetor, Flagship): la riga dice "358th Orc Wargs" (`Make_AName`), il paragrafo "the 358th
+    Warg Riders", come i report veri.
+  - Non verificato: la tabella dopo l'elezione dell'Imperatore (`Imperial Officer/Kingdom   Royal Officer  Rnk  Riv%`, in
+    `REPORTS.PAS` ma senza un report vero con cui confrontarla): la nostra usa ancora l'intestazione Best Hope/Second Hope.

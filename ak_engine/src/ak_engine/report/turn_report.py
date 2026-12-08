@@ -1353,7 +1353,10 @@ from ak_engine.models.office import (
     OFFICE_MIN_POINTS,
     OFFICE_NAME,
     OFFICE_PERK_DESCRIPTION,
+    OFFICE_PERK_TITLE,
     OFFICE_TITLE_DESCRIPTION,
+    OFFICE_TITLE_KNOWLEDGE,
+    OFFICE_VALUE,
     Office,
 )
 from ak_engine.models.power import (
@@ -1486,6 +1489,7 @@ from ak_engine.turn.office_holder import (
     ArmyOfficeHolder,
     OfficeHolder,
     army_office_rank,
+    army_office_report_top,
     army_office_rival_best_points,
     emperor_best_hope,
     kingdom_best_army_candidate,
@@ -1493,6 +1497,7 @@ from ak_engine.turn.office_holder import (
     kingdom_runner_up,
     kingdom_runner_up_army,
     leader_office_rank,
+    office_report_top,
     office_rival_best_points,
     resolve_army_office_holder,
     resolve_all_office_holders,
@@ -17347,8 +17352,7 @@ def _special_abilities_lines(leader: LeaderState, offices: list[Office]) -> list
     for office in offices:
         perk = OFFICE_PERK_DESCRIPTION.get(office, "")
         if perk:
-            title = OFFICE_NAME[office].removesuffix(" Palatine").upper()
-            entries.append(f"{title}: {perk}")
+            entries.append(f"{OFFICE_PERK_TITLE[office]}: {perk}")  # IONAME.X2's own title, as the real reports print it
     for ability in sorted(leader.advanced_abilities, key=lambda a: a.value):
         ability_name = ADVANCED_ABILITY_NAME.get(ability, ability.name.replace("_", " ").title())
         entries.append(f"{ability_name.upper()}: {ADVANCED_ABILITY_TAGLINE.get(ability, '')}".rstrip(": "))
@@ -18143,6 +18147,16 @@ def _office_candidate_line(state: GameState, office: Office, holder: OfficeHolde
     return f"{prefix}{name} ({holder.merit_points} points, rank {rank}, {riv})"
 
 
+def _office_title_known_paragraph(office: Office) -> str:
+    """``_OAlert`` (SAY.PAS): how the title is earned (TITKNOW.X2) and, in a game of version 4 or later, what it is worth --
+    "The title is worth 2 prize percentage points on the Imperial Office Table." (real reports of the version 4 games)."""
+
+    return normalize_sentences(
+        f"{OFFICE_TITLE_KNOWLEDGE[office]} The title is worth {OFFICE_VALUE[office]} prize percentage points on the "
+        "Imperial Office Table."
+    )
+
+
 def _office_title_acquired_paragraph(office: Office, values: dict[str, str]) -> str:
     """2026-11-20 bug fix, user-confirmed via a live playtest: renders
     `models/office.py OFFICE_TITLE_DESCRIPTION[office]` -- SAY.PAS's own
@@ -18163,7 +18177,74 @@ def _office_title_acquired_paragraph(office: Office, values: dict[str, str]) -> 
     separate top-of-report block would.
     """
 
-    return normalize_sentences(render(OFFICE_TITLE_DESCRIPTION[office], values))
+    template = OFFICE_TITLE_DESCRIPTION[office]
+    name = values.get("<")
+    if name is not None and ">" in values:
+        # A leader's title: the persons of the template are told the way ``RUMORS.PAS Say`` tells them (see
+        # ``resolve_person_markers``), not as the bare name at every "<".
+        possessive = values[">"]
+        pronouns = {"her": ("she", "her", "her"), "their": ("they", "them", "their")}.get(possessive, ("he", "him", "his"))
+        template = resolve_person_markers(template, name, pronouns)
+    return normalize_sentences(render(template, values))
+
+
+def resolve_person_markers(template: str, name: str, pronouns: tuple[str, str, str]) -> str:
+    """Tells the "<" (subject), "<2" (object), "<'s" and ">" (possessive) of a one-person template as the original does
+    (``RUMORS.PAS Say``/``Set_Person``/``Set_Alt``/``Posse``): the first mention of the character is his name; a later
+    "<" within fewer than 7 words of his last mention (``pro1words``, reset by every "<" and ">") is "he"/"she", a later
+    "<2" is "him"/"her" only within 7 words of the paragraph's start or of a "[" (``pro2words``, which a "<2" never
+    resets: in practice always the name), a "<'s" after a mention is the possessive "his" and ``>`` is always the
+    possessive. Real reports: "As Guerin reviewed his troops in parade, he was startled by the sudden appearance of a Silver
+    Baton in his right hand.  A gruff voice which only Guerin seemed to hear commanded ...". The words are counted in the
+    text written, the pronoun or name itself counting as one."""
+
+    subject, objective, possessive = pronouns
+    out: list[str] = []
+    first_person = second_person = last_person = False
+    p1 = p2 = 10
+
+    def count(text: str) -> None:
+        nonlocal p1, p2
+        for _ in re.finditer(r"[A-Za-z0-9]+(?:'[A-Za-z]+)?", text):
+            p1 = min(10, p1 + 1)
+            p2 = min(10, p2 + 1)
+
+    def write(word: str) -> None:
+        nonlocal p1, p2
+        sentence_start = not "".join(out).rstrip(" ").rstrip('")') or "".join(out).rstrip(" ").rstrip('")')[-1:] in ".!?"
+        out.append(word[:1].upper() + word[1:] if sentence_start and word[:1].islower() else word)
+        p1 = min(10, p1 + 1)
+        p2 = min(10, p2 + 1)
+
+    position = 0
+    for match in re.finditer(r"<'s|<2|<|>", template):
+        literal = template[position : match.start()]
+        out.append(literal)
+        count(literal)
+        position = match.end()
+        marker = match.group()
+        if marker == "<'s":
+            if last_person:
+                write(possessive)
+            else:
+                write(name)
+                out.append("'s")
+            p1 = 0
+            continue
+        if marker == "<2":
+            write(objective if second_person and p2 < 7 else name)
+            second_person = last_person = True
+            p1 = 0
+        elif marker == "<":
+            write(subject if first_person and p1 < 7 else name)
+            first_person = last_person = True
+            p1 = 0
+        else:
+            write(possessive)
+            last_person = True
+            p1 = 0
+    out.append(template[position:])
+    return "".join(out)
 
 
 def _army_office_candidate_line(state: GameState, office: Office, holder: ArmyOfficeHolder, *, prefix: str) -> str:
@@ -18185,8 +18266,11 @@ def _army_office_candidate_line(state: GameState, office: Office, holder: ArmyOf
     """
 
     army = state.armies[holder.army_id]
-    province_name = _province_label(state, army.location)
-    name = f"{ARMY_TYPE_NAME[army.army_type]} army in {province_name}"
+    # ``Make_AName(army, name, 1)``: "358th Orc Wargs", "435th Dwf Lt Cav" in the real reports -- ordinal, short race tag
+    # of a non-human army, the type's designation.
+    kingdom = state.kingdoms.get(army.kingdom_id) if army.kingdom_id is not None else None
+    race = MONSTROUS_ARMY_RACE.get(army.army_type, kingdom.race if kingdom is not None else Race.HUMAN)
+    name = make_army_name(army.army_id, army.army_type, race)
     rank = army_office_rank(state, office, holder.army_id)
     rival_points = army_office_rival_best_points(state, office, army.kingdom_id)
     riv = _riv_percent_display(holder.merit_points, rival_points)
@@ -18457,34 +18541,42 @@ def describe_imperial_office_report(state: GameState, kingdom_id: int) -> list[s
         ):
             continue
         office_name = f"{OFFICE_NAME[office]:<26}"
-        top = resolve_office_holder(state, office) if election_settled else kingdom_best_candidate(state, office, kingdom_id)
+        top = office_report_top(state, office, kingdom_id)
 
         if top is None:
             lines.append(f"{office_name}{_IMPERIAL_OFFICE_REPORT_NONE}")
             continue
 
-        if office.value > Office.MAGE.value:
-            top_rival_points = office_rival_best_points(state, office, state.leaders[top.leader_id].kingdom_id)
-            if top.merit_points < top_rival_points / 2 or top.merit_points < OFFICE_MIN_POINTS[office]:
-                lines.append(f"{office_name}{_IMPERIAL_OFFICE_REPORT_NONE}")
-                continue
-
         lines.append(_office_candidate_line(state, office, top, prefix=office_name))
 
-        if state.office_title_change_notices.get(office) == top.leader_id:
+        # The paragraphs of the row follow it at once, a blank line closes them (``need_pr``): how the title is earned the
+        # first time it appears (``_OAlert``), then what its new holder has won (``_ODesc``).
+        paragraphs: list[str] = []
+        if office in state.office_title_know_notices.get(kingdom_id, ()):
+            paragraphs.append(_office_title_known_paragraph(office))
+        if (
+            state.office_title_change_notices.get(office) == top.leader_id
+            and state.leaders[top.leader_id].kingdom_id == kingdom_id  # the original: ``bestlak = kng``
+        ):
             name = state.leaders[top.leader_id].name
-            lines.append("")
             # ``>`` is the holder's pronoun ("While studying his spells, Guerin looked up ..." in the real Arch-Mage
             # paragraph), not "Name's": the pronoun pass only turns *later* mentions of a name into "his".
-            lines.append(
+            paragraphs.append(
                 _office_title_acquired_paragraph(
                     office, {"<": name, "<2": name, ">": _possessive_for(state, top.leader_id)}
                 )
             )
 
         runner_up = kingdom_runner_up(state, office, kingdom_id, exclude_leader_id=top.leader_id)
-        if runner_up is not None:
+        # ``nextldr`` needs points above 0 and, before the election, at least a fifth of the best hope's
+        # (``(emp < No_King) or (nextpts*5 >= bestpts)``).
+        if runner_up is not None and runner_up.merit_points > 0 and (
+            election_settled or runner_up.merit_points * 5 >= top.merit_points
+        ):
             lines.append(_office_candidate_line(state, office, runner_up, prefix=f"{'':26}"))
+        if paragraphs:
+            lines.extend(paragraphs)
+            lines.append("")
 
     # Phase 668: the 3 army-scoped titles (Air Force/Praetor/Flagship) --
     # "evaluate the military unit directly rather than a leader" (see
@@ -18498,32 +18590,33 @@ def describe_imperial_office_report(state: GameState, kingdom_id: int) -> list[s
         if state.enabled_optional_offices is not None and office not in state.enabled_optional_offices:
             continue
         office_name = f"{OFFICE_NAME[office]:<26}"
-        army_top = (
-            resolve_army_office_holder(state, office)
-            if election_settled
-            else kingdom_best_army_candidate(state, office, kingdom_id)
-        )
+        army_top = army_office_report_top(state, office, kingdom_id)
 
         if army_top is None:
             lines.append(f"{office_name}{_IMPERIAL_OFFICE_REPORT_NONE}")
             continue
 
-        army_top_rival_points = army_office_rival_best_points(state, office, state.armies[army_top.army_id].kingdom_id)
-        if army_top.merit_points < army_top_rival_points / 2 or army_top.merit_points < OFFICE_MIN_POINTS[office]:
-            lines.append(f"{office_name}{_IMPERIAL_OFFICE_REPORT_NONE}")
-            continue
-
         lines.append(_army_office_candidate_line(state, office, army_top, prefix=office_name))
 
-        if state.army_office_title_change_notices.get(office) == army_top.army_id:
+        army_paragraphs: list[str] = []
+        if office in state.office_title_know_notices.get(kingdom_id, ()):
+            army_paragraphs.append(_office_title_known_paragraph(office))
+        if (
+            state.army_office_title_change_notices.get(office) == army_top.army_id
+            and state.armies[army_top.army_id].kingdom_id == kingdom_id
+        ):
             army = state.armies[army_top.army_id]
-            army_name = f"{ARMY_TYPE_NAME[army.army_type]} army in {_province_label(state, army.location)}"
-            lines.append("")
-            lines.append(_office_title_acquired_paragraph(office, {"=": army_name}))
+            army_name = _army_label(army.army_id, army.army_type, skeletal=army.is_skeletal)  # "the 358th Warg Riders"
+            army_paragraphs.append(_office_title_acquired_paragraph(office, {"=": army_name}))
 
         army_runner_up = kingdom_runner_up_army(state, office, kingdom_id, exclude_army_id=army_top.army_id)
-        if army_runner_up is not None:
+        if army_runner_up is not None and army_runner_up.merit_points > 0 and (
+            election_settled or army_runner_up.merit_points * 5 >= army_top.merit_points
+        ):
             lines.append(_army_office_candidate_line(state, office, army_runner_up, prefix=f"{'':26}"))
+        if army_paragraphs:
+            lines.extend(army_paragraphs)
+            lines.append("")
 
     # Phase 543: AKGEN_reverse_engineering_report (4).md SS11.3 --
     # REPORTS.PAS:1510-1517's Arcane's Valor "unification" narrative,
@@ -22353,7 +22446,7 @@ def _office_table_row(office: str, best: tuple[str, str, str] | None, second: tu
 
     row = office.ljust(26)
     if best is None:
-        return row + "None"
+        return row + "None                       None"  # REPORTS.PAS: ``WRITELN(ostr,'None                       None')``
     name, rank, riv = best
     row += f"{name:<{max(17, len(name) + 1)}}{rank}{riv:>6}"
     if second is None:

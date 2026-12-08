@@ -667,6 +667,63 @@ OFFICE_TITLE_DESCRIPTION: dict[Office, str] = {
     Office.NO_TITLE: '',
 }
 
+# HostAK/TP/PROSE/IONAME.X2, the title half of each "TITLE: perk" line -- the words that head an office's perk in the
+# "Special Abilities:" block of the CHARACTERS report (``REPORTS.PAS Rep_Leaders``: ``FD('...ioname.x2', ..., 1001+ord(ofc))``).
+# They are not ``OFFICE_NAME`` in capitals: the real reports read "GRAND MARSHAL: Recruit Extra Land Unit",
+# "HIGH CHANCELLOR: ...", "IMPERIAL DEFENDER: ...", "ARCH-MAGE: ...".
+OFFICE_PERK_TITLE: dict[Office, str] = {
+    Office.EMPEROR: 'WORLD EMPEROR',
+    Office.CHANCELLOR: 'HIGH CHANCELLOR',
+    Office.TREASURER: 'IMPERIAL TREASURER',
+    Office.MARSHAL: 'GRAND MARSHAL',
+    Office.ADMIRAL: 'GRAND ADMIRAL',
+    Office.DEFENDER: 'IMPERIAL DEFENDER',
+    Office.PRIEST: 'HIGH PRIEST',
+    Office.MAGE: 'ARCH-MAGE',
+    Office.HUMAN_KING: 'SAVIOR OF HUMANKIND',
+    Office.ELVEN_KING: 'FIRST ELDER OF ELVENKIND',
+    Office.DWARVEN_KING: 'KING UNDER THE MOUNTAIN',
+    Office.ORC_LORD: 'KHAN OF ORCISH HORDES',
+    Office.DRAGON_LORD: 'DRAGON LORD',
+    Office.EAGLE_KING: 'ACE OF EAGLES',
+    Office.WHALE_KING: 'WHALES COMMISSIONER',
+    Office.ELE_MAGE: 'MASTER OF ELEMENTS',
+    Office.MERMAN_KING: 'KING OF ATLANTIS',
+    Office.ENT_KING: 'TSAR OF THE TREES',
+    Office.TROLL_KING: 'HIGH MUCKY-MUCK OF TROLLS',
+    Office.WERE_KING: 'LORD OF LYCANTHROPES',
+    Office.ILLUS_MAGE: 'AMAZING HOUDINI',
+    Office.DIVINE_KING: 'DIVINE ARCHANGEL',
+    Office.GOOD_KING: 'MOST BLESSED OF GOOD KINGS',
+    Office.DRUID_KING: 'GREAT DRUID OF LIFE',
+    Office.NEUTRAL_KING: 'DEFENDER OF FREEDOM',
+    Office.PAGAN_KING: 'WARLOCK OF THE PAGAN GODS',
+    Office.EVIL_KING: 'KING OF PAIN',
+    Office.NECRO_MAGE: 'SORCEROR OF BLACK MAGIC',
+    Office.UNDEAD_KING: 'ANGEL OF DEATH',
+    Office.PLAINS_KING: 'RANGER OF THE PLAINS',
+    Office.DESERT_KING: 'DESERT RAT',
+    Office.JUNGLE_KING: 'LORD OF THE JUNGLE',
+    Office.FOREST_KING: 'WARDEN OF THE FORESTS',
+    Office.MOUNTAIN_KING: 'MOUNTAIN MAN',
+    Office.SEA_KING: 'RULER OF THE WAVES',
+    Office.THIEF_PRINCE: 'PRINCE OF THIEVES',
+    Office.BATTLE_FOOL: 'FOOL OF BATTLES',
+    Office.AIR_FORCE: 'ROYAL AIR FORCE',
+    Office.CHIEF_OF_STAFF: 'CHIEF OF STAFF',
+    Office.CURATOR: 'CURATOR OF ARTIFACTS',
+    Office.DIPLOMAT: 'SILVER TONGUE',
+    Office.TEACHER: 'PROFESSOR WHIZDUMB',
+    Office.ASSASSIN: 'GRANDFATHER OF ASSASSINS',
+    Office.DUELLIST: 'CAPTAIN OF THE IMPERIAL MUSKETEERS',
+    Office.PRAETOR: 'PRAETORIAN GUARD',
+    Office.PSYCHIC_MAGE: 'MASTER MIND',
+    Office.FLAGSHIP: 'IMPERIAL FLAG SQUADRON',
+    Office.WINGMAN: 'IMPERIAL AIR FORCE COMMANDER',
+    Office.CRAVENEST: 'KING OF COWARDS',
+    Office.BRAVEST: 'BRAVEST OF THE BRAVE',
+}
+
 # HostAK/TP/PROSE/TITKNOW.X2, the shorter "how this office/title is
 # earned" blurb (SAY.PAS _OAlert), same positional convention as
 # OFFICE_TITLE_DESCRIPTION above. NO_TITLE's own line is missing from

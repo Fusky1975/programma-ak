@@ -34,7 +34,7 @@ from ak_engine.models.kingdom import SkillTable
 from ak_engine.models.magic_feature import MagicFeature
 from ak_engine.models.map import HexCoord, Terrain
 from ak_engine.models.monster import Monster, MonsterEngagementState
-from ak_engine.models.office import OFFICE_NAME, Office
+from ak_engine.models.office import OFFICE_NAME, OFFICE_TITLE_DESCRIPTION, Office
 from ak_engine.models.power import Power, PowerCondition
 from ak_engine.models.race import Race
 from ak_engine.models.rumor import Rumor, RumorContent
@@ -14780,21 +14780,15 @@ def test_compose_letter_report_stitches_all_four_wired_sections_in_the_real_orde
         "for Imperial Office.  It is not for mortal Kings to know who rivals them for high offices, but the Divine "
         "One will allow you to know thy place in the standings, and how thee compares to thy fiercest foreign rival "
         'for each office (shown under "Riv%" as a percentage: your points divided by your rival\'s points, times 100.)',
-        "World Emperor             Aldric (0 points, rank 1, None)",
-        "Esteemed High Chancellor  Aldric (0 points, rank 1, None)",
-        "                          Borin (0 points, rank 1, None)",
-        "Imperial Treasurer        Aldric (0 points, rank 1, None)",
-        "                          Borin (0 points, rank 1, None)",
-        "Imperial Grand Marshal    Aldric (0 points, rank 1, None)",
-        "                          Borin (0 points, rank 1, None)",
-        "Imperial Grand Admiral    Aldric (0 points, rank 1, None)",
-        "                          Borin (0 points, rank 1, None)",
-        "Lord High Defender        Aldric (0 points, rank 1, None)",
-        "                          Borin (0 points, rank 1, None)",
-        "High Priest Palatine      Aldric (0 points, rank 1, None)",
-        "                          Borin (0 points, rank 1, None)",
-        "Arch-Mage Palatine        Aldric (0 points, rank 1, None)",
-        "                          Borin (0 points, rank 1, None)",
+        # Nobody scores a point: the original's scan keeps only a leader above 0, so every major reads "None None".
+        "World Emperor             None at present",
+        "Esteemed High Chancellor  None at present",
+        "Imperial Treasurer        None at present",
+        "Imperial Grand Marshal    None at present",
+        "Imperial Grand Admiral    None at present",
+        "Lord High Defender        None at present",
+        "High Priest Palatine      None at present",
+        "Arch-Mage Palatine        None at present",
         "King of Pain              None at present",
         "Prince of Thieves         None at present",
         "Savior of Humankind       None at present",
@@ -15784,9 +15778,10 @@ def test_describe_imperial_office_report_announces_a_newly_won_title():
     lines = describe_imperial_office_report(state, 1)
 
     top_index = next(i for i, line in enumerate(lines) if line.startswith("High Priest Palatine"))
-    assert lines[top_index + 1] == ""
-    assert "Aldric" in lines[top_index + 2]
-    assert "Ivory Rod" in lines[top_index + 2]
+    # As in the real reports: the paragraph follows the row at once and a blank line closes it.
+    assert "Aldric" in lines[top_index + 1]
+    assert "Ivory Rod" in lines[top_index + 1]
+    assert lines[top_index + 2] == ""
 
 
 def test_the_arch_mages_platinum_wand_paragraph_uses_the_holders_pronoun_as_the_real_reports_do():
@@ -15838,7 +15833,7 @@ def test_describe_imperial_office_report_shows_a_real_army_office_holder():
 
     matching = [line for line in lines if line.startswith("Royal Air Force")]
     assert len(matching) == 1
-    assert "Dragons army in Capital City" in matching[0]
+    assert "101st Dragons" in matching[0]  # Make_AName: ordinal and the type's designation
     assert "rank 1" in matching[0]
 
 
@@ -15856,10 +15851,10 @@ def test_describe_imperial_office_report_army_office_riv_percent_and_runner_up()
     lines = describe_imperial_office_report(state, 1)
 
     top_index = next(i for i, line in enumerate(lines) if line.startswith("Royal Air Force"))
-    assert "Dragons army in Capital City" in lines[top_index]
+    assert "101st Dragons" in lines[top_index]
     assert "None" not in lines[top_index]  # a real rival exists (army 201)
     runner_up_line = lines[top_index + 1]
-    assert "Dragons army" in runner_up_line
+    assert "102nd Dragons" in runner_up_line
     assert runner_up_line.startswith(" " * 26)  # blank-indented runner-up prefix
 
 
@@ -15871,8 +15866,8 @@ def test_describe_imperial_office_report_announces_a_newly_won_army_title():
     lines = describe_imperial_office_report(state, 1)
 
     top_index = next(i for i, line in enumerate(lines) if line.startswith("Royal Air Force"))
-    assert lines[top_index + 1] == ""
-    assert "greatest flying unit in the world" in lines[top_index + 2]
+    assert "greatest flying unit in the world" in lines[top_index + 1]
+    assert lines[top_index + 2] == ""
 
 
 def test_describe_imperial_office_report_says_nothing_for_an_unchanged_army_title_holder():
@@ -15893,11 +15888,12 @@ def test_describe_imperial_office_report_differs_per_kingdom_before_the_emperor_
     state = _armies_state()
     state.add_kingdom(KingdomState(2, "Otherland", Race.ELVEN, Alignment.NEUTRAL, HexCoord(1, 1)))
     state.add_leader(LeaderState(1, 1, "Aldric", HexCoord(0, 0), is_king=True))
+    state.provinces[HexCoord(0, 0)].tax = 3
 
     testland_lines = describe_imperial_office_report(state, 1)
     otherland_lines = describe_imperial_office_report(state, 2)
 
-    assert "World Emperor             Aldric (0 points, rank 1, None)" in testland_lines
+    assert "World Emperor             Aldric (3 points, rank 1, None)" in testland_lines
     assert "World Emperor             None at present" in otherland_lines
 
 
@@ -15909,11 +15905,12 @@ def test_describe_imperial_office_report_converges_after_the_emperor_election():
     state.add_kingdom(KingdomState(2, "Otherland", Race.ELVEN, Alignment.NEUTRAL, HexCoord(1, 1)))
     state.add_leader(LeaderState(1, 1, "Aldric", HexCoord(0, 0), is_king=True))
     state.emperor_kingdom_id = 1
+    state.provinces[HexCoord(0, 0)].tax = 3
 
     testland_lines = describe_imperial_office_report(state, 1)
     otherland_lines = describe_imperial_office_report(state, 2)
 
-    expected = "World Emperor             Aldric (0 points, rank 1, None)"
+    expected = "World Emperor             Aldric (3 points, rank 1, None)"
     assert expected in testland_lines
     assert expected in otherland_lines
 
@@ -21308,3 +21305,77 @@ def test_a_search_refused_by_the_estimate_rule_is_told_with_the_originals_declin
     assert result.accepted is False and result.reason == "refused to face the guardian"
     lines = describe_search(result, state=state, character_name="Hero", feature_name="Vulgard", rng=random.Random(0), leader_id=1)
     assert lines == ["Hero, deeming discretion the better part of valor, declined to encounter the Red Dragon."]
+
+
+def test_the_title_paragraph_says_he_for_a_close_repeat_and_the_name_again_further_on_as_the_real_reports_do():
+    # Real SE3 report: "As Guerin reviewed his troops in parade, he was startled by the sudden appearance of a Silver Baton in
+    # his right hand.  A gruff voice which only Guerin seemed to hear commanded ..." (RUMORS.PAS Set_Alt: pro1words < 7).
+    from ak_engine.report.turn_report import resolve_person_markers
+
+    text = resolve_person_markers(OFFICE_TITLE_DESCRIPTION[Office.MARSHAL], "Guerin", ("he", "him", "his"))
+    assert text.startswith("As Guerin reviewed his troops in parade, he was startled")
+    assert "which only Guerin seemed to hear" in text
+    her = resolve_person_markers(OFFICE_TITLE_DESCRIPTION[Office.MARSHAL], "Circe", ("she", "her", "her"))
+    assert her.startswith("As Circe reviewed her troops in parade, she was startled")
+
+
+def test_the_first_report_of_a_title_tells_how_it_is_earned_and_what_it_is_worth_once():
+    # REPORTS.PAS Pray_Report `knowit`: _OAlert (TITKNOW.X2) the first time a title has a row, then never again to that Kingdom.
+    from ak_engine.turn.office_holder import commit_office_knowledge
+
+    state = _armies_state()
+    state.add_army(ArmyState(101, 1, ArmyType.DRAGON_WING, Quality.ELITE, HexCoord(0, 0)))
+
+    commit_office_knowledge(state)
+    first = "\n".join(describe_imperial_office_report(state, 1))
+    assert "is granted to the air unit best suited" in first or "royal air guard for the emperor" in first
+    assert "The title is worth 2 prize percentage points on the Imperial Office Table." in first
+
+    commit_office_knowledge(state)
+    again = "\n".join(describe_imperial_office_report(state, 1))
+    assert "royal air guard for the emperor" not in again
+    assert "prize percentage points" not in again
+
+
+def test_a_tie_in_a_kingdom_names_the_holder_in_the_best_hope_row_and_gives_him_the_paragraph():
+    # SE0 turn 1: Treasurer points are the Kingdom's treasury, equal for all its leaders; the row named the leader scanned first
+    # (Philo) while the office, its perk and its Golden Abacus paragraph belonged to the King (the tie-break: sitting holder, then
+    # lower id).
+    state = _armies_state()
+    state.add_leader(LeaderState(70, 1, "Philo", HexCoord(0, 0)))
+    state.add_leader(LeaderState(1, 1, "Aldric", HexCoord(0, 0), is_king=True))
+    state.kingdoms[1].treasury = 600
+    state.office_holders = {Office.TREASURER: 1}
+    state.office_title_change_notices = {Office.TREASURER: 1}
+
+    lines = describe_imperial_office_report(state, 1)
+
+    row = next(line for line in lines if line.startswith("Imperial Treasurer"))
+    assert "Aldric" in row
+    assert any("Golden Abacus" in line for line in lines)
+
+
+def test_a_runner_up_below_a_fifth_of_the_best_hope_or_with_no_points_has_no_second_hope_before_the_election():
+    # REPORTS.PAS Pray_Report: ``(emp < No_King) or (nextpts*5 >= bestpts)``, and ``lpts > nextpts`` from 0.
+    state = _armies_state()
+    state.add_leader(LeaderState(1, 1, "Aldric", HexCoord(0, 0), is_king=True))
+    state.add_leader(LeaderState(32, 1, "Borin", HexCoord(0, 0)))
+    state.leaders[1].merit_tally.resurrection_bless_casts = 20  # Priest: 20 points
+    state.leaders[32].merit_tally.resurrection_bless_casts = 3  # 15% of the best: no second hope
+    lines = describe_imperial_office_report(state, 1)
+    at = next(i for i, line in enumerate(lines) if line.startswith("High Priest Palatine"))
+    assert "Aldric" in lines[at]
+    assert "Borin" not in lines[at + 1]
+
+    state.leaders[32].merit_tally.resurrection_bless_casts = 4  # exactly a fifth: shown
+    lines = describe_imperial_office_report(state, 1)
+    at = next(i for i, line in enumerate(lines) if line.startswith("High Priest Palatine"))
+    assert "Borin" in lines[at + 1]
+
+
+def test_an_office_nobody_scores_in_has_no_best_hope_not_a_zero_point_row():
+    # Real SE3 reports: "Imperial Grand Marshal    None                       None" -- the scan keeps only a leader above 0.
+    state = _armies_state()
+    state.add_leader(LeaderState(1, 1, "Aldric", HexCoord(0, 0), is_king=True))
+    lines = describe_imperial_office_report(state, 1)
+    assert "Lord High Defender        None at present" in lines
