@@ -203,6 +203,7 @@ from ak_engine.models.game_state import ArmyState, GameState, LeaderState
 from ak_engine.models.map import HexCoord
 from ak_engine.models.race import Race
 from ak_engine.models.temper import Temper
+from ak_engine.turn.exploration import feature_hidden_from
 from ak_engine.turn.aspy_defend_decode import SpyProvinceRequest
 from ak_engine.turn.discovery_effects import effective_skill_level
 from ak_engine.turn.experience import add_experience
@@ -574,7 +575,7 @@ def execute_aspy(
     if caster_has_spy_expanded_spying and province.owner_kingdom_id is not None:
         for feature in state.features_at(leader.location):
             level = feature.discovered_by_kingdom.get(province.owner_kingdom_id, 0)
-            if level > 0:
+            if level > 0 and not feature_hidden_from(state, feature, leader.kingdom_id):
                 features_known_to_owner[feature.feature_id] = level
 
     ordered_province: HexCoord | None = None

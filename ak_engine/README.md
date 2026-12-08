@@ -38441,3 +38441,12 @@ supply of any of these doesn't have to be re-derived from scratch:
     Warg Riders", come i report veri.
   - Non verificato: la tabella dopo l'elezione dell'Imperatore (`Imperial Officer/Kingdom   Royal Officer  Rnk  Riv%`, in
     `REPORTS.PAS` ma senza un report vero con cui confrontarla): la nostra usa ancora l'intestazione Best Hope/Second Hope.
+
+- **Hide Feature: il luogo nascosto non esiste per gli altri Regni (2026-12-08, regola dell'autore)**. Chi lancia l'incantesimo
+  fissa il proprio Regno in `Feature.hidden_by_kingdom_id`; finché dura (10% per turno di dissolversi, `turn/monster_raids.py`):
+  gli Eroi di *altri* Regni non possono entrare e cercare il luogo (`execute_search`: stessa risposta di un numero che non
+  indica nessun luogo, "could not search the feature because it is unknown to <Re>'s kingdom", ILLEG.X2), e il luogo sparisce
+  dai loro report (ADVENTURE, elenco dei luoghi nella composizione delle mosse, Spy con Expanded Spying, i sensi dell'Arcimago
+  sui tesori della provincia, le notizie del GIR sulle ricerche). Restano immuni il Regno del lanciatore, chi ha Hand-Held Radar
+  o il Crystal of True Seeing (`exploration.feature_hidden_from`). Le scoperte già fatte non si perdono: il luogo riappare quando
+  l'incantesimo si dissolve. Un luogo nascosto a mano dal GM (senza lanciatore) è nascosto a tutti.

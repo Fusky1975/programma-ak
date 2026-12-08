@@ -31,6 +31,7 @@ from ak_engine.models.game_state import GameState
 from ak_engine.models.map import HexCoord
 from ak_engine.models.office import Office
 from ak_engine.models.treasure import TREASURE_CATEGORY, Treasure, TreasureCategory
+from ak_engine.turn.exploration import feature_hidden_from
 from ak_engine.turn.office_holder import resolve_office_holder
 
 _NON_MAGIC_CATEGORIES = frozenset(
@@ -65,6 +66,8 @@ def sense_magic_items_in_province(state: GameState, leader_id: int, province: He
     for feature in state.features.values():
         if feature.coord != province or feature.looted or feature.treasure is None:
             continue
+        if feature_hidden_from(state, feature, state.leaders[leader_id].kingdom_id):
+            continue  # a place another Kingdom's Hide Feature hides does not exist for this Mage
         if TREASURE_CATEGORY.get(feature.treasure) in _NON_MAGIC_CATEGORIES:
             continue
         sensed.append(feature.treasure)

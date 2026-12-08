@@ -2937,6 +2937,8 @@ def create_app(games_root: Path | None = None) -> Flask:
         feature.magic_power = magic_power
         feature.looted = request.form.get("looted") == "on"
         feature.magically_hidden = request.form.get("magically_hidden") == "on"
+        if not feature.magically_hidden:
+            feature.hidden_by_kingdom_id = None
         save_game(root, slug, state)
         return redirect(url_for("feature_edit", slug=slug, feature_id=feature_id))
 

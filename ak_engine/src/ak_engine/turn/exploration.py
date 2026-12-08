@@ -328,6 +328,23 @@ def has_true_seeing(state: GameState, kingdom_id: int) -> bool:
     )
 
 
+def feature_hidden_from(state: GameState, feature: Feature, kingdom_id: int | None) -> bool:
+    """Whether a Hide Feature spell keeps ``feature`` from ``kingdom_id``: to every Kingdom but the one whose Hero cast it
+    the place does not exist while the spell lasts -- its Heroes cannot enter it (Search answers as for a number that
+    names no place) and it leaves their reports. Not hidden from a Kingdom owning Hand-Held Radar or the Crystal of True
+    Seeing (the items that see through Hide Feature). A hidden place is still known to a Kingdom that had found it
+    (``discovered_by_kingdom`` is kept) and comes back when the spell dissolves."""
+
+    if not feature.magically_hidden:
+        return False
+    if kingdom_id is not None and feature.hidden_by_kingdom_id == kingdom_id:
+        return False
+    kingdom = state.kingdoms.get(kingdom_id) if kingdom_id is not None else None
+    if kingdom is not None and Discovery.HAND_HELD_RADAR in kingdom.discoveries:
+        return False
+    return not (kingdom_id is not None and has_true_seeing(state, kingdom_id))
+
+
 def discover_features(
     state: GameState, coord: HexCoord, kingdom_id: int, exploration_percent: int, rng: random.Random
 ) -> list[Feature]:

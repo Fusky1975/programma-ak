@@ -3782,6 +3782,7 @@ def _execute_hide_feature(
 
     for feature in features:
         feature.magically_hidden = True
+        feature.hidden_by_kingdom_id = caster.kingdom_id  # only this Kingdom's Heroes still enter and see it
     return CastExecutionResult(request, applied=True)
 
 

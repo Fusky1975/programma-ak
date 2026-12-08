@@ -3042,6 +3042,8 @@ def test_hide_feature_hides_every_feature_in_the_target_province():
     assert result.applied is True
     assert state.features[1].magically_hidden is True
     assert state.features[2].magically_hidden is True
+    # Only the caster's Kingdom's Heroes still enter and see the hidden places (user ruling 2026-12-08).
+    assert state.features[1].hidden_by_kingdom_id == state.leaders[CASTER_ID].kingdom_id
 
 
 def test_hide_feature_fails_when_the_province_has_no_feature():

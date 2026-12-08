@@ -1177,6 +1177,7 @@ from ak_engine.models.treasure import (
 from ak_engine.models.valhalla import VALHALLA_VISITOR_LEADER_ID
 from ak_engine.report.turn_report import real_province_number
 from ak_engine.turn.army_list_decode import ALL_ARMIES_SENTINEL
+from ak_engine.turn.exploration import feature_hidden_from
 from ak_engine.turn.cast_decode import (
     CHARACTER_TARGET_SPELLS as _CAST_CHARACTER_TARGET_SPELLS_RAW,
     ITEM_TARGET_SPELLS as CAST_ITEM_TARGET_SPELLS,
@@ -1600,7 +1601,9 @@ def feature_options(state: GameState, *, leader_id: int | None = None) -> list[t
     features = sorted(state.features.values(), key=lambda feature: feature.feature_id)
     options = []
     for feature in features:
-        if leader is not None and leader.kingdom_id is not None and feature.discovery_level(leader.kingdom_id) <= 0:
+        if leader is not None and leader.kingdom_id is not None and (
+            feature.discovery_level(leader.kingdom_id) <= 0 or feature_hidden_from(state, feature, leader.kingdom_id)
+        ):
             continue
         province = state.provinces.get(feature.coord)
         place = province.name if province is not None and province.name else f"({feature.coord.x}, {feature.coord.y})"

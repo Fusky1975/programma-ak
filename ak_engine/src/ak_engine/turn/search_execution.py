@@ -569,6 +569,7 @@ from ak_engine.models.race import HUMANOID_RACES
 from ak_engine.models.temper import Temper
 from ak_engine.models.valhalla import VALHALLA_VISITOR_LEADER_ID
 from ak_engine.turn.cast_execution import PLACES_ABILITY_FOR_ABILITY, PLACES_FEATURE_TYPES
+from ak_engine.turn.exploration import feature_hidden_from
 from ak_engine.turn.discovery_effects import (
     arcane_valor_hit_points_bonus,
     effective_skill_level,
@@ -2406,7 +2407,9 @@ def _resolve_search_encounter_body(
         return SearchExecutionResult(accepted=False, reason="leader not found")
 
     feature = state.features.get(request.feature_id)
-    if feature is None:
+    if feature is None or feature_hidden_from(state, feature, leader.kingdom_id):
+        # A place hidden by another Kingdom's Hide Feature does not exist for this Hero: the same answer as for a
+        # number that names no place (user ruling 2026-12-08).
         return SearchExecutionResult(accepted=False, reason="feature not found")
 
     if feature.looted:
