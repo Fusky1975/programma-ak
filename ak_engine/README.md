@@ -7947,8 +7947,23 @@ archive (only compiled as `AK.EXE`/`AK.OVR`).
     challenger, an army leader, Sense Danger) are not temper refusals and stay silent, as before. `_LSquit` is what the
     original says when the Hand of Death's victim is out of its reach: the squeeze sentence, then " but did no damage, so
     <caster> deactivated the spell." (it replaces the project's own "squeezed his fist in vain" text). The original's
-    refusal check itself (0xEBB2..0xED05) runs for *both* characters of a meeting between two characters, with the same
-    estimate rule as the Search; Challenge/Pursue/Patrol keep the Temper Table for the target only.
+    refusal check itself (0xEBB2..0xED05) runs for *both* characters of a meeting between two characters; see the next note.
+  - **The refusal to meet, for two characters** (AK.OVR 0xEBB2..0xED05, user request 2026-12-07, "Challenge, Pursue and Patrol
+    as in the Search"): `challenge_execution.py character_meeting_refusal()` now decides it, for Challenge, Pursue and Patrol
+    alike (the Temper Table's Refusal column is gone from those three). The challenger (pursuer, patroller) is checked first, the
+    target next, only if the first goes on; a King, a character with Melee Control Temper and a Brave or Berserk one are never
+    checked; a Cowardly one refuses when a draw is above his estimate of winning, a Cautious one when it is above half-way
+    between that and 1 (`meeting_refusal_by_estimate()`, the estimate of Augur Combat at spell range, the second side's for the
+    target). A challenger who refuses ends his own challenge (`refused_by_challenger`; the report has *him* decline). **The
+    plan plays no part**: the emulator shows the same refusals whatever the first tactic is (Talk, Steal, Flee, Fulfill, Melee:
+    84% for a Cowardly Melee 1 hero against a Gryphon, 75-98% over 40 fights each), because the original makes the check before
+    it loads the plan lists; the Search lost its "peaceful first tactic is checked on a coin toss" rule for that reason.
+    Compared on 100 fights of two heroes of the original with the project's (1500): equal heroes, Cowardly against Cowardly,
+    55% / 23% of the fights are refused by the first / second hero in the original, 47% / 26% here; Cautious against Cautious
+    25% / 26% against 23% / 18%; Cowardly then Cautious 62% / 7% against 47% / 12%. With different Melee levels the project
+    refuses less to the strong and more to the weak (Melee 3 against 1: 4% / 93% in the original, 12% / 77% here) because the
+    estimate reads the project's own hit chance (10% a level, rulebook [5.2]) where the original's estimate gives the stronger
+    side 80% at two levels and 90% at three (and the weaker 40% and 30%); that rule is the author's, so the gap stays.
   - **Pagan bonus: who gets it (ruling)**: the +10% on a personal-combat spell goes to every character of a Pagan Kingdom,
     King and heroes alike, whatever their own alignment (the original also asks for the caster's own Pagan alignment; not
     applied, by the project owner's decision). Independent characters never get it. `challenge_execution.py

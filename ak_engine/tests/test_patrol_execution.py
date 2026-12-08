@@ -840,11 +840,10 @@ def test_execute_patrol_cowardly_target_refuses_the_encounter():
     state.add_leader(LeaderState(1, kingdom_id=1, name="Patroller", location=HOME))
     state.add_leader(LeaderState(2, kingdom_id=2, name="Intruder", location=HOME, temper=Temper.COWARDLY))
 
-    # Co-located -> no wander-check roll; opponent_leads_army is always
-    # False here (the patroller is structurally armyless, rule (a)) ->
-    # the range's own low end, 51%; any roll under that refuses.
+    # Co-located -> no wander-check roll; the Cowardly intruder refuses when the draw is above his estimate of winning
+    # (AK.OVR's rule): 0.99 is.
     result = execute_patrol(
-        state, 1, _melee_request(2), ScriptedRandom([0.1]), board_width=NORMAL_MAP_BOUNDS[0], board_height=NORMAL_MAP_BOUNDS[1]
+        state, 1, _melee_request(2), ScriptedRandom([0.99]), board_width=NORMAL_MAP_BOUNDS[0], board_height=NORMAL_MAP_BOUNDS[1]
     )
 
     assert result.intercepted is True
