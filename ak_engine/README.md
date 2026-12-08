@@ -38450,3 +38450,11 @@ supply of any of these doesn't have to be re-derived from scratch:
   sui tesori della provincia, le notizie del GIR sulle ricerche). Restano immuni il Regno del lanciatore, chi ha Hand-Held Radar
   o il Crystal of True Seeing (`exploration.feature_hidden_from`). Le scoperte già fatte non si perdono: il luogo riappare quando
   l'incantesimo si dissolve. Un luogo nascosto a mano dal GM (senza lanciatore) è nascosto a tutti.
+
+- **Interfaccia GM: "Crea il nuovo Re" quando un Re muore (2026-12-08)**. Nell'hub dei turni (dove si caricano o si compongono le
+  mosse del turno successivo) un Regno il cui Re è morto e il cui Erede Reale (`LeaderState.is_royal_heir`) attende mostra
+  "Il Re è morto: l'erede (#n) aspetta di diventare un nuovo Re" e il bottone **Crea il nuovo Re** (anche nella pagina "Compose
+  Moves" del Regno). Porta a `/turns/kingdoms/<id>/new-king`: nome, temperamento, sesso e i 4 punti di talento di
+  `turn/succession.py create_king()` (regola [2.1], al più un talento sopra le abilità del Re morto, mostrate a lato); a lavoro
+  fatto il bottone scompare. È lo stesso `create_king()` del pannello "Finalize Royal Heir" della pagina dell'eroe, ma raggiungibile
+  da dove il GM inserisce le mosse. Il bottone "Assegna un nuovo giocatore" resta per il Regno fuori dal gioco (anima venduta).
