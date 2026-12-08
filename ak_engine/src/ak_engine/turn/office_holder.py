@@ -774,6 +774,31 @@ def office_rival_best_points(state: GameState, office: Office, kingdom_id: int) 
     return max(rival_scores, default=0)
 
 
+def _best_of_kingdom(
+    state: GameState, office: Office, kingdom_id: int, *, exclude_leader_id: int | None
+) -> OfficeHolder | None:
+    """The top-scoring candidate of ``kingdom_id`` for ``office``; a tie in points is settled exactly as the holder's own
+    contest does (``resolve_office_holder()``): the sitting holder keeps it, then the larger treasury, the larger tax
+    base, the lower leader id. Scanning order alone used to decide it, so the report's "Best Hope" row could name a
+    different leader than the one that really held the office (and wore its perk) -- a Treasurer tie within one Kingdom
+    printed the first-listed Hero and then left out the title paragraph of the real holder."""
+
+    previous_holder_id = state.office_holders.get(office)
+    best: OfficeHolder | None = None
+    best_key: tuple | None = None
+    for leader_id, points in _ranking_candidates(state, office):
+        if leader_id == exclude_leader_id:
+            continue
+        leader = state.leaders[leader_id]
+        if leader.kingdom_id != kingdom_id:
+            continue
+        key = (points, 1 if leader_id == previous_holder_id else 0, *merit_point_tiebreak_key(state, leader))
+        if best_key is None or key > best_key:
+            best = OfficeHolder(leader_id, points)
+            best_key = key
+    return best
+
+
 def kingdom_best_candidate(state: GameState, office: Office, kingdom_id: int) -> OfficeHolder | None:
     """This Kingdom's own top-scoring candidate for `office`, **not**
     gated by `OFFICE_MIN_POINTS` -- the real pre-election "Best Hope" scan
@@ -786,13 +811,7 @@ def kingdom_best_candidate(state: GameState, office: Office, kingdom_id: int) ->
     this composer's prose sections already use elsewhere. Phase 438.
     """
 
-    best: OfficeHolder | None = None
-    for leader_id, points in _ranking_candidates(state, office):
-        if state.leaders[leader_id].kingdom_id != kingdom_id:
-            continue
-        if best is None or points > best.merit_points:
-            best = OfficeHolder(leader_id, points)
-    return best
+    return _best_of_kingdom(state, office, kingdom_id, exclude_leader_id=None)
 
 
 def kingdom_runner_up(state: GameState, office: Office, kingdom_id: int, exclude_leader_id: int) -> OfficeHolder | None:
@@ -802,15 +821,7 @@ def kingdom_runner_up(state: GameState, office: Office, kingdom_id: int, exclude
     Phase 438.
     """
 
-    best: OfficeHolder | None = None
-    for leader_id, points in _ranking_candidates(state, office):
-        if leader_id == exclude_leader_id:
-            continue
-        if state.leaders[leader_id].kingdom_id != kingdom_id:
-            continue
-        if best is None or points > best.merit_points:
-            best = OfficeHolder(leader_id, points)
-    return best
+    return _best_of_kingdom(state, office, kingdom_id, exclude_leader_id=exclude_leader_id)
 
 
 # The 3 army-scoped Royal Titles (Phase 394) -- see module docstring's own
@@ -986,6 +997,28 @@ def army_office_rival_best_points(state: GameState, office: Office, kingdom_id: 
     return max(rival_scores, default=0)
 
 
+def _best_army_of_kingdom(
+    state: GameState, office: Office, kingdom_id: int, *, exclude_army_id: int | None
+) -> ArmyOfficeHolder | None:
+    """The top-scoring army of ``kingdom_id`` for ``office``, a tie settled as the holder's own contest does (the sitting
+    holder, then treasury, tax base, lower army id) -- see ``_best_of_kingdom()``."""
+
+    previous_holder_id = state.army_office_holders.get(office)
+    best: ArmyOfficeHolder | None = None
+    best_key: tuple | None = None
+    for army_id, points in _army_ranking_candidates(state, office):
+        if army_id == exclude_army_id:
+            continue
+        army = state.armies[army_id]
+        if army.kingdom_id != kingdom_id:
+            continue
+        key = (points, 1 if army_id == previous_holder_id else 0, *_army_office_tiebreak_key(state, army))
+        if best_key is None or key > best_key:
+            best = ArmyOfficeHolder(army_id, points)
+            best_key = key
+    return best
+
+
 def kingdom_best_army_candidate(state: GameState, office: Office, kingdom_id: int) -> ArmyOfficeHolder | None:
     """This Kingdom's own top-scoring army candidate for `office`, **not**
     gated by `OFFICE_MIN_POINTS` -- the army-scoped equivalent of
@@ -993,13 +1026,7 @@ def kingdom_best_army_candidate(state: GameState, office: Office, kingdom_id: in
     Phase 668.
     """
 
-    best: ArmyOfficeHolder | None = None
-    for army_id, points in _army_ranking_candidates(state, office):
-        if state.armies[army_id].kingdom_id != kingdom_id:
-            continue
-        if best is None or points > best.merit_points:
-            best = ArmyOfficeHolder(army_id, points)
-    return best
+    return _best_army_of_kingdom(state, office, kingdom_id, exclude_army_id=None)
 
 
 def kingdom_runner_up_army(
@@ -1010,15 +1037,7 @@ def kingdom_runner_up_army(
     army-scoped equivalent of `kingdom_runner_up()`. Phase 668.
     """
 
-    best: ArmyOfficeHolder | None = None
-    for army_id, points in _army_ranking_candidates(state, office):
-        if army_id == exclude_army_id:
-            continue
-        if state.armies[army_id].kingdom_id != kingdom_id:
-            continue
-        if best is None or points > best.merit_points:
-            best = ArmyOfficeHolder(army_id, points)
-    return best
+    return _best_army_of_kingdom(state, office, kingdom_id, exclude_army_id=exclude_army_id)
 
 
 def resolve_all_army_office_holders(state: GameState) -> dict[Office, ArmyOfficeHolder | None]:
@@ -1061,6 +1080,69 @@ def commit_army_office_holders(state: GameState) -> dict[Office, ArmyOfficeHolde
         state.army_office_holders[office] = holder.army_id
     state.army_office_title_change_notices = title_changes
     return results
+
+
+def office_report_top(state: GameState, office: Office, kingdom_id: int) -> OfficeHolder | None:
+    """The leader a Kingdom's IMPERIAL OFFICE REPORT prints on ``office``'s row, ``None`` when the row has nobody (REPORTS.PAS
+    ``Pray_Report``): before an Emperor is elected the Kingdom's own best hope, afterwards the true holder; for the titles past
+    the 8 majors a row is left out when the best hope has less than half the best rival's points or fewer than the title's
+    minimum."""
+
+    if office.value > Office.MAGE.value and state.enabled_optional_offices is not None and office not in state.enabled_optional_offices:
+        return None
+    top = resolve_office_holder(state, office) if state.emperor_kingdom_id is not None else kingdom_best_candidate(state, office, kingdom_id)
+    if top is None or top.merit_points <= 0:
+        return None  # the scan starts from 0 points and keeps only a strictly better leader: nobody scoring 0 has a row
+    if office.value > Office.MAGE.value:
+        rival_points = office_rival_best_points(state, office, state.leaders[top.leader_id].kingdom_id)
+        if top.merit_points < rival_points / 2 or top.merit_points < OFFICE_MIN_POINTS[office]:
+            return None
+    return top
+
+
+def army_office_report_top(state: GameState, office: Office, kingdom_id: int) -> ArmyOfficeHolder | None:
+    """``office_report_top()`` for the army-scoped titles (Air Force, Praetor, Flagship)."""
+
+    if state.enabled_optional_offices is not None and office not in state.enabled_optional_offices:
+        return None
+    top = (
+        resolve_army_office_holder(state, office)
+        if state.emperor_kingdom_id is not None
+        else kingdom_best_army_candidate(state, office, kingdom_id)
+    )
+    if top is None or top.merit_points <= 0:
+        return None
+    rival_points = army_office_rival_best_points(state, office, state.armies[top.army_id].kingdom_id)
+    if top.merit_points < rival_points / 2 or top.merit_points < OFFICE_MIN_POINTS[office]:
+        return None
+    return top
+
+
+def commit_office_knowledge(state: GameState) -> dict[int, list[Office]]:
+    """The ``knowit`` bitmask of ``REPORTS.PAS Pray_Report``: the first time a title past the 8 majors has a row in a
+    Kingdom's report, that report tells how the title is earned (``_OAlert``, TITKNOW.X2, plus "The title is worth N prize
+    percentage points on the Imperial Office Table." in a game of version 4 or later, the one played here) -- and never again
+    to that Kingdom. Computed once a turn, with the holders (so a report built twice says the same), and written to
+    ``state.office_title_know_notices`` (Kingdom -> offices), ``state.office_titles_known`` keeping who was told."""
+
+    notices: dict[int, list[Office]] = {}
+    for kingdom_id in state.kingdoms:
+        for office in ALL_OFFICES:
+            if office.value <= Office.NO_OFFICE.value:
+                continue
+            known = state.office_titles_known.setdefault(office, set())
+            if kingdom_id in known or office_report_top(state, office, kingdom_id) is None:
+                continue
+            known.add(kingdom_id)
+            notices.setdefault(kingdom_id, []).append(office)
+        for office in ARMY_RANKED_OFFICES:
+            known = state.office_titles_known.setdefault(office, set())
+            if kingdom_id in known or army_office_report_top(state, office, kingdom_id) is None:
+                continue
+            known.add(kingdom_id)
+            notices.setdefault(kingdom_id, []).append(office)
+    state.office_title_know_notices = notices
+    return notices
 
 
 def apply_cravenest_temperament_escalation(state: GameState) -> None:

@@ -211,7 +211,7 @@ def test_office_table_drops_unheld_optional_titles_but_keeps_mandatory_ones():
 
     out = _pascal_office_table(lines)
 
-    assert out[-1] == "Imperial Treasurer        None"
+    assert out[-1] == "Imperial Treasurer        None                       None"
     assert not any("King of Pain" in line for line in out)
 
 
@@ -490,3 +490,20 @@ def test_the_discovery_sentence_shows_a_real_name_not_the_raw_template():
 
     assert "/F" not in even and "/F" not in odd
     assert "Statue" in even and "Idol" in odd
+
+
+def test_special_abilities_heads_each_office_perk_with_its_own_ioname_title_as_the_real_reports_do():
+    # Real SE6 report: "WORLD EMPEROR: Know Tax Bases / IMPERIAL TREASURER: Know Treasuries / GRAND MARSHAL: Recruit Extra Land
+    # Unit / KING OF PAIN: ..." -- IONAME.X2's own words, not the office's table name in capitals.
+    from ak_engine.models.office import Office
+    from ak_engine.report.turn_report import _special_abilities_lines
+
+    _, hero = _state_with_hero("Josh", 1)
+    lines = _special_abilities_lines(hero, [Office.EMPEROR, Office.TREASURER, Office.MARSHAL, Office.CHANCELLOR, Office.DEFENDER, Office.MAGE])
+    text = "\n".join(lines)
+    assert "WORLD EMPEROR: Know Tax Bases" in text
+    assert "IMPERIAL TREASURER: Know Treasuries" in text
+    assert "GRAND MARSHAL: Recruit Extra Land Unit" in text
+    assert "HIGH CHANCELLOR: Crystal Ball Clairvoyance" in text
+    assert "IMPERIAL DEFENDER: Reduce Damage 1 Point" in text
+    assert "ARCH-MAGE: Sense Magic Items in Province" in text
