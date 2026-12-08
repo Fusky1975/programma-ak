@@ -22526,6 +22526,11 @@ def _pascal_action_report_body(
 
     body: list[str] = [ACTION_REPORT_INTRO, "", ""]
     possessives = _leader_possessives(state)
+    # The diplomacy news (a Break Treat from an Evil or Undead King, who needs no delay) is the first thing of the report,
+    # ahead of the King's own phases, as in the old program's reports (user report 2026-12-08).
+    if trailing_notice_lines:
+        body.extend(_flow_prose_lines([_reflexive_for_all(line, possessives) for line in trailing_notice_lines], units))
+        body.extend(["", ""])
     blocks = state.battle_blocks
     consumed: set[int] = set()
 
@@ -22567,15 +22572,13 @@ def _pascal_action_report_body(
     body.append("")
     body.extend(flow_sentences([render(THUS_ENDETH_TEMPLATE, {"<": king_name}, rng=layout_rng)], units=units))
     body.extend(["", ""])
-    if trailing_notice_lines:
-        body.extend(_flow_prose_lines([_reflexive_for_all(line, possessives) for line in trailing_notice_lines], units))
     wanderer_lines = _wanderer_news_lines(state, kingdom_id)
     if wanderer_lines:
         body.append(WANDERERS_NEWS_INTRO)
         for line in wanderer_lines:
             body.extend(flow([line]))
     if finance_sentences:
-        if trailing_notice_lines or wanderer_lines:
+        if wanderer_lines:
             body.extend(["", ""])
         body.extend(flow(finance_sentences))
     return body

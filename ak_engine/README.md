@@ -38393,3 +38393,26 @@ supply of any of these doesn't have to be re-derived from scratch:
       of this old bullet that's still accurately open: real, structural
       (`2*K + 1` reserved slots), but not independently decoded to a
       concrete meaning from real data yet.
+
+- **Partita SE0 (2026-12-08): furto inosservato in Search, log dell'esperienza, abilità del Valhalla, Break Treaty in testa**
+  - **Piano di furto inosservato** (`search_execution._is_stealth_plan`, `monster_unaware`): quando il piano d'incontro è
+    "Cast Invisibility, Steal, Flee" (un incantesimo di occultamento, poi Steal) il guardiano non si accorge dell'eroe finché
+    il furto non fallisce: niente avvicinamento del mostro (`closed to bow range`), niente suoi lanci durante i lanci
+    dell'eroe, e il Flee che segue Steal è automatico se il furto riesce o se la prova di non essere notato dopo il fallimento
+    (`steal_evasion_chance` = 10% + 7,5% x livello di Thief) riesce. Se invece il mostro lo nota (o l'eroe attacca) il
+    combattimento parte a un raggio casuale (incantesimi / arco / mischia): il report dice "despite his stealth, ... was
+    perceived by the ... before any treasure could be taken and engaged at <range>", poi il Flee è una vera prova di fuga
+    (può fallire) e il mostro agisce secondo l'iniziativa. Da regolamento 4.3.5 "il ladro condivide l'abilità della spia di
+    passare inosservato" è letto (deduzione, non certezza dal codice Pascal) come la prova di evasione dopo il fallimento.
+    Il +15% di Invisibility al furto è confermato (`steal_success_chance`: 15 + 15 x livello Thief + 15 invisibile).
+  - **Log del turno**: `SearchExecutionResult.steal_notes` e `_order_outcome_note` mostrano probabilità, termini e tiri del
+    furto ("Steal: chance 60% (15 base + 2 Thief level(s) x 15 + 15 invisible), rolled 81%, failed; evading notice ...").
+    Le righe esperienza (`experience_ledger.note_check`) riportano la formula del guadagno `round(base x (1 + U1 - U2))` (il
+    "+1" di Pick Up/March è il sorteggio triangolare, non un errore), la prova della soglia di 100 punti, la prova di
+    potenzialità e il caso "nessun tentativo di aumento". Le potenzialità salgono solo quando il credito supera 100 e la
+    prova di abilità fallisce: è il comportamento ricostruito dall'originale. Per Practice Sage il log annota anche il tiro di
+    scoperta del dispositivo (5% per livello, più il bonus università).
+  - **Abilità speciali del Valhalla**: l'eroe generato dalla visita (`_spawn_valhalla_visitor`) riceve ora le Advanced Ability
+    dei livelli 5..10 delle sue abilità (`grant_advanced_abilities_for_skills`), che prima mancavano sotto CHARACTERS.
+  - **Break Treaty** (e Break Treaty di un non-morto): l'avviso di diplomazia è la prima cosa dell'ACTION REPORT, come nei
+    vecchi report Pascal, non in mezzo al testo.

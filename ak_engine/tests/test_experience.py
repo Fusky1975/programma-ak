@@ -210,3 +210,31 @@ def test_a_leader_with_an_empty_accumulator_gets_a_random_one_like_the_original_
     assert all(1 <= value <= 99 for value in values)
     assert len(set(values)) > 15  # spread out, not a constant
     assert seed_zero_experience_credits(state) == 0  # idempotent
+
+
+def test_experience_event_text_without_points_is_a_plain_note():
+    from ak_engine.models.enums import Ability
+    from ak_engine.webapp.turn_processing import _experience_event_text
+
+    text = _experience_event_text((72, "P3", Ability.SAGE, "discovery roll", None, 50, "chance 5% rolled 90%: no invention"))
+    assert text == "Sage discovery roll: chance 5% rolled 90%: no invention"
+
+
+def test_note_check_attaches_the_checks_to_the_next_experience_event():
+    from ak_engine.models.enums import Ability
+    from ak_engine.models.game_state import LeaderState
+    from ak_engine.models.map import HexCoord
+    from ak_engine.turn.experience_ledger import XP_CHECKS, XP_LEDGER, note_check, note_experience
+
+    leader = LeaderState(1, 1, "A", HexCoord(1, 1))
+    ledger: list = []
+    tokens = (XP_LEDGER.set(ledger), XP_CHECKS.set(None))
+    try:
+        note_check("aptitude gate 50% rolled 31: failed")
+        note_experience(leader, Ability.SAGE, "practice", 10, "ok")
+        note_experience(leader, Ability.SAGE, "practice", 5, "")
+    finally:
+        XP_CHECKS.reset(tokens[1])
+        XP_LEDGER.reset(tokens[0])
+    assert "aptitude gate 50% rolled 31: failed" in ledger[0][-1]
+    assert ledger[1][-1] == ""

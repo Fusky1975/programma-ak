@@ -154,6 +154,7 @@ from ak_engine.models.valhalla import (
 from ak_engine.turn.battle_orchestrator import find_king_of_kingdom
 from ak_engine.turn.cast_execution import GATE_ANGEL_ELIGIBLE_ALIGNMENTS, gate_angel_due_alignment
 from ak_engine.turn.movement import MapBounds, neighbors
+from ak_engine.turn.practice_execution import grant_advanced_abilities_for_skills
 
 # HostAK/TP/PROSE/GOOD.X2 (and identically, EVIL.X2) choice 1's own real
 # template sentence, redacted of every real historical name/game number
@@ -315,6 +316,8 @@ def _spawn_valhalla_visitor(
         valhalla_allowed_phase_count=_valhalla_stay_phase_count(active_turn),
     )
     state.leaders[visitor.leader_id] = visitor
+    # A visitor of high skills (Tactical 6, March 9 ...) holds the Advanced Abilities of the levels he has reached.
+    grant_advanced_abilities_for_skills(state, visitor)
 
     if template.fixed_item is not None:
         item = state.add_item(template.fixed_item, owner_leader_id=visitor.leader_id)

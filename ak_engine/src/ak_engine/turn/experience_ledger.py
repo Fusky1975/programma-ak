@@ -16,12 +16,33 @@ from ak_engine.models.game_state import LeaderState
 
 XP_LEDGER: ContextVar[list | None] = ContextVar("xp_ledger", default=None)
 XP_PHASE: ContextVar[str | None] = ContextVar("xp_phase", default=None)
+# The dice of the checks made on the way to an experience event (the aptitude gate, the attempt to raise the aptitude):
+# collected by ``note_check()`` and attached to the next event by ``note_experience()``.
+XP_CHECKS: ContextVar[list[str] | None] = ContextVar("xp_checks", default=None)
 
 
-def note_experience(leader: LeaderState, ability: Ability, source: str, points: int, result: str = "") -> None:
-    """Appends one experience event to the turn's ledger (a no-op outside ``run_turn()``)."""
+def note_check(text: str) -> None:
+    """Remembers one check (``aptitude gate 50% rolled 31: failed``) for the next experience event; a no-op outside
+    ``run_turn()``."""
+
+    if XP_LEDGER.get() is None:
+        return
+    checks = XP_CHECKS.get()
+    if checks is None:
+        checks = []
+        XP_CHECKS.set(checks)
+    checks.append(text)
+
+
+def note_experience(leader: LeaderState, ability: Ability, source: str, points: int | None, result: str = "") -> None:
+    """Appends one experience event to the turn's ledger (a no-op outside ``run_turn()``). ``points`` ``None`` is a note
+    with no gain (a Sage's discovery roll). The checks noted since the last event are told after the result."""
 
     ledger = XP_LEDGER.get()
+    checks = XP_CHECKS.get()
+    if checks:
+        result = "; ".join(filter(None, [result, *checks]))
+        checks.clear()
     if ledger is not None:
         ledger.append((leader.leader_id, XP_PHASE.get() or "", ability, source, points, leader.experience_credit, result))
 
