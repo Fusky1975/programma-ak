@@ -236,6 +236,9 @@ def _order_outcome_note(result: object) -> str:
     """For the GM's log: a Cast says what it was, on whom and, when it came to a roll, the chance and the dice -- so a
     failure is seen to be bad luck ("spell failed prob. 60% rolled 78"); one that did nothing says why."""
 
+    steal_notes = getattr(result, "steal_notes", ())
+    if steal_notes:  # a Search with a Steal: the chances and the dice, so a failure is seen to be bad luck
+        return " (" + "; ".join(steal_notes) + ")"
     applied = getattr(result, "applied", None)
     if applied is None:
         return ""
@@ -266,6 +269,8 @@ def _experience_event_text(event: tuple) -> str:
 
     _leader_id, _phase, ability, source, points, credit_after, result = event
     name = ability.name.replace("_", " ").title()
+    if points is None:  # a note with no gain (a discovery roll)
+        return f"{name} {source}: {result}"
     text = f"{name} +{points} ({source}) -> {credit_after}"
     return f"{text} [{result}]" if result else text
 

@@ -654,6 +654,8 @@ from ak_engine.turn.encounter import (
     resolve_spell_disruption_from_missed_attack,
     resolve_steal_attempt,
     resolve_steal_evasion,
+    steal_evasion_chance,
+    steal_success_chance,
     resolve_steal_monster_item_transfer,
     try_consume_combat_cast_slot,
     roll_fireball_damage,
@@ -1038,6 +1040,8 @@ class SearchExecutionResult:
     # taken that way (also in ``treasures_taken``) and whether the theft only paid gold.
     stolen_treasures: tuple[Treasure, ...] = ()
     theft_succeeded: bool = False
+    # The GM's notes on the Steal rolls (chance, dice, outcome), for the processing log.
+    steal_notes: tuple[str, ...] = ()
     # Every Steal of the plan and how it went (rulebook [5.5]: it came off, it failed without anyone noticing, or the
     # guardian caught the thief and a fight began at some range), in order, for the report.
     steal_attempts: tuple[tuple[str, CombatRange | None], ...] = ()
@@ -2246,6 +2250,8 @@ _TREASURES_TAKEN: ContextVar[list[Treasure] | None] = ContextVar("search_treasur
 _TREASURES_STOLEN: ContextVar[list[Treasure] | None] = ContextVar("search_treasures_stolen", default=None)
 # What every Steal of the plan came to, in order: ("success" | "evaded" | "caught", the range of the fight it led to).
 _STEAL_LOG: ContextVar[list[tuple[str, CombatRange | None]] | None] = ContextVar("search_steal_log", default=None)
+# The GM's notes on the Steal rolls of a Search (chance, dice, outcome), collected like ``_STEAL_LOG``.
+_STEAL_NOTES: ContextVar[list[str] | None] = ContextVar("search_steal_notes", default=None)
 
 
 def _grant_search_treasure(
@@ -2302,6 +2308,37 @@ def _melee_swing_from_reactive(attacker: str, result: ReactiveMeleeSwingResult) 
     )
 
 
+class _DrawRecorder:
+    """Hands every call to ``rng`` and remembers the last ``random()`` it gave, so the GM's log can show the dice of a
+    roll made by a function that only returns its outcome."""
+
+    def __init__(self, rng: random.Random) -> None:
+        self._rng = rng
+        self.last: float | None = None
+
+    def random(self) -> float:
+        self.last = self._rng.random()
+        return self.last
+
+    def __getattr__(self, name: str):
+        return getattr(self._rng, name)
+
+
+def _is_stealth_plan(tactics) -> bool:
+    """A plan that opens with a thief's approach: only Invisibility casts (and Scouts) before the first Steal, and a Steal
+    there is."""
+
+    for tactic in tactics:
+        if tactic.maneuver is Maneuver.STEAL:
+            return True
+        if tactic.maneuver is Maneuver.SCOUT:
+            continue
+        if tactic.maneuver is Maneuver.CAST and tactic.sub_object == Spell.INVISIBILITY.value:
+            continue
+        return False
+    return False
+
+
 def _resolve_search_encounter(
     state: GameState,
     leader_id: int,
@@ -2318,12 +2355,16 @@ def _resolve_search_encounter(
     stolen_token = _TREASURES_STOLEN.set(stolen)
     steals: list[tuple[str, CombatRange | None]] = []
     steal_token = _STEAL_LOG.set(steals)
+    steal_notes: list[str] = []
+    steal_notes_token = _STEAL_NOTES.set(steal_notes)
     try:
         result = _resolve_search_encounter_body(state, leader_id, request, rng, gold_log, quest_log)
     finally:
         _TREASURES_TAKEN.reset(token)
         _TREASURES_STOLEN.reset(stolen_token)
         _STEAL_LOG.reset(steal_token)
+        _STEAL_NOTES.reset(steal_notes_token)
+    result.steal_notes = tuple(steal_notes)
     result.gold_found = sum(gold_log)
     result.treasures_taken = tuple(taken)
     result.stolen_treasures = tuple(stolen)
@@ -3969,6 +4010,11 @@ def _resolve_search_encounter_body(
 
     combat_attempted = False
     theft_succeeded = False
+    # A thief creeping up on a guardian (a plan of Invisibility casts, then a Steal) has not been noticed yet: the guardian
+    # does not close in, cast or fight until it has caught him -- a failed Steal the thief did not evade. While he is
+    # still unnoticed (the Steal worked or went unseen) his Flee is automatic (user rule 2026-12-08, [5.5]).
+    monster_unaware = _is_stealth_plan(request.tactics)
+    steal_notes: list[str] = _STEAL_NOTES.get() if _STEAL_NOTES.get() is not None else []
     flee_failures: list[int] = []  # a Flee that did not work (one entry each), for the report
     stunned_opponent_rounds = 0  # rounds a stunning spell cost the guardian that the plan has not spent on swings
     fire_arrow_resolved = False
@@ -4416,18 +4462,37 @@ def _resolve_search_encounter_body(
         stays scoped to a real combat win, unchanged.
         """
 
-        nonlocal combat_attempted, theft_succeeded
+        nonlocal combat_attempted, theft_succeeded, monster_unaware
         level = effective_skill_level(state, leader, Ability.THIEF)
         has_thief_mastery = bool(leader.advanced_abilities & STEAL_THIEF_MASTERY_ABILITIES)
         has_enhanced_invisibility = AdvancedAbility.ENHANCED_INVISIBILITY in leader.advanced_abilities
-        if resolve_steal_attempt(
+        steal_chance = steal_success_chance(
             level,
-            rng,
             has_thief_mastery=has_thief_mastery,
             is_invisible=leader_combatant.is_invisible,
             has_enhanced_invisibility=has_enhanced_invisibility,
             target_leads_army_or_is_king=False,
-        ):
+        )
+        terms = [f"15 base + {min(4, level)} Thief level(s) x 15"]
+        if has_thief_mastery:
+            terms.append("15 thief mastery")
+        if leader_combatant.is_invisible:
+            terms.append(f"{15 * (1 + int(has_enhanced_invisibility))} invisible")
+        steal_dice = _DrawRecorder(rng)
+        steal_worked = resolve_steal_attempt(
+            level,
+            steal_dice,
+            has_thief_mastery=has_thief_mastery,
+            is_invisible=leader_combatant.is_invisible,
+            has_enhanced_invisibility=has_enhanced_invisibility,
+            target_leads_army_or_is_king=False,
+        )
+        steal_notes.append(
+            f"Steal: chance {steal_chance:.0%} ({' + '.join(terms)}), "
+            + (f"rolled {steal_dice.last:.0%}, " if steal_dice.last is not None else "")
+            + ("succeeded" if steal_worked else "failed")
+        )
+        if steal_worked:
             intelligence_ordinal = MONSTER_INTELLIGENCE_ORDINAL[MONSTER_RUNTIME_PROFILE[feature.guardian_monster].intelligence]
             item_transferred = resolve_steal_monster_item_transfer(intelligence_ordinal, 0, rng)
             # Phase 442 / Phase 731: one of the real compiled formula's
@@ -4464,9 +4529,16 @@ def _resolve_search_encounter_body(
                 paid_kingdom.treasury += gold
                 gold_log.append(gold)
             return None  # gold taken, but the feature itself isn't looted -- plan continues
-        if resolve_steal_evasion(level, rng):
+        evasion_dice = _DrawRecorder(rng)
+        evaded = resolve_steal_evasion(level, evasion_dice)
+        steal_notes.append(
+            f"evading notice after the failure: chance {steal_evasion_chance(level):.1%} (10 + 7.5 x {level} Thief level(s)), "
+            + (f"rolled {evasion_dice.last:.0%}, " if evasion_dice.last is not None else "")
+            + ("not noticed" if evaded else "noticed")
+        )
+        if evaded:
             _log_steal("evaded", None)
-            return None  # failed, but not caught -- plan continues
+            return None  # failed, but not caught -- plan continues, the guardian still unaware
         # Caught. Spell range has no resolvable outcome (no spell-effect
         # system exists anywhere in this project) -- a documented
         # no-effect, not a silent substitution for one of the other two
@@ -4474,6 +4546,8 @@ def _resolve_search_encounter_body(
         # convention `_resolve_cast_tactic()`'s own AUGUR_COMBAT branch
         # already uses above.
         combat_range = rng.choice((CombatRange.SPELL_RANGE, CombatRange.BOW_RANGE, CombatRange.MELEE_RANGE))
+        monster_unaware = False  # it has caught him: from here the fight is on, at this range
+        steal_notes.append(f"caught: the fight starts at {combat_range.name.replace('_', ' ').lower()}")
         _log_steal("caught", combat_range)
         # The rest of the plan carries on in the fight that began ([11.3] "CA-IN,ST,FL,ME: Cast Invisibility and attempt
         # to Steal; if caught, attempt flight, and Melee if necessary"): the tactics that follow (a Flee, a Melee ...)
@@ -5080,12 +5154,19 @@ def _resolve_search_encounter_body(
         leader_tactic_cursor = tactic_index + 1
         round_number += 1
         _mark("round")
+        if monster_unaware and (
+            tactic.maneuver in (Maneuver.MELEE, Maneuver.SHOOT)
+            or (tactic.maneuver is Maneuver.CAST and tactic.sub_object != Spell.INVISIBILITY.value)
+        ):
+            monster_unaware = False  # an attack gives the thief away
         if tactic.maneuver is Maneuver.FLEE:
             flee_chance = effective_flee_chance(
                 FLEE_CHANCE[stats.speed], temper=leader.temper, is_invisible=leader_combatant.is_invisible,
                 has_melee_evasion=AdvancedAbility.MELEE_EVASION in leader.advanced_abilities,
                 has_air_elemental_familiar=_has_air_elemental_familiar(state, leader_id),
             )
+            if monster_unaware:
+                return _flee_outcome()  # nobody noticed him: he just walks away
             if stunned_opponent_rounds > 0 or rng.random() < flee_chance:
                 return _flee_outcome()  # a stunned guardian cannot stop him: the Flee works automatically
             flee_failures.append(len(round_markers))
@@ -5095,7 +5176,7 @@ def _resolve_search_encounter_body(
             # While the leader stays put and casts, the guardian spends its round closing in (spell range -> bow range ->
             # melee zone); who moves first is a matter of initiative (talent of the spell against the guardian's Melee or
             # Archery), which also decides whether the cast already happens in the melee zone.
-            closing_goal = _monster_closing_goal()
+            closing_goal = None if monster_unaware else _monster_closing_goal()  # an unaware guardian stays put
             moves_first = False
             if closing_goal is not None:
                 moves_first = _monster_acts_first(tactic, closing_goal)
@@ -5110,7 +5191,7 @@ def _resolve_search_encounter_body(
                     return outcome
                 continue
             # Both cast this round: the one with the higher talent in his magic goes first.
-            guardian_cast = _peek_monster_action() if closing_goal is None else None
+            guardian_cast = _peek_monster_action() if closing_goal is None and not monster_unaware else None
             if guardian_cast is not None and guardian_cast.maneuver is not Maneuver.CAST:
                 guardian_cast = None  # a wounded retreat only comes up in the fight itself
             guardian_cast_first = guardian_cast is not None and _monster_casts_first(tactic, guardian_cast)

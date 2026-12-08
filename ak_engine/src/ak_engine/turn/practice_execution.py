@@ -348,7 +348,7 @@ from ak_engine.models.kingdom import SkillTable
 from ak_engine.models.office import Office
 from ak_engine.models.map import HexCoord, Terrain
 from ak_engine.turn.combat import Quality
-from ak_engine.turn.experience_ledger import note_practice_result
+from ak_engine.turn.experience_ledger import note_check, note_experience, note_practice_result
 from ak_engine.turn.exploration import SOCIETY_MAPS_PRACTICE_COUNT_RANGE, receive_society_maps
 from ak_engine.turn.tax_base import province_tax_yield
 from ak_engine.worldgen.archery_ability_level_schedule import build_archery_ability_level_schedule
@@ -553,14 +553,22 @@ def roll_practice_aptitude_gate(
 
     target_level = current_skill + 1
     levels_beyond_aptitude = max(0, target_level - (aptitude + aptitude_bonus))
-    return rng.random() < 1.0 / (2**levels_beyond_aptitude)
+    chance = 1.0 / (2**levels_beyond_aptitude)
+    roll = rng.random()
+    passed = roll < chance
+    note_check(f"aptitude gate for level {target_level} (aptitude {aptitude + aptitude_bonus}): {chance:.1%} rolled {roll:.0%}, {'passed' if passed else 'failed'}")
+    return passed
 
 
 def _maybe_raise_aptitude(current_skill: int, aptitude: int, rng: random.Random) -> bool:
     if aptitude >= MAX_SKILL_LEVEL:
+        note_check(f"aptitude already at the maximum ({aptitude}), no attempt")
         return False
     chance = APT_RISE_CHANCE[min(current_skill, len(APT_RISE_CHANCE) - 1)]
-    return rng.random() < chance
+    roll = rng.random()
+    raised = roll < chance
+    note_check(f"aptitude raise attempt: {chance:.0%} rolled {roll:.0%}, {'raised to ' + str(aptitude + 1) if raised else 'not raised'}")
+    return raised
 
 
 def _resolve_practice_attempt(
@@ -632,7 +640,9 @@ def _resolve_practice_attempt(
         return PracticeOutcome(skill_rose=False, aptitude_rose=False, new_skill=current_skill, new_aptitude=aptitude)
 
     levels_beyond_aptitude = max(0, (current_skill + 1) - aptitude)
-    if levels_beyond_aptitude > 0 and _maybe_raise_aptitude(current_skill, aptitude, rng):
+    if levels_beyond_aptitude == 0:
+        note_check("no aptitude raise attempt: the next level is still within his aptitude")
+    elif _maybe_raise_aptitude(current_skill, aptitude, rng):
         return PracticeOutcome(
             skill_rose=False, aptitude_rose=True, new_skill=current_skill, new_aptitude=aptitude + 1
         )
@@ -949,6 +959,19 @@ def grant_advanced_ability_for_level(
     return granted
 
 
+def grant_advanced_abilities_for_skills(state: GameState, leader: LeaderState) -> None:
+    """Every Advanced Ability the leader's skills already hold: the ``spabord`` slot of each level from 5 up to the skill
+    he has (a character who arrives with a high skill -- a Valhalla visitor -- has the abilities of the levels he
+    reached, as if he had risen through them)."""
+
+    if leader.skills is None:
+        return
+    for ability in Ability:
+        level = leader.skills.pair_for_ability(ability)[0]
+        for slot in range(5, level + 1):
+            grant_advanced_ability_for_level(state, leader, ability, slot)
+
+
 def _maybe_receive_society_maps(
     state: GameState, leader: LeaderState, ability: Ability, rng: random.Random
 ) -> tuple[HexCoord, ...]:
@@ -1231,7 +1254,9 @@ def _roll_sage_device_discovery(
     from ak_engine.turn.discovery_effects import effective_skill_level
 
     sage_level = max(current_skill, effective_skill_level(state, leader, Ability.SAGE))
-    device_discovered = rng.random() < sage_level * SAGE_DEVICE_DISCOVERY_CHANCE_PER_LEVEL + university_bonus
+    discovery_chance = sage_level * SAGE_DEVICE_DISCOVERY_CHANCE_PER_LEVEL + university_bonus
+    discovery_roll = rng.random()
+    device_discovered = discovery_roll < discovery_chance
     discovery_granted: Discovery | None = None
     if device_discovered and leader.kingdom_id is not None:
         kingdom = state.kingdoms.get(leader.kingdom_id)
@@ -1246,6 +1271,17 @@ def _roll_sage_device_discovery(
                     leader.merit_tally.discoveries_found_first += 1
                 else:
                     leader.merit_tally.discoveries_found_not_first += 1
+    parts = [f"{sage_level} level(s) x {SAGE_DEVICE_DISCOVERY_CHANCE_PER_LEVEL:.0%}"]
+    if university_bonus:
+        parts.append(f"{university_bonus:.0%} at his university")
+    outcome = "no invention" if not device_discovered else (
+        f"invented the {discovery_granted.name.replace('_', ' ').title()}" if discovery_granted is not None
+        else "found a device but nothing left to discover"
+    )
+    note_experience(
+        leader, Ability.SAGE, "discovery roll", None,
+        f"chance {discovery_chance:.0%} ({' + '.join(parts)}) rolled {discovery_roll:.0%}: {outcome}",
+    )
     return device_discovered, discovery_granted
 
 

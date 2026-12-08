@@ -104,7 +104,7 @@ from dataclasses import dataclass
 
 from ak_engine.models.enums import Ability
 from ak_engine.models.game_state import LeaderState
-from ak_engine.turn.experience_ledger import note_experience
+from ak_engine.turn.experience_ledger import note_check, note_experience
 from ak_engine.turn.practice_execution import (
     MAX_SKILL_LEVEL,
     _get_or_create_skills,
@@ -236,10 +236,15 @@ def _add_experience(leader: LeaderState, ability: Ability, base_points: int, rng
             new_credit=leader.experience_credit,
         )
 
-    gain = round(base_points * (1 + rng.random() - rng.random()))
+    first_draw = rng.random()
+    second_draw = rng.random()
+    factor = 1 + first_draw - second_draw
+    gain = round(base_points * factor)
+    note_check(f"gain round({base_points} x {factor:.2f}) = {gain}")
     new_credit = leader.experience_credit + gain
 
     if new_credit < EXPERIENCE_CREDIT_RISE_THRESHOLD:
+        note_check(f"credit {leader.experience_credit} + {gain} = {new_credit}, under 100: no level or aptitude check")
         leader.experience_credit = new_credit
         return ExperienceOutcome(
             skill_rose=False, aptitude_rose=False, new_skill=current_skill, new_aptitude=aptitude,

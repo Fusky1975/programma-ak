@@ -76,6 +76,22 @@ def test_finalize_spawns_a_leader_with_the_fixed_visitor_id():
     assert visitor.name == VALHALLA_ROSTER[Alignment.GOOD][-1].name
 
 
+def test_a_visitor_of_high_skills_holds_the_advanced_abilities_of_the_levels_he_reached():
+    # user report 2026-12-08: Dietrich (Tactical 6, March 9) had no Special Abilities listed in CHARACTERS
+    from ak_engine.models.enums import Ability
+
+    state = _state_with_winner()
+    state.turn_number = 1
+
+    visitor = finalize_gate_angel_visit(state, ScriptedRandom([]))
+
+    assert visitor is not None and visitor.skills is not None
+    levels = {ability: visitor.skills.pair_for_ability(ability)[0] for ability in Ability}
+    reached = [ability for ability, level in levels.items() if level >= 5]
+    assert reached  # the roster's final GOOD record is a high-skilled hero
+    assert len(visitor.advanced_abilities) > 0
+
+
 def test_finalize_spawns_the_visitor_beside_the_king():
     state = _state_with_winner(king_location=KING_LOCATION)
     rng = ScriptedRandom([], choice_indices=[0])

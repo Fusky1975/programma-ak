@@ -312,6 +312,24 @@ def test_compose_letter_report_in_pascal_layout_reports_wanderers_before_the_fin
     assert "CHARACTERS   " in report
 
 
+def test_a_break_treat_is_the_first_news_of_the_action_report():
+    from ak_engine.parser.gw_world import DiplomaticRelation
+
+    state, _ = _state_with_hero("Guerin", 18)
+    state.leaders[18].is_king = True
+    state.add_kingdom(KingdomState(2, "Borgia", Race.HUMAN, Alignment.EVIL, HexCoord(1, 0)))
+    state.add_leader(LeaderState(20, 2, "Borin", HexCoord(1, 0), is_king=True))
+    state.diplomacy_relation_change_notices = [(1, 2, DiplomaticRelation.ALLIED, DiplomaticRelation.NEUTRAL)]
+    state.diplomacy_notice_issuers = {frozenset({1, 2}): frozenset({2})}
+
+    report = compose_letter_report([], state, 1, _random.Random(1), pascal_layout=True)
+
+    action = report.index("ACTION REPORT    ")
+    news = next(i for i, line in enumerate(report) if "Borin" in line and i > action)
+    thus = next(i for i, line in enumerate(report) if "Thus endeth" in line)
+    assert news < thus  # before the King's own story is closed, not after it
+
+
 # ---- stage 3 -------------------------------------------------------------
 
 from ak_engine.models.feature import Feature, FeatureType
