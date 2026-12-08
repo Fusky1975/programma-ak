@@ -3850,6 +3850,18 @@ def apply_temper_melee_setup(a: "Combatant", b: "Combatant", rng: random.Random)
             opponent.offensive_hit_multiplier -= CAUTIOUS_DODGE_HIT_CHANCE_REDUCTION
 
 
+def monsters_alive_in_world(state: "GameState") -> frozenset[Monster]:
+    """The monster species that still have a guardian alive in a place of the world (a place not yet sacked): the
+    project's reading of AK.OVR's per-species world state (``DS:0x9BD0 + species``), which is 0 for a species slain or
+    never placed. Gate Demon passes over a demon whose state is 0 (``roll_gate_demon_type()``)."""
+
+    return frozenset(
+        feature.guardian_monster
+        for feature in state.features.values()
+        if feature.guardian_monster is not None and not feature.looted
+    )
+
+
 def melee_blow_damage_bounds(attacker: "Combatant", defender: "Combatant") -> tuple[float, float]:
     """The average and the maximum damage one landed Melee blow of ``attacker`` would do to ``defender``
     right now: the species/character die, the Melee-level difference bonus, the flat bonuses and reductions

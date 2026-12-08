@@ -351,6 +351,7 @@ from ak_engine.turn.encounter import (
     control_undead_anti_holy_resist_chance,
     initiative_tiebreak,
     melee_swing_terms,
+    monsters_alive_in_world,
     melee_mastery_damage_bonus,
     combine_melee_hit_multipliers,
     melee_mastery_offensive_hit_multiplier,
@@ -1774,7 +1775,7 @@ def _resolve_personal_combat_cast_inner(
         if opponent_eligible_for_refusal and resolve_gate_demon_refusal(rng):
             COMBAT_CAST_DETAIL.set("refused")
             return None  # the gate opened, but the demon refused to fight
-        demon_species = roll_gate_demon_type(rng, target_monster)
+        demon_species = roll_gate_demon_type(rng, target_monster, monsters_alive_in_world(state))
         demon_stats = MONSTER_COMBAT_STATS.get(demon_species)
         if demon_stats is None:
             return None

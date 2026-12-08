@@ -326,6 +326,23 @@ def test_roll_gate_demon_type_never_summons_the_opponents_own_species():
     assert roll_gate_demon_type(ScriptedRandom([0.0]), Monster.ARCHER) is Monster.BAL_DEMON
 
 
+def test_roll_gate_demon_type_passes_over_a_demon_that_is_not_alive_in_the_world():
+    # AK.OVR 0xDD62: a species whose state in the world is 0 is drawn again; only the living demons are candidates.
+    alive = {Monster.SUCCUBUS, Monster.IMP}
+    assert roll_gate_demon_type(ScriptedRandom([0.0]), None, alive) is Monster.SUCCUBUS
+    assert roll_gate_demon_type(ScriptedRandom([0.999999]), None, alive) is Monster.IMP
+    # the opponent's own species is still never summoned: the other living demon is the only one left
+    assert roll_gate_demon_type(ScriptedRandom([0.0]), Monster.SUCCUBUS, alive) is Monster.IMP
+
+
+def test_roll_gate_demon_type_falls_back_to_every_eligible_demon_when_none_is_alive():
+    # the original gives up the world-state check after 300 draws
+    assert roll_gate_demon_type(ScriptedRandom([0.0]), None, set()) is Monster.BAL_DEMON
+    assert roll_gate_demon_type(ScriptedRandom([0.0]), Monster.SUCCUBUS, {Monster.SUCCUBUS}) is Monster.BAL_DEMON
+    # a world that is not known filters nothing
+    assert roll_gate_demon_type(ScriptedRandom([0.0]), None, None) is Monster.BAL_DEMON
+
+
 def test_roll_gate_demon_type_consumes_exactly_one_roll():
     rng = ScriptedRandom([0.5])  # a second .random() call would raise IndexError
     roll_gate_demon_type(rng)
