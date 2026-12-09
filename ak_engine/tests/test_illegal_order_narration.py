@@ -157,3 +157,22 @@ def test_no_order_of_a_real_turn_stays_mute(turn):
         if not [line for line in lines if line.strip()]:
             mute.append((entry.leader_id, entry.phase_label, entry.action, type(entry.result).__name__))
     assert mute == []
+
+
+# Notices that the turn writes into the game state for a report to tell: if a new one is added and no report code reads
+# it, it would stay mute. ``spy_force_reports`` is internal bookkeeping (who already spied where), not something to tell.
+_NOT_FOR_THE_REPORT = {"spy_force_reports"}
+
+
+def test_every_notice_the_turn_records_is_read_by_some_report():
+    import dataclasses
+
+    src = Path(__file__).resolve().parents[1] / "src" / "ak_engine"
+    sources = "\n".join(path.read_text() for folder in ("report", "webapp") for path in (src / folder).rglob("*.py"))
+    keys = ("notice", "note", "event", "lines", "report", "log", "message", "blocks", "news")
+    unread = [
+        field.name
+        for field in dataclasses.fields(GameState)
+        if any(key in field.name for key in keys) and field.name not in _NOT_FOR_THE_REPORT and field.name not in sources
+    ]
+    assert unread == []

@@ -38472,3 +38472,15 @@ supply of any of these doesn't have to be re-derived from scratch:
   Trail di chi guida un'armata. Restano mute per scelta: Wait/No Action, un Pursue/Trail che non raggiunge il bersaglio (nessun testo
   originale noto), un ordine con un numero che non indica nessuno (nessun record), la mossa che "smette di inseguire" una provincia
   lontana (nessun record sicuro) e le Search senza tattica di mischia o tiro (limite del motore, non un rifiuto del gioco).
+
+- **Secondo controllo delle azioni mute (2026-12-09)**. Passate in rassegna le aree rimaste: tutti i `Spell` (nessun incantesimo è muto:
+  i soli silenziosi sono quelli di combattimento, detti nella battaglia, e ILLUS_TERRAIN/HIDE_FEATURE che dipendono dal mondo), i poteri
+  dei luoghi (Scout/Feature -> Power: i casi senza testo — UP_APT al limite, mappe riuscite, Recharge fallita, richieste d'oracolo
+  senza bersaglio — non hanno un id in `POWMSG.X2`, quindi restano muti come nel gioco originale), gli errori di dispatch (con ordini
+  veri ed ordini deformati: restano muti solo gli ordini di un personaggio morto prima nello stesso turno, p.es. Guerin al turno 2, e
+  i numeri di provincia inesistenti), Practice (non ha rifiuti: riesce sempre), ASPY (la seconda spiata nella stessa provincia già
+  dice che il rapporto militare è fatto una volta per turno), la diplomazia (ogni Treat lascia una nota "accepted/refused/already
+  allied"; un Break Treat contro un Nemico non cambia nulla e non ha testo noto) e Valhalla. Nessun nuovo buco trovato. Aggiunto un
+  controllo statico (`test_every_notice_the_turn_records_is_read_by_some_report`): ogni campo `notice/note/event/lines/report/log/
+  message/blocks/news` di `GameState` deve essere letto da qualche codice di report o webapp, così un nuovo avviso scritto dal turno
+  senza che nessuno lo racconti fa fallire il test (l'unica eccezione è `spy_force_reports`, contabilità interna).
