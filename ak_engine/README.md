@@ -38491,3 +38491,9 @@ supply of any of these doesn't have to be re-derived from scratch:
   da morto. Ora `turn_report._cast_of_a_dead_leader` lo salta, sia nel racconto normale sia nel riepilogo; gli altri ordini di un morto
   erano già taciuti (errore "leader non trovato"). Il controllo sui turni reali lo conta tra i silenzi voluti. Nessun testo originale
   noto per questo caso, quindi la scelta (non raccontare nulla) è del progetto, in linea con i report veri dove un morto non parla più.
+
+- **"Thus did me die" (2026-12-09)**. Nella lettera in prima persona di un personaggio morto in duello compariva "Thus did me die". Il
+  report vero (`SE3__T8.K1`, Gladstone) scrive "Thus did I die, a brave end by any standard.". La conversione `_to_first_person` tramuta il
+  nome in "I" solo dopo certi attacchi di frase (punto, virgola, "and", "but", "if"…); dopo "did"/"does" cadeva nel caso generale "me".
+  Aggiunti "did " e "does " ai casi soggetto: nei testi veri "did <nome>" è sempre soggetto dell'inversione ("Thus did Lexington finally
+  die"; controllate tutte le occorrenze nei report veri e nei fixture).

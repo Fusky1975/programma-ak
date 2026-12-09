@@ -140,3 +140,18 @@ def test_the_text_the_original_got_wrong_is_corrected():
 
     assert "an strong" not in MONSTER_DESCRIPTION[Monster.MINOTAUR]
     assert TREASURE_NAME[Treasure.QUEST_GODS_FULFILL] == "The Fulfilled Gods Quest"
+
+
+def test_the_writer_who_dies_says_thus_did_i_die_in_his_own_letter():
+    # Real letter (SE3__T8.K1, Gladstone): "Thus did I die, a brave end by any standard." -- the name after "did" is the
+    # subject of the inversion, so it becomes "I", not "me".
+    from ak_engine.report.turn_report import _to_first_person
+
+    assert _to_first_person("Thus did Guerin die, a defiant death by any standard.", "Guerin") == (
+        "Thus did I die, a defiant death by any standard."
+    )
+    assert _to_first_person("Thus did Guerin finally die, a brave end by any standard.", "Guerin").startswith(
+        "Thus did I finally die"
+    )
+    # as an object he is still "me"
+    assert _to_first_person("Isis swang at Guerin and missed.", "Guerin") == "Isis swang at me and missed."

@@ -21981,7 +21981,7 @@ def _to_first_person(sentence: str, name: str, units: Iterable[str] = ()) -> str
         sentence,
     )
     sentence = re.sub(
-        rf"(^|[.!?]  |, |; | and | but | or | while | as | when | if | that | then | because | after | before | for | so ){standalone}(?= (?!(?:{_FIRST_PERSON_OBJECT_WORDS})\b)[a-z])",
+        rf"(^|[.!?]  |, |; | and | but | or | while | as | when | if | that | then | because | after | before | for | so | did | does ){standalone}(?= (?!(?:{_FIRST_PERSON_OBJECT_WORDS})\b)[a-z])",
         lambda m: m.group(1) + "I",
         sentence,
     )
