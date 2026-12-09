@@ -315,6 +315,7 @@ from ak_engine.turn.plague_spread import resolve_plague_spread
 from ak_engine.turn.missed_deadline import build_missed_deadline_plan
 from ak_engine.turn.move_execution import (
     MoveExecutionResult,
+    MovementExhaustedError,
     TransportIllegalMoveError,
     _unclaimed_flat_movement_bonus,
     apply_pending_mercenary_follows,
@@ -3079,7 +3080,7 @@ def _dispatch_multi_attacker_lmove(
                 < 1
                 for army in armies
             ):
-                raise ValueError("an army with no movement points left this gameturn can't move")
+                raise MovementExhaustedError(origin_coord=origin, destination_coord=target)
             # Phase 737: this function has its own separate movement
             # logic (never calls execute_move()), so it needs its own
             # copy of the same real transport-legality gate -- see

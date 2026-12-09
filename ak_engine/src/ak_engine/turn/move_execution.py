@@ -1218,6 +1218,18 @@ TransportIllegalMoveReason = Literal[
 ]
 
 
+class MovementExhaustedError(ValueError):
+    """Raised when an army ordered to move has no movement points left this gameturn: told in the report as ILLMOVE.X's choice 3,
+    "< was ordered to move from X to @, further than his army could move." (the real game 3 report SE3__T9: "Belladonna to
+    Plumwood, further than his army could move"). A ``ValueError`` subclass with the same message, so the callers that catch the
+    bare ``ValueError`` still do; it carries both provinces because ``PhaseDispatchResult`` keeps no target of a failed order."""
+
+    def __init__(self, *, origin_coord: HexCoord, destination_coord: HexCoord) -> None:
+        super().__init__("an army with no movement points left this gameturn can't move")
+        self.origin_coord = origin_coord
+        self.destination_coord = destination_coord
+
+
 class TransportIllegalMoveError(ValueError):
     """Raised by `execute_move()` and `turn/turn_processor.py _dispatch_
     multi_attacker_lmove()` when `find_transport_illegality()` refuses a
@@ -1852,7 +1864,7 @@ def execute_move(
         # movement_points here used to reject the whole move before
         # either bonus ever got a chance to apply.
         if any(army.movement_points + _unclaimed_flat_movement_bonus(army, march_skill_level, naval_skill_level) < 1 for army in armies):
-            raise ValueError("an army with no movement points left this gameturn can't move")
+            raise MovementExhaustedError(origin_coord=current, destination_coord=target)
     else:
         current = state.leaders[leader_id].location
 
