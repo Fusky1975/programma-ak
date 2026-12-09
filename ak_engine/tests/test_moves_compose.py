@@ -1549,6 +1549,21 @@ def test_recruit_type_options_labels_garrison_native_even_without_a_listed_slot(
     assert "non-native" not in values[garrison_value]
 
 
+def test_dinosaurs_are_offered_only_to_a_character_with_the_druidic_ability_and_cost_double():
+    # User report (2026-12-09): an Elven King saw "Dinosaurs (native, 3 gold)" without the ability; they cost 6.
+    from ak_engine.models.advanced_ability import AdvancedAbility
+
+    state = _state()
+    state.provinces[HOME].race = Race.ELVEN
+    dinosaurs = str(_ORDINAL_BY_ARMY_TYPE[ArmyType.DINOSAURS])
+    assert dinosaurs not in dict(recruit_type_options(state, KING_ID))
+
+    state.leaders[KING_ID].advanced_abilities.add(AdvancedAbility.DRUIDIC_DINOSAURS)
+    label = dict(recruit_type_options(state, KING_ID))[dinosaurs]
+    assert "6 gold" in label
+    assert "needs an existing unit" not in label
+
+
 def test_recruit_type_options_excludes_race_incompatible_types():
     state = _state()  # HOME is a Human province
     options = recruit_type_options(state, KING_ID)

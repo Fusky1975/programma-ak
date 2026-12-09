@@ -1111,8 +1111,9 @@ def test_dinosaur_recruit_allowed_when_either_slot_is_elephants_lt_cavalry_or_hv
     assert result_second_slot.elven_slot_required == []
 
 
-def test_dinosaur_recruit_via_real_slot_data_is_not_charged_double():
-    # Phase 1054 bug fix: Dinosaurs' own complete cost is "Speed: 3; Pay:
+def test_dinosaur_recruit_via_real_slot_data_costs_six_gold():
+    # 2026-12-09, user ruling from a real game: Dinosaurs cost 6 gold (the "Pay: 3" of the ability text is their upkeep).
+    # Older note (Phase 1054, superseded): Dinosaurs' own complete cost is "Speed: 3; Pay:
     # 3" per AdvancedAbility.DRUIDIC_DINOSAURS's own real description --
     # no native/non-native doubling is mentioned anywhere in that sourced
     # text. Previously, since DINOSAURS can never itself be one of a
@@ -1126,8 +1127,8 @@ def test_dinosaur_recruit_via_real_slot_data_is_not_charged_double():
     result = execute_recruit(state, kingdom_id=1, leader_id=LEADER_ID, request=request)
 
     assert len(result.recruited) == 1
-    assert result.recruited[0].gold_paid == 3
-    assert result.total_gold_spent == 3
+    assert result.recruited[0].gold_paid == 6
+    assert result.total_gold_spent == 6
 
 
 def test_dinosaur_recruit_slot_gate_is_skipped_when_province_has_no_real_slot_data():

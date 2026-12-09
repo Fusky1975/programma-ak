@@ -11964,14 +11964,16 @@ def test_describe_diplomacy_report_treasurer_held_by_a_hero_not_the_king_shows_n
     # it (a real, rulebook-sanctioned possibility) must not grant the
     # King this intelligence. `treasurer_merit_points()` is purely
     # kingdom-based (same value for the King and any Hero of that
-    # kingdom), so Aldric and this Hero tie on points -- the Phase 475
-    # stickiness tie-break, forced here via `state.office_holders`,
-    # deterministically picks the Hero over the King.
+    # kingdom), so Aldric and this Hero tie on points -- and the lower
+    # character number (the Hero's) picks the Hero over the King.
     state = _bordering_diplomacy_state()
     state.kingdoms[1].treasury = 999  # Testland's own treasury wins the Treasurer contest outright
+    # The Hero has the lower character number than the King: for a great office a tie goes to treasury, tax base and then the
+    # lower number (the sitting holder keeps it only for the advanced titles).
+    del state.leaders[1]
+    state.add_leader(LeaderState(3, 1, "Aldric", HexCoord(0, 0), is_king=True))
     hero = LeaderState(2, 1, "Wandering Hero", HexCoord(0, 0))
     state.add_leader(hero)
-    state.office_holders[Office.TREASURER] = hero.leader_id
 
     lines = describe_diplomacy_report(state, 1)
 

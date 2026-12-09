@@ -473,6 +473,15 @@ def leader_office_merit_points(office: Office, state: GameState, leader: LeaderS
     return _leader_merit_points(office, state, leader)
 
 
+def _title_is_sticky(office: Office) -> bool:
+    """REPORTS.PAS ``Rank()``: the sitting holder keeps a tied title only for ``ofc >= Humanking`` (the race, alignment and
+    other "advanced" titles); the seven great offices (Emperor ... Mage) are settled by treasury, then tax base, then the lower
+    character number, whoever held them before. User report (2026-12-09, a real game): two Kings tied for Grand Marshal and the
+    one with the smaller treasury kept it -- the sitting-holder rule had been applied to every title."""
+
+    return office.value >= Office.HUMAN_KING.value
+
+
 def resolve_office_holder(
     state: GameState,
     office: Office,
@@ -561,7 +570,7 @@ def resolve_office_holder(
         points = _leader_merit_points(office, state, leader, tax_base_cache=tax_base_cache, rich_sea_cache=rich_sea_cache)
         if points < min_points:
             continue
-        stickiness = 1 if leader_id == previous_holder_id else 0
+        stickiness = 1 if leader_id == previous_holder_id and _title_is_sticky(office) else 0
         tiebreak = (stickiness, *merit_point_tiebreak_key(state, leader))
         if best is None or points > best.merit_points or (points == best.merit_points and tiebreak > best_tiebreak):
             best = OfficeHolder(leader_id, points)
@@ -755,10 +764,30 @@ def leader_office_rank(state: GameState, office: Office, leader_id: int) -> int:
         if office is Office.EMPEROR and leader.kingdom_id is not None
         else _leader_merit_points(office, state, leader)
     )
-    betters = sum(
-        1 for other_id, points in _ranking_candidates(state, office) if other_id != leader_id and points > own_points
-    )
+    candidates = _ranking_candidates(state, office)
+    betters = sum(1 for other_id, points in candidates if other_id != leader_id and points > own_points)
+    # ``IF bestofficer <> ldran THEN IF betters = 0 THEN betters:= 1``: a tie for the lead is shared in points (and in the
+    # "Riv%"), but only the one who wins the tie-break is first; the other one is second (user report, 2026-12-09).
+    if betters == 0 and own_points > 0 and _best_leader_of_ranking(state, office, candidates) != leader_id:
+        betters = 1
     return betters + 1
+
+
+def _best_leader_of_ranking(state: GameState, office: Office, candidates: list[tuple[int, int | float]]) -> int | None:
+    """``Rank()``'s ``bestofficer``: the candidate with the most points (above zero), a tie settled by the sitting holder (for
+    the advanced titles only), the larger treasury, the larger tax base, the lower character number."""
+
+    previous_holder_id = state.office_holders.get(office)
+    best_id: int | None = None
+    best_key: tuple | None = None
+    for candidate_id, points in candidates:
+        if points <= 0:
+            continue
+        sticky = 1 if candidate_id == previous_holder_id and _title_is_sticky(office) else 0
+        key = (points, sticky, *merit_point_tiebreak_key(state, state.leaders[candidate_id]))
+        if best_key is None or key > best_key:
+            best_id, best_key = candidate_id, key
+    return best_id
 
 
 def office_rival_best_points(state: GameState, office: Office, kingdom_id: int) -> int | float:
@@ -792,7 +821,7 @@ def _best_of_kingdom(
         leader = state.leaders[leader_id]
         if leader.kingdom_id != kingdom_id:
             continue
-        key = (points, 1 if leader_id == previous_holder_id else 0, *merit_point_tiebreak_key(state, leader))
+        key = (points, 1 if leader_id == previous_holder_id and _title_is_sticky(office) else 0, *merit_point_tiebreak_key(state, leader))
         if best_key is None or key > best_key:
             best = OfficeHolder(leader_id, points)
             best_key = key
@@ -946,7 +975,7 @@ def resolve_army_office_holder(state: GameState, office: Office) -> ArmyOfficeHo
         if score < min_points:
             continue
         army = state.armies[army_id]
-        stickiness = 1 if army_id == previous_holder_id else 0
+        stickiness = 1 if army_id == previous_holder_id and _title_is_sticky(office) else 0
         tiebreak = (stickiness, *_army_office_tiebreak_key(state, army))
         if best is None or score > best.merit_points or (score == best.merit_points and tiebreak > best_tiebreak):
             best = ArmyOfficeHolder(army_id, score)
@@ -980,6 +1009,20 @@ def army_office_rank(state: GameState, office: Office, army_id: int) -> int:
     if own_points is None:
         raise ValueError(f"army {army_id} is not itself a real candidate for {office}")
     betters = sum(1 for other_id, points in candidates if other_id != army_id and points > own_points)
+    if betters == 0:
+        # the same ``bestofficer <> ldran`` rule as ``leader_office_rank()``: a tie for the lead leaves the loser second
+        previous_holder_id = state.army_office_holders.get(office)
+        best_id: int | None = None
+        best_key: tuple | None = None
+        for candidate_id, points in candidates:
+            if points <= 0:
+                continue
+            sticky = 1 if candidate_id == previous_holder_id and _title_is_sticky(office) else 0
+            key = (points, sticky, *_army_office_tiebreak_key(state, state.armies[candidate_id]))
+            if best_key is None or key > best_key:
+                best_id, best_key = candidate_id, key
+        if own_points > 0 and best_id != army_id:
+            betters = 1
     return betters + 1
 
 
@@ -1012,7 +1055,7 @@ def _best_army_of_kingdom(
         army = state.armies[army_id]
         if army.kingdom_id != kingdom_id:
             continue
-        key = (points, 1 if army_id == previous_holder_id else 0, *_army_office_tiebreak_key(state, army))
+        key = (points, 1 if army_id == previous_holder_id and _title_is_sticky(office) else 0, *_army_office_tiebreak_key(state, army))
         if best_key is None or key > best_key:
             best = ArmyOfficeHolder(army_id, points)
             best_key = key

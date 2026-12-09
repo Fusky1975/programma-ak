@@ -1155,6 +1155,7 @@ from __future__ import annotations
 from collections import ChainMap
 from dataclasses import dataclass
 
+from ak_engine.models.advanced_ability import AdvancedAbility
 from ak_engine.models.alignment import Alignment
 from ak_engine.models.army_type import ARMY_TABLE, ARMY_TYPE_BY_ORDINAL, ARMY_TYPE_NAME, NO_LEADER_SENTINEL, ArmyType
 from ak_engine.models.enums import ABILITY_NAME, SPELL_NAME, TACTICS_WITH_SUB_OBJECT, Ability, ActionCode, Maneuver, Spell
@@ -1865,6 +1866,10 @@ def recruit_type_options(state: GameState, leader_id: int) -> list[tuple[str, st
         army_type = ARMY_TYPE_BY_ORDINAL[ordinal]
         if army_type not in ARMY_TABLE:
             continue
+        # Dinosaurs are an Advanced Ability of the Druid ("Recruit Dinosaurs", Druid skill 5+): the dropdown shows them only
+        # to a character who has it, not to everyone in an Elven province (user report, 2026-12-09).
+        if army_type is ArmyType.DINOSAURS and AdvancedAbility.DRUIDIC_DINOSAURS not in leader.advanced_abilities:
+            continue
         mercenary_count = sum(
             1
             for army in state.mercenaries_at(leader.location)
@@ -1919,7 +1924,7 @@ def recruit_type_options(state: GameState, leader_id: int) -> list[tuple[str, st
         if army_type is ArmyType.GARRISON and province.race in HUMANOID_RACES:
             is_native = True
         elif army_type is ArmyType.DINOSAURS:
-            is_native = True
+            is_native = False  # priced doubled (6 gold), like the engine; see turn/recruit_execution.py
         elif province.recruit_type_1 is not None:
             is_native = army_type in (province.recruit_type_1, province.recruit_type_2)
         else:
@@ -1938,7 +1943,7 @@ def recruit_type_options(state: GameState, leader_id: int) -> list[tuple[str, st
             commander_already_has_type=True,
         ).gold_per_unit
         label = f"{ARMY_TYPE_NAME[army_type]} ({'native' if is_native else 'non-native'}, {cost} gold"
-        if not is_native:
+        if not is_native and army_type is not ArmyType.DINOSAURS:
             label += " -- needs an existing unit of this type"
         label += ")"
         already = province.recruited_this_turn.get(army_type, 0)

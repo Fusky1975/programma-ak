@@ -561,7 +561,10 @@ def execute_recruit(state: GameState, kingdom_id: int, leader_id: int, request: 
         if army_type is ArmyType.GARRISON and province.race in HUMANOID_RACES:
             is_native = True
         elif army_type is ArmyType.DINOSAURS:
-            is_native = True
+            # User ruling (2026-12-09, from a real game): Dinosaurs cost 6 gold, not 3. "Pay: 3" in the ability text is
+            # their upkeep; the levy is priced as a type that is never one of the province's own slots, i.e. doubled.
+            # The "needs an existing unit of the type" precondition is still waived below (``commander_already_has_type``).
+            is_native = False
         elif province.recruit_type_1 is not None:
             is_native = army_type in (province.recruit_type_1, province.recruit_type_2)
         else:
