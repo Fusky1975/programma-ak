@@ -1508,8 +1508,12 @@ class ElectionCompose:
 def election_compose_context(state: GameState, kingdom_id: int) -> ElectionCompose:
     from ak_engine.turn.emperor_election import election_call_blocker
 
-    vote_this_turn = state.election_pending_turn == state.turn_number
-    blocker = election_call_blocker(state, kingdom_id, state.turn_number)
+    # ``run_turn()`` advances ``state.turn_number`` before the election is evaluated, so the turn being composed is processed
+    # as ``turn_number + 1`` as far as the election goes: a call made in turn N schedules ``election_pending_turn = N + 2``
+    # (while composing turn N + 1 that is ``turn_number + 1``), and the ballots of turn N + 1's files are tallied then.
+    processing_turn = state.turn_number + 1
+    vote_this_turn = state.election_pending_turn == processing_turn
+    blocker = election_call_blocker(state, kingdom_id, processing_turn)
     candidates = []
     for other_id, other in sorted(state.kingdoms.items()):
         king = next((leader for leader in state.leaders.values() if leader.kingdom_id == other_id and leader.is_king), None)

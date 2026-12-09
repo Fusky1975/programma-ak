@@ -125,10 +125,16 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from ak_engine.models.game_state import GameState
-from ak_engine.turn.emperor_election import _kingdom_treasure_vote_points
+from ak_engine.models.office import OFFICE_VALUE, Office
+from ak_engine.turn.emperor_election import _kingdom_treasure_vote_points, alignment_victory_point_reduction_percent
 from ak_engine.turn.leader_queries import find_king_of_kingdom
 from ak_engine.turn.merit_points import legendary_item_victory_point_bonus_count
-from ak_engine.turn.office_holder import ALL_OFFICES, ARMY_RANKED_OFFICES, resolve_office_holder
+from ak_engine.turn.office_holder import (
+    ALL_OFFICES,
+    ARMY_RANKED_OFFICES,
+    resolve_army_office_holder,
+    resolve_office_holder,
+)
 from ak_engine.turn.tax_base import compute_tax_base
 from ak_engine.turn.victory_points import army_office_victory_points, office_victory_points
 
@@ -150,6 +156,43 @@ def kingdom_points(state: GameState, kingdom_id: int) -> float:
     office_points = sum(office_victory_points(state, office, kingdom_id) for office in ALL_OFFICES)
     office_points += sum(army_office_victory_points(state, office, kingdom_id) for office in ARMY_RANKED_OFFICES)
     return office_points + _kingdom_treasure_vote_points(state, kingdom_id)
+
+
+@dataclass(slots=True, frozen=True)
+class KingdomPointsBreakdown:
+    """How `kingdom_points()` came about, for the final report: every office the Kingdom won (with its full value and what
+    is left after the alignment reduction), the reduction itself, and the points of the legendary treasures held."""
+
+    offices: tuple[tuple[Office, float, float], ...]  # (office, full value, points after the reduction)
+    reduction_percent: int  # distance of this Kingdom's alignment from the Emperor's, in percent of the office points
+    treasure_points: float  # `trvic` items: never reduced
+    total: float
+
+
+def kingdom_points_breakdown(state: GameState, kingdom_id: int) -> KingdomPointsBreakdown:
+    """The terms of `kingdom_points()` one by one. The offices are those whose true winner belongs to `kingdom_id`
+    (`resolve_office_holder()`/`resolve_army_office_holder()`, the same winners `office_victory_points()` credits)."""
+
+    offices: list[tuple[Office, float, float]] = []
+    for office in ALL_OFFICES:
+        holder = resolve_office_holder(state, office)
+        if holder is not None and state.leaders[holder.leader_id].kingdom_id == kingdom_id:
+            offices.append((office, float(OFFICE_VALUE[office]), office_victory_points(state, office, kingdom_id)))
+    for office in ARMY_RANKED_OFFICES:
+        army_holder = resolve_army_office_holder(state, office)
+        if army_holder is not None and state.armies[army_holder.army_id].kingdom_id == kingdom_id:
+            offices.append((office, float(OFFICE_VALUE[office]), army_office_victory_points(state, office, kingdom_id)))
+    reduction = 0
+    if state.emperor_kingdom_id is not None:
+        reduction = alignment_victory_point_reduction_percent(
+            state.kingdoms[kingdom_id].alignment, state.kingdoms[state.emperor_kingdom_id].alignment
+        )
+    return KingdomPointsBreakdown(
+        offices=tuple(offices),
+        reduction_percent=reduction,
+        treasure_points=float(_kingdom_treasure_vote_points(state, kingdom_id)),
+        total=kingdom_points(state, kingdom_id),
+    )
 
 
 def individual_king_points(state: GameState, kingdom_id: int) -> float:

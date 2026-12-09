@@ -15256,8 +15256,12 @@ def test_describe_final_standings_report_lists_rank_king_kingdom_and_points():
     lines = describe_final_standings_report(state)
 
     assert lines[0] == "FINAL STANDINGS"
-    assert "1. Aldric of Testland: 30 Victory Points" in lines
-    assert "2. no King of Farland: 0 Victory Points" in lines
+    # REPORTS.PAS's own table: name (24), alignment (10), race (7), rank (6), points (9), tax base (9), treasury (11)
+    assert any(line.startswith("Final Standings Game") and line.endswith("Tax Base  Treasury") for line in lines)
+    assert any(line.startswith("Aldric") and line.rstrip().endswith("1     30.0       10          7") for line in lines)
+    assert any(line.startswith("no King") and line.rstrip().endswith("2      0.0        0          0") for line in lines)
+    # ... and, project-original, where Aldric's 30 came from
+    assert any(line.startswith("Aldric (Neutral, no reduction): World Emperor 20, Imperial Treasurer 10") and line.endswith("= 30") for line in lines)
 
 
 def test_describe_final_standings_report_formats_fractional_points():
@@ -15281,7 +15285,11 @@ def test_describe_final_standings_report_formats_fractional_points():
 
     lines = describe_final_standings_report(state)
 
-    assert any(line.startswith("2. Vraxis of Testland: 5.2 Victory Points") for line in lines)
+    assert any(line.startswith("Vraxis") and " 5.2 " in line for line in lines)
+    # the breakdown shows the full value, the reduction by alignment distance and what is left of it
+    assert any(
+        line.startswith("Vraxis (Evil, 48% less): Imperial Treasurer 10 -> 5.2") and line.endswith("= 5.2") for line in lines
+    )
 
 
 def test_describe_final_standings_report_announces_valhalla_qualifiers():
@@ -15416,8 +15424,8 @@ def test_describe_election_status_report_alignment_bloc_trigger_renders_both_lin
     state = _armies_state()
     state.provinces[HexCoord(0, 0)].tax = 10
     state.kingdoms[1].alignment = Alignment.GOOD  # sole Kingdom -> 100% GOOD bloc share
-    outcome = ElectionResult(
-        elected_emperor_kingdom_id=None, votes_by_candidate={}, total_votes_cast=0, ballots={}, alignment_trigger=Alignment.GOOD
+    outcome = ElectionCallOutcome(
+        world_total=10, immediate_coronation_kingdom_id=None, callers_qualify=False, alignment_trigger=Alignment.GOOD
     )
 
     lines = describe_election_status_report(state, 1, outcome)
@@ -15436,8 +15444,8 @@ def test_describe_election_status_report_alignment_bloc_trigger_omits_the_contro
     state.kingdoms[1].alignment = Alignment.GOOD
     state.add_kingdom(KingdomState(2, "Farland", Race.HUMAN, Alignment.EVIL, HexCoord(1, 1)))
     state.add_province(ProvinceState(HexCoord(1, 1), Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=2, tax=60))
-    outcome = ElectionResult(
-        elected_emperor_kingdom_id=None, votes_by_candidate={}, total_votes_cast=0, ballots={}, alignment_trigger=Alignment.GOOD
+    outcome = ElectionCallOutcome(
+        world_total=10, immediate_coronation_kingdom_id=None, callers_qualify=False, alignment_trigger=Alignment.GOOD
     )
 
     lines = describe_election_status_report(state, 1, outcome)
@@ -15453,8 +15461,8 @@ def test_describe_election_status_report_alignment_bloc_trigger_omits_the_contro
 def test_describe_election_status_report_alignment_bloc_trigger_none_still_renders_the_vote_held_line():
     # A vote scheduled by King-request weight alone, no alignment bloc.
     state = _armies_state()
-    outcome = ElectionResult(
-        elected_emperor_kingdom_id=None, votes_by_candidate={}, total_votes_cast=0, ballots={}, alignment_trigger=None
+    outcome = ElectionCallOutcome(
+        world_total=10, immediate_coronation_kingdom_id=None, callers_qualify=True, alignment_trigger=None
     )
 
     lines = describe_election_status_report(state, 1, outcome)
@@ -15462,17 +15470,20 @@ def test_describe_election_status_report_alignment_bloc_trigger_none_still_rende
     assert lines == ["ELECTION STATUS", "Consequently, a vote for World Emperor will be held this turn."]
 
 
-def test_describe_election_status_report_no_vote_held_line_without_a_real_tally():
+def test_describe_election_status_report_vote_will_be_held_line_only_when_a_vote_was_scheduled():
     state = _armies_state()
 
     assert describe_election_status_report(state, 1, None) == []
 
+    # a call that did not reach the threshold schedules nothing: no "will be held" line
     call_outcome = ElectionCallOutcome(
-        world_total=10, immediate_coronation_kingdom_id=None, callers_qualify=False, alignment_trigger=Alignment.GOOD
+        world_total=10, immediate_coronation_kingdom_id=None, callers_qualify=False, alignment_trigger=None
     )
-    lines = describe_election_status_report(state, 1, call_outcome)
+    assert not any("will be held" in line for line in describe_election_status_report(state, 1, call_outcome))
 
-    assert not any("will be held" in line for line in lines)
+    # the turn the vote is tallied reports its result in the ELECTION REPORT: "will be held this turn" is over by then
+    tally = ElectionResult(elected_emperor_kingdom_id=None, votes_by_candidate={}, total_votes_cast=0, ballots={})
+    assert not any("will be held" in line for line in describe_election_status_report(state, 1, tally))
 
 
 # -- Phase 800: describe_election_status_report()'s caller-percentage notice --
@@ -15524,11 +15535,10 @@ def test_describe_election_status_report_caller_percentage_line_precedes_the_ali
     state = _armies_state()
     state.provinces[HexCoord(0, 0)].tax = 10
     state.kingdoms[1].alignment = Alignment.GOOD
-    outcome = ElectionResult(
-        elected_emperor_kingdom_id=None,
-        votes_by_candidate={},
-        total_votes_cast=0,
-        ballots={},
+    outcome = ElectionCallOutcome(
+        world_total=10,
+        immediate_coronation_kingdom_id=None,
+        callers_qualify=True,
         alignment_trigger=Alignment.GOOD,
         caller_percent=60,
     )
@@ -15669,12 +15679,8 @@ def test_compose_letter_report_threads_election_outcome_to_the_status_section_to
     # end via compose_letter_report()'s own real call site.
     state = _armies_state()
     state.provinces[HexCoord(0, 0)].tax = 10
-    outcome = ElectionResult(
-        elected_emperor_kingdom_id=None,
-        votes_by_candidate={},
-        total_votes_cast=0,
-        ballots={},
-        alignment_trigger=None,
+    outcome = ElectionCallOutcome(
+        world_total=10, immediate_coronation_kingdom_id=None, callers_qualify=True, alignment_trigger=None
     )
 
     lines = compose_letter_report([], state, 1, ScriptedRandom([]), election_outcome=outcome)
@@ -15912,7 +15918,8 @@ def test_describe_imperial_office_report_converges_after_the_emperor_election():
     testland_lines = describe_imperial_office_report(state, 1)
     otherland_lines = describe_imperial_office_report(state, 2)
 
-    expected = "World Emperor             Aldric (3 points, rank 1, None)"
+    # the Emperor's own row names his alignment ("The Neutral Aldric", ``REPORTS.PAS``: ``Concat('The ',outname[empalign],' ')``)
+    expected = "World Emperor             The Neutral Aldric (3 points, rank 1, None)"
     assert expected in testland_lines
     assert expected in otherland_lines
 
@@ -21381,3 +21388,64 @@ def test_an_office_nobody_scores_in_has_no_best_hope_not_a_zero_point_row():
     state.add_leader(LeaderState(1, 1, "Aldric", HexCoord(0, 0), is_king=True))
     lines = describe_imperial_office_report(state, 1)
     assert "Lord High Defender        None at present" in lines
+
+
+def test_the_election_report_counts_every_ballot_with_the_weights_of_the_tally():
+    # A real game of 2026-12-09: the first voter's weight already won (>50%) and the tally stopped there, so the table said
+    # "230 votes (74%)" although all three Kings had voted for him; and "Votes Cast" was recomputed after the coronation
+    # changed the offices (330 instead of 230). The table adds up every ballot, with the weights the tally used.
+    state = _armies_state()
+    state.add_leader(LeaderState(1, 1, "Aldric", HexCoord(0, 0), is_king=True))
+    state.add_kingdom(KingdomState(2, "Farland", Race.HUMAN, Alignment.EVIL, HexCoord(1, 1)))
+    state.add_leader(LeaderState(2, 2, "Vraxis", HexCoord(1, 1), is_king=True))
+    outcome = ElectionResult(
+        elected_emperor_kingdom_id=1,
+        votes_by_candidate={1: 230},  # the tally's early exit
+        total_votes_cast=310,
+        ballots={1: 1, 2: 1},
+        voter_weights={1: 230, 2: 80},
+    )
+
+    lines = describe_election_report(state, outcome)
+
+    aldric = next(line for line in lines if line.startswith("Aldric"))
+    vraxis = next(line for line in lines if line.startswith("Vraxis"))
+    assert "230   Aldric" in aldric and "310 votes (100%)" in aldric
+    assert " 80   Aldric" in vraxis and "0 votes (0%)" in vraxis
+
+
+def test_the_imperial_office_table_changes_shape_once_an_emperor_reigns():
+    # REPORTS.PAS ~1565-1735: after the coronation the header reads "Imperial Officer/Kingdom   Royal Officer  Rnk  Riv%": the
+    # officer in 24 columns with no rank or Riv% of his own (a King by his name, any other officer as "Hero/King"), then the
+    # Kingdom's own Royal Officer with rank (3) and Riv% (6); the Emperor's row says "The <alignment> <King>".
+    from ak_engine.report.turn_report import _pascal_office_table
+
+    lines = [
+        "IMPERIAL OFFICE REPORT",
+        "The world has finally been united under the rule of one Emperor.  All Kings now owe their allegiance to Aldric!",
+        "World Emperor             The Good Aldric (20 points, rank 1, 600%)",
+        "                          Elara (3 points, rank 2, 16%)",
+        "Esteemed High Chancellor  Bouticca/Borga (10 points, rank 1, None)",
+        "Imperial Grand Marshal    None at present",
+    ]
+
+    table = _pascal_office_table(lines)
+
+    assert "Imperial Office           Imperial Officer/Kingdom   Royal Officer  Rnk  Riv%" in table
+    assert "World Emperor             The Good Aldric            Elara            2    16" in table
+    assert "Esteemed High Chancellor  Bouticca/Borga             None" in table
+    assert "Imperial Grand Marshal    None                       None" in table
+
+
+def test_the_settled_officer_column_names_a_hero_with_his_king_and_shortens_the_emperors_title():
+    from ak_engine.report.turn_report import _settled_officer_name
+
+    state = _armies_state()
+    state.add_leader(LeaderState(1, 1, "Aldric", HexCoord(0, 0), is_king=True))
+    state.add_leader(LeaderState(7, 1, "Bouticca", HexCoord(0, 0)))
+    state.add_leader(LeaderState(8, 1, "Maximilian-the-Magnificent-of-the-North", HexCoord(0, 0), is_king=True))
+
+    assert _settled_officer_name(state, Office.EMPEROR, 1) == f"The {state.kingdoms[1].alignment.value} Aldric"
+    assert _settled_officer_name(state, Office.TREASURER, 1) == "Aldric"
+    assert _settled_officer_name(state, Office.TREASURER, 7) == "Bouticca/Aldric"
+    assert len(_settled_officer_name(state, Office.EMPEROR, 8)) <= 24

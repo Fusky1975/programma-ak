@@ -6409,7 +6409,7 @@ def test_turns_compose_election_section_offers_vote_for_only_when_an_election_wa
     assert "Not available: no election was called last turn." in page  # Vote for locked
 
     _, state = open_game(tmp_path, meta.slug)
-    state.election_pending_turn = state.turn_number
+    state.election_pending_turn = state.turn_number + 1
     save_game(tmp_path, meta.slug, state)
     page = client.get(f"/games/{meta.slug}/turns/1/compose").get_data(as_text=True)
     assert "An election was called last turn and is held this turn" in page
@@ -10221,3 +10221,72 @@ def test_a_move_file_the_hub_cannot_read_is_flagged_not_a_crash(tmp_path):
     assert summary.readable is False and summary.saved_at is not None and summary.gaps == ()
     assert summarize_move_file(tmp_path / "missing.K1").readable is False
 
+
+
+def test_the_whole_end_of_game_flow_call_for_vote_vote_coronation_and_final_standings(tmp_path):
+    # Rulebook [10.2], end to end through the GM interface: a King holding most of the world's tax base calls for a vote in
+    # turn 1; the report of that turn tells every Kingdom a vote will be held; in turn 2 the Kings vote; the ELECTION REPORT adds
+    # up every ballot and the coronation follows; the final report ranks the Kingdoms with the points of their offices and
+    # the reduction by alignment distance from the Emperor.
+    from ak_engine.webapp.turn_processing import load_turn_report
+
+    client = _client(tmp_path)
+    meta = create_game(tmp_path, "Endgame")
+    _add_king(client, meta.slug, "Aldric", "HUMAN", "GOOD")
+    _add_king(client, meta.slug, "Elara", "ELVEN", "NEUTRAL")
+    _add_king(client, meta.slug, "Borga", "DWARVEN", "EVIL")
+    client.post(f"/games/{meta.slug}/world", data={"seed": "1"})
+    _, state = open_game(tmp_path, meta.slug)
+    next(p for p in state.provinces.values() if p.owner_kingdom_id == 1).tax = 60
+    save_game(tmp_path, meta.slug, state)
+
+    def compose(kingdom_id, **fields):
+        _, current = open_game(tmp_path, meta.slug)
+        ids = [leader.leader_id for leader in kingdom_leaders_for_compose(current, kingdom_id)]
+        form = _compose_form(ids, action=ActionCode.NO_ACTION)
+        form.update(fields)
+        response = client.post(f"/games/{meta.slug}/turns/{kingdom_id}/compose", data=form, follow_redirects=True)
+        assert response.status_code == 200
+
+    def report(turn, kingdom_id):
+        return "\n".join(load_turn_report(game_dir(tmp_path, meta.slug), turn, kingdom_id))
+
+    # turn 1: Aldric calls for a vote
+    compose(1, election_call="yes")
+    compose(2)
+    compose(3)
+    client.post(f"/games/{meta.slug}/turns/process")
+    _, state = open_game(tmp_path, meta.slug)
+    assert state.election_pending_turn == state.turn_number + 1
+    for kingdom_id in (1, 2, 3):
+        text = report(1, kingdom_id)
+        assert "called for an election." in text
+        assert "Consequently, a vote for World Emperor will be held this turn." in text
+        assert "ELECTION REPORT" not in text
+
+    # turn 2: everyone may vote; all vote for Aldric
+    page = client.get(f"/games/{meta.slug}/turns/2/compose").get_data(as_text=True)
+    assert "An election was called last turn and is held this turn" in page
+    for kingdom_id in (1, 2, 3):
+        compose(kingdom_id, election_vote_for="1")
+    client.post(f"/games/{meta.slug}/turns/process")
+    _, state = open_game(tmp_path, meta.slug)
+    assert state.emperor_kingdom_id == 1
+    text = report(2, 2)
+    assert "ELECTION REPORT" in text and "Consequently, a vote" not in text
+    table = [line for line in text.splitlines() if " votes (" in line and "alignment" not in line]
+    assert len(table) == 3
+    assert "(100%)" in table[0]  # all three ballots counted for Aldric, not only the ones up to the winning one
+    cast = [int(line.split()[1]) for line in table]
+    assert int(table[0].split()[-3]) == sum(cast)  # "Votes Received" is what the "Votes Cast" column adds up to
+
+    # turn 3: the final report
+    for kingdom_id in (1, 2, 3):
+        compose(kingdom_id)
+    client.post(f"/games/{meta.slug}/turns/process")
+    text = report(3, 2)
+    assert "FINAL STANDINGS" in text and "ALIGNMENT REDUCTION" in text
+    assert "Final Standings Game" in text and "Alignment   Race   Rank   Points   Tax Base  Treasury" in text
+    assert "How the points were won" in text
+    assert "(Good, no reduction): World Emperor 20" in text
+    assert "(Evil, 48% less)" in text and "(Neutral, 40% less)" in text

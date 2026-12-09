@@ -1452,7 +1452,11 @@ from ak_engine.turn.emperor_election import (
     election_threshold_percent,
     kingdom_election_vote_weight,
 )
-from ak_engine.turn.final_standings import compose_final_standings_report
+from ak_engine.turn.final_standings import (
+    compose_final_standings_report,
+    kingdom_points_breakdown,
+    kingdom_sort_key,
+)
 from ak_engine.turn.contested_province import IllegalMoveFromContestedError
 from ak_engine.turn.encounter import (
     MONSTER_TALK_ACCEPT_TEXT,
@@ -18266,7 +18270,30 @@ def _riv_percent_display(points: int | float, rival_points: int | float) -> str:
     return f"{min(30000, int(100 * points / rival_points))}%"
 
 
-def _office_candidate_line(state: GameState, office: Office, holder: OfficeHolder, *, prefix: str) -> str:
+def _settled_officer_name(state: GameState, office: Office, leader_id: int) -> str:
+    """The "Imperial Officer/Kingdom" column once an Emperor reigns (``REPORTS.PAS`` ~1668-1685): a King by his own name, any
+    other officer as "Hero/King" (his Kingdom's King), the Emperor's row as "The <alignment> <King>" when that fits in the
+    column's 24 characters; cut at 24."""
+
+    leader = state.leaders[leader_id]
+    king_leader_id = _king_leader_id(state, leader.kingdom_id) if leader.kingdom_id is not None else None
+    king_name = state.leaders[king_leader_id].name if king_leader_id is not None else None
+    if leader.is_king or king_name is None:
+        name = leader.name
+    else:
+        name = f"{leader.name}/{king_name}"
+    if office is Office.EMPEROR and leader.kingdom_id is not None:
+        title = f"The {state.kingdoms[leader.kingdom_id].alignment.value} "
+        if len(name) + len(title) > 24:
+            title = title[4:]
+        if len(name) + len(title) <= 24:
+            name = title + name
+    return name[:24]
+
+
+def _office_candidate_line(
+    state: GameState, office: Office, holder: OfficeHolder, *, prefix: str, officer_name: str | None = None
+) -> str:
     """One real Rank/Riv%-annotated line for `holder` (either the row's
     own top candidate or its runner-up) -- `prefix` carries the leading
     column text (the padded office name, or a blank indent for a
@@ -18278,7 +18305,7 @@ def _office_candidate_line(state: GameState, office: Office, holder: OfficeHolde
     reading this report. Phase 440.
     """
 
-    name = state.leaders[holder.leader_id].name
+    name = officer_name if officer_name is not None else state.leaders[holder.leader_id].name
     rank = leader_office_rank(state, office, holder.leader_id)
     rival_points = office_rival_best_points(state, office, state.leaders[holder.leader_id].kingdom_id)
     riv = _riv_percent_display(holder.merit_points, rival_points)
@@ -18385,7 +18412,9 @@ def resolve_person_markers(template: str, name: str, pronouns: tuple[str, str, s
     return "".join(out)
 
 
-def _army_office_candidate_line(state: GameState, office: Office, holder: ArmyOfficeHolder, *, prefix: str) -> str:
+def _army_office_candidate_line(
+    state: GameState, office: Office, holder: ArmyOfficeHolder, *, prefix: str, with_kingdom: bool = False
+) -> str:
     """Phase 668: the army-scoped equivalent of `_office_candidate_line()`,
     for one of the 3 titles that "evaluate the military unit directly
     rather than a leader" (`AKGEN_reverse_engineering_report (2).md`
@@ -18409,6 +18438,11 @@ def _army_office_candidate_line(state: GameState, office: Office, holder: ArmyOf
     kingdom = state.kingdoms.get(army.kingdom_id) if army.kingdom_id is not None else None
     race = MONSTROUS_ARMY_RACE.get(army.army_type, kingdom.race if kingdom is not None else Race.HUMAN)
     name = make_army_name(army.army_id, army.army_type, race)
+    if with_kingdom and kingdom is not None:
+        # once an Emperor reigns the officer column reads "army/King" (``namstr:= Concat(namstr,'/',lname^[bestlk])``)
+        king_leader_id = _king_leader_id(state, army.kingdom_id)
+        if king_leader_id is not None:
+            name = f"{name}/{state.leaders[king_leader_id].name}"[:24]
     rank = army_office_rank(state, office, holder.army_id)
     rival_points = army_office_rival_best_points(state, office, army.kingdom_id)
     riv = _riv_percent_display(holder.merit_points, rival_points)
@@ -18498,6 +18532,7 @@ def describe_election_report(
         _ELECTION_REPORT_COLUMN_HEADER_1,
         _ELECTION_REPORT_COLUMN_HEADER_2,
     ]
+    weights = election_outcome.voter_weights
     for row_kingdom_id in sorted(state.kingdoms):
         king_leader_id = _king_leader_id(state, row_kingdom_id)
         king_name = state.leaders[king_leader_id].name if king_leader_id is not None else "no King"
@@ -18506,14 +18541,24 @@ def describe_election_report(
         if candidate_kingdom_id is None:
             cast_and_candidate = f"{0:>4}   {'No one':<17}"
         else:
-            cast = kingdom_election_vote_weight(state, row_kingdom_id)
+            cast = weights.get(row_kingdom_id)
+            if cast is None:
+                cast = kingdom_election_vote_weight(state, row_kingdom_id)
             candidate_king_leader_id = _king_leader_id(state, candidate_kingdom_id)
             candidate_name = (
                 state.leaders[candidate_king_leader_id].name if candidate_king_leader_id is not None else "no King"
             )
             cast_and_candidate = f"{cast:>4}   {candidate_name:<17}"
 
-        votes_received = election_outcome.votes_by_candidate.get(row_kingdom_id, 0)
+        # Every ballot cast for this King, whatever the tally's early exit counted: the table adds up what each voter cast.
+        if weights:
+            votes_received = sum(
+                weights.get(voter_id, 0)
+                for voter_id, candidate_id in election_outcome.ballots.items()
+                if candidate_id == row_kingdom_id
+            )
+        else:  # a result built without the tally's weights: what the tally itself counted
+            votes_received = election_outcome.votes_by_candidate.get(row_kingdom_id, 0)
         if election_outcome.total_votes_cast > 0:
             percent = int(votes_received / election_outcome.total_votes_cast * 100)
             votes_text = f"{votes_received:>4} votes ({percent}%)"
@@ -18685,7 +18730,15 @@ def describe_imperial_office_report(state: GameState, kingdom_id: int) -> list[s
             lines.append(f"{office_name}{_IMPERIAL_OFFICE_REPORT_NONE}")
             continue
 
-        lines.append(_office_candidate_line(state, office, top, prefix=office_name))
+        lines.append(
+            _office_candidate_line(
+                state,
+                office,
+                top,
+                prefix=office_name,
+                officer_name=_settled_officer_name(state, office, top.leader_id) if election_settled else None,
+            )
+        )
 
         # The paragraphs of the row follow it at once, a blank line closes them (``need_pr``): how the title is earned the
         # first time it appears (``_OAlert``), then what its new holder has won (``_ODesc``).
@@ -18734,7 +18787,7 @@ def describe_imperial_office_report(state: GameState, kingdom_id: int) -> list[s
             lines.append(f"{office_name}{_IMPERIAL_OFFICE_REPORT_NONE}")
             continue
 
-        lines.append(_army_office_candidate_line(state, office, army_top, prefix=office_name))
+        lines.append(_army_office_candidate_line(state, office, army_top, prefix=office_name, with_kingdom=election_settled))
 
         army_paragraphs: list[str] = []
         if office in state.office_title_know_notices.get(kingdom_id, ()):
@@ -19272,13 +19325,53 @@ def describe_final_standings_report(state: GameState) -> list[str]:
     # mutates state.leaders between these 3 loops.
     king_cache: dict[int, int | None] = {}
 
-    lines = [_FINAL_STANDINGS_HEADER, _FINAL_STANDINGS_INTRO]
-    for rank, kingdom_id in enumerate(report.standings, start=1):
+    lines = [_FINAL_STANDINGS_HEADER, _FINAL_STANDINGS_INTRO, ""]
+    # REPORTS.PAS:1784-1812's own table, as printed: the King's name in 24 columns, then alignment (10), race (7), rank (6,
+    # blank for a Kingdom tied with the one above it), points (9, one decimal), tax base (9) and treasury (11).
+    lines.append(f"Final Standings Game {state.game_number:>3} Alignment   Race   Rank   Points   Tax Base  Treasury")
+    last_key: int | None = None
+    for position, kingdom_id in enumerate(report.standings, start=1):
         kingdom = state.kingdoms[kingdom_id]
         king_leader_id = _king_leader_id(state, kingdom_id, cache=king_cache)
         king_name = state.leaders[king_leader_id].name if king_leader_id is not None else "no King"
-        points = _format_victory_points(report.kingdom_points[kingdom_id])
-        lines.append(f"{rank}. {king_name} of {kingdom.name}: {points} Victory Points")
+        key = kingdom_sort_key(state, kingdom_id)
+        rank_text = f"{position:>6}" if key != last_key else " " * 6
+        last_key = key
+        lines.append(
+            f"{king_name:<24}{kingdom.alignment.value:>10}{RACE_NAME[kingdom.race]:>7}{rank_text}"
+            f"{report.kingdom_points[kingdom_id]:>9.1f}{compute_tax_base(state, kingdom_id):>9}{kingdom.treasury:>11}"
+        )
+
+    # Project-original (the real table prints only the total): where each Kingdom's points came from.
+    emperor = state.kingdoms[state.emperor_kingdom_id] if state.emperor_kingdom_id is not None else None
+    if emperor is not None:
+        lines.append("")
+        lines.append(
+            f"How the points were won: each Imperial Office is worth a fixed number of points, reduced by the distance "
+            f"between the Kingdom's Alignment and the Emperor's ({emperor.alignment.value}); legendary treasures held by "
+            f"the King are never reduced."
+        )
+        for kingdom_id in report.standings:
+            kingdom = state.kingdoms[kingdom_id]
+            breakdown = kingdom_points_breakdown(state, kingdom_id)
+            king_leader_id = _king_leader_id(state, kingdom_id, cache=king_cache)
+            king_name = state.leaders[king_leader_id].name if king_leader_id is not None else "no King"
+            reduction = "no reduction" if breakdown.reduction_percent == 0 else f"{breakdown.reduction_percent}% less"
+            terms = []
+            for office, full_value, net_value in breakdown.offices:
+                if breakdown.reduction_percent == 0:
+                    terms.append(f"{OFFICE_NAME[office]} {_format_victory_points(net_value)}")
+                else:
+                    terms.append(
+                        f"{OFFICE_NAME[office]} {_format_victory_points(full_value)} -> {_format_victory_points(net_value)}"
+                    )
+            if breakdown.treasure_points:
+                terms.append(f"treasures {_format_victory_points(breakdown.treasure_points)}")
+            body = ", ".join(terms) if terms else "no office and no treasure"
+            lines.append(
+                f"{king_name} ({kingdom.alignment.value}, {reduction}): {body} = {_format_victory_points(breakdown.total)}"
+            )
+        lines.append("")
 
     for kingdom_id in report.all_star_qualifiers:
         king_leader_id = _king_leader_id(state, kingdom_id, cache=king_cache)
@@ -19437,7 +19530,11 @@ def describe_election_status_report(
             percent = round(bloc_weights[alignment] / world_total * 100)
             lines.append(_ALIGNMENT_VOTE_SHARE_TEMPLATE.format(alignment=alignment.value, percent=percent))
 
-    if isinstance(election_outcome, ElectionResult):
+    # ``IF req_vote = Vote_Turn``: told in the report of the turn that SCHEDULES the vote, i.e. the one the Kings read before
+    # composing the turn in which they vote (the moves sheet of that turn asks "An election for World Emperor is being held.
+    # Who has your vote?" -- ``RUMORS.PAS``, same ``req_vote = Vote_Turn`` test). Once the vote is tallied ``req_vote`` is
+    # over: that turn's report carries the ELECTION REPORT instead. (Until 2026-12-09 this stood on the tally turn.)
+    if isinstance(election_outcome, ElectionCallOutcome) and election_outcome.election_scheduled_next_turn:
         trigger = election_outcome.alignment_trigger
         if trigger is not None and world_total > 0:
             trigger_percent = round(bloc_weights.get(trigger, 0) / world_total * 100)
@@ -22569,6 +22666,9 @@ _FIGURE_PREFIXES = ("Expected Revenues:", "Expected Expenses:", "+Invention Bonu
 
 
 _IMPERIAL_OFFICE_TABLE_HEADER = "Imperial Office           Best Hope     Rank  Riv%   Second Hope   Rank  Riv%"
+# REPORTS.PAS ~1565: the header once an Emperor reigns.
+_IMPERIAL_OFFICE_TABLE_HEADER_SETTLED = "Imperial Office           Imperial Officer/Kingdom   Royal Officer  Rnk  Riv%"
+_CORONATION_BANNER_START = _IMPERIAL_OFFICE_REPORT_CORONATION_BANNER.split("{")[0]
 _OFFICE_ROW = re.compile(r"^(.{26})(.+?) \(([\d.]+) points, rank (\d+), ([^)]*)\)$")
 _OFFICE_NONE_ROW = re.compile(r"^(.{26})None at present$")
 _MANDATORY_OFFICE_NAMES = frozenset(OFFICE_NAME[office] for office in Office if office.value <= Office.MAGE.value)
@@ -22577,6 +22677,24 @@ _MANDATORY_OFFICE_NAMES = frozenset(OFFICE_NAME[office] for office in Office if 
 def _riv_column(riv: str) -> str:
     digits = riv.rstrip("%")
     return digits if digits.isdigit() else "0"
+
+
+def _settled_office_table_row(
+    office: str, best: tuple[str, str, str] | None, second: tuple[str, str, str] | None
+) -> str:
+    """One row of the table once an Emperor reigns (``REPORTS.PAS`` ~1668-1735): the office, the Imperial Officer/Kingdom in 24
+    columns (no rank or Riv% for him any more), then, if this Kingdom has one, its own Royal Officer with name (15), rank (3)
+    and Riv% (6, "None" when nobody outside the Kingdom competes)."""
+
+    row = office.ljust(26)
+    if best is None:
+        return row + "None                       None"
+    row += f"{best[0][:24]:<24}"
+    if second is None:
+        return row + "   None"
+    name, rank, riv = second
+    riv_text = riv if riv.isdigit() else "None"
+    return row + "   " + f"{name:<15}" + f"{rank:>3}" + f"{riv_text:>6}"
 
 
 def _office_table_row(office: str, best: tuple[str, str, str] | None, second: tuple[str, str, str] | None) -> str:
@@ -22603,6 +22721,8 @@ def _pascal_office_table(lines: list[str]) -> list[str]:
     out: list[str] = []
     header_done = False
     index = 0
+    settled = any(line.startswith(_CORONATION_BANNER_START) for line in lines)
+    row_of = _settled_office_table_row if settled else _office_table_row
     while index < len(lines):
         line = lines[index]
         match = _OFFICE_ROW.match(line)
@@ -22614,12 +22734,12 @@ def _pascal_office_table(lines: list[str]) -> list[str]:
         if not header_done:
             if out and out[-1] != "":
                 out.append("")
-            out.append(_IMPERIAL_OFFICE_TABLE_HEADER)
+            out.append(_IMPERIAL_OFFICE_TABLE_HEADER_SETTLED if settled else _IMPERIAL_OFFICE_TABLE_HEADER)
             header_done = True
         if none_match is not None:
             # An unheld optional title simply has no row in the original.
             if none_match.group(1).strip() in _MANDATORY_OFFICE_NAMES:
-                out.append(_office_table_row(none_match.group(1).strip(), None, None))
+                out.append(row_of(none_match.group(1).strip(), None, None))
             index += 1
             continue
         office = match.group(1).strip()
@@ -22636,12 +22756,14 @@ def _pascal_office_table(lines: list[str]) -> list[str]:
             follow = _OFFICE_ROW.match(lines[scan])
             if follow is not None and not follow.group(1).strip():
                 second = (follow.group(2), follow.group(4), _riv_column(follow.group(5)))
+                if settled and not follow.group(5).rstrip("%").isdigit():
+                    second = (second[0], second[1], "None")  # no rival outside the Kingdom: the original prints "None"
                 index = scan + 1
             else:
                 between = []
         else:
             between = []
-        out.append(_office_table_row(office, best, second))
+        out.append(row_of(office, best, second))
         out.extend(between)
     return out
 

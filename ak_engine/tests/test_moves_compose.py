@@ -5213,7 +5213,7 @@ def test_call_for_vote_follows_the_rule_against_votes_in_two_consecutive_turns()
     # Same rule as ``can_request_election()``: the vote a call would schedule (next turn) must not directly follow a vote
     # held on this very turn.
     state = _election_state()
-    state.last_emperor_vote_turn = state.turn_number
+    state.last_emperor_vote_turn = state.turn_number + 1
     with pytest.raises(InvalidComposedMovesError, match="cannot follow each other"):
         _election_header_value(state, election_call="yes")
 
@@ -5226,14 +5226,14 @@ def test_vote_for_needs_an_election_called_the_turn_before():
 
 def test_vote_for_writes_the_candidate_when_the_election_is_held_this_turn():
     state = _election_state()
-    state.election_pending_turn = state.turn_number
+    state.election_pending_turn = state.turn_number + 1
     assert _election_header_value(state, election_vote_for="2") == 2
     assert _election_header_value(state, election_vote_for="") == 15  # blank: abstain
 
 
 def test_vote_for_must_name_a_real_king_and_no_new_call_during_the_vote_turn():
     state = _election_state()
-    state.election_pending_turn = state.turn_number
+    state.election_pending_turn = state.turn_number + 1
     with pytest.raises(InvalidComposedMovesError, match="no King number 9"):
         _election_header_value(state, election_vote_for="9")
     with pytest.raises(InvalidComposedMovesError, match="held this turn"):
