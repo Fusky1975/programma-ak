@@ -38458,3 +38458,17 @@ supply of any of these doesn't have to be re-derived from scratch:
   `turn/succession.py create_king()` (regola [2.1], al più un talento sopra le abilità del Re morto, mostrate a lato); a lavoro
   fatto il bottone scompare. È lo stesso `create_king()` del pannello "Finalize Royal Heir" della pagina dell'eroe, ma raggiungibile
   da dove il GM inserisce le mosse. Il bottone "Assegna un nuovo giocatore" resta per il Regno fuori dal gioco (anima venduta).
+
+- **Controllo delle azioni mute nei report (2026-12-09)**. Un controllo automatico (`tests/test_illegal_order_narration.py`, ultima
+  parte) fa girare gli ordini veri di 10 turni (`AK3__T*.K1` su `GW3__T*`) e pretende che ogni ordine produca almeno una riga nel
+  report, salvo i casi detti da altri canali (blocchi di battaglia, sentinelle, Wait/No Action, chi è già morto). Poi, con ordini
+  deformati a caso, ha trovato i rifiuti che sparivano senza una parola; ora sono detti con le frasi di `ILLEG.X2`
+  (`turn_report._illegal_order_lines`): Hire (già impiegato, non nella stessa provincia, governa una provincia, oro insufficiente),
+  Fire (non del Regno, solo un Re può licenziare in un'altra provincia), Give (altra provincia, destinatario morto), Use_MI
+  (oggetto non posseduto, ora con `UseMIExecutionResult.request`), Pursue (Re/armata), Trail (chi guida un'armata), Search (luogo in
+  un'altra provincia), Challenge (bersaglio non nella provincia, bersaglio morto: "could not see ... because he was dead"). Una mossa
+  senza punti movimento (`MovementExhaustedError`) dice ILLMOVE.X scelta 3, "further than his army could move", come nei report veri.
+  Frasi senza record originale (marcate "project" nel codice): Hire/Fire di un Re, Pursue con l'armata solo dalla parte dell'inseguitore,
+  Trail di chi guida un'armata. Restano mute per scelta: Wait/No Action, un Pursue/Trail che non raggiunge il bersaglio (nessun testo
+  originale noto), un ordine con un numero che non indica nessuno (nessun record), la mossa che "smette di inseguire" una provincia
+  lontana (nessun record sicuro) e le Search senza tattica di mischia o tiro (limite del motore, non un rifiuto del gioco).

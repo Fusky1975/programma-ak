@@ -1463,7 +1463,7 @@ from ak_engine.turn.encounter import (
     MonsterTalkReply,
 )
 from ak_engine.turn.exploration import ExploreResult, feature_hidden_from
-from ak_engine.turn.move_execution import MoveExecutionResult, TransportIllegalMoveError
+from ak_engine.turn.move_execution import MoveExecutionResult, MovementExhaustedError, TransportIllegalMoveError
 from ak_engine.turn.hex_numbering import decode_hex_number, encode_hex_number
 from ak_engine.turn.imperial_intelligence import known_bordering_kingdom_tax_bases, known_bordering_kingdom_treasuries
 from ak_engine.turn.leader_visibility import known_mercenary, leader_location_known_to_kingdom
@@ -10318,6 +10318,15 @@ def describe_challenge(
     """
 
     lines = [render_challenge_search(challenger_name, target_name, province_name, rng)]
+    if result.reason == "not co-located":
+        # ILLEG.X2: told after the search line, which is written before any restriction is checked.
+        lines.append(f"{challenger_name} could not find {target_name} in {province_name}, and so could not encounter {target_name}.")
+        return lines
+    if result.reason == "challenger or target not found" and state is not None and result.request is not None:
+        target_id = result.request.target_character_id
+        if target_id in state.dead_leaders:
+            lines.append(f"{challenger_name} could not see {target_name} because {_king_pronouns(state, target_id)[0]} was dead.")
+        return lines
     if result.used_spy_assassinate:
         lines.append(render_assassinate_encounter_note(challenger_name, target_name, rng))
     lines.extend(
@@ -10792,6 +10801,88 @@ def _hire_fire_king_name(state: GameState, leader_id: int, fallback: str) -> str
     return _leader_name(state, _king_leader_id(state, leader.kingdom_id)) or fallback
 
 
+def _illegal_order_lines(entry: PhaseDispatchResult, state: GameState, who: str) -> list[str]:
+    """The original's ILLEG.X2 sentence for an order that could not be carried out, for the orders that used to vanish from the
+    report without a word: a Hire, a Fire, a Give, a Use_MI, a Pursue, a Trail and a Search that was refused. The words are
+    ILLEG.X2's own; the ones marked "project" have no original record (the original's list has none for that refusal)."""
+
+    result = entry.result
+    if result is None or getattr(result, "request", None) is None:
+        return []
+    reason = getattr(result, "reason", None)
+
+    def subject(leader_id: int) -> str:
+        return _king_pronouns(state, leader_id)[0]
+
+    def own(leader_id: int) -> str:
+        return _possessive_for(state, leader_id)
+
+    if isinstance(result, HireExecutionResult) and not result.hired:
+        hero_id = result.request.hero_id
+        hero = _leader_name(state, hero_id)
+        if hero is None:
+            return []
+        if reason == "hero already in service":
+            return [f"{who} could not hire {hero} because {subject(hero_id)} was already employed by a King."]
+        if reason == "not co-located":
+            return [f"{who} could not hire {hero} because {subject(hero_id)} was not in the same province."]
+        if reason == "hero rules his own province":
+            return [f"{who} could not hire {hero} because {subject(hero_id)} rules {own(hero_id)} own province."]
+        if reason == "insufficient treasury":
+            return [f"{who} could not hire {hero} because there wasn't enough gold to pay {hero}."]
+        if reason == "cannot hire a King":  # project
+            return [f"{who} could not hire {hero} because {subject(hero_id)} rules a Kingdom of {own(hero_id)} own."]
+        return []
+    if isinstance(result, FireExecutionResult) and not result.fired:
+        hero_id = result.request.hero_id
+        hero = _leader_name(state, hero_id)
+        if hero is None:
+            return []
+        king = _hire_fire_king_name(state, entry.leader_id, who)
+        if reason == "not this Kingdom's Hero":
+            return [f"{who} could not fire {hero}. {subject(hero_id).capitalize()} was not employed by {king}'s kingdom."]
+        if reason == "not co-located":
+            return [f"{who} could not fire {hero} because only a King can fire a character in a different province."]
+        if reason == "cannot fire a King":  # project
+            return [f"{who} could not fire {hero} because {subject(hero_id)} rules a Kingdom of {own(hero_id)} own."]
+        return []
+    if isinstance(result, TradeExecutionResult) and not result.applied:
+        recipient_id = result.request.target_leader_id
+        recipient = _leader_name(state, recipient_id) if recipient_id is not None else None
+        if recipient is None:
+            return []
+        if reason == "not co-located with recipient":
+            return [f"{who} could not give anything to {recipient} because they are in different provinces."]
+        if reason == "recipient not found" and recipient_id in state.dead_leaders:
+            return [f"{who} could give nothing to {recipient} because {recipient} was dead and buried."]
+        return []
+    if isinstance(result, UseMIExecutionResult) and not result.applied:
+        if reason in ("item not found", "leader does not possess this item"):
+            return [f"{who} could not use magic item {result.request.item_instance_id} to cast a spell because {who} didn't own it."]
+        return []
+    if isinstance(result, (PursueExecutionResult, TrailExecutionResult)):
+        request = result.request
+        target_id = request.target_character_id
+        target = _leader_name(state, target_id)
+        if target is None:
+            return []
+        encounter = "trail" if isinstance(result, TrailExecutionResult) else "encounter"
+        if reason in ("pursuer or target not found", "trailer or target not found") and target_id in state.dead_leaders:
+            return [f"{who} could not see {target} because {subject(target_id)} was dead."]
+        if reason == "army-leading mismatch, order ignored":
+            if state.armies_commanded_by(target_id):
+                return [f"{who} could not encounter {target} because {subject(target_id)} led an army and {who} didn't."]
+            return [f"{who} could not encounter {target} because {who} led an army and {subject(target_id)} didn't."]  # project
+        if reason == "a character leading an army may not be ordered to Trail":  # project
+            return [f"{who} could not {encounter} {target} because {who} led an army."]
+        return []
+    if isinstance(result, SearchExecutionResult) and not result.accepted and reason == "not co-located with feature":
+        feature = state.features.get(result.request.feature_id)
+        if feature is not None:
+            return [f"{who} could not search the {FEATURE_TYPE_NAMES[feature.kind]} because it is in another province."]
+    return []
+
+
 def describe_turn_results(
     results: list[PhaseDispatchResult],
     state: GameState,
@@ -10992,6 +11083,16 @@ def describe_turn_results(
                         )
                     else:
                         lines.append(render_illegal_move_attempted(caster_name, rng))
+            elif isinstance(entry.error, MovementExhaustedError):
+                # ILLMOVE.X choice 3: "< was ordered to move from X to @, further than > army could move."
+                caster_name = _leader_name(state, entry.leader_id)
+                if caster_name is not None:
+                    lines.append(
+                        render_illegal_move_choice(
+                            3, caster_name, _province_label(state, entry.error.origin_coord),
+                            _province_label(state, entry.error.destination_coord), rng,
+                        )
+                    )
             elif isinstance(entry.error, TransportIllegalMoveError):
                 # Phase 737: the exception carries its own origin/
                 # destination coords (PhaseDispatchResult itself has no
@@ -11008,6 +11109,11 @@ def describe_turn_results(
             continue
         caster_name = _leader_name(state, entry.leader_id)
         if caster_name is None:
+            continue
+
+        refused = _illegal_order_lines(entry, state, caster_name)
+        if refused:
+            lines.extend(refused)
             continue
 
         if entry.action is ActionCode.HIRE and isinstance(entry.result, HireExecutionResult):

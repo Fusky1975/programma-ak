@@ -137,6 +137,8 @@ class UseMIExecutionResult:
     # even though automatic consumption isn't" split this project already
     # accepted for ItemInstance/GameState.add_item() (Phase 140).
     marks_aggressive_intent: bool = False
+    # Stamped by ``plan_dispatch._dispatch_use_mi()``: the order as decoded, so the report can name the item number of a refused order.
+    request: UseMIRequest | None = None
 
 
 def execute_use_mi(

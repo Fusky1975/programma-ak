@@ -1067,6 +1067,7 @@ def _dispatch_use_mi(
 ) -> UseMIExecutionResult:
     request = decode_use_mi_phase(phase)
     result = execute_use_mi(state, kingdom_id, leader_id, request, rng, board_width=board_width)
+    result.request = request
     _fight_for_raised_skeletons(state, kingdom_id, result.cast_result, rng)
     if result.cast_result is not None:
         result.battle_report = result.cast_result.battle_report
