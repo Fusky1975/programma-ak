@@ -38526,3 +38526,26 @@ supply of any of these doesn't have to be re-derived from scratch:
   perché in inglese); Vote for solo nel turno in cui si tiene l'elezione chiamata il turno prima (`GameState.election_pending_turn ==
   turn_number`), altrimenti il campo è disattivato e un tentativo di salvataggio dà errore; vuoto = astensione; non si può chiamare e
   votare insieme; il numero deve essere un Regno vero. Il motore di conteggio dei voti non è cambiato.
+
+- **Controllo della trafila di fine partita (2026-12-09)**: Call for vote -> votazione -> incoronazione -> classifica finale, fatto con
+  una partita vera passata dall'interfaccia web (3 Re, il #1 con il 77% della tassazione): `test_the_whole_end_of_game_flow_...` in
+  `tests/test_webapp_app.py` rifà tutto il percorso (compose, process, report di ogni Regno). Trovato e corretto:
+  1. **Il "Vote for" della pagina Compose non compariva mai al momento giusto.** `run_turn()` fa avanzare `turn_number` prima di valutare
+     l'elezione, quindi una chiamata fatta nel turno N mette `election_pending_turn = N + 2` e il voto si conta quando si elaborano i file
+     del turno N+1. Il confronto giusto nella pagina è `election_pending_turn == turn_number + 1` (e il controllo "55% / non due voti di
+     fila" usa lo stesso turno di elaborazione). I test del giorno prima erano circolari (usavano lo stesso sbaglio).
+  2. **"Consequently, a vote for World Emperor will be held this turn." era nel report sbagliato.** Stava nel turno in cui il voto si conta,
+     dove c'è già l'ELECTION REPORT ("A vote was held this turn"). `REPORTS.PAS` lo scrive `IF req_vote = Vote_Turn` e il foglio mosse
+     (`RUMORS.PAS`, stesso test) dice "An election for World Emperor is being held. Who has your vote?": `req_vote` vale `Vote_Turn` dopo
+     la chiamata, quindi l'avviso va nel report del turno in cui l'elezione viene chiamata (con la riga "The X alignment controls Y%" se
+     c'è un blocco di allineamento). È un'inferenza forte (due punti del codice originale concordano), non un campione di report reale
+     (nelle partite vere a disposizione nessuno ha mai chiamato un'elezione).
+  3. **ELECTION REPORT con numeri incoerenti.** "Votes Cast" era ricalcolato dopo l'incoronazione (le cariche appena assegnate cambiano i
+     pesi: 330 invece di 230) e "Votes Received" si fermava al voto che superava il 50% (230 voti, 74%, anche se tutti e tre i Re avevano
+     votato lo stesso Re). Ora `ElectionResult.voter_weights` conserva i pesi del conteggio e la tabella somma tutte le schede.
+  4. **Classifica finale.** Ora è la tabella di `REPORTS.PAS` ("Final Standings Game N  Alignment Race Rank Points Tax Base Treasury", un
+     Re per riga, rango vuoto in caso di parità) e sotto, project-original, "How the points were won": per ogni Re le cariche vinte con il
+     valore pieno, la riduzione per distanza di allineamento dall'Imperatore e il valore dopo la riduzione, i tesori (mai ridotti) e il
+     totale (`final_standings.kingdom_points_breakdown`). La tabella ALIGNMENT REDUCTION con le percentuali resta.
+  Non fatto: dopo l'incoronazione la tabella delle cariche dovrebbe cambiare forma ("Imperial Officer/Kingdom", "Royal Officer", senza
+  Best Hope/Second Hope); resta quella di prima dell'elezione.

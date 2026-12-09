@@ -199,7 +199,7 @@ overall -- see those two modules' own docstrings for the full account.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from ak_engine.models.alignment import ALIGNMENT_BY_ORDINAL, Alignment
 from ak_engine.models.game_state import GameState
@@ -430,6 +430,11 @@ class ElectionResult:
     # same turn's own `kingdom_headers`, rather than persisting anything
     # new on `GameState`.
     caller_percent: int = 0
+    # The vote weight each Kingdom had when the vote was tallied (``kingdom_election_vote_weight()``): the ELECTION REPORT's
+    # "Votes Cast" column. It cannot be recomputed when the report is written -- the Emperor's coronation, in the same turn,
+    # changes the offices (and so the weights) -- and the report counts "Votes Received" from the same figures. Empty for a
+    # result built by hand (older callers).
+    voter_weights: dict[int, int] = field(default_factory=dict)
 
 
 def tally_emperor_vote(state: GameState, ballots: dict[int, int], current_turn: int) -> ElectionResult:
@@ -441,19 +446,20 @@ def tally_emperor_vote(state: GameState, ballots: dict[int, int], current_turn: 
     Phase 451 note).
     """
 
-    world_total = sum(kingdom_election_vote_weight(state, kingdom_id) for kingdom_id in state.kingdoms)
+    weights = {kingdom_id: kingdom_election_vote_weight(state, kingdom_id) for kingdom_id in state.kingdoms}
+    world_total = sum(weights.values())
     if world_total <= 0:
-        return ElectionResult(None, {}, world_total, {})
+        return ElectionResult(None, {}, world_total, {}, voter_weights=weights)
 
     votes_by_candidate: dict[int, int] = {}
     for voter_kingdom_id in sorted(state.kingdoms):
         candidate_kingdom_id = ballots.get(voter_kingdom_id)
         if candidate_kingdom_id is None:
             continue
-        weight = kingdom_election_vote_weight(state, voter_kingdom_id)
+        weight = weights[voter_kingdom_id]
         votes_by_candidate[candidate_kingdom_id] = votes_by_candidate.get(candidate_kingdom_id, 0) + weight
         if votes_by_candidate[candidate_kingdom_id] * 100 > ELECTION_WIN_THRESHOLD_PERCENT * world_total:
-            return ElectionResult(candidate_kingdom_id, votes_by_candidate, world_total, ballots)
+            return ElectionResult(candidate_kingdom_id, votes_by_candidate, world_total, ballots, voter_weights=weights)
 
     threshold_percent = election_threshold_percent(current_turn)
     best_candidate: int | None = None
@@ -467,7 +473,7 @@ def tally_emperor_vote(state: GameState, ballots: dict[int, int], current_turn: 
             best_candidate = candidate_kingdom_id
             best_share = share
 
-    return ElectionResult(best_candidate, votes_by_candidate, world_total, ballots)
+    return ElectionResult(best_candidate, votes_by_candidate, world_total, ballots, voter_weights=weights)
 
 
 def resolve_emperor_election(state: GameState, ballots: dict[int, int], vote_turn: int) -> ElectionResult:
