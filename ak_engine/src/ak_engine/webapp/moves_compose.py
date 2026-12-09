@@ -1161,7 +1161,7 @@ from ak_engine.models.army_type import ARMY_TABLE, ARMY_TYPE_BY_ORDINAL, ARMY_TY
 from ak_engine.models.enums import ABILITY_NAME, SPELL_NAME, TACTICS_WITH_SUB_OBJECT, Ability, ActionCode, Maneuver, Spell
 from ak_engine.models.feature import FEATURE_TYPE_NAMES
 from ak_engine.models.game_state import ArmyState, GameState, LeaderState
-from ak_engine.models.kingdom import Kingdom, KingdomMoveHeader
+from ak_engine.models.kingdom import VOTE_TURN_SENTINEL, Kingdom, KingdomMoveHeader
 from ak_engine.models.leader import Leader
 from ak_engine.models.map import TERRAIN_NAME, HexCoord, Terrain
 from ak_engine.models.monster import MONSTER_NAMES
@@ -1492,6 +1492,66 @@ class InvalidComposedMovesError(ValueError):
     def __init__(self, message: str, leader_id: int | None = None) -> None:
         super().__init__(message)
         self.leader_id = leader_id
+
+
+@dataclass(frozen=True, slots=True)
+class ElectionCompose:
+    """What the compose page's "Election" section offers this Kingdom this turn (rulebook [10.2]): a Call for vote, when it
+    may call one, or a Vote for, when an election was called last turn and is held this turn."""
+
+    vote_this_turn: bool  # an election was called last turn: this turn the Kings vote
+    can_call: bool
+    call_blocker: str | None  # why a Call for vote is not allowed (None when it is)
+    candidates: list[tuple[int, str]]  # (Kingdom number, label) of every Kingdom a King can vote for
+
+
+def election_compose_context(state: GameState, kingdom_id: int) -> ElectionCompose:
+    from ak_engine.turn.emperor_election import election_call_blocker
+
+    vote_this_turn = state.election_pending_turn == state.turn_number
+    blocker = election_call_blocker(state, kingdom_id, state.turn_number)
+    candidates = []
+    for other_id, other in sorted(state.kingdoms.items()):
+        king = next((leader for leader in state.leaders.values() if leader.kingdom_id == other_id and leader.is_king), None)
+        label = f"{other.name}" + (f" -- King {king.name}" if king is not None else "")
+        candidates.append((other_id, label))
+    return ElectionCompose(vote_this_turn, blocker is None, blocker, candidates)
+
+
+def parse_election_orders(form: dict[str, str], state: GameState, kingdom_id: int) -> int:
+    """The Kingdom header's own election field (``kprevgold``, ``KingdomMoveHeader``) the GM's "Call for vote" / "Vote for"
+    asked for: ``VOTE_TURN_SENTINEL`` to call a vote, the candidate Kingdom's number to cast a ballot, else the usual default.
+
+    Only what the rules allow is accepted ([10.2]): a vote can be called only by a King (or an alliance) holding more than the
+    threshold of the world's tax base, and never two turns in a row; a ballot can be cast only in the turn an election called
+    the turn before is held."""
+
+    context = election_compose_context(state, kingdom_id)
+    call = (form.get("election_call") or "no").strip().lower()
+    vote_for = (form.get("election_vote_for") or "").strip()
+    if call not in ("yes", "no"):
+        raise InvalidComposedMovesError("Call for vote must be yes or no.")
+    if call == "yes" and vote_for:
+        raise InvalidComposedMovesError("Call for vote and Vote for cannot be given in the same turn.")
+    if call == "yes":
+        if context.vote_this_turn:
+            raise InvalidComposedMovesError("Call for vote: an election is being held this turn, a new one cannot be called.")
+        if not context.can_call:
+            raise InvalidComposedMovesError(f"Call for vote: not allowed, {context.call_blocker}.")
+        return VOTE_TURN_SENTINEL
+    if vote_for:
+        if not context.vote_this_turn:
+            raise InvalidComposedMovesError(
+                "Vote for: no election was called last turn, so there is nothing to vote on this turn."
+            )
+        try:
+            candidate = int(vote_for)
+        except ValueError:
+            raise InvalidComposedMovesError("Vote for: write the number of the King to vote for.") from None
+        if candidate not in state.kingdoms:
+            raise InvalidComposedMovesError(f"Vote for: there is no King number {candidate} in this game.")
+        return candidate
+    return DEFAULT_HEADER_RAW_FIELDS[5]
 
 
 def kingdom_leaders_for_compose(state: GameState, kingdom_id: int) -> list[LeaderState]:
@@ -5157,11 +5217,14 @@ def build_composed_kingdom(
     if skills is None:
         raise InvalidComposedMovesError(f"{king.name}: this King has no skill table on record yet.")
 
+    header_fields = list(DEFAULT_HEADER_RAW_FIELDS)
+    header_fields[5] = parse_election_orders(form, state, kingdom_id)
+
     return Kingdom(
         source_filename=compose_filename(game_label, turn_number, kingdom_id),
         king_name=king.name,
         king_title=None,
-        header=KingdomMoveHeader(raw_fields=list(DEFAULT_HEADER_RAW_FIELDS), sex=king.sex.value if king.sex is not None else "M"),
+        header=KingdomMoveHeader(raw_fields=header_fields, sex=king.sex.value if king.sex is not None else "M"),
         skills=skills,
         leaders=leaders,
     )

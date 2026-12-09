@@ -488,6 +488,33 @@
 
   <form method="post" id="compose-form" action="{{ url_for('turns_compose_save', slug=meta.slug, kingdom_id=kingdom_id) }}">
     <div id="compose-error" class="error-banner" role="alert" hidden></div>
+    <details class="panel" id="compose-election"{% if election.vote_this_turn %} open{% endif %}>
+      <summary><strong>Election of the Emperor</strong> (Call for vote / Vote for)</summary>
+      <p class="hex-map-legend-note">
+        Rulebook [10.2]: at the end of any turn a King, or an alliance of Kings, holding more than the threshold of the world's
+        tax base may call an election. The Kings vote in the <em>next</em> turn, each with as many votes as the Kingdom's weight;
+        two votes cannot be held in consecutive turns. "Vote for" can be used only in the turn after a valid Call for vote.
+      </p>
+      {% if election.vote_this_turn %}
+        <p class="status-warning">An election was called last turn and is held this turn: every King may write the number of the King he votes for (blank = abstain).</p>
+      {% endif %}
+      <p>
+        <label>Call for vote
+          <select name="election_call"{% if not election.can_call %} disabled{% endif %}>
+            <option value="no" selected>No</option>
+            <option value="yes">Yes</option>
+          </select>
+        </label>
+        {% if not election.can_call %}<span class="hex-map-legend-note">Not available: {{ election.call_blocker }}.</span>{% endif %}
+      </p>
+      <p>
+        <label>Vote for (King number)
+          <input type="number" name="election_vote_for" min="1" size="4" style="width: 5em;"{% if not election.vote_this_turn %} disabled{% endif %}>
+        </label>
+        {% if not election.vote_this_turn %}<span class="hex-map-legend-note">Not available: no election was called last turn.</span>{% endif %}
+      </p>
+      <p class="hex-map-legend-note">Kings: {% for number, label in election.candidates %}#{{ number }} {{ label }}{% if not loop.last %}; {% endif %}{% endfor %}</p>
+    </details>
     {% for leader in roster %}
       <h3 id="compose-leader-{{ leader.leader_id }}">{{ leader.name }}{% if leader.is_king %} (King){% endif %}</h3>
       {% if leader.valhalla_active_turn is not none %}
