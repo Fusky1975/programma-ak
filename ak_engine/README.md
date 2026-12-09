@@ -38497,3 +38497,21 @@ supply of any of these doesn't have to be re-derived from scratch:
   nome in "I" solo dopo certi attacchi di frase (punto, virgola, "and", "but", "if"…); dopo "did"/"does" cadeva nel caso generale "me".
   Aggiunti "did " e "does " ai casi soggetto: nei testi veri "did <nome>" è sempre soggetto dell'inversione ("Thus did Lexington finally
   die"; controllate tutte le occorrenze nei report veri e nei fixture).
+
+- **Dinosauri nel Recruit (2026-12-09)**. Segnalazione da una partita vera: a un Re elfo l'editor delle mosse offriva "Dinosaurs (native,
+  3 gold)". Corretto in due punti. (1) Il menu (`moves_compose.recruit_type_options`) mostra i Dinosauri solo a chi ha l'abilità
+  avanzata `DRUIDIC_DINOSAURS` ("Recruit Dinosaurs", Druidismo 5+), come già faceva il motore al momento dell'ordine (che altrimenti
+  rifiutava con "didn't have the special Recruit Dinosaurs ability"). (2) Costo 6 gold, non 3: per decisione dell'utente, il "Pay: 3"
+  del testo dell'abilità è il mantenimento; la leva è pagata come un tipo che non è mai tra gli slot della provincia, cioè al doppio.
+  Resta esente dalla regola "serve già un'unità di quel tipo" (`recruit_execution`, `commander_already_has_type`). Resta la
+  precondizione "al posto di EL/LC/HC" (slot della provincia): se non c'è, il motore rifiuta e lo dice nel report.
+
+- **Parità per una carica maggiore (2026-12-09)**. Segnalazione dalla stessa partita: il Re #3 (tesoro 4) e il Re #1 (tesoro 2) avevano
+  gli stessi punti da Maresciallo ("Rank 1, Riv% 100" per entrambi) e la carica andava al #1. Causa (dal codice Pascal `REPORTS.PAS
+  Rank()`, certa; che sia stata proprio questa nella partita non lo posso verificare: ho solo i report, non lo stato): il titolare
+  precedente teneva la carica a parità di punti per *tutte* le cariche, mentre nell'originale vale solo per `ofc >= Humanking` (le
+  cariche avanzate, razze/allineamenti ecc.). Le sette grandi cariche (Emperor ... Mage) a parità vanno al tesoro maggiore, poi alla
+  tassazione maggiore, poi al personaggio con numero più basso (`_title_is_sticky`). Inoltre `Rank()` fa `IF bestofficer <> ldran THEN IF
+  betters = 0 THEN betters:= 1`: chi perde lo spareggio è secondo anche se nessuno ha più punti, con lo stesso Riv% (100). Ora
+  `leader_office_rank`/`army_office_rank` lo fanno (solo con punti > 0). Il rapporto delle cariche mostra quindi "Rank 1" al vincitore e
+  "Rank 2, Riv% 100" all'altro. Aggiornati i test che davano per scontata la regola vecchia.

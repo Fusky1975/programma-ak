@@ -229,10 +229,26 @@ def test_cached_office_holder_leader_id_caches_a_none_result_too():
     assert cache[Office.DEFENDER] is None
 
 
-def test_resolve_office_holder_previous_holder_wins_a_tie_over_more_treasury():
-    # Phase 475: SS14.4 tier 1, ahead of treasury/tax base/leader_id --
-    # kingdom 2 has less treasury than kingdom 1 (see make_state()), but
-    # leader 2 is recorded as the previous DEFENDER titleholder.
+def test_resolve_office_holder_previous_holder_wins_a_tie_over_more_treasury(monkeypatch):
+    # Phase 475: SS14.4 tier 1, ahead of treasury/tax base/leader_id -- but only for the advanced titles (REPORTS.PAS Rank():
+    # ``ofc >= Humanking``). Kingdom 2 has less treasury than kingdom 1 (see make_state()), but leader 2 is recorded as the
+    # previous CHIEF_OF_STAFF titleholder.
+    state = make_state()
+    state.add_leader(LeaderState(1, 1, "Aldric", HOME, is_king=True))
+    state.add_leader(LeaderState(2, 2, "Borin", HexCoord(1, 1), is_king=True))
+    state.office_holders[Office.CHIEF_OF_STAFF] = 2
+    monkeypatch.setattr("ak_engine.turn.office_holder._leader_merit_points", lambda *args, **kwargs: 10)
+
+    holder = resolve_office_holder(state, Office.CHIEF_OF_STAFF)
+
+    assert holder is not None
+    assert holder.leader_id == 2
+
+
+def test_the_great_offices_are_not_kept_by_the_sitting_holder_on_a_tie():
+    # User report (2026-12-09, a real game): two Kings tied for Grand Marshal and the one with the smaller treasury kept the
+    # title. In the original ``Rank()`` the sitting holder keeps a tie only for the advanced titles; Marshal (like Chancellor,
+    # Treasurer, Admiral, Defender, Priest, Mage) goes to the larger treasury, then tax base, then the lower character number.
     state = make_state()
     a = LeaderState(1, 1, "Aldric", HOME, is_king=True)
     a.merit_tally.monster_hp_defeated = 10
@@ -240,12 +256,12 @@ def test_resolve_office_holder_previous_holder_wins_a_tie_over_more_treasury():
     b.merit_tally.monster_hp_defeated = 10
     state.add_leader(a)
     state.add_leader(b)
-    state.office_holders[Office.DEFENDER] = 2
+    state.office_holders[Office.DEFENDER] = 2  # Borin sat on it, with the smaller treasury
 
     holder = resolve_office_holder(state, Office.DEFENDER)
 
     assert holder is not None
-    assert holder.leader_id == 2
+    assert holder.leader_id == 1
 
 
 def test_resolve_office_holder_stickiness_never_beats_a_genuinely_higher_score():
@@ -867,11 +883,13 @@ def _ranking_state() -> GameState:
     return state
 
 
-def test_leader_office_rank_ties_share_the_same_rank():
+def test_leader_office_rank_a_tie_for_the_lead_leaves_the_loser_second():
     state = _ranking_state()
 
-    assert leader_office_rank(state, Office.DEFENDER, 1) == 1  # Aldric: nobody strictly beats 10
-    assert leader_office_rank(state, Office.DEFENDER, 3) == 1  # Cedric: tied with Aldric, not beaten
+    assert leader_office_rank(state, Office.DEFENDER, 1) == 1  # Aldric: nobody strictly beats 10, and he wins the tie
+    # Cedric: tied with Aldric on points (same Riv%), but ``Rank()`` puts the loser of the tie second
+    # (``IF bestofficer <> ldran THEN IF betters = 0 THEN betters:= 1``)
+    assert leader_office_rank(state, Office.DEFENDER, 3) == 2
     assert leader_office_rank(state, Office.DEFENDER, 2) == 3  # Borin: beaten by both Aldric and Cedric
 
 
@@ -1169,3 +1187,29 @@ def test_run_turn_freezes_the_titles_and_thaws_them_after():
 
     assert seen == [True]
     assert state.office_titles_frozen is False
+
+
+def test_a_tie_for_grand_marshal_goes_to_the_larger_treasury_and_the_other_king_is_second():
+    # The real game of 2026-12-09: Andrea (#3, treasury 4) and Fusky (#1, treasury 2) tied on Marshal points, both printed
+    # "Rank 1, Riv% 100", and the one with less gold had the title. Now the larger treasury wins and the other King reads
+    # "Rank 2, Riv% 100" (the original ``Rank()``: the loser of a tie for the lead is second).
+    from ak_engine.turn.office_holder import office_rival_best_points
+
+    state = make_state()
+    fusky = LeaderState(1, 1, "Fusky", HOME, is_king=True)
+    fusky.merit_tally.land_battles_won_points = 20
+    andrea = LeaderState(3, 2, "Andrea", HexCoord(1, 1), is_king=True)
+    andrea.merit_tally.land_battles_won_points = 20
+    state.add_leader(fusky)
+    state.add_leader(andrea)
+    state.kingdoms[1].treasury = 2
+    state.kingdoms[2].treasury = 4
+    state.office_holders[Office.MARSHAL] = 1  # Fusky sat on it (e.g. from the first turn's tie)
+
+    holder = resolve_office_holder(state, Office.MARSHAL)
+
+    assert holder is not None and holder.leader_id == 3
+    assert leader_office_rank(state, Office.MARSHAL, 3) == 1
+    assert leader_office_rank(state, Office.MARSHAL, 1) == 2
+    # the percentage of the best foreign rival is still 100 for both
+    assert office_rival_best_points(state, Office.MARSHAL, 1) == office_rival_best_points(state, Office.MARSHAL, 2)
