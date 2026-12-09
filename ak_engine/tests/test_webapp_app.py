@@ -6400,6 +6400,34 @@ def test_turns_compose_shows_the_kings_own_roster(tmp_path):
     assert b"King" in response.data
 
 
+def test_turns_compose_election_section_offers_vote_for_only_when_an_election_was_called(tmp_path):
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+
+    page = client.get(f"/games/{meta.slug}/turns/1/compose").get_data(as_text=True)
+    assert "Call for vote" in page and "Vote for" in page
+    assert "Not available: no election was called last turn." in page  # Vote for locked
+
+    _, state = open_game(tmp_path, meta.slug)
+    state.election_pending_turn = state.turn_number
+    save_game(tmp_path, meta.slug, state)
+    page = client.get(f"/games/{meta.slug}/turns/1/compose").get_data(as_text=True)
+    assert "An election was called last turn and is held this turn" in page
+    assert "no election was called last turn" not in page
+
+
+def test_turns_compose_save_rejects_a_ballot_when_no_election_was_called(tmp_path):
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+    _, state = open_game(tmp_path, meta.slug)
+    roster_ids = [leader.leader_id for leader in kingdom_leaders_for_compose(state, 1)]
+    form = _compose_form(roster_ids)
+    form["election_vote_for"] = "1"
+
+    response = client.post(f"/games/{meta.slug}/turns/1/compose", data=form, follow_redirects=True)
+
+    assert b"no election was called last turn" in response.data
+
 def test_turns_compose_action_dropdown_excludes_succ_trail(tmp_path):
     # 2026-11-07 bug fix: ActionCode.SUCC_TRAIL (ordinal 20) is the one
     # ActionCode turn/plan_dispatch.py's own SUPPORTED_ACTIONS frozenset

@@ -370,6 +370,28 @@ def can_request_election(state: GameState, requesting_kingdom_id: int, current_t
     return True
 
 
+def election_call_blocker(state: GameState, requesting_kingdom_id: int, current_turn: int) -> str | None:
+    """Why ``requesting_kingdom_id`` cannot call for an Emperor vote this turn, in plain English -- ``None`` when it can
+    (exactly ``can_request_election()``'s own verdict, with the reason spelled out for the GM's compose page)."""
+
+    if state.election_pending_turn == current_turn:
+        return "a vote is already being held this turn"
+    world_total = _world_tax_base(state)
+    if world_total <= 0:
+        return "the world has no tax base yet"
+    coalition = _alliance_component(state, requesting_kingdom_id)
+    coalition_total = sum(compute_tax_base(state, kingdom_id) for kingdom_id in coalition)
+    threshold_percent = election_threshold_percent(current_turn)
+    if coalition_total * 100 <= threshold_percent * world_total:
+        share = round(100 * coalition_total / world_total)
+        who = "this Kingdom and its allies hold" if len(coalition) > 1 else "this Kingdom holds"
+        return f"{who} {share}% of the world's tax base, and more than {threshold_percent}% is needed"
+    vote_turn = current_turn + 1
+    if state.last_emperor_vote_turn is not None and vote_turn == state.last_emperor_vote_turn + 1:
+        return "a vote was held last turn, and two votes cannot follow each other"
+    return None
+
+
 @dataclass(slots=True)
 class ElectionResult:
     elected_emperor_kingdom_id: int | None

@@ -5163,3 +5163,98 @@ def test_a_valhalla_visitor_within_his_limits_is_accepted():
     phases = parse_phase_inputs(form, VALHALLA_VISITOR_LEADER_ID, board_width=BOARD_WIDTH, state=state)
 
     assert phases[0].action is ActionCode.PRACTICE
+
+
+# -- Election of the Emperor: "Call for vote" / "Vote for" (rulebook [10.2]) -----------------------------------------
+
+
+def _election_state() -> GameState:
+    """Three Kingdoms; Testia holds 60 of the world's 100 tax base, more than the 55% needed to call an election."""
+
+    state = _state()
+    state.add_kingdom(KingdomState(2, "Otherland", Race.HUMAN, Alignment.EVIL, HexCoord(5, 5)))
+    state.add_kingdom(KingdomState(3, "Thirdia", Race.HUMAN, Alignment.NEUTRAL, HexCoord(6, 6)))
+    state.add_leader(LeaderState(leader_id=10, kingdom_id=2, name="Borin", location=HexCoord(5, 5), is_king=True))
+    state.provinces[HOME].tax = 60
+    state.add_province(ProvinceState(HexCoord(5, 5), Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=2, tax=25))
+    state.add_province(ProvinceState(HexCoord(6, 6), Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=3, tax=15))
+    return state
+
+
+def _election_header_value(state: GameState, **form_fields: str) -> int:
+    form = _all_defend_form(KING_ID)
+    form.update(form_fields)
+    kingdom = build_composed_kingdom(state, game_label="Testia", turn_number=state.turn_number, kingdom_id=1, form=form)
+    return kingdom.header.kprevgold
+
+
+def test_a_composed_kingdom_without_election_orders_keeps_the_default_header_field():
+    from ak_engine.webapp.moves_compose import DEFAULT_HEADER_RAW_FIELDS
+
+    assert _election_header_value(_election_state()) == DEFAULT_HEADER_RAW_FIELDS[5]
+
+
+def test_call_for_vote_is_written_in_the_header_when_the_kingdom_may_call_one():
+    from ak_engine.models.kingdom import VOTE_TURN_SENTINEL
+
+    state = _election_state()
+    value = _election_header_value(state, election_call="yes")
+    assert value == VOTE_TURN_SENTINEL
+
+
+def test_call_for_vote_is_refused_without_enough_of_the_worlds_tax_base():
+    state = _election_state()
+    state.provinces[HOME].tax = 30  # 30 of 70: 43%
+    with pytest.raises(InvalidComposedMovesError, match="more than 55% is needed"):
+        _election_header_value(state, election_call="yes")
+
+
+def test_call_for_vote_follows_the_rule_against_votes_in_two_consecutive_turns():
+    # Same rule as ``can_request_election()``: the vote a call would schedule (next turn) must not directly follow a vote
+    # held on this very turn.
+    state = _election_state()
+    state.last_emperor_vote_turn = state.turn_number
+    with pytest.raises(InvalidComposedMovesError, match="cannot follow each other"):
+        _election_header_value(state, election_call="yes")
+
+
+def test_vote_for_needs_an_election_called_the_turn_before():
+    state = _election_state()
+    with pytest.raises(InvalidComposedMovesError, match="no election was called last turn"):
+        _election_header_value(state, election_vote_for="2")
+
+
+def test_vote_for_writes_the_candidate_when_the_election_is_held_this_turn():
+    state = _election_state()
+    state.election_pending_turn = state.turn_number
+    assert _election_header_value(state, election_vote_for="2") == 2
+    assert _election_header_value(state, election_vote_for="") == 15  # blank: abstain
+
+
+def test_vote_for_must_name_a_real_king_and_no_new_call_during_the_vote_turn():
+    state = _election_state()
+    state.election_pending_turn = state.turn_number
+    with pytest.raises(InvalidComposedMovesError, match="no King number 9"):
+        _election_header_value(state, election_vote_for="9")
+    with pytest.raises(InvalidComposedMovesError, match="held this turn"):
+        _election_header_value(state, election_call="yes")
+
+
+def test_call_for_vote_and_vote_for_cannot_be_given_together():
+    state = _election_state()
+    with pytest.raises(InvalidComposedMovesError, match="cannot be given in the same turn"):
+        _election_header_value(state, election_call="yes", election_vote_for="2")
+
+
+def test_the_composed_header_round_trips_through_the_move_file_into_the_election_machinery(tmp_path):
+    from ak_engine.parser.k1_moves import parse_k1_moves_file
+    from ak_engine.parser.k1_moves_writer import write_k1_moves_file
+
+    state = _election_state()
+    form = _all_defend_form(KING_ID)
+    form["election_call"] = "yes"
+    kingdom = build_composed_kingdom(state, game_label="Testia", turn_number=state.turn_number, kingdom_id=1, form=form)
+    path = tmp_path / "Testia__T1.K1"
+    path.write_text(write_k1_moves_file(kingdom))
+
+    assert parse_k1_moves_file(path).header.is_vote_turn()

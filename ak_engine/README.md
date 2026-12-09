@@ -38515,3 +38515,14 @@ supply of any of these doesn't have to be re-derived from scratch:
   betters = 0 THEN betters:= 1`: chi perde lo spareggio è secondo anche se nessuno ha più punti, con lo stesso Riv% (100). Ora
   `leader_office_rank`/`army_office_rank` lo fanno (solo con punti > 0). Il rapporto delle cariche mostra quindi "Rank 1" al vincitore e
   "Rank 2, Riv% 100" all'altro. Aggiornati i test che davano per scontata la regola vecchia.
+
+- **Call for vote / Vote for nell'editor mosse GM (2026-12-09)**. Nella pagina Compose Moves di ogni Regno (Process turns -> Compose),
+  prima dei personaggi, c'è la sezione "Election of the Emperor": **Call for vote** (No/Yes) e **Vote for** (numero del Re). Servono a
+  terminare la partita ([10.2]). Scrivono nella riga di intestazione del file mosse (`KingdomMoveHeader.kprevgold`, SS12.2 del
+  rapporto AKGEN) quello che il motore già leggeva in `process_election_turn()`: `VOTE_TURN_SENTINEL` (31000) per chiamare l'elezione,
+  il numero del Regno scelto per votare, 15 (il solito valore) per niente. Regole, controllate sia nella pagina sia al salvataggio
+  (`moves_compose.parse_election_orders`): Call for vote solo se il Regno (con gli alleati) ha più della soglia (55%, che dal turno 25
+  scende) della tassazione mondiale e non si tengono due voti in turni consecutivi (`emperor_election.election_call_blocker` dice il
+  perché in inglese); Vote for solo nel turno in cui si tiene l'elezione chiamata il turno prima (`GameState.election_pending_turn ==
+  turn_number`), altrimenti il campo è disattivato e un tentativo di salvataggio dà errore; vuoto = astensione; non si può chiamare e
+  votare insieme; il numero deve essere un Regno vero. Il motore di conteggio dei voti non è cambiato.
