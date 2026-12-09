@@ -15918,7 +15918,8 @@ def test_describe_imperial_office_report_converges_after_the_emperor_election():
     testland_lines = describe_imperial_office_report(state, 1)
     otherland_lines = describe_imperial_office_report(state, 2)
 
-    expected = "World Emperor             Aldric (3 points, rank 1, None)"
+    # the Emperor's own row names his alignment ("The Neutral Aldric", ``REPORTS.PAS``: ``Concat('The ',outname[empalign],' ')``)
+    expected = "World Emperor             The Neutral Aldric (3 points, rank 1, None)"
     assert expected in testland_lines
     assert expected in otherland_lines
 
@@ -21411,3 +21412,40 @@ def test_the_election_report_counts_every_ballot_with_the_weights_of_the_tally()
     vraxis = next(line for line in lines if line.startswith("Vraxis"))
     assert "230   Aldric" in aldric and "310 votes (100%)" in aldric
     assert " 80   Aldric" in vraxis and "0 votes (0%)" in vraxis
+
+
+def test_the_imperial_office_table_changes_shape_once_an_emperor_reigns():
+    # REPORTS.PAS ~1565-1735: after the coronation the header reads "Imperial Officer/Kingdom   Royal Officer  Rnk  Riv%": the
+    # officer in 24 columns with no rank or Riv% of his own (a King by his name, any other officer as "Hero/King"), then the
+    # Kingdom's own Royal Officer with rank (3) and Riv% (6); the Emperor's row says "The <alignment> <King>".
+    from ak_engine.report.turn_report import _pascal_office_table
+
+    lines = [
+        "IMPERIAL OFFICE REPORT",
+        "The world has finally been united under the rule of one Emperor.  All Kings now owe their allegiance to Aldric!",
+        "World Emperor             The Good Aldric (20 points, rank 1, 600%)",
+        "                          Elara (3 points, rank 2, 16%)",
+        "Esteemed High Chancellor  Bouticca/Borga (10 points, rank 1, None)",
+        "Imperial Grand Marshal    None at present",
+    ]
+
+    table = _pascal_office_table(lines)
+
+    assert "Imperial Office           Imperial Officer/Kingdom   Royal Officer  Rnk  Riv%" in table
+    assert "World Emperor             The Good Aldric            Elara            2    16" in table
+    assert "Esteemed High Chancellor  Bouticca/Borga             None" in table
+    assert "Imperial Grand Marshal    None                       None" in table
+
+
+def test_the_settled_officer_column_names_a_hero_with_his_king_and_shortens_the_emperors_title():
+    from ak_engine.report.turn_report import _settled_officer_name
+
+    state = _armies_state()
+    state.add_leader(LeaderState(1, 1, "Aldric", HexCoord(0, 0), is_king=True))
+    state.add_leader(LeaderState(7, 1, "Bouticca", HexCoord(0, 0)))
+    state.add_leader(LeaderState(8, 1, "Maximilian-the-Magnificent-of-the-North", HexCoord(0, 0), is_king=True))
+
+    assert _settled_officer_name(state, Office.EMPEROR, 1) == f"The {state.kingdoms[1].alignment.value} Aldric"
+    assert _settled_officer_name(state, Office.TREASURER, 1) == "Aldric"
+    assert _settled_officer_name(state, Office.TREASURER, 7) == "Bouticca/Aldric"
+    assert len(_settled_officer_name(state, Office.EMPEROR, 8)) <= 24

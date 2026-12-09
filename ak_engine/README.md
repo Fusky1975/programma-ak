@@ -38547,5 +38547,8 @@ supply of any of these doesn't have to be re-derived from scratch:
      Re per riga, rango vuoto in caso di parità) e sotto, project-original, "How the points were won": per ogni Re le cariche vinte con il
      valore pieno, la riduzione per distanza di allineamento dall'Imperatore e il valore dopo la riduzione, i tesori (mai ridotti) e il
      totale (`final_standings.kingdom_points_breakdown`). La tabella ALIGNMENT REDUCTION con le percentuali resta.
-  Non fatto: dopo l'incoronazione la tabella delle cariche dovrebbe cambiare forma ("Imperial Officer/Kingdom", "Royal Officer", senza
-  Best Hope/Second Hope); resta quella di prima dell'elezione.
+  5. **Tabella delle cariche dopo l'incoronazione** (`REPORTS.PAS` ~1565-1735, ora come l'originale): intestazione "Imperial Office /
+     Imperial Officer/Kingdom / Royal Officer  Rnk  Riv%"; l'ufficiale in 24 colonne senza rango né Riv% (un Re col suo nome, ogni altro
+     ufficiale "Eroe/Re", un'armata "armata/Re", il Mondo Imperatore "The Good Aldric" se ci sta), poi il "Royal Officer" del Regno di chi
+     legge con nome (15), rango (3) e Riv% (6, "None" senza rivali fuori dal Regno), oppure "None". Prima dell'elezione resta la tabella
+     Best Hope / Second Hope (`_pascal_office_table`, `_settled_office_table_row`, `_settled_officer_name`).
