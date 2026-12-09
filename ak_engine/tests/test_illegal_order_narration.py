@@ -11,6 +11,7 @@ from ak_engine.models.army_type import ArmyType
 from ak_engine.models.map import HexCoord, Terrain
 from ak_engine.models.race import Race
 from ak_engine.report.turn_report import describe_turn_results
+from ak_engine.turn.cast_execution import CastExecutionResult
 from ak_engine.turn.challenge_execution import ChallengeExecutionResult
 from ak_engine.turn.challenge_pursue_decode import ChallengeRequest, PursueRequest
 from ak_engine.turn.combat import Quality
@@ -107,6 +108,20 @@ def test_a_move_with_no_movement_left_is_told_as_further_than_the_army_could_mov
 
 # -- a guard on real orders: no order of a real turn may stay mute ---------------------------------------------------------
 
+
+def test_the_cast_of_a_leader_killed_earlier_in_the_turn_is_not_told_as_a_failed_spell():
+    from ak_engine.models.enums import Spell
+    from ak_engine.turn.cast_decode import CastRequest
+    from ak_engine.turn.cast_execution import CastExecutionResult
+
+    state = _state()
+    request = CastRequest(spell=Spell.BLESS, target=0)
+    dead = CastExecutionResult(request, applied=False, reason="acting leader not found")
+    assert [line for line in _lines(state, ActionCode.CAST, dead) if line.strip()] == []
+    # an ordinary failed cast of a living caster is still told
+    failed = CastExecutionResult(request, applied=False, reason="spell failed")
+    assert [line for line in _lines(state, ActionCode.CAST, failed) if line.strip()]
+
 from pathlib import Path  # noqa: E402
 
 import pytest  # noqa: E402
@@ -130,6 +145,8 @@ def _is_told_elsewhere_or_by_design(entry: PhaseDispatchResult) -> bool:
     result = entry.result
     if isinstance(result, NoOpResult):
         return True  # the acting leader was already dead
+    if isinstance(result, CastExecutionResult) and result.reason == "acting leader not found":
+        return True  # the Cast of a leader who died earlier in the turn: nothing to tell
     if entry.error is not None and isinstance(entry.error, KeyError):
         return True  # the order of a leader who died earlier in the turn
     if isinstance(result, MoveExecutionResult) and (result.battle_report is not None or result.stopped_chasing):

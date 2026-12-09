@@ -38484,3 +38484,10 @@ supply of any of these doesn't have to be re-derived from scratch:
   controllo statico (`test_every_notice_the_turn_records_is_read_by_some_report`): ogni campo `notice/note/event/lines/report/log/
   message/blocks/news` di `GameState` deve essere letto da qualche codice di report o webapp, così un nuovo avviso scritto dal turno
   senza che nessuno lo racconti fa fallire il test (l'unica eccezione è `spy_force_reports`, contabilità interna).
+
+- **Cast di un personaggio già morto (2026-12-09)**. Un personaggio ucciso a metà turno (p.es. in un duello dentro una battaglia)
+  non esegue gli ordini delle fasi successive. Il Cast però tornava con motivo "acting leader not found" e il report lo raccontava
+  come un lancio fallito ("My Bless spell backfired…", visto nella lettera di Guerin, turno 2 della partita 3), come se lanciasse
+  da morto. Ora `turn_report._cast_of_a_dead_leader` lo salta, sia nel racconto normale sia nel riepilogo; gli altri ordini di un morto
+  erano già taciuti (errore "leader non trovato"). Il controllo sui turni reali lo conta tra i silenzi voluti. Nessun testo originale
+  noto per questo caso, quindi la scelta (non raccontare nulla) è del progetto, in linea con i report veri dove un morto non parla più.
