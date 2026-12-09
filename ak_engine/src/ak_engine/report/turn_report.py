@@ -10883,6 +10883,18 @@ def _illegal_order_lines(entry: PhaseDispatchResult, state: GameState, who: str)
     return []
 
 
+def _cast_of_a_dead_leader(entry: PhaseDispatchResult) -> bool:
+    """True for a Cast the engine could not carry out because its caster was already gone (killed earlier in the
+    same turn, in a duel or a battle): the real reports tell nothing of the orders a dead character leaves behind, whereas
+    the failed-cast text ("My Bless spell backfired") would make him cast from beyond the grave."""
+
+    return (
+        entry.action is ActionCode.CAST
+        and isinstance(entry.result, CastExecutionResult)
+        and entry.result.reason == "acting leader not found"
+    )
+
+
 def describe_turn_results(
     results: list[PhaseDispatchResult],
     state: GameState,
@@ -11110,6 +11122,9 @@ def describe_turn_results(
         caster_name = _leader_name(state, entry.leader_id)
         if caster_name is None:
             continue
+
+        if _cast_of_a_dead_leader(entry):
+            continue  # he died earlier in the turn: the order is simply not carried out, and not told
 
         refused = _illegal_order_lines(entry, state, caster_name)
         if refused:
@@ -22338,6 +22353,8 @@ def _fog_sentences(entries: list[PhaseDispatchResult], state: GameState, rng: ra
         if name is None:
             continue
         action, result = entry.action, entry.result
+        if _cast_of_a_dead_leader(entry):
+            continue
         coord = _leader_location(state, entry.leader_id)
         if action is ActionCode.LMOVE and isinstance(result, MoveExecutionResult):
             line = describe_move(result, state, character_name=name, rng=rng)
