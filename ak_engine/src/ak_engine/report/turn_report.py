@@ -20751,11 +20751,15 @@ def record_spell_world_events(
                         victim_lines.append(render_quality_downgrade_notice(Spell.PLAGUE, name, province_name, rng))
                     notice = prefix + hit_line + "".join(victim_lines)
                     state.plague_victim_notices_by_kingdom.setdefault(victim_kingdom_id, []).append(notice)
-        elif request.spell is Spell.ILLUS_TERRAIN and province.illusory_terrain is not None:
+        elif request.spell is Spell.ILLUS_TERRAIN and isinstance(request.terrain, Terrain):
+            # The terrain the caster chose comes from the request, not from ``province.illusory_terrain``: the illusion's
+            # 15% end-of-turn dissolve has already run by the time the reports are written, and an illusion that melted
+            # in the very turn it was cast used to vanish from the neighbours' reports as if never cast.
             line = render_illus_terrain_world_event(
-                TERRAIN_NAME[province.terrain], province_name, TERRAIN_NAME[province.illusory_terrain], rng
+                TERRAIN_NAME[province.terrain], province_name, TERRAIN_NAME[request.terrain], rng
             )
             state.record_world_event(coord, [prefix + line], phase=entry.phase_label)
+            _tell_province_owner(state, entry, province, prefix + line)
             # Phase 886: Discovery.ULTRAVIOLET_LENSES / Treasure.
             # AMULET_ANTI_ILLUSION -- every currently-privileged Kingdom
             # (other than the caster's own, which already gets its own

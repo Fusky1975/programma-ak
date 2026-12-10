@@ -38686,3 +38686,18 @@ supply of any of these doesn't have to be re-derived from scratch:
   perso armate riceve la frase `_AEDestr` per le sue. (L'ordine e il raggruppamento delle frasi sono dedotti dalle stesse regole di
   Tornado, i testi sono originali.) (2) **una Flotta affondata dall'onda lasciava a bordo il carico** (già corretto per Tornado/Peste,
   ora vale anche qui).
+
+- **Controllo di Illusory Terrain (Terreno illusorio) (2026-12-10)**. Regolamento [4.23.1] contro `cast_execution.py`, la forza in
+  battaglia e il report. **Verificato senza difetti** (`tests/test_illusory_terrain_spell.py`): si lancia sulla provincia in cui ci si
+  trova o su una adiacente (non oltre); il lanciatore sceglie il terreno finto e deve indicarlo; l'illusione dura di turno in turno e
+  ha il 15% di dissolversi a ogni turno (soglia esatta controllata); chi entra combatte con la forza media tra terreno vero e finto
+  (50/50, 67% con `ENHANCED_ILLUSORY_TERRAIN`, già coperto da test); i Re con Cristallo della Vera Vista o Lenti Ultraviolette
+  vedono comunque la verità. **Un difetto corretto, nel report**: la notizia "In spring, the Plain terrain of X was magically made to
+  appear as Forest." per i Regni vicini veniva scritta leggendo `province.illusory_terrain` *dopo* il turno, ma il 15% di dissoluzione
+  agisce proprio a fine turno: un'illusione sciolta nello stesso turno del lancio spariva dai rapporti informativi come se non fosse mai
+  stata lanciata. Ora il terreno finto viene dalla richiesta di lancio. **Inoltre** il proprietario della provincia (che il rapporto
+  informativo non avvisa mai per le province proprie) ora riceve la stessa frase. **Lasciato com'è, e da decidere**: la mappa dei
+  territori vicini mostra sempre il terreno vero, anche a chi guarda da una provincia adiacente, mentre il regolamento dice che
+  l'illusione inganna proprio "chi esamina la provincia da una adiacente". Non l'ho cambiato perché il testo originale della notizia
+  ("... was magically made to appear as ...") rivela la verità a chi vede il lancio, e non so quale delle due letture l'originale
+  intendesse.
