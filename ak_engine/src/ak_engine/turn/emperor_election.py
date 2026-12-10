@@ -374,6 +374,8 @@ def election_call_blocker(state: GameState, requesting_kingdom_id: int, current_
     """Why ``requesting_kingdom_id`` cannot call for an Emperor vote this turn, in plain English -- ``None`` when it can
     (exactly ``can_request_election()``'s own verdict, with the reason spelled out for the GM's compose page)."""
 
+    if state.emperor_kingdom_id is not None:
+        return "an Emperor already reigns"
     if state.election_pending_turn == current_turn:
         return "a vote is already being held this turn"
     world_total = _world_tax_base(state)
@@ -654,22 +656,26 @@ class ElectionCallOutcome:
 
 
 def _caller_percent(state: GameState, requesting_kingdom_ids: set[int]) -> int:
-    """REPORTS.PAS:1937-1944's own `vote_perc` -- see `ElectionCallOutcome.
-    caller_percent`'s own docstring for the full sourcing. Percentage
-    rounding uses `round()`, the same "no source, reasonable default"
-    choice already established for this module's own comparable alignment-
-    vote-share figures (`report/turn_report.py describe_election_status_
-    report()`'s own Phase 652 note) -- `vote_perc`'s own real Trunc-vs-
-    round convention has no surviving assignment site to check against.
+    """REPORTS.PAS:1937-1944's own `vote_perc` -- "Note: Kings owning X% of the world's tax base called for an election."
+
+    The share of the world's tax base held by the callers, measured the way the call itself is judged
+    (``can_request_election()``: a King and his allies together, ``_alliance_component()``, over every Kingdom's
+    ``compute_tax_base()``); with several callers, the strongest such alliance. Until 2026-12-09 this was the callers' share of
+    the *vote weights* (tax base plus 5 x office/treasure points, the figure of the vote itself): the note said "tax base" and
+    gave a larger number than the tax base the call was judged on (81% against 75% in a test game), so a GM could not tell why
+    a call at 78% was refused.
     """
 
-    world_total = _world_vote_weight(state)
+    world_total = _world_tax_base(state)
     if world_total <= 0:
         return 0
-    callers_weight = _election_callers_weight(state, requesting_kingdom_ids)
-    if callers_weight <= 0:
-        return 0
-    return round(callers_weight * 100 / world_total)
+    best = 0
+    for kingdom_id in requesting_kingdom_ids:
+        if kingdom_id not in state.kingdoms:
+            continue
+        coalition_total = sum(compute_tax_base(state, member) for member in _alliance_component(state, kingdom_id))
+        best = max(best, coalition_total)
+    return round(best * 100 / world_total)
 
 
 def evaluate_election_call(
@@ -820,6 +826,22 @@ def process_election_turn(
     requesting_kingdom_ids = {
         kingdom_id for kingdom_id, header in kingdom_headers.items() if header.is_vote_turn()
     }
+
+    # Once an Emperor reigns the game is decided: ``REPORTS.PAS``/``RUMORS.PAS`` stop asking the Kings about elections
+    # (``IF emp <> No_King THEN GOTO 10``, before the "call for an election" line of the moves sheet). A call made anyway is
+    # ignored -- before 2026-12-09 the Emperor himself could call a new vote and be replaced by it -- and so is a vote that
+    # was still pending when the Emperor was set another way.
+    if state.emperor_kingdom_id is not None:
+        state.election_pending_turn = None
+        state.election_pending_alignment_trigger = None
+        state.election_pending_caller_percent = 0
+        return ElectionCallOutcome(
+            world_total=_world_vote_weight(state),
+            immediate_coronation_kingdom_id=None,
+            callers_qualify=False,
+            alignment_trigger=None,
+            caller_percent=0,
+        )
 
     if state.election_pending_turn == current_turn:
         ballots = {

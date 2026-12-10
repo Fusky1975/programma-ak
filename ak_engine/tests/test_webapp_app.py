@@ -10290,3 +10290,84 @@ def test_the_whole_end_of_game_flow_call_for_vote_vote_coronation_and_final_stan
     assert "How the points were won" in text
     assert "(Good, no reduction): World Emperor 20" in text
     assert "(Evil, 48% less)" in text and "(Neutral, 40% less)" in text
+
+
+def _endgame_game(tmp_path):
+    client = _client(tmp_path)
+    meta = create_game(tmp_path, "Endgame")
+    _add_king(client, meta.slug, "Aldric", "HUMAN", "GOOD")
+    _add_king(client, meta.slug, "Elara", "ELVEN", "NEUTRAL")
+    _add_king(client, meta.slug, "Borga", "DWARVEN", "EVIL")
+    client.post(f"/games/{meta.slug}/world", data={"seed": "1"})
+    _, state = open_game(tmp_path, meta.slug)
+    next(p for p in state.provinces.values() if p.owner_kingdom_id == 1).tax = 60
+    save_game(tmp_path, meta.slug, state)
+
+    def compose(kingdom_id, **fields):
+        _, current = open_game(tmp_path, meta.slug)
+        ids = [leader.leader_id for leader in kingdom_leaders_for_compose(current, kingdom_id)]
+        form = _compose_form(ids, action=ActionCode.NO_ACTION)
+        form.update(fields)
+        response = client.post(f"/games/{meta.slug}/turns/{kingdom_id}/compose", data=form, follow_redirects=True)
+        assert response.status_code == 200
+        return response.get_data(as_text=True)
+
+    def process():
+        client.post(f"/games/{meta.slug}/turns/process")
+
+    return client, meta, compose, process
+
+
+def test_a_vote_nobody_wins_says_so_and_the_hub_announces_the_vote_turn(tmp_path):
+    from ak_engine.webapp.turn_processing import load_turn_report
+
+    client, meta, compose, process = _endgame_game(tmp_path)
+    compose(1, election_call="yes")
+    compose(2)
+    compose(3)
+    process()
+
+    hub = client.get(f"/games/{meta.slug}/turns").get_data(as_text=True)
+    assert "An election of the Emperor was called last turn" in hub
+
+    # the caller does not vote: the other two vote for him, and what they weigh is far below half of the world's votes
+    compose(1)
+    compose(2, election_vote_for="1")
+    compose(3, election_vote_for="1")
+    process()
+
+    _, state = open_game(tmp_path, meta.slug)
+    assert state.emperor_kingdom_id is None and state.election_pending_turn is None
+    text = "\n".join(load_turn_report(game_dir(tmp_path, meta.slug), 2, 2))
+    assert "ELECTION REPORT" in text
+    assert "No King won the votes needed to become Emperor" in text
+    assert "An election of the Emperor was called last turn" not in client.get(f"/games/{meta.slug}/turns").get_data(as_text=True)
+    # the vote is over and may be called again
+    assert 'name="election_call"' in client.get(f"/games/{meta.slug}/turns/1/compose").get_data(as_text=True)
+    assert "Not available: a vote" not in client.get(f"/games/{meta.slug}/turns/1/compose").get_data(as_text=True)
+
+
+def test_once_an_emperor_reigns_the_compose_page_and_the_engine_refuse_another_call_for_a_vote(tmp_path):
+    client, meta, compose, process = _endgame_game(tmp_path)
+    compose(1, election_call="yes")
+    compose(2)
+    compose(3)
+    process()
+    for kingdom_id in (1, 2, 3):
+        compose(kingdom_id, election_vote_for="1")
+    process()
+    _, state = open_game(tmp_path, meta.slug)
+    assert state.emperor_kingdom_id == 1
+
+    page = client.get(f"/games/{meta.slug}/turns/1/compose").get_data(as_text=True)
+    assert "Not available: an Emperor already reigns." in page
+    assert "an Emperor already reigns" in compose(1, election_call="yes")  # refused when saved, too
+
+    # a move file that carries the call anyway (made elsewhere) changes nothing
+    from ak_engine.models.kingdom import VOTE_TURN_SENTINEL
+    from ak_engine.turn.emperor_election import process_election_turn
+    from ak_engine.models.kingdom import KingdomMoveHeader
+
+    header = KingdomMoveHeader(raw_fields=[27, 1, 0, 101, 1, VOTE_TURN_SENTINEL, 1])
+    process_election_turn(state, {1: header}, state.turn_number + 1)
+    assert state.election_pending_turn is None and state.emperor_kingdom_id == 1
