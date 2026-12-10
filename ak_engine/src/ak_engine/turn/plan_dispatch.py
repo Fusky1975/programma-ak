@@ -1574,6 +1574,16 @@ def _dispatch_pick_up(phase: PlanPhase, state: GameState, leader_id: int) -> Arm
         if army.recruited_this_turn and not army.is_mercenary:
             _refuse_army(result, army_id, ARMY_ORDER_JUST_RECRUITED)
             continue
+        if (
+            army.is_skeletal
+            and not _is_undead_leader(state, leader_id)
+            and AdvancedAbility.ENHANCED_SKELETAL_UNITS not in acting_leader.advanced_abilities
+        ):
+            # [4.2.5]: skeletons serve no one but an Undead leader (user ruling 2026-12-10): picked up by anyone else
+            # they dig their own grave again (`_ADig`), exactly as when handed over with a Leave.
+            result.skeletal_army_lost.append((army_id, army.army_type))
+            _skeletal_army_returns_to_its_grave(state, army)
+            continue
         army.commanded_by = leader_id
         result.succeeded.append(army_id)
 
