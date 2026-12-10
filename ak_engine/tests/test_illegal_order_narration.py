@@ -12,6 +12,7 @@ from ak_engine.models.map import HexCoord, Terrain
 from ak_engine.models.race import Race
 from ak_engine.report.turn_report import describe_turn_results
 from ak_engine.turn.cast_execution import CastExecutionResult
+from ak_engine.turn.cast_execution import CastExecutionResult  # noqa: F401
 from ak_engine.turn.challenge_execution import ChallengeExecutionResult
 from ak_engine.turn.challenge_pursue_decode import ChallengeRequest, PursueRequest
 from ak_engine.turn.combat import Quality
@@ -193,3 +194,95 @@ def test_every_notice_the_turn_records_is_read_by_some_report():
         if any(key in field.name for key in keys) and field.name not in _NOT_FOR_THE_REPORT and field.name not in sources
     ]
     assert unread == []
+
+
+# Fields of the result dataclasses of ``turn/`` that no report code reads. Each was looked at on 2026-12-10: internal figures, GM
+# processing-log material, or facts told through another field. A NEW unread field fails the test below: decide whether the report
+# must tell it (then read it) or add it here with the reason it need not.
+_UNREAD_RESULT_FIELDS_LOOKED_AT = {
+    "aspy_execution.SpyReport": {"recruitable_army_types"},  # no recruit line in the real spy reports seen
+    "assassin_guild.GrandfatherOfAssassinsAttemptResult": {"titleholder_leader_id", "success_chance"},
+    "battle_orchestrator.BattleReport": {"stay_decision_note"},  # GM log
+    "battle_orchestrator._DuelOutcome": {"loser_side", "loser_fled", "loser_died", "challenger_side"},
+    "battle_resolution.BattleColumnResult": {"attacker_won"},
+    "battle_resolution.BattleResult": {"total_bres", "attacker_columns_won", "defender_columns_won"},
+    "cast_execution.CastExecutionResult": {"cast_roll", "kill_enemy_victim_killed"},  # roll: GM log; the kill is told by the loot/duel fields
+    "challenge_execution.ChallengeCombatOutcome": {"target_fled", "cast_successes"},
+    "emperor_election.ElectionCallOutcome": {"immediate_coronation_kingdom_id"},  # not used by the live path
+    "encounter.EncounterCombatResult": {"rounds", "fled_side"},
+    "encounter.MeleeRoundOutcome": {"damage_dealt_to_a", "damage_dealt_to_b", "a_attacked", "b_attacked"},
+    "experience.ExperienceOutcome": {"new_aptitude", "new_credit"},
+    "feature_power_execution.FeaturePowerAttemptResult": {
+        "new_skill_level", "new_aptitude_level", "revealed_feature_id", "revealed_province_coords", "oracle_kingdom_id",
+    },  # POWMSG.X2 has no text for these successes
+    "kingdom_bridge.GWKingdomBridgeReport": {"synced_names", "kingdom_id_set_for_names", "not_found_names"},
+    "kingdom_bridge.KingdomBridgeReport": {
+        "synced_leader_ids", "skills_attached_to_leader_id", "not_found_leader_ids", "king_not_identified",
+    },  # shown by the web page that uploads the files
+    "move_execution.MoveExecutionResult": {
+        "movement_points_spent", "reached_target", "stopped_chasing", "blocked_by_neutral_relations",
+        "followed_mercenary_army_ids", "straggler_result", "naval_advanced_ability_granted", "march_advanced_ability_granted",
+    },  # blocked_by_neutral_relations is told as the alternate Practice ([2.2]); the grants through ``ability_grant_notes``
+    "movement.MoveResult": {"new_coord", "battle_expected"},
+    "patrol_execution.PatrolExecutionResult": {"intercepted"},  # no intruder: nothing to tell; a met intruder is told by its encounter
+    "practice_execution.PracticeExecutionResult": {"new_aptitude"},
+    "practice_execution.PracticeOutcome": {"new_aptitude", "new_credit"},
+    "pursuit.PursuitOutcome": {"target_destroyed"},  # reaches the report through ``BattleReport.pursuit_outcomes``
+    "recruit.RecruitResolution": {"max_units", "gold_per_unit", "ally_fee_per_unit"},
+    "recruit_execution.RecruitExecutionResult": {"total_gold_spent"},  # in the finances
+    "scientific_treaty.ScientificTreatyResult": {"kingdom_a_id", "kingdom_b_id", "discovery_to_a", "discovery_to_b"},
+    "search_execution.SearchExecutionResult": {"steal_notes", "scout_orders_given", "target_newly_registered"},  # steal_notes: GM log
+    "turn_processor.MultiAttackerMoveResult": {"movement_points_spent"},
+    "use_mi_execution.UseMIExecutionResult": {"marks_aggressive_intent"},
+}
+
+
+def test_every_field_of_a_turn_result_is_read_by_a_report_or_looked_at():
+    import dataclasses
+    import importlib
+    import pkgutil
+    import re
+
+    import ak_engine.turn as turn_package
+
+    root = Path(__file__).resolve().parents[1] / "src" / "ak_engine" / "report"
+    report_source = "\n".join(path.read_text() for path in root.glob("*.py"))
+    unexplained = []
+    for module_info in pkgutil.iter_modules(turn_package.__path__):
+        module = importlib.import_module(f"ak_engine.turn.{module_info.name}")
+        for name, cls in vars(module).items():
+            if not (dataclasses.is_dataclass(cls) and cls.__module__ == module.__name__):
+                continue
+            if not re.search(r"(Result|Report|Outcome|Resolution)$", name):
+                continue
+            allowed = _UNREAD_RESULT_FIELDS_LOOKED_AT.get(f"{module_info.name}.{name}", set())
+            for field in dataclasses.fields(cls):
+                if field.name not in allowed and not re.search(rf"\b{re.escape(field.name)}\b", report_source):
+                    unexplained.append(f"{module_info.name}.{name}.{field.name}")
+    assert unexplained == []
+
+
+def test_the_chancellors_crystal_ball_tells_the_offices_of_the_kingdom_he_looked_at():
+    # "It will also list all offices and titles held by the kingdom of the spied-upon character": the cast result always
+    # carried the list, no report read it (found 2026-12-10).
+    from ak_engine.models.enums import Spell
+    from ak_engine.models.office import Office
+    from ak_engine.turn.cast_decode import CastRequest
+
+    state = _state()
+    state.add_kingdom(KingdomState(2, "Farland", Race.HUMAN, Alignment.EVIL, HexCoord(3, 2)))
+    state.add_leader(LeaderState(20, 2, "Vraxis", HexCoord(3, 2), is_king=True))
+    request = CastRequest(spell=Spell.CLAIRVOYANCE, target=20)
+
+    def render(offices):
+        result = CastExecutionResult(request, applied=True, clairvoyance_target_offices=offices)
+        return _lines(state, ActionCode.CAST, result)
+
+    lines = render([Office.TREASURER, Office.MARSHAL])
+    assert any(
+        "used the Chancellor's Crystal Ball" in line and "Farland holds the offices and titles of Imperial Treasurer and Imperial Grand Marshal" in line
+        for line in lines
+    )
+    assert any("Farland holds no office or title" in line for line in render([]))
+    # an ordinary Clairvoyance (no Crystal Ball) tells only what the spell shows
+    assert not any("Crystal Ball" in line for line in render(None))

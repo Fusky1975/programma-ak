@@ -10887,6 +10887,29 @@ def _illegal_order_lines(entry: PhaseDispatchResult, state: GameState, who: str)
     return []
 
 
+def _crystal_ball_lines(result: CastExecutionResult, caster_name: str, state: GameState) -> list[str]:
+    """The High Chancellor's Crystal Ball: "it will also list all offices and titles held by the kingdom of the spied-upon
+    character" (``ABLITÀ.txt``/NEWTIT.X2). The cast result always carried the list (``clairvoyance_target_offices``) but no report
+    read it. The opening is the original's ``_LOUse`` ("< used the Chancellor's Crystal Ball from which, ", SAY.PAS, private
+    to the caster); how the original goes on is not preserved, so the rest is project-original."""
+
+    offices = result.clairvoyance_target_offices
+    if offices is None or result.request.spell is not Spell.CLAIRVOYANCE:
+        return []
+    target = state.leaders.get(result.request.target)
+    kingdom = state.kingdoms.get(target.kingdom_id) if target is not None and target.kingdom_id is not None else None
+    if kingdom is None:
+        return []
+    if offices:
+        names = [OFFICE_NAME[office] for office in offices]
+        held = "the offices and titles of " + (
+            names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+        )
+    else:
+        held = "no office or title"
+    return [f"{caster_name} used the Chancellor's Crystal Ball from which, in addition, {caster_name} learned that {kingdom.name} holds {held}."]
+
+
 def _cast_of_a_dead_leader(entry: PhaseDispatchResult) -> bool:
     """True for a Cast the engine could not carry out because its caster was already gone (killed earlier in the
     same turn, in a duel or a battle): the real reports tell nothing of the orders a dead character leaves behind, whereas
@@ -11499,6 +11522,7 @@ def describe_turn_results(
             line = describe_cast(entry.result, caster_name=caster_name, rng=rng, target_name=target_name)
             if line is not None:
                 lines.append(line)
+            lines.extend(_crystal_ball_lines(entry.result, caster_name, state))
             # Phase 612: the Berserk-retaliation duel `describe_cast()`
             # itself can never reach (`applied` stays False on every
             # branch of that outcome) -- a no-op `[]` for every other

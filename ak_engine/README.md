@@ -38572,3 +38572,15 @@ supply of any of these doesn't have to be re-derived from scratch:
   momento del conteggio e conteggio delle schede in ordine di numero; la riduzione per allineamento e i punti per carica e tesori della
   classifica (verificati a mano su una partita: Imperatore Good, Re Evil -48%, Re Neutral -40%); ordinamento per punti, tassazione, oro.
   Resta fuori, già documentato: la riga "Neutral Characters" dell'ELECTION REPORT e il premio in denaro.
+
+- **Terzo controllo delle azioni mute: campi dei risultati (2026-12-10)**. Sonda statica: per ogni dataclass `*Result/Report/Outcome/
+  Resolution` di `turn/`, i campi che nessun codice di `report/` legge (27 classi). Esaminati uno per uno: quasi tutti sono cifre interne,
+  materiale del log GM (tiro del Cast, `steal_notes`, `stay_decision_note`) o fatti già detti da un altro campo. Un buco vero: **la sfera di
+  cristallo del Gran Cancelliere** ("elencherà tutte le cariche e i titoli del regno del personaggio spiato") — `clairvoyance_target_offices`
+  era calcolato e mai letto, quindi la Clairvoyance del Cancelliere restava muta su quel punto. Ora il suo racconto privato aggiunge:
+  "X used the Chancellor's Crystal Ball from which, in addition, X learned that <Regno> holds the offices and titles of A, B and C." (o
+  "holds no office or title"). L'inizio è `_LOUse` di `SAY.PAS`; il seguito originale non si è conservato, quindi il resto è del progetto.
+  Restano taciuti per scelta o per mancanza di testo: Patrol senza intrusi (l'ordine è permanente, "no current threat"), un incontro di
+  Patrol senza tattica di combattimento, il riepilogo delle unità reclutabili della Spy (nessuna riga simile nei report veri). Aggiunta
+  una guardia (`test_every_field_of_a_turn_result_is_read_by_a_report_or_looked_at`): un nuovo campo di risultato che nessun report legge e
+  che non sta nell'elenco "esaminati" fa fallire il test.
