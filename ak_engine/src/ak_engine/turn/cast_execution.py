@@ -3090,6 +3090,7 @@ def _execute_oratory(
             )
             if opposing_megaphones:
                 defended = True
+                army.oratory_jammed = True
                 if rng.random() >= PROPAGANDA_MEGAPHONES_AFFECTED_CHANCE:
                     continue
             boosted = Quality(min(int(army.quality) + 1, Quality.ELITE))

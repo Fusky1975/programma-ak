@@ -38793,3 +38793,16 @@ supply of any of these doesn't have to be re-derived from scratch:
   were reduced in quality one level because of their enemy's Osteopathic Germ Warfare."): l'effetto c'era già ma la battaglia non lo
   raccontava. **Ancora muto**: `_CSOrat` (Propaganda Megaphones contro Oratory: "Only 33% of the armies fighting for X were affected by
   any Oratory spell because of their enemy's Propaganda Megaphones."), perché l'effetto è deciso al momento del lancio, non in battaglia.
+
+- **Oratory (Oratoria): controllo generale (2026-12-10)**. Regolamento [4.22.2] contro `_execute_oratory`, `turn_processor.py`,
+  `battle_orchestrator.py` e `SAY.PAS` (`tests/test_oratory_spell.py`, più i test già in `test_cast_execution.py`). **Verificato**: si
+  lancia su se stessi o su un personaggio nella stessa provincia; tutte le armate comandate dal bersaglio salgono di un grado
+  (Green→Average→Veteran→Crack→Elite, tetto Elite) e *non* quelle di chi lancia se il bersaglio è un altro; non cumulativo; il grado
+  conta in battaglia, non nel tiro per migliorare/peggiorare dopo, e viene ritirato a fine turno prima del pagamento; Propaganda Megaphones
+  nemici: ogni armata ha solo il 33% di essere rincuorata (controllato per armata, solo se i Megaphones sono di un Regno non alleato
+  presente); il discorso del comandante (`_BSpeech`) è raccontato. **Messaggio mancante aggiunto**: `_CSOrat` ("Only 33% of the armies
+  fighting for X were affected by any Oratory spell because of their enemy's Propaganda Megaphones.") non era mai scritto; ora le armate
+  disturbate dai Megaphones sono segnate (`ArmyState.oratory_jammed`, azzerato a fine turno) e la battaglia lo racconta, anche se
+  il tiro del 33% è riuscito. **Lasciato com'è, da decidere**: il bonus è una fotografia delle armate comandate *al momento del lancio*;
+  un'armata che il bersaglio raccoglie con Pick Up *dopo* il lancio non è rincuorata (Phantasmal Armies invece è memorizzato sul leader e
+  vale anche per le armate raccolte dopo). Il regolamento dice "le unità militari che viaggiano con lui", che può voler dire entrambe le cose.

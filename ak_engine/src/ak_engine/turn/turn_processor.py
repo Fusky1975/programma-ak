@@ -1208,6 +1208,7 @@ def _revert_oratory_boosts(state: GameState) -> None:
     """Takes back the rank Oratory added to each army for the turn."""
 
     for army in state.armies.values():
+        army.oratory_jammed = False
         levels = getattr(army, "oratory_boost_levels", 0)
         if levels:
             army.quality = Quality(max(int(army.quality) - levels, min(int(member) for member in Quality)))

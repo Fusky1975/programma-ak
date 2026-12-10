@@ -1084,6 +1084,7 @@ def _build_battle_units(
                     else 0
                 ),
                 osteopathic_reduced=battle_quality != army.quality,
+                oratory_jammed=army.oratory_jammed,
                 oratory_boosted=army.oratory_boost_levels > 0,
                 rallied_by_item=(
                     (RACE_LEADERSHIP_TREASURE[army_race], army_race)
