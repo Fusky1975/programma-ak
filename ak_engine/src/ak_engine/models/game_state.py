@@ -2274,6 +2274,11 @@ class GameState:
     # world_events()`'s own Phase 947 addendum, the same "before any
     # `compose_letter_report()` call" contract as every sibling dict here.
     plague_victim_notices_by_kingdom: dict[int, list[str]] = field(default_factory=dict)
+    # What a spell did to a Kingdom's own province, told to that Kingdom ("Ironvale was devastated by an earthquake!",
+    # "... was magically flooded.", "... were magically parted."): the GENERAL INTELLIGENCE REPORT never shows a Kingdom
+    # news about a province it already owns, so without this the owner of a province struck by somebody else's
+    # Earthquake/Flood/Part Sea was told nothing at all. Filled by ``record_spell_world_events()``.
+    own_province_spell_notices_by_kingdom: dict[int, list[str]] = field(default_factory=dict)
     # Two summoning spells (Mirror Image, Gate Demon, Gate Angel, Illusory Hero) that met in an
     # encounter and dissolved each other: (first caster's name, spell, second caster's name,
     # spell, the Kingdoms of the characters involved). Narrated in those Kingdoms' ACTION REPORT.
@@ -2842,6 +2847,7 @@ class GameState:
         self.mercenary_quality_notices_by_kingdom.clear()
         self.tornado_victim_notices_by_kingdom.clear()
         self.plague_victim_notices_by_kingdom.clear()
+        self.own_province_spell_notices_by_kingdom.clear()
         self.summon_nullifications.clear()
 
     def spy_watched(self, kingdom_id: int, coord: HexCoord, phase: str) -> bool:

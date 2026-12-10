@@ -2871,7 +2871,10 @@ def _execute_bless(
     if early is not None:
         return early
 
-    province.tax_modifier_percent = BLESS_TAX_BONUS_PERCENT
+    # An Earthquake zeroes the revenue whatever else is cast on the province the same turn: a Bless cast after it must
+    # not give the income back (both are stored as a *set* percentage, so the last cast used to win).
+    if province.tax_modifier_percent != EARTHQUAKE_TAX_MODIFIER_PERCENT:
+        province.tax_modifier_percent = BLESS_TAX_BONUS_PERCENT
 
     cleanup_level = _caster_level(state, caster, Ability.WHITE, wand_skill_level)
     cleanup_chance = BLESS_GRAVEYARD_CLEAR_BASE_CHANCE + BLESS_GRAVEYARD_CLEAR_CHANCE_PER_LEVEL * cleanup_level

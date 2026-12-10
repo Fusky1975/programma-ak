@@ -38645,3 +38645,17 @@ supply of any of these doesn't have to be re-derived from scratch:
   Le altre possibilità erano già narrate: lancio riuscito ("I cast a Flood spell and X was magically flooded."), notizia ai
   confinanti ("X was magically flooded."), incantesimo fallito ai dadi ("bungled") o rifiutato per bersaglio illecito ("ineffectual
   attempt"), mare separato di nuovo inondato.
+
+- **Controllo di Earthquake (Terremoto) (2026-12-10)**. Regolamento [4.24.3] contro `cast_execution.py`, `tax_base.py`, il reset di fine
+  turno e il report. **Verificato senza difetti** (ora in `tests/test_earthquake_spell.py`): si lancia solo sulla provincia dove ci si
+  trova o su una adiacente, di chiunque (proprio Regno, alleato, nemico, indipendente; non due province più in là); il mare aperto è
+  rifiutato (salvo l'abilità avanzata dell'Onda di marea); la rendita va a zero (`-100%`, non cumulativo); dura un solo turno
+  (azzeramento a fine turno, la rendita prevista del turno dopo è intera); Reinforced Concrete lo trasforma in un taglio fisso di 3 oro.
+  **Due difetti corretti**: (1) **un Bless lanciato dopo il Terremoto restituiva la rendita** (+60% e -100% sono entrambi un valore
+  "impostato", vinceva l'ultimo lancio): ora il Terremoto vince sempre, in qualunque ordine, mentre il Bless funziona per il resto
+  (cimitero, punti merito). (2) **il proprietario della provincia colpita non veniva avvisato**: il RAPPORTO INFORMATIVO non descrive
+  mai le province già proprie, quindi il Re colpito dal Terremoto di un altro vedeva solo "collected 0 gold". Ora riceve "In spring,
+  Ironvale was devastated by an earthquake!" nel suo ACTION REPORT; lo stesso vale per Flood ("was magically flooded.") e Part Sea
+  ("the waters of X were magically parted.") lanciati su una provincia altrui (`own_province_spell_notices_by_kingdom`). Resta così
+  per fedeltà ai sorgenti: "cast **a** Earthquake spell" (l'articolo del lancio è fisso nell'originale; nei report veri compare anche
+  "cast a Illusory Terrain spell"), e nessuna frase dedicata quando Reinforced Concrete attenua l'effetto (nessun testo originale).
