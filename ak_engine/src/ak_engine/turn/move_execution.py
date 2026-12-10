@@ -1214,7 +1214,12 @@ def _auto_board_transport_group(
 # real automatic boarding. Now reachable -- see that module's own Phase
 # 738 addendum.
 TransportIllegalMoveReason = Literal[
-    "insufficient_water_transport", "naval_land_hop", "ent_shoreline", "dinosaur_shoreline", "mermen_air_transport"
+    "insufficient_water_transport",
+    "flooding_transport",
+    "naval_land_hop",
+    "ent_shoreline",
+    "dinosaur_shoreline",
+    "mermen_air_transport",
 ]
 
 
@@ -1428,6 +1433,12 @@ def find_transport_illegality(
             return "ent_shoreline"
         if army.army_type is ArmyType.DINOSAURS:
             return "dinosaur_shoreline"
+        # SAY.PAS 32501, 150..199: "provincial flooding and insufficient transport thwarted the move" -- the
+        # sentence for a move a Flood spell (not the open sea) blocked.
+        if (origin_blocked and origin_province is not None and is_flooded_province(origin_province)) or (
+            target_blocked and is_flooded_province(target_province)
+        ):
+            return "flooding_transport"
         return "insufficient_water_transport"
     return None
 

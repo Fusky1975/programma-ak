@@ -38629,3 +38629,19 @@ supply of any of these doesn't have to be re-derived from scratch:
   quality level", "The Tornado/Plague affected no armies…") e la **conquista senza combattere**: se gli incantesimi distruggono tutti i
   difensori, la provincia indipendente si prende senza battaglia e il racconto è quello di `CONQ.X` ("conquered … without any major
   battles", più la rendita). Nuovi test: `tests/test_plague_tornado_conquest.py` e quattro in `tests/test_cast_execution.py`.
+
+- **Controllo di Flood (Inondare una provincia) (2026-12-10)**. Regolamento [4.24.1] e [4.21.2] contro `cast_execution.py`, `move_execution.py`
+  e il report. **Verificato senza difetti** (ora coperto da `tests/test_flood_spell.py`): si lancia solo sulla provincia in cui si
+  trova il mago o su una adiacente (a due province di distanza viene rifiutato); solo terra non montuosa (Pianura, Deserto, Giungla,
+  Foresta; Montagna e mare rifiutati); la provincia diventa mare; le unità di terra che ci stanno restano bloccate e nessuna unità di
+  terra può entrare, mentre le unità aeree e quelle marine passano; tutto finisce a fine turno (`terrain_override` azzerato); Part Sea
+  lanciato dopo Flood restituisce la terra (e Flood su un mare separato lo ripristina, "e viceversa"); `MARCH_THROUGH_FLOODS` e
+  Flood Dams restano come prima. **Due correzioni al report**: (1) un movimento bloccato da un Flood diceva "tried to use water-borne
+  movement ... but his transport was insufficient" (la frase del mare aperto); il testo originale per questo caso, `SAY.PAS` 32501
+  `_next` 150..199, esisteva già ma non veniva mai usato: ora il motivo `flooding_transport` stampa "tried to move from X to Y, but
+  provincial flooding and insufficient transport thwarted the move."; (2) **Flood Dams** toglieva un punto movimento alle armate di
+  terra della provincia senza dirlo a nessuno: ora ogni Regno proprietario riceve "The Flood slowed <armate> in <provincia>, causing
+  them to lose one movement point." (testo `_ASlow` di `SAY.PAS`; la collocazione nel report è dedotta, come per Tornado e Peste).
+  Le altre possibilità erano già narrate: lancio riuscito ("I cast a Flood spell and X was magically flooded."), notizia ai
+  confinanti ("X was magically flooded."), incantesimo fallito ai dadi ("bungled") o rifiutato per bersaglio illecito ("ineffectual
+  attempt"), mare separato di nuovo inondato.
