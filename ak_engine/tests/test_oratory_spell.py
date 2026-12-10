@@ -153,3 +153,84 @@ def test_a_battle_tells_that_the_megaphones_jammed_the_oratory():
 def test_an_ordinary_battle_does_not_mention_the_megaphones():
     text = _told(BattleUnit(ArmyType.GARRISON, 10.0, source_id=10, oratory_boosted=True))
     assert "Megaphones" not in text
+
+
+# -- armies that come under the commander's orders after his speech (user ruling 2026-12-10) -------------------------------
+
+
+def _pick_up(state: GameState, leader_id: int, army_id: int, rng=None):
+    from ak_engine.models.enums import ActionCode
+    from ak_engine.turn.plan_dispatch import PlanPhase, dispatch_phase
+
+    phase = PlanPhase(label="P2", action=ActionCode.PICK_UP, obj=0, extra=[255, army_id, -1])
+    return dispatch_phase(phase, state, kingdom_id=1, leader_id=leader_id, board_width=10, rng=rng)
+
+
+def _leave_to(state: GameState, from_leader: int, to_leader: int, army_id: int, rng=None):
+    from ak_engine.models.enums import ActionCode
+    from ak_engine.turn.plan_dispatch import PlanPhase, dispatch_phase
+
+    phase = PlanPhase(label="P2", action=ActionCode.LEAVE, obj=0, extra=[to_leader, army_id, -1])
+    return dispatch_phase(phase, state, kingdom_id=1, leader_id=from_leader, board_width=10, rng=rng)
+
+
+def test_an_army_picked_up_after_the_speech_is_heartened_too():
+    state = _state()
+    state.add_army(ArmyState(5, 1, ArmyType.LEGION, Quality.GREEN, LOCATION))  # in the garrison
+    _oratory(state, 78)
+
+    result = _pick_up(state, 78, 5)
+
+    assert result.succeeded == [5]
+    assert state.armies[5].quality is Quality.AVERAGE and state.armies[5].oratory_boost_levels == 1
+
+
+def test_an_army_left_to_the_commander_after_the_speech_is_heartened_too():
+    state = _state()
+    _oratory(state, 78)
+
+    _leave_to(state, CASTER_ID, 78, 3)  # the caster's own army goes to the commander who spoke
+
+    assert state.armies[3].commanded_by == 78 and state.armies[3].quality is Quality.AVERAGE
+
+
+def test_a_commander_who_did_not_speak_heartens_nobody():
+    state = _state()
+    state.add_army(ArmyState(5, 1, ArmyType.LEGION, Quality.GREEN, LOCATION))
+
+    _pick_up(state, 78, 5)
+
+    assert state.armies[5].quality is Quality.GREEN
+
+
+def test_picking_up_an_army_does_not_hearten_it_twice():
+    state = _state()
+    state.add_army(ArmyState(5, 1, ArmyType.LEGION, Quality.GREEN, LOCATION))
+    _oratory(state, 78)
+    _pick_up(state, 78, 5)
+    _leave_to(state, 78, CASTER_ID, 5)
+    state.leaders[CASTER_ID].oratory_boosted_this_turn = True
+    _pick_up(state, CASTER_ID, 5)
+
+    assert state.armies[5].quality is Quality.AVERAGE  # one rank in all, not two
+
+
+def test_the_late_army_is_given_back_its_rank_at_the_end_of_the_turn():
+    state = _state()
+    state.add_army(ArmyState(5, 1, ArmyType.LEGION, Quality.GREEN, LOCATION))
+    _oratory(state, 78)
+    _pick_up(state, 78, 5)
+
+    _revert_oratory_boosts(state)
+
+    assert state.armies[5].quality is Quality.GREEN
+
+
+def test_the_megaphones_jam_the_late_army_as_well():
+    state = _jammed_state()
+    state.add_army(ArmyState(5, 1, ArmyType.LEGION, Quality.GREEN, LOCATION))
+    _oratory(state, 78, rng=ScriptedRandom([0.99, 0.99]))  # the two armies he leads now: both jammed, both missed
+
+    _pick_up(state, 78, 5, rng=ScriptedRandom([0.99]))  # the late one: jammed, missed
+
+    assert state.armies[5].oratory_jammed is True and state.armies[5].quality is Quality.GREEN
