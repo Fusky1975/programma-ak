@@ -38552,3 +38552,23 @@ supply of any of these doesn't have to be re-derived from scratch:
      ufficiale "Eroe/Re", un'armata "armata/Re", il Mondo Imperatore "The Good Aldric" se ci sta), poi il "Royal Officer" del Regno di chi
      legge con nome (15), rango (3) e Riv% (6, "None" senza rivali fuori dal Regno), oppure "None". Prima dell'elezione resta la tabella
      Best Hope / Second Hope (`_pascal_office_table`, `_settled_office_table_row`, `_settled_officer_name`).
+
+- **Secondo controllo del fine partita: chiamata, voto di ogni Re, classifica (2026-12-10)**. Rifatto il percorso con due partite
+  (vittoria; nessun eletto) e letto il Pascal (`REPORTS.PAS` ELECTION REPORT/Final Standings, `RUMORS.PAS` foglio mosse). Corretto:
+  1. **Dopo l'incoronazione si poteva chiamare un nuovo voto e l'Imperatore veniva sostituito** (provato: Aldric Imperatore al turno 2,
+     chiama il turno 4, al turno 5 vince Elara). Nell'originale con un Imperatore la riga "chiami un'elezione?" non viene nemmeno chiesta
+     (`IF emp <> No_King THEN GOTO 10`). Ora `process_election_turn` ignora le chiamate e annulla un voto pendente se c'è già un Imperatore,
+     e la pagina Compose dice "an Emperor already reigns".
+  2. **La nota "Kings owning X% of the world's tax base called for an election" dava un numero diverso da quello con cui la chiamata è
+     giudicata** (81% contro 75%: usava i pesi di voto, tassazione + 5 x cariche/tesori). Ora è la quota di tassazione mondiale
+     dell'alleanza più forte tra i chiamanti, cioè proprio il numero di `can_request_election`.
+  3. **Un voto senza eletto restava muto** (solo la tabella). Aggiunta, project-original, la riga "No King won the votes needed to become
+     Emperor: the world still has no Emperor." (la regola: "se nessun giocatore supera il quorum, l'Imperatore non viene eletto").
+  4. **"Nessuna scheda" nel file mosse = 15**: in una partita con un Regno numero 15 sarebbe stato un voto per lui. Ora il valore è il primo
+     numero da 15 in su che non è un Regno della partita.
+  5. **Hub dei turni**: avviso "an election was called last turn: every King votes in this turn" nel turno del voto.
+  Controllato e a posto: soglia 55% con alleati e calo dal turno 25; mai due voti di fila (il caso non si presenta: chiamata e voto non
+  possono cadere nello stesso turno); Re che non consegna le mosse = astensione; voto per se stessi ammesso; peso dei voti fissato al
+  momento del conteggio e conteggio delle schede in ordine di numero; la riduzione per allineamento e i punti per carica e tesori della
+  classifica (verificati a mano su una partita: Imperatore Good, Re Evil -48%, Re Neutral -40%); ordinamento per punti, tassazione, oro.
+  Resta fuori, già documentato: la riga "Neutral Characters" dell'ELECTION REPORT e il premio in denaro.

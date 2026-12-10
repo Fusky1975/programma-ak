@@ -18567,6 +18567,11 @@ def describe_election_report(
 
         lines.append(f"{king_name:<19}{cast_and_candidate}{votes_text}")
 
+    # Project-original (the original prints the table and nothing else, a failed vote is only to be read from the next
+    # report): the rulebook's own conclusion, "se nessun giocatore supera il quorum, l'Imperatore non viene eletto".
+    if election_outcome.elected_emperor_kingdom_id is None:
+        lines.append("No King won the votes needed to become Emperor: the world still has no Emperor.")
+
     return lines
 
 

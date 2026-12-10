@@ -21,6 +21,7 @@ from ak_engine.turn.emperor_election import (
     alignment_bloc_vote_weights,
     alignment_victory_point_reduction_percent,
     can_request_election,
+    election_call_blocker,
     election_threshold_percent,
     evaluate_election_call,
     kingdom_election_vote_weight,
@@ -650,8 +651,15 @@ def test_process_election_turn_scheduling_branch_reports_the_caller_percentage()
 
     outcome = process_election_turn(state, headers, current_turn=5)
 
+    # two Kings who are not allies: each is judged alone (30%), and 30% is what the note reports -- the same share of the
+    # world's tax base the call is judged on
     assert isinstance(outcome, ElectionCallOutcome)
-    assert outcome.caller_percent == 60
+    assert outcome.caller_percent == 30
+
+    state.allied_kingdoms.add(frozenset({1, 2}))
+    outcome = process_election_turn(state, headers, current_turn=5)
+
+    assert outcome.caller_percent == 60  # allies count together
 
 
 def test_process_election_turn_tally_carries_forward_the_scheduling_turns_caller_percentage():
@@ -850,3 +858,22 @@ def test_process_election_turn_treats_an_invalid_candidate_as_abstention():
     assert result.votes_by_candidate == {1: 70}  # only Kingdoms 2 (30) + 3 (40) counted
     assert result.elected_emperor_kingdom_id == 1  # 70/100 > 50%
     assert state.election_pending_turn is None
+
+
+def test_once_an_emperor_reigns_no_call_for_a_vote_is_accepted_and_a_pending_vote_is_dropped():
+    # 2026-12-09, a real game: the Emperor himself called for a new vote and the Kings replaced him. In the original the election
+    # line of the moves sheet is not even asked once an Emperor exists.
+    state = make_state()
+    give_tax(state, 1, HexCoord(0, 0), 80)
+    give_tax(state, 2, HexCoord(1, 1), 10)
+    give_tax(state, 3, HexCoord(2, 2), 10)
+    state.emperor_kingdom_id = 1
+    state.election_pending_turn = 6
+
+    outcome = process_election_turn(state, {1: _header(VOTE_TURN_SENTINEL), 2: _header(2)}, current_turn=5)
+
+    assert isinstance(outcome, ElectionCallOutcome)
+    assert not outcome.election_scheduled_next_turn and outcome.caller_percent == 0
+    assert state.election_pending_turn is None
+    assert state.emperor_kingdom_id == 1
+    assert "Emperor already reigns" in election_call_blocker(state, 1, current_turn=7)

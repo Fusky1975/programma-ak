@@ -1555,7 +1555,12 @@ def parse_election_orders(form: dict[str, str], state: GameState, kingdom_id: in
         if candidate not in state.kingdoms:
             raise InvalidComposedMovesError(f"Vote for: there is no King number {candidate} in this game.")
         return candidate
-    return DEFAULT_HEADER_RAW_FIELDS[5]
+    # "no ballot" is a number that is not a Kingdom of this game: the usual 15 would count as a vote for Kingdom 15 in a game
+    # that has one (a Kingdom added later gets the next free number)
+    no_ballot = DEFAULT_HEADER_RAW_FIELDS[5]
+    while no_ballot in state.kingdoms:
+        no_ballot += 1
+    return no_ballot
 
 
 def kingdom_leaders_for_compose(state: GameState, kingdom_id: int) -> list[LeaderState]:

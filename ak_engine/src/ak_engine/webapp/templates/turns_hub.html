@@ -19,6 +19,11 @@
       Per the rulebook, this is how a game of Adventurer-Kings is won -- you may want to end the campaign here.
       Turns can still be processed afterward if you'd rather keep playing (the real game doesn't force a stop either).
     </p>
+  {% elif state.election_pending_turn is not none and state.election_pending_turn == state.turn_number + 1 %}
+    <p class="status-warning">
+      &#128499; An election of the Emperor was called last turn: <strong>every King votes in this turn</strong>
+      (Compose Moves &rarr; "Election of the Emperor" &rarr; Vote for; a King who gives no vote abstains).
+    </p>
   {% endif %}
 
   <p>Upload each Kingdom's real move file (e.g. <code>AK3__T{{ state.turn_number }}.K1</code>), keeping its own filename -- the Kingdom is identified from the filename itself, not its content.</p>

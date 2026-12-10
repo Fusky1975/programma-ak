@@ -5258,3 +5258,14 @@ def test_the_composed_header_round_trips_through_the_move_file_into_the_election
     path.write_text(write_k1_moves_file(kingdom))
 
     assert parse_k1_moves_file(path).header.is_vote_turn()
+
+
+def test_no_ballot_is_never_the_number_of_a_real_kingdom():
+    # The default header value 15 would be read as a vote for Kingdom 15 in a game that has one.
+    state = _election_state()
+    state.election_pending_turn = state.turn_number + 1
+    state.add_kingdom(KingdomState(15, "Fifteenia", Race.HUMAN, Alignment.GOOD, HexCoord(7, 7)))
+
+    value = _election_header_value(state)
+
+    assert value not in state.kingdoms
