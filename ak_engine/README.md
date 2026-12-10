@@ -38767,3 +38767,16 @@ supply of any of these doesn't have to be re-derived from scratch:
   Tornado/Scar Terrain lanciato da una bacchetta (Use MI, `UseMIExecutionResult.cast_result`) non produceva né le notizie del rapporto
   generale per i Regni vicini, né gli avvisi al proprietario della provincia, né quelli alle vittime di Plague/Tornado. Ora la
   bacchetta viene "scartata" e il lancio interno è trattato come un Cast normale (`tests/test_bless_spell.py`).
+
+- **Hide Feature: controllo generale (2026-12-10)**. Regolamento [4.23.3] contro `_execute_hide_feature`, `exploration.py`, `search_execution.py`,
+  `monster_raids.py` e `SAY.PAS` (`tests/test_hide_feature_spell.py`). **Verificato**: si lancia solo nella provincia dove sta chi lancia
+  (non in una adiacente) e solo se c'è almeno un Luogo Speciale; nasconde tutti i luoghi della provincia (il regolamento non dice come
+  sceglierne uno); il 10% per turno di dissolversi (soglie esatte, `RUMORS.PAS` 822); fermo ai Regni diversi dal lanciatore per Explore
+  e Search (Search risponde come per un numero inesistente); Hand-Held Radar e Cristallo della Vera Vista lo vedono comunque; ferma le
+  razzie del mostro; testo del lancio ("the & in @ was magically hidden."). **Un difetto corretto**: `discover_features()` saltava un luogo
+  nascosto a *chiunque* non avesse Radar o Cristallo, quindi anche il Regno che lo aveva nascosto non poteva più scoprirlo con Explore
+  se non l'aveva già trovato; ora usa `feature_hidden_from()` come Search e i rapporti. **Un messaggio mancante aggiunto**:
+  SAY.PAS `_CSHF` ("the & had been hidden by a Hide Feature spell, but the Hand-Held Radar set revealed its location.") non era mai
+  scritto: ora il Regno con il Radar lo legge quando trova (Explore) o ispeziona (Search) un luogo nascosto da un altro Regno.
+  **Lasciato com'è**: il regolamento dice che un Re che *conosce già* il numero del luogo non si lascia ingannare mentre i suoi Eroi
+  sì; è in vigore la decisione dell'utente del 2026-12-08 (il luogo non esiste per gli altri Regni, anche per i Re che lo conoscono).

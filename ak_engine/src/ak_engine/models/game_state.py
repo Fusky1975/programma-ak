@@ -2240,6 +2240,9 @@ class GameState:
     # project-original wording. Same "accumulates for the turn, no
     # explicit reset" convention as `battle_narratives_by_kingdom` above.
     illusory_terrain_reveals_by_kingdom: dict[int, list[str]] = field(default_factory=dict)
+    # (kingdom id, feature id) pairs: a place a Hide Feature spell hid from that Kingdom that its Hand-Held Radar found anyway
+    # (SAY.PAS `_CSHF`, told in that Kingdom's own report). Filled by `discover_features()` and by Search.
+    hidden_feature_radar_reveals: list[tuple[int, int]] = field(default_factory=list)
     # Phase 713 -- AdvancedAbility.SPY_BLACKMAIL's own demand-delivery
     # notice, keyed by kingdom_id -- both the blackmailer's own Kingdom
     # and the victim Kingdom receive the identical rendered text (one
@@ -2537,6 +2540,19 @@ class GameState:
             )
         )
         self.graveyard_death_counter += 1
+
+    def note_hidden_feature_radar_reveal(self, feature: "Feature", kingdom_id: int | None) -> None:
+        """Records (once a turn) that ``kingdom_id``'s Hand-Held Radar found ``feature`` although a Hide Feature spell of
+        another Kingdom was hiding it -- the original tells it (`_CSHF`)."""
+
+        if kingdom_id is None or not feature.magically_hidden or feature.hidden_by_kingdom_id == kingdom_id:
+            return
+        kingdom = self.kingdoms.get(kingdom_id)
+        if kingdom is None or Discovery.HAND_HELD_RADAR not in kingdom.discoveries:
+            return
+        pair = (kingdom_id, feature.feature_id)
+        if pair not in self.hidden_feature_radar_reveals:
+            self.hidden_feature_radar_reveals.append(pair)
 
     def bury_orphaned_skeletal_armies(self) -> list[SkeletalGraveEvent]:
         """[4.2.5]: a Skeletal Army that has lost its commander digs its own grave and goes back to the graveyard of the
@@ -2906,6 +2922,7 @@ class GameState:
         self.battle_narratives_by_kingdom.clear()
         self.battle_blocks.clear()
         self.illusory_terrain_reveals_by_kingdom.clear()
+        self.hidden_feature_radar_reveals.clear()
         self.blackmail_narratives_by_kingdom.clear()
         self.theft_victim_notices_by_kingdom.clear()
         self.mercenary_quality_notices_by_kingdom.clear()

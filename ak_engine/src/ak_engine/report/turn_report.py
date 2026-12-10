@@ -8907,6 +8907,23 @@ def render_skeletal_army_dug_grave(army_type_name: str, rng: random.Random) -> s
     return text[:1].upper() + text[1:]  # "the 108th Skeletal Bowmen dug graves ..." opens the sentence
 
 
+# SAY.PAS `_CSHF` (S_Prev): a place hidden by a Hide Feature spell that this Kingdom's Hand-Held Radar found all the same.
+HIDDEN_FEATURE_RADAR_TEMPLATE = (
+    "the & had been hidden by a Hide Feature spell, but the Hand-Held Radar set revealed its location."
+)
+
+
+def describe_hidden_feature_radar_reveals(state: GameState, kingdom_id: int, rng: random.Random) -> list[str]:
+    lines = []
+    for revealed_kingdom_id, feature_id in state.hidden_feature_radar_reveals:
+        feature = state.features.get(feature_id)
+        if revealed_kingdom_id != kingdom_id or feature is None:
+            continue
+        text = render(HIDDEN_FEATURE_RADAR_TEMPLATE, {"&": feature_label(feature)}, rng=rng)
+        lines.append(text[:1].upper() + text[1:])
+    return lines
+
+
 def describe_skeletal_graves(state: GameState, kingdom_id: int, rng: random.Random) -> list[str]:
     """`_ADig` for every Skeletal Army of this Kingdom that lost its commander this turn (death, firing, a lost
     duel...) and so dug its own grave -- the Leave/Disband orders tell their own."""
@@ -23623,6 +23640,7 @@ def compose_letter_report(
     # record time -- same "no separate section header exists" placement
     # reasoning as the Valhalla/battle-narrative lines just above.
     story_lines = story_lines + state.illusory_terrain_reveals_by_kingdom.get(kingdom_id, [])
+    story_lines = story_lines + describe_hidden_feature_radar_reveals(state, kingdom_id, rng)
     # Phase 713: AdvancedAbility.SPY_BLACKMAIL's own demand-delivery
     # notice -- same "both sides carry the identical, already-rendered
     # lines here" shape as the battle narrative right above.
