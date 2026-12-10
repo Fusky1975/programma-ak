@@ -38722,6 +38722,7 @@ supply of any of these doesn't have to be re-derived from scratch:
   `record_battle_death(..., army_race=...)`) conserva la razza dell'armata e l'armata rialzata la mantiene. (2) Il fanatismo al 100%
   per gli Eserciti di Scheletri di un Re Non-Morto era scritto nella regola e nel commento di `strength.py` ma `always_fanatical` non
   veniva mai passato: gli scheletri tiravano il dado come tutti gli altri (0% per un Regno Undead!), mentre il report scriveva
-  comunque "marched into battle with a fanatical fervor". Ora in `_build_battle_units` uno scheletro di un Regno Undead (o guidato da
-  un personaggio Undead) è sempre fanatico, senza consumare dadi. **Interpretazione mia**: "sotto un Re Non-Morto" = Regno
-  con allineamento Undead o comandante Undead.
+  comunque "marched into battle with a fanatical fervor". Ora in `_build_battle_units` uno scheletro di un Regno Undead (guidato da
+  un personaggio Undead) è sempre fanatico, senza consumare dadi. **Regola (confermata dall'utente)**: "sotto un Re
+  Non-Morto" = Regno con allineamento Undead **e** comandante con allineamento Undead; un comandante Evil (o di altro allineamento)
+  di un Regno Undead, o un'armata senza comandante, non fa scattare il fanatismo.

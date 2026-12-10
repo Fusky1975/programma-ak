@@ -928,7 +928,7 @@ def _build_battle_units(
         # runs at all when apply_fanaticism is False -- see docstring.
         # Rulebook (Skeletal Army): "Skeletal Armies controlled by an Undead King are 100% fanatical" (and
         # strength.py: "A Skeletal army fighting under an Undead character will always be fanatical"). Read as: a
-        # skeletal army of an Undead-aligned Kingdom, or led by an Undead-aligned character. No dice are rolled for
+        # skeletal army of an Undead-aligned Kingdom led by an Undead-aligned character (both). No dice are rolled for
         # it; the report tells it with the `_BFun` line, not with the alignment hymn (`fanatic_alignment` stays None).
         skeletal_always_fanatical = (
             apply_fanaticism and army.is_skeletal and _skeletal_army_under_undead(state, army, kingdom)
@@ -3082,14 +3082,14 @@ _ALIGNMENT_KING_OFFICE: dict[Alignment, Office] = {
 
 
 def _skeletal_army_under_undead(state: GameState, army: ArmyState, kingdom: "KingdomState | None") -> bool:
-    """A skeletal army "under an Undead King": its Kingdom is Undead-aligned, or its commander is an Undead character."""
+    """A skeletal army "under an Undead King" (user ruling 2026-12-10): its Kingdom is Undead-aligned AND its
+    commander is an Undead character too. An Evil (or other non-Undead) commander of an Undead Kingdom, or an
+    uncommanded army, gets no automatic fanaticism."""
 
-    if kingdom is not None and kingdom.alignment is Alignment.UNDEAD:
-        return True
-    if army.commanded_by is not None:
-        commander = state.leaders.get(army.commanded_by)
-        return commander is not None and commander.alignment is Alignment.UNDEAD
-    return False
+    if kingdom is None or kingdom.alignment is not Alignment.UNDEAD or army.commanded_by is None:
+        return False
+    commander = state.leaders.get(army.commanded_by)
+    return commander is not None and commander.alignment is Alignment.UNDEAD
 
 
 def _alignment_king_office_for(state: GameState, commander_leader: LeaderState | None) -> Office | None:
