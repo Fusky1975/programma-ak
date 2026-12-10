@@ -20711,7 +20711,9 @@ def record_spell_world_events(
                 if kingdom_sees_through_illusory_terrain(state, privileged_kingdom_id):
                     state.illusory_terrain_reveals_by_kingdom.setdefault(privileged_kingdom_id, []).append(prefix + line)
         elif request.spell is Spell.FLOOD:
-            state.record_world_event(coord, [prefix + render_flood_world_event(province_name, rng)], phase=entry.phase_label)
+            flood_line = prefix + render_flood_world_event(province_name, rng)
+            state.record_world_event(coord, [flood_line], phase=entry.phase_label)
+            _tell_province_owner(state, entry, province, flood_line)
             # Flood Dams: each owning Kingdom is told which of its armies the Flood slowed (SAY.PAS `_ASlow`).
             slowed_by_kingdom: dict[int, list[str]] = {}
             for army in result.flood_slowed:
@@ -20751,6 +20753,7 @@ def record_spell_world_events(
         elif request.spell in _BYSTANDER_SPELL_NOTICE_SPELLS:
             line = render_bystander_spell_notice(request.spell, province_name, rng)
             state.record_world_event(coord, [prefix + line], phase=entry.phase_label)
+            _tell_province_owner(state, entry, province, prefix + line)
         elif request.spell is Spell.SCAR_TERRAIN:
             lines = [prefix + render_scar_terrain_cast_notice(province_name, rng)]
             if result.scar_terrain_collapsed:
@@ -20766,6 +20769,19 @@ def record_spell_world_events(
                                 )
                             )
             state.record_world_event(coord, lines, phase=entry.phase_label)
+
+
+def _tell_province_owner(state: GameState, entry: PhaseDispatchResult, province: ProvinceState, line: str) -> None:
+    """The owner of the province a Flood/Part Sea/Earthquake hit hears of it in their own report, unless the owner is the
+    caster's own Kingdom (whose private cast line already says it)."""
+
+    owner_id = province.owner_kingdom_id
+    if owner_id is None:
+        return
+    caster = state.leaders.get(entry.leader_id)
+    if caster is not None and caster.kingdom_id == owner_id:
+        return
+    state.own_province_spell_notices_by_kingdom.setdefault(owner_id, []).append(line)
 
 
 def record_plague_spread_world_events(state: GameState, results: list[PhaseDispatchResult], rng: random.Random) -> None:
@@ -23502,6 +23518,7 @@ def compose_letter_report(
     # Phase 947: Plague's own real S_AA victim-kingdom notice, the same
     # placement reasoning as Tornado's own sibling list right above.
     story_lines = story_lines + state.plague_victim_notices_by_kingdom.get(kingdom_id, [])
+    story_lines = story_lines + state.own_province_spell_notices_by_kingdom.get(kingdom_id, [])
     story_lines = story_lines + describe_summon_nullifications(state, kingdom_id)
     finance_sentences: list[str] = []
     finances_lines: list[str] = []
