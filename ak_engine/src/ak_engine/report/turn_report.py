@@ -5577,6 +5577,16 @@ def render_illus_terrain_cast_outcome(
 # "the text is real, the trigger condition isn't modeled yet" shape
 # Scar Terrain's own `_STFite` had before Phase 721/722 and Illusory
 # Terrain's own `_LSeeI` still has.
+def render_flood_slowed_notice(army_names: list[str], province_name: str, rng: random.Random) -> str:
+    """The Flood Dams notice (SAY.PAS ``_ASlow``): "The Flood slowed the 12th Legion and the 3rd Bowmen in Ironvale,
+    causing them to lose one movement point."."""
+
+    text = render(
+        SPELL_CAST_ANNOUNCEMENT[Spell.FLOOD], {"@": province_name}, rng=rng, lists={"=": army_names}
+    )
+    return text[:1].upper() + text[1:]
+
+
 def render_flood_cast_outcome(caster_name: str, province_name: str, rng: random.Random) -> str:
     """Renders Flood's own real top-level-cast outcome -- see the module
     comment above for the full sourcing and the correction this makes to
@@ -13807,6 +13817,12 @@ def describe_transport_illegal_move(
                 character_name, origin_province_name, destination_province_name, rng
             )
         )
+    elif error.reason == "flooding_transport":
+        lines.append(
+            render_illegal_move_flooding_transport(
+                character_name, origin_province_name, destination_province_name, rng
+            )
+        )
     elif error.reason == "mermen_air_transport":
         lines.append(
             render_illegal_move_mermen_air_transport(
@@ -20696,6 +20712,17 @@ def record_spell_world_events(
                     state.illusory_terrain_reveals_by_kingdom.setdefault(privileged_kingdom_id, []).append(prefix + line)
         elif request.spell is Spell.FLOOD:
             state.record_world_event(coord, [prefix + render_flood_world_event(province_name, rng)], phase=entry.phase_label)
+            # Flood Dams: each owning Kingdom is told which of its armies the Flood slowed (SAY.PAS `_ASlow`).
+            slowed_by_kingdom: dict[int, list[str]] = {}
+            for army in result.flood_slowed:
+                if army.kingdom_id is not None:
+                    slowed_by_kingdom.setdefault(army.kingdom_id, []).append(
+                        f"{make_army_ordinal(army.army_id)} {ARMY_TYPE_NAME[army.army_type]}"
+                    )
+            for owner_kingdom_id, names in slowed_by_kingdom.items():
+                state.tornado_victim_notices_by_kingdom.setdefault(owner_kingdom_id, []).append(
+                    prefix + render_flood_slowed_notice(names, province_name, rng)
+                )
         elif request.spell is Spell.TORNADO and (result.tornado_destroyed or result.tornado_quality_downgraded):
             # Phase 939: _ATDestr's own real S_AA bystander notice -- see
             # this function's own Phase 939 addendum for the full

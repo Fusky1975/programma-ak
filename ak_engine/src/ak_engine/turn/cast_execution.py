@@ -1177,6 +1177,10 @@ class CastExecutionResult:
     # spell, and whenever no Giant-Fan-protected army actually rolled the
     # downgrade this cast.
     tornado_quality_downgraded: list[ArmyState] = field(default_factory=list)
+    # Flood: the land armies standing in the province that Discovery.FLOOD_DAMS made lose one movement point
+    # (``SPELL_CAST_ANNOUNCEMENT[Spell.FLOOD]``, SAY.PAS ``_ASlow``: "the Flood slowed = in @, causing them to lose
+    # one movement point"). Empty for every other case.
+    flood_slowed: list[ArmyState] = field(default_factory=list)
     # Phase 944: a successful Plague's own real destroyed armies, the same
     # "``ArmyState`` snapshot before ``state.remove_army()``" idiom as
     # ``tornado_destroyed`` above (via ``apply_plague_exposure()``'s own
@@ -2573,13 +2577,17 @@ def _execute_flood(
     province.terrain_override = None if province.terrain is Terrain.SEA else Terrain.SEA
 
     defended = kingdom_has_discovery(state, province.owner_kingdom_id, Discovery.FLOOD_DAMS)  # Phase 1048
+    slowed: list[ArmyState] = []
     if defended:
         for army in state.armies_at(coord):
             if is_land_army(army.army_type):
                 army.movement_points -= FLOOD_DAMS_MOVEMENT_POINT_PENALTY
                 army.flood_dams_exempt_at = coord
+                slowed.append(army)
 
-    return CastExecutionResult(request, applied=True, discovery_defended=Discovery.FLOOD_DAMS if defended else None)
+    return CastExecutionResult(
+        request, applied=True, discovery_defended=Discovery.FLOOD_DAMS if defended else None, flood_slowed=slowed
+    )
 
 
 def _destroy_army_by_spell(state: GameState, army: ArmyState, coord: HexCoord) -> None:

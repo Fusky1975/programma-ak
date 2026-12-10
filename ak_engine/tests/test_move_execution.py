@@ -2575,7 +2575,7 @@ def test_find_transport_illegality_without_flood_dams_exemption_still_blocks_a_f
     # e.g. one that arrives at the province later in the same turn.
     bowmen = ArmyState(1, 1, ArmyType.BOWMEN, Quality.AVERAGE, ORIGIN)
     reason = find_transport_illegality([bowmen], [1], _land_province(ORIGIN), _flooded_province(TARGET))
-    assert reason == "insufficient_water_transport"
+    assert reason == "flooding_transport"
 
 
 def test_find_transport_illegality_flood_dams_exemption_is_scoped_to_its_own_coord():
@@ -2584,7 +2584,7 @@ def test_find_transport_illegality_flood_dams_exemption_is_scoped_to_its_own_coo
     other_coord = HexCoord(9, 9)
     bowmen = ArmyState(1, 1, ArmyType.BOWMEN, Quality.AVERAGE, ORIGIN, flood_dams_exempt_at=other_coord)
     reason = find_transport_illegality([bowmen], [1], _land_province(ORIGIN), _flooded_province(TARGET))
-    assert reason == "insufficient_water_transport"
+    assert reason == "flooding_transport"
 
 
 def test_find_transport_illegality_flood_dams_exemption_does_not_excuse_natural_sea():
@@ -2666,7 +2666,7 @@ def test_execute_move_enforced_still_blocks_a_non_exempt_army_leaving_the_same_f
     with pytest.raises(TransportIllegalMoveError) as excinfo:
         execute_move(state, kingdom_id=1, army_ids=[101], target=ORIGIN, enforce_transport_legality=True)
 
-    assert excinfo.value.reason == "insufficient_water_transport"
+    assert excinfo.value.reason == "flooding_transport"
     assert state.armies[101].location == TARGET  # never moved
 
 
