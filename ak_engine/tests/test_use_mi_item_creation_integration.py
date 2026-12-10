@@ -160,11 +160,13 @@ _SEARCHER_LEADER_ID = 999
 # treasure+guardian feature (feature_id 1) is now guarded by a HYDRA.
 _SEARCH_WIN_SEED = 9  # rescanned 2026-11-23: Melee now shifts the hit chance by the skill difference
 # the SKILL_BOOK-category feature this test targets (see _BOOK_FEATURE_ID below).
-_BOOK_FEATURE_ID = 56
+_BOOK_FEATURE_ID = 69
 # Rescanned 2026-11-27 after the Kings' turn-0 start changed (a Rich and a Prosperous province next to every Home, a hero of
 # the King's alignment and another of his temper/near alignment: more RNG consumed before the features are placed): the first
 # SKILL_BOOK feature with a beatable guardian is now feature_id 56, an ELE_MAGE guarding BOOK_MARCH, win seed 7.
-_BOOK_SEARCH_WIN_SEED = 7
+# Rescanned 2026-12-10 after special races went back to the real world's base counts (x1, see generate_new_game): the first
+# SKILL_BOOK feature with a beatable guardian is now feature_id 69, a PSY_MAGE guarding BOOK_MARCH, win seed 1.
+_BOOK_SEARCH_WIN_SEED = 1
 
 
 def _generate_game(king_count: int = 10) -> GameState:
