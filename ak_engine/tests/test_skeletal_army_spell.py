@@ -100,11 +100,22 @@ def _fanatic_strength(army_type: ArmyType) -> tuple[float, float]:
     )
 
 
-def test_skeletal_armies_of_an_undead_king_are_always_fanatical_without_rolling_dice():
+def _undead_kingdom_with_skeletons(commander_alignment: Alignment | None, *, commanded: bool = True):
     state = GameState()
     state.add_kingdom(KingdomState(1, "Undeadia", Race.HUMAN, Alignment.UNDEAD, HexCoord(9, 9)))
-    army = ArmyState(101, 1, ArmyType.LEGION, Quality.AVERAGE, location=PLACE, is_skeletal=True)
+    commander_id = None
+    if commanded:
+        state.add_leader(LeaderState(7, 1, "Commander", PLACE, alignment=commander_alignment))
+        commander_id = 7
+    army = ArmyState(
+        101, 1, ArmyType.LEGION, Quality.AVERAGE, location=PLACE, is_skeletal=True, commanded_by=commander_id
+    )
     state.add_army(army)
+    return state, army
+
+
+def test_skeletal_armies_of_an_undead_king_are_always_fanatical_without_rolling_dice():
+    state, army = _undead_kingdom_with_skeletons(Alignment.UNDEAD)
 
     units = _build_battle_units(
         [army], state, is_defender=False, terrain=Terrain.PLAINS, province_coord=PLACE, rng=ScriptedRandom([]),
@@ -115,6 +126,47 @@ def test_skeletal_armies_of_an_undead_king_are_always_fanatical_without_rolling_
     assert fanatic > plain
     assert units[0].effective_strength == fanatic
     assert units[0].fanatic_alignment is None  # told by the "marched into battle with a fanatical fervor" line
+
+
+def test_skeletons_of_an_undead_kingdom_led_by_a_non_undead_commander_are_not_automatically_fanatical():
+    # User ruling 2026-12-10: Undead Kingdom AND Undead commander; an Evil commander does not trigger it.
+    state, army = _undead_kingdom_with_skeletons(Alignment.EVIL)
+
+    units = _build_battle_units(
+        [army], state, is_defender=False, terrain=Terrain.PLAINS, province_coord=PLACE, rng=ScriptedRandom([0.99]),
+        apply_fanaticism=True,
+    )
+
+    plain, _ = _fanatic_strength(ArmyType.LEGION)
+    assert units[0].effective_strength == plain
+
+
+def test_uncommanded_skeletons_of_an_undead_kingdom_are_not_automatically_fanatical():
+    state, army = _undead_kingdom_with_skeletons(None, commanded=False)
+
+    units = _build_battle_units(
+        [army], state, is_defender=False, terrain=Terrain.PLAINS, province_coord=PLACE, rng=ScriptedRandom([0.99]),
+        apply_fanaticism=True,
+    )
+
+    plain, _ = _fanatic_strength(ArmyType.LEGION)
+    assert units[0].effective_strength == plain
+
+
+def test_skeletons_led_by_an_undead_commander_of_a_non_undead_kingdom_are_not_automatically_fanatical():
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Evilia", Race.HUMAN, Alignment.EVIL, HexCoord(9, 9)))
+    state.add_leader(LeaderState(7, 1, "Commander", PLACE, alignment=Alignment.UNDEAD))
+    army = ArmyState(101, 1, ArmyType.LEGION, Quality.AVERAGE, location=PLACE, is_skeletal=True, commanded_by=7)
+    state.add_army(army)
+
+    units = _build_battle_units(
+        [army], state, is_defender=False, terrain=Terrain.PLAINS, province_coord=PLACE, rng=ScriptedRandom([0.99]),
+        apply_fanaticism=True,
+    )
+
+    plain, _ = _fanatic_strength(ArmyType.LEGION)
+    assert units[0].effective_strength == plain
 
 
 def test_an_ordinary_undead_army_is_not_always_fanatical():
