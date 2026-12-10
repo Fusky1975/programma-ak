@@ -38616,3 +38616,16 @@ supply of any of these doesn't have to be re-derived from scratch:
      di 6, come nel mondo vero. È una **taratura del progetto**, non un valore ricavato dai sorgenti; la tabella "confermata"
      `ORDINARY_LAND_MAX` resta com'era (la usa `island_tax` e la regola del minimo bassso). Media su 16 mondi da 10 Re: 5,04 (mondo vero 5,07),
      con il 39% di province a 6 (vero: 28%: il tetto è un po' più affollato per tenere la media a 5 con le Ricche a 7-10).
+
+- **Controllo di Plague e Tornado (2026-12-10)**. Regolamento [4.24.2]/[4.25.3] confrontato con `cast_execution.py` e con il report.
+  Corretti due difetti: (1) **la Peste non toccava mai le armate senza Regno**, cioè i difensori di una provincia indipendente (e le
+  bande mercenarie): `apply_plague_exposure` le saltava ("nessuna razza da controllare"). Ora la razza dell'armata è la sua, o quella
+  del tipo di unità, o in mancanza quella della provincia; solo le quattro razze umanoidi si ammalano, come prima. Ne seguiva che una
+  provincia indipendente non si poteva svuotare con la Peste. (2) **una Flotta o una Balena distrutta da Tornado, Peste o Onda di
+  marea lasciava a bordo il carico** (`transported_by` puntava a un'armata che non esisteva più): ora il carico affonda con la nave,
+  come in battaglia, con lo stesso evento "sunk cargo" del report. Verificato senza difetti: percentuale del Tornado (10% per livello
+  d'Elementale, colpisce anche le proprie armate e quelle alleate), Peste (10% + 10% per livello, immunità, Penicillina, Re Buono,
+  diffusione), le frasi dei due incantesimi ("Magical tornadoes hit the defenders…", "Tornadoes sucked up…", "…reduced them by one
+  quality level", "The Tornado/Plague affected no armies…") e la **conquista senza combattere**: se gli incantesimi distruggono tutti i
+  difensori, la provincia indipendente si prende senza battaglia e il racconto è quello di `CONQ.X` ("conquered … without any major
+  battles", più la rendita). Nuovi test: `tests/test_plague_tornado_conquest.py` e quattro in `tests/test_cast_execution.py`.

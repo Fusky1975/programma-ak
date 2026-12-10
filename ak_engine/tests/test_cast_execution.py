@@ -2423,13 +2423,80 @@ def test_plague_destroys_humanoid_units_that_roll_under_the_chance():
     assert [army.army_id for army in result.plague_destroyed] == [1]
 
 
-def test_plague_skips_non_humanoid_and_mercenary_armies():
+def test_plague_destroys_the_defenders_of_an_independent_humanoid_province():
+    # "tutte le unità militari in quella provincia ... solo le quattro razze umanoidi": the garrison of a province no
+    # Kingdom owns has no Kingdom race, so the province's own race says whether it can be infected.
+    state = build_state()
+    state.add_province(ProvinceState(LOCATION, Terrain.PLAINS, Race.HUMAN))  # owned by nobody
+    state.leaders[CASTER_ID].skills = _skills_with(Ability.NECROMANCY, 9)  # near-certain chance
+    state.add_army(ArmyState(1, None, ArmyType.BOWMEN, Quality.AVERAGE, LOCATION))
+    state.add_army(ArmyState(2, None, ArmyType.BOWMEN, Quality.AVERAGE, LOCATION))
+    request = CastRequest(spell=Spell.PLAGUE, target=_target(LOCATION))
+    rng = ScriptedRandom([0.01, 0.01, 0.01, 0.5, 0.5])
+
+    result = execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=rng)
+
+    assert result.applied is True
+    assert sorted(army.army_id for army in result.plague_destroyed) == [1, 2]
+    assert not state.armies_at(LOCATION)
+
+
+def test_plague_leaves_an_independent_non_humanoid_province_alone():
+    state = build_state()
+    state.add_province(ProvinceState(LOCATION, Terrain.MTNS, Race.EAGLES))
+    state.leaders[CASTER_ID].skills = _skills_with(Ability.NECROMANCY, 9)
+    state.add_army(ArmyState(1, None, ArmyType.EAGLE_WING, Quality.AVERAGE, LOCATION))
+    request = CastRequest(spell=Spell.PLAGUE, target=_target(LOCATION))
+
+    result = execute_cast(
+        state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=ScriptedRandom([0.01, 0.5, 0.5])
+    )
+
+    assert result.applied is True
+    assert 1 in state.armies
+
+
+def test_a_fleet_destroyed_by_a_tornado_takes_the_units_aboard_down_with_it():
+    state = build_state()
+    state.add_province(ProvinceState(LOCATION, Terrain.SEA, Race.NO_RACE))
+    state.leaders[CASTER_ID].skills = _skills_with(Ability.ELEMENTAL, 9)
+    state.add_army(ArmyState(1, 2, ArmyType.FLEET, Quality.AVERAGE, LOCATION))
+    state.add_army(ArmyState(2, 2, ArmyType.PHALANX, Quality.AVERAGE, LOCATION, transported_by=1))
+    request = CastRequest(spell=Spell.TORNADO, target=_target(LOCATION))
+    # [0] cast success, then one destroy roll per army present: the Fleet is hit, the Phalanx aboard is spared
+    rng = ScriptedRandom([0.01, 0.01, 0.99, 0.5, 0.5])
+
+    result = execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=rng)
+
+    assert result.applied is True
+    assert 1 not in state.armies
+    assert 2 not in state.armies  # sunk with the ship, not left "aboard" a ship that no longer exists
+    assert [event.cargo_army_type for event in state.sunk_cargo_events] == [ArmyType.PHALANX]
+
+
+def test_a_fleet_destroyed_by_a_plague_takes_the_units_aboard_down_with_it():
+    state = build_state()
+    state.add_province(ProvinceState(LOCATION, Terrain.SEA, Race.NO_RACE))
+    state.leaders[CASTER_ID].skills = _skills_with(Ability.NECROMANCY, 9)
+    state.add_army(ArmyState(1, 1, ArmyType.FLEET, Quality.AVERAGE, LOCATION))
+    state.add_army(ArmyState(2, 1, ArmyType.PHALANX, Quality.AVERAGE, LOCATION, transported_by=1))
+    request = CastRequest(spell=Spell.PLAGUE, target=_target(LOCATION))
+    rng = ScriptedRandom([0.01, 0.01, 0.99, 0.5, 0.5])
+
+    execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=rng)
+
+    assert 1 not in state.armies
+    assert 2 not in state.armies
+
+
+def test_plague_skips_non_humanoid_armies_and_a_kingdomless_army_of_an_unpopulated_province():
     state = build_state()
     state.add_province(ProvinceState(LOCATION, Terrain.PLAINS, Race.HUMAN))
     state.leaders[CASTER_ID].skills = _skills_with(Ability.NECROMANCY, 9)  # near-certain chance
     state.kingdoms[2] = KingdomState(2, "Rivalia", Race.DRAGONS, Alignment.EVIL, ELSEWHERE)
     state.add_army(ArmyState(1, 2, ArmyType.DRAGON_WING, Quality.AVERAGE, LOCATION))  # non-humanoid race
-    state.add_army(ArmyState(2, None, ArmyType.LEGION, Quality.AVERAGE, LOCATION))  # mercenary, race unknown
+    state.provinces[LOCATION].race = Race.NO_RACE
+    state.add_army(ArmyState(2, None, ArmyType.LEGION, Quality.AVERAGE, LOCATION))  # no Kingdom, no province race
     request = CastRequest(spell=Spell.PLAGUE, target=_target(LOCATION))
     rng = ScriptedRandom([0.01, 0.5, 0.5])  # [0] cast success, [1:] Add_Experience gain draws
 
