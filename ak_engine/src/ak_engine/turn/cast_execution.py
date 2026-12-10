@@ -1140,6 +1140,8 @@ class CastExecutionResult:
     # module's own Phase 935 addendum), so this field doesn't need to
     # distinguish them. ``[]`` for every other spell.
     bless_graveyard_cleared: list[ArmyType] = field(default_factory=list)
+    # The order numbers of those armies (parallel to ``bless_graveyard_cleared``; ``None`` for a hand-built grave entry).
+    bless_graveyard_cleared_ids: list[int | None] = field(default_factory=list)
     # Phase 936: a successful Skeletal Army cast's own real raised
     # armies (``ArmyState`` references, already added to ``state.
     # armies`` by ``_execute_skeletal_army()`` -- kept here only so
@@ -2910,13 +2912,17 @@ def _execute_bless(
     cleanup_level = _caster_level(state, caster, Ability.WHITE, wand_skill_level)
     cleanup_chance = BLESS_GRAVEYARD_CLEAR_BASE_CHANCE + BLESS_GRAVEYARD_CLEAR_CHANCE_PER_LEVEL * cleanup_level
     cleared_army_types: list[ArmyType] = []
+    cleared_army_ids: list[int | None] = []
     if rng.random() < cleanup_chance:
         cleared = state.battle_graveyard.pop(coord, None)
         if cleared:
             cleared_army_types = [entry.army_type for entry in cleared]
+            cleared_army_ids = [entry.army_id for entry in cleared]
 
     caster.merit_tally.resurrection_bless_casts += 1
-    return CastExecutionResult(request, applied=True, bless_graveyard_cleared=cleared_army_types)
+    return CastExecutionResult(
+        request, applied=True, bless_graveyard_cleared=cleared_army_types, bless_graveyard_cleared_ids=cleared_army_ids
+    )
 
 
 def _execute_illus_terrain(

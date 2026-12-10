@@ -5127,7 +5127,10 @@ NO_ARMIES_AFFECTED_TEMPLATE = "The ~ affected no armies in @."
 
 
 def render_bless_graveyard_outcome(
-    province_name: str, cleared_army_types: list[ArmyType], rng: random.Random
+    province_name: str,
+    cleared_army_types: list[ArmyType],
+    rng: random.Random,
+    army_ids: list[int | None] | None = None,
 ) -> str:
     """Renders Bless's own graveyard-cleanup companion sentence -- see
     the module comment above ``BLESS_GRAVEYARD_CLEARED_TEMPLATE`` for
@@ -5141,7 +5144,13 @@ def render_bless_graveyard_outcome(
 
     if not cleared_army_types:
         return render(NO_ARMIES_AFFECTED_TEMPLATE, {"~": SPELL_NAME[Spell.BLESS], "@": province_name}, rng=rng)
-    army_names = [f"the {ARMY_TYPE_NAME[army_type]}" for army_type in cleared_army_types]
+    # "the 48th Chariots, the 216th Axemen and the 227th Light Cavalry": each fallen army by its own order number
+    # (``GraveyardEntry.army_id``); a hand-built entry without one keeps the bare type.
+    army_names = []
+    for index, army_type in enumerate(cleared_army_types):
+        army_id = army_ids[index] if army_ids is not None and index < len(army_ids) else None
+        ordinal = f"{make_army_ordinal(army_id)} " if army_id is not None else ""
+        army_names.append(f"the {ordinal}{ARMY_TYPE_NAME[army_type]}")
     return render(BLESS_GRAVEYARD_CLEARED_TEMPLATE, {}, rng=rng, lists={"=": army_names})
 
 
@@ -5845,7 +5854,9 @@ def describe_cast(
     )
     if spell is Spell.BLESS:
         assert province_name is not None  # already required by render_cast_announcement above
-        line += render_bless_graveyard_outcome(province_name, result.bless_graveyard_cleared, rng)
+        line += render_bless_graveyard_outcome(
+            province_name, result.bless_graveyard_cleared, rng, army_ids=result.bless_graveyard_cleared_ids
+        )
     return line
 
 
@@ -20846,6 +20857,21 @@ def record_spell_world_events(
             line = render_bystander_spell_notice(request.spell, province_name, rng)
             state.record_world_event(coord, [prefix + line], phase=entry.phase_label)
             _tell_province_owner(state, entry, province, prefix + line)
+        elif request.spell is Spell.BLESS:
+            # `_SBless: Sps(Bless,S_Admin)`: above the Kingdom-only level, below the commonly-known one -- no GENERAL
+            # INTELLIGENCE news, but the Kingdom that owns the blessed province hears of it (and of the dead armies the
+            # Bless destroyed there, `_ABDestr` S_Batt / `_NoDestr` S_AA) when somebody else cast it.
+            blessed_line = render(SPELL_CAST_ANNOUNCEMENT[Spell.BLESS], {"@": province_name}, rng=rng)
+            _tell_province_owner(
+                state,
+                entry,
+                province,
+                prefix
+                + blessed_line
+                + render_bless_graveyard_outcome(
+                    province_name, result.bless_graveyard_cleared, rng, army_ids=result.bless_graveyard_cleared_ids
+                ),
+            )
         elif request.spell is Spell.SCAR_TERRAIN:
             lines = [prefix + render_scar_terrain_cast_notice(province_name, rng)]
             if result.scar_terrain_collapsed:

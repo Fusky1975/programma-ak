@@ -38746,3 +38746,18 @@ supply of any of these doesn't have to be re-derived from scratch:
   lo raccoglie con Pick Up deve essere Undead (leader con allineamento Undead o Re Non-Morto) oppure avere Enhanced Skeletal Units;
   altrimenti gli scheletri tornano al cimitero e il report dice `_ADig` (come per Leave/Disband). `describe_pick_up` racconta ora
   `skeletal_army_lost`.
+
+- **Bless (Benedizione): controllo generale (2026-12-10)**. Regolamento [4.21.3] e l'aggiunta "rimuove le unità morte in una provincia,
+  10% + 10% per livello in Magia Bianca" contro `cast_execution.py _execute_bless` e il report (`tests/test_bless_spell.py`).
+  **Verificato**: +60% di rendita su qualsiasi provincia della mappa (nessun limite di distanza), non cumulativo, dura un turno, non
+  restituisce la rendita a una provincia colpita da Earthquake; il tiro sul cimitero è indipendente dal bonus (soglia esatta controllata
+  per livelli 1–4, e con il livello della bacchetta); distrugge tutte le armate morte della provincia benedetta (anche quelle cadute nello
+  stesso turno) e nessun'altra provincia; Gran Sacerdote +1 per Bless riuscito. **Due lacune di report chiuse**: (1) la frase "The
+  skeletal remains of the 48th Chariots, the 216th Axemen and ..." usava solo il tipo ("the Chariots") perché il cimitero non
+  ricordava il numero; ora usa il numero d'ordine di ogni armata (`GraveyardEntry.army_id`, come nei rapporti veri). (2) Il Regno
+  proprietario di una provincia benedetta da un altro non veniva avvisato (il GIR non descrive mai le province proprie e Bless è
+  `S_Admin`, non `S_Comm`: nessuna notizia comune): ora riceve "X was magically blessed and prospered." più la frase sulle armate
+  distrutte (o "The Bless affected no armies in X."), come per Earthquake/Flood. **Interpretazione**: il cimitero ripulito è quello della
+  provincia *benedetta* (il bersaglio), non necessariamente quella dove sta chi lancia — la rendita e le armate morte riguardano la stessa
+  provincia. **Non coperto**: gli avvisi ai proprietari non partono per un Bless lanciato da una bacchetta (vale per tutti gli
+  incantesimi: `record_spell_world_events` legge solo i Cast diretti).
