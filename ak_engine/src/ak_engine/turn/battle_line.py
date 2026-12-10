@@ -194,6 +194,13 @@ class BattleUnit:
     # commander had cast Phantasmal Armies ("Magical phantasmal armies fought with his soldiers").
     desert_thirst: bool = False
     phantasmal_armies: bool = False
+    # Report-only: what the enemy's Discoveries/Talents took away from the unit's magic ("the Illusory Armies fighting for
+    # ... had only 33% of their normal effect because they were detected by their enemy's Observation Balloons", "... were
+    # reduced by 50% because of their enemy's magical power to detect illusions" -- once for each halving --, "the Skeletal
+    # Armies ... were reduced in quality one level because of their enemy's Osteopathic Germ Warfare").
+    phantasmal_balloons_detected: bool = False
+    phantasmal_halvings: int = 0
+    osteopathic_reduced: bool = False
     # Report-only: the army fought under an Oratory speech of its commander ("Using my magical powers of Oratory, I
     # started with an inspiring harangue to my army"), and the race-matching leadership item it fought under (the
     # commander "waved his Sword Excalibur and his Humans were virtually hypnotized!"): (treasure, race).

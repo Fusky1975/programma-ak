@@ -3323,6 +3323,18 @@ _QUALITY_CHANGES_HEADER = "The battle affected the quality of our forces:"
 _THIRST_TEMPLATE = "<'s men/Rsoldiers, ill-supplied/Rwith_no_camels in/Rfor the {tortuous }desert{ campaign}, suffered from thirst."
 _MAGIC_AID_TEMPLATE = "The army of < used magic to aid their cause."
 _PHANTASMAL_TEMPLATE = "Magical phantasmal armies/Snavies fought with > soldiers."
+# SAY.PAS `_CSIA`, `_CSPA`, `_CSSkel` (S_Batt).
+_BALLOONS_TEMPLATE = (
+    "the Illusory Armies fighting for < had only 33% of their normal effect because they were detected by their "
+    "enemy's ~."
+)
+_DETECT_ILLUSIONS_TEMPLATE = (
+    "the Illusory Armies fighting for < were reduced by 50% because of their enemy's magical power to detect illusions."
+)
+_OSTEOPATHIC_TEMPLATE = (
+    "the Skeletal Armies fighting for < were reduced in quality one level because of their enemy's ~."
+)
+
 # `NODRU.X` (`_BNoDru`, `FD('nodru',S_Batt,1000+Rint)`): an army led by a commander whose Druidic skill is short of the
 # Druid Table's level for its race ([4.32]). The six variants are picked by the size of that shortfall (the three last,
 # for the heaviest ones, are the same text): the real reports show the Dragons (needing level 4) in variants 1, 2 and
@@ -3956,6 +3968,37 @@ def describe_battle(
             pre_column.append(render(_MAGIC_AID_TEMPLATE, {"<": _kingdom_reference(state, kingdom_id, viewer_kingdom_id)}, rng=rng))
             pre_column.append(
                 render(_PHANTASMAL_TEMPLATE, {">": _possessive_for(state, king_id)}, rng=rng, is_sea=is_sea)
+            )
+
+    # `_CSIA`/`_CSPA`/`_CSSkel`: what the enemy's Discoveries and Talents took away from a side's magic.
+    for side, kingdom_id, _commander_id, _commanding in side_info:
+        if kingdom_id is None:
+            continue
+        units = side_units[side]
+        if not any(unit.phantasmal_balloons_detected or unit.phantasmal_halvings or unit.osteopathic_reduced for unit in units):
+            continue
+        side_name = _kingdom_reference(state, kingdom_id, viewer_kingdom_id)
+        if any(unit.phantasmal_balloons_detected for unit in units):
+            pre_column.append(
+                _capitalized(
+                    render(
+                        _BALLOONS_TEMPLATE,
+                        {"<": side_name, "~": DISCOVERY_NAME[Discovery.OBSERVATION_BALLOONS]},
+                        rng=rng,
+                    )
+                )
+            )
+        for _ in range(max((unit.phantasmal_halvings for unit in units), default=0)):
+            pre_column.append(_capitalized(render(_DETECT_ILLUSIONS_TEMPLATE, {"<": side_name}, rng=rng)))
+        if any(unit.osteopathic_reduced and unit.is_skeletal for unit in units):
+            pre_column.append(
+                _capitalized(
+                    render(
+                        _OSTEOPATHIC_TEMPLATE,
+                        {"<": side_name, "~": DISCOVERY_NAME[Discovery.OSTEOPATHIC_GERM_WARFARE]},
+                        rng=rng,
+                    )
+                )
             )
 
     # `_BNoDru`: the armies of a race the commander's Druidic skill is too low to lead.
