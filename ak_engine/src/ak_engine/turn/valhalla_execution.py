@@ -550,6 +550,8 @@ def _reassign_visitor_armies(state: GameState, kingdom_id: int, location, board_
         else:
             # "the armies will be disbanded" -- same mutation turn/
             # plan_dispatch.py _dispatch_disband() itself performs.
+            if army.is_skeletal:
+                state.skeletal_orphans[army.army_id] = army.kingdom_id
             army.kingdom_id = None
             army.commanded_by = None
 

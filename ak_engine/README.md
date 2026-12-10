@@ -38726,3 +38726,17 @@ supply of any of these doesn't have to be re-derived from scratch:
   un personaggio Undead) è sempre fanatico, senza consumare dadi. **Regola (confermata dall'utente)**: "sotto un Re
   Non-Morto" = Regno con allineamento Undead **e** comandante con allineamento Undead; un comandante Evil (o di altro allineamento)
   di un Regno Undead, o un'armata senza comandante, non fa scattare il fanatismo.
+
+- **Skeletal Army: scheletri senza comandante (2026-12-10, su indicazione dell'utente)**. Un'armata di scheletri che perde il comandante
+  non resta mai alla guarnigione né passa a un eroe non Undead: si scava la tomba e torna nel cimitero della provincia dove si trova
+  (qualità e razza invariate, rievocabile subito dal lancio successivo). Prima lo faceva solo per Leave/Disband/consegna con un ordine;
+  ora anche quando il comandante **muore** (`remove_leader`), viene **licenziato/diserta** (`release_armies_to_garrison`), **fugge da un
+  duello** da una provincia indipendente, **lascia Valhalla** senza successore, quando il successore nominato dopo la morte in duello
+  **non è Undead**, o quando l'armata sconfitta non ha dove ritirarsi (prima diventava una banda mercenaria di scheletri). Meccanismo:
+  `GameState.skeletal_orphans` (marcate nel momento in cui perdono il comandante) e `bury_orphaned_skeletal_armies()` chiamato dopo
+  ogni fase di un piano (`run_leader_plan`) e a fine turno dopo Valhalla; se nel frattempo un leader Undead li ha presi in carico
+  restano. **Messaggio nel report**: `_ADig` ("The 101st Skeletal Legion dug graves for themselves, unwilling to serve anyone but their
+  master, unless given to an Undead leader like themselves.") al Regno proprietario, nel racconto dell'ACTION REPORT
+  (`describe_skeletal_graves`). Il testo originale dice "Undead leader": ora un'armata di scheletri si può lasciare a **qualsiasi leader con
+  allineamento Undead** (oltre al Re Non-Morto, come già era). Lo scheletro iniziale del Re Non-Morto, senza comandante alla
+  generazione (guarnigione di King Home), non viene toccato: si seppellisce solo chi *perde* un comandante.

@@ -968,6 +968,7 @@ def _run_turn_inner(
     # own docstring for why this runs immediately after the spawn call
     # above rather than being folded into it.
     process_valhalla_departure(state, board_width=board_width)
+    state.bury_orphaned_skeletal_armies()  # skeletons whose commander was lost this turn dig their grave
 
     _revert_analytical_psychology_charms(state)
     _apply_werebeast_transformations(state)
