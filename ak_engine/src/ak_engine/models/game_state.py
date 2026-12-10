@@ -673,6 +673,9 @@ class ArmyState:
     # taken back by ``turn/turn_processor.py _revert_oratory_boosts()`` before
     # the end-of-turn pay/upgrade step.
     oratory_boost_levels: int = 0
+    # An enemy's Propaganda Megaphones jammed the Oratory cast on this army's commander (each army then had only a 33%
+    # chance of being heartened): the battle tells it (SAY.PAS `_CSOrat`). Cleared with the boost at the end of the turn.
+    oratory_jammed: bool = False
     # Mystic Winds ([Advanced Ability]: "movement set at 5 while the spell
     # lasts"): the movement points the army had when the spell was cast, so
     # the spell's end (just before a battle, or the end of the turn) can give

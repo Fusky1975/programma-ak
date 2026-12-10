@@ -3323,13 +3323,16 @@ _QUALITY_CHANGES_HEADER = "The battle affected the quality of our forces:"
 _THIRST_TEMPLATE = "<'s men/Rsoldiers, ill-supplied/Rwith_no_camels in/Rfor the {tortuous }desert{ campaign}, suffered from thirst."
 _MAGIC_AID_TEMPLATE = "The army of < used magic to aid their cause."
 _PHANTASMAL_TEMPLATE = "Magical phantasmal armies/Snavies fought with > soldiers."
-# SAY.PAS `_CSIA`, `_CSPA`, `_CSSkel` (S_Batt).
+# SAY.PAS `_CSIA`, `_CSPA`, `_CSSkel`, `_CSOrat` (S_Batt).
 _BALLOONS_TEMPLATE = (
     "the Illusory Armies fighting for < had only 33% of their normal effect because they were detected by their "
     "enemy's ~."
 )
 _DETECT_ILLUSIONS_TEMPLATE = (
     "the Illusory Armies fighting for < were reduced by 50% because of their enemy's magical power to detect illusions."
+)
+_MEGAPHONES_TEMPLATE = (
+    "only 33% of the armies fighting for < were affected by any Oratory spell because of their enemy's ~."
 )
 _OSTEOPATHIC_TEMPLATE = (
     "the Skeletal Armies fighting for < were reduced in quality one level because of their enemy's ~."
@@ -3975,7 +3978,10 @@ def describe_battle(
         if kingdom_id is None:
             continue
         units = side_units[side]
-        if not any(unit.phantasmal_balloons_detected or unit.phantasmal_halvings or unit.osteopathic_reduced for unit in units):
+        if not any(
+            unit.phantasmal_balloons_detected or unit.phantasmal_halvings or unit.osteopathic_reduced or unit.oratory_jammed
+            for unit in units
+        ):
             continue
         side_name = _kingdom_reference(state, kingdom_id, viewer_kingdom_id)
         if any(unit.phantasmal_balloons_detected for unit in units):
@@ -3990,6 +3996,16 @@ def describe_battle(
             )
         for _ in range(max((unit.phantasmal_halvings for unit in units), default=0)):
             pre_column.append(_capitalized(render(_DETECT_ILLUSIONS_TEMPLATE, {"<": side_name}, rng=rng)))
+        if any(unit.oratory_jammed for unit in units):
+            pre_column.append(
+                _capitalized(
+                    render(
+                        _MEGAPHONES_TEMPLATE,
+                        {"<": side_name, "~": DISCOVERY_NAME[Discovery.PROPAGANDA_MEGAPHONES]},
+                        rng=rng,
+                    )
+                )
+            )
         if any(unit.osteopathic_reduced and unit.is_skeletal for unit in units):
             pre_column.append(
                 _capitalized(

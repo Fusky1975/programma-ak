@@ -201,6 +201,7 @@ class BattleUnit:
     phantasmal_balloons_detected: bool = False
     phantasmal_halvings: int = 0
     osteopathic_reduced: bool = False
+    oratory_jammed: bool = False  # an enemy's Propaganda Megaphones jammed the Oratory cast on its commander
     # Report-only: the army fought under an Oratory speech of its commander ("Using my magical powers of Oratory, I
     # started with an inspiring harangue to my army"), and the race-matching leadership item it fought under (the
     # commander "waved his Sword Excalibur and his Humans were virtually hypnotized!"): (treasure, race).
