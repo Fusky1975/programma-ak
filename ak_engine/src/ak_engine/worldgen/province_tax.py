@@ -203,15 +203,15 @@ HOME_OVERRIDE_TAX = 10
 ORDINARY_LAND_TAX_CAP = 6
 # Calibration (project-original, user request 2026-12-10: "bring the average to about 5"). The sourced raw ranges
 # below (ORDINARY_LAND_MAX) alone give a land average of ~4.2 on a 10-King world against 5.07 in the real one, with
-# only ~20% of the provinces at the cap against 28% in the real world. Raising the roll's range piles more
+# only ~20% of the provinces at the cap against 28% in the real world (the Rich provinces stay 7-10). Raising the roll's range piles more
 # provinces up at the cap, which is exactly the real distribution's shape, and brings the 10-King average to ~5.0
-# (8-seed mean 4.95; the real world: 5.07). Desert is left alone (real mean 2.3).
+# (16-world mean 5.04; the real world: 5.07). Desert is left alone (real mean 2.3).
 LAND_TAX_ROLL_MAX: dict[Terrain, int] = {
-    Terrain.PLAINS: 11,
+    Terrain.PLAINS: 15,
     Terrain.DESERT: 2,
-    Terrain.JUNGLE: 8,
-    Terrain.FOREST: 12,
-    Terrain.MTNS: 11,
+    Terrain.JUNGLE: 11,
+    Terrain.FOREST: 16,
+    Terrain.MTNS: 15,
 }
 # Players' memory and the real Sea rows (never above 4 before the Whale/Mermen bonus): a Sea province rolls 0..4.
 TRUE_SEA_TAX_CAP = 4

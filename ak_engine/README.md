@@ -38612,7 +38612,7 @@ supply of any of these doesn't have to be re-derived from scratch:
   2. *Terre*: nel mondo vero i valori delle terre sono solo 1-6 e 10 (i 10 sono le Case dei Re e le province Ricche); non c'è nessun
      7, 8 o 9, e il 6 è il valore più frequente (31 province su 112). La tassa ordinaria è quindi limitata a 6 (`ORDINARY_LAND_TAX_CAP`),
      le province Ricche vicino alla Casa di un Re restano 7-10 come dice il regolamento (un'ipotesi "sempre 10", dedotta dal mondo vero, è stata scartata: l'utente ricorda Ricche da 7 a 10 e un solo 10, con la Casa contro l'Ice Cap). Per portare la media a circa 5 il tiro ha un intervallo più ampio per
-     terreno (`LAND_TAX_ROLL_MAX`: Pianura 11, Foresta 12, Montagna 11, Giungla 8; il Deserto resta 2): più province si fermano al tetto
+     terreno (`LAND_TAX_ROLL_MAX`: Pianura 15, Foresta 16, Montagna 15, Giungla 11; il Deserto resta 2): più province si fermano al tetto
      di 6, come nel mondo vero. È una **taratura del progetto**, non un valore ricavato dai sorgenti; la tabella "confermata"
-     `ORDINARY_LAND_MAX` resta com'era (la usa `island_tax` e la regola del minimo bassso). Media su 8 mondi da 10 Re: 4,80 (mondo vero 5,07),
-     con il 31% di province a 6 (vero: 28%).
+     `ORDINARY_LAND_MAX` resta com'era (la usa `island_tax` e la regola del minimo bassso). Media su 16 mondi da 10 Re: 5,04 (mondo vero 5,07),
+     con il 39% di province a 6 (vero: 28%: il tetto è un po' più affollato per tenere la media a 5 con le Ricche a 7-10).
