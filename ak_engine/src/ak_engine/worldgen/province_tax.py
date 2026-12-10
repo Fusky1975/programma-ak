@@ -196,6 +196,25 @@ from ak_engine.turn.movement import MapBounds, neighbors
 from ak_engine.worldgen.pascal_random import PascalRandom
 
 HOME_OVERRIDE_TAX = 10
+
+# Real data (GW3, 112 land provinces): the only land tax values are 1..6 and 10 (King Homes and the Rich
+# neighbours) -- none of the 92 other provinces has 7, 8 or 9, and 6 is by far the commonest value (31 of 112),
+# the pile-up of a roll clipped at 6. Ordinary land tax is therefore capped at 6. (2026-12-10)
+ORDINARY_LAND_TAX_CAP = 6
+# Calibration (project-original, user request 2026-12-10: "bring the average to about 5"). The sourced raw ranges
+# below (ORDINARY_LAND_MAX) alone give a land average of ~4.2 on a 10-King world against 5.07 in the real one, with
+# only ~20% of the provinces at the cap against 28% in the real world. Raising the roll's range piles more
+# provinces up at the cap, which is exactly the real distribution's shape, and brings the 10-King average to ~5.0
+# (8-seed mean 4.95; the real world: 5.07). Desert is left alone (real mean 2.3).
+LAND_TAX_ROLL_MAX: dict[Terrain, int] = {
+    Terrain.PLAINS: 11,
+    Terrain.DESERT: 2,
+    Terrain.JUNGLE: 8,
+    Terrain.FOREST: 12,
+    Terrain.MTNS: 11,
+}
+# Players' memory and the real Sea rows (never above 4 before the Whale/Mermen bonus): a Sea province rolls 0..4.
+TRUE_SEA_TAX_CAP = 4
 NOTERR_TAX = 0
 
 ORDINARY_LAND_MAX: dict[Terrain, int] = {
@@ -233,9 +252,9 @@ def compute_edge_score(coast: int, is_edge_row: bool, rng: PascalRandom) -> int:
 def ordinary_land_tax(terrain: Terrain, rng: PascalRandom) -> int:
     """``1 + trunc(U*M)``, then the confirmed low-floor bump for provinces below ``round(0.24*M)``."""
 
-    max_tax = ORDINARY_LAND_MAX[terrain]
-    tax = 1 + int(rng.random() * max_tax)
-    floor = round(0.24 * max_tax)
+    max_tax = LAND_TAX_ROLL_MAX[terrain]
+    tax = min(ORDINARY_LAND_TAX_CAP, 1 + int(rng.random() * max_tax))
+    floor = round(0.24 * ORDINARY_LAND_MAX[terrain])  # the sourced low-floor rule keeps its sourced range
     if tax < floor:
         tax += 1
     return tax
@@ -250,7 +269,7 @@ def true_sea_tax(edge_score: int, rng: PascalRandom) -> int:
         return 1 if rng.irand() < HIGH_COAST_TAX_ONE_THRESHOLD else 0
     u1 = rng.random()
     u2 = rng.random()
-    return min(6, int(1.8 * (7 - edge_score) * u1 * u2))
+    return min(TRUE_SEA_TAX_CAP, int(1.8 * (7 - edge_score) * u1 * u2))
 
 
 def sea_race_tax_bonus(race: Race | None) -> int:
