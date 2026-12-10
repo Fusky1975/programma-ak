@@ -608,7 +608,12 @@ def generate_new_game(
     width: int = DEFAULT_WIDTH,
     height: int = DEFAULT_HEIGHT,
     gamevers: int = 1,
-    new_rules: bool = True,
+    # Special-race quota: the real GW3 world (162 provinces) holds 27 special
+    # races, i.e. the base counts x1 (Eagles 4-5, Ents 2-3, Mermen 4, Trolls 4,
+    # Dragons 4, Whales 6-7, Werefolk 2-3). The x3 multiplier of
+    # ``province_races`` would starve Whales/Dragons/Trolls on that map and
+    # flood it with Eagles/Ents/Mermen, so x1 is the default (measured).
+    new_rules: bool = False,
     leader_count: int | None = None,
 ) -> GameState:
     """Runs the full sourced pipeline in-place against ``game_state``, returning it."""

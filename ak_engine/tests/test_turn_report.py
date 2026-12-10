@@ -12647,7 +12647,7 @@ _PROVINCES_COLUMN_CAPTION = "                                                   
 _PROVINCES_COLUMN_HEADER = "Province            Tax   Race   Terrain  Expl%     Type 1     Type 2"
 
 
-def _province_row(name: str, race: str, terrain: str, explored: int, *, tax: int | None = None, type1: str = "", type2: str = "") -> str:
+def _province_row(name: str, race: str, terrain: str, explored: int, *, tax: int | None = None, type1: str = "None", type2: str = "None") -> str:
     """Builds the exact real fixed-width row -- see describe_provinces_report()'s own Phase 288 addendum."""
 
     tax_field = f"{tax:>3}" if tax is not None else "   "
@@ -14730,7 +14730,7 @@ def test_compose_letter_report_stitches_all_four_wired_sections_in_the_real_orde
         "the wisdom to submit to thy yoke.  Here, then, are the lands of thy Empire:",
         "                                                    Recruiting Types:",
         "Province            Tax   Race   Terrain  Expl%     Type 1     Type 2",
-        "Capital City              Human    Plain     0%                      ",
+        "Capital City              Human    Plain     0%       None       None",
         "",
         "",
         "  Sire, our royal scribe has drawn up a map of all neighboring lands: ",
@@ -14994,7 +14994,7 @@ def test_compose_letter_report_all_four_wired_sections_present_even_when_empty()
         "the wisdom to submit to thy yoke.  Here, then, are the lands of thy Empire:",
         "                                                    Recruiting Types:",
         "Province            Tax   Race   Terrain  Expl%     Type 1     Type 2",
-        "Capital City              Human    Plain     0%                      ",
+        "Capital City              Human    Plain     0%       None       None",
         "",
         "",
         "  Sire, our royal scribe has drawn up a map of all neighboring lands: ",

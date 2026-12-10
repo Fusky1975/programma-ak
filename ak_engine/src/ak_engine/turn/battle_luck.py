@@ -489,7 +489,13 @@ def bluck_cluck_uses_secondary_catalog(
 
 
 def render_bluck_event(
-    index: int, attacker_name: str, defender_name: str, rng: random.Random, *, secondary: bool = False
+    index: int,
+    attacker_name: str,
+    defender_name: str,
+    rng: random.Random,
+    *,
+    secondary: bool = False,
+    is_sea: bool = False,
 ) -> str:
     """The whole-battle BLUCK narration sentence for `bluck_event_index`'s
     own 1..17 index (real `BLUCK.X2` prose, Phase 584). `<`/`<2` are the
@@ -497,7 +503,10 @@ def render_bluck_event(
     the defender (side 2) -- the same convention `report/turn_report.py
     render_battle_winner()` already uses for `_WINNER_TEMPLATES`.
     `secondary` (Phase 605) picks `BLUCK2_TEMPLATE` instead -- see
-    `bluck_cluck_uses_secondary_catalog()`.
+    `bluck_cluck_uses_secondary_catalog()`. ``is_sea`` resolves the
+    catalogs' own `/S` land-or-sea choices ("scouts/Sfrogmen", "flanking
+    march/Smaneuver", "the two armies/Sforces" ...): a battle fought in a
+    Sea province must read with the right-hand wording (PROSE.TXT).
     """
 
     values = {
@@ -509,11 +518,17 @@ def render_bluck_event(
         "]": f"{defender_name}'s",
     }
     template = BLUCK2_TEMPLATE if secondary else BLUCK_TEMPLATE
-    return render(template[index], values, rng=rng)
+    return render(template[index], values, rng=rng, is_sea=is_sea)
 
 
 def render_cluck_event(
-    index: int, army_name: str, rng: random.Random, *, secondary: bool = False, province_name: str = ""
+    index: int,
+    army_name: str,
+    rng: random.Random,
+    *,
+    secondary: bool = False,
+    province_name: str = "",
+    is_sea: bool = False,
 ) -> str:
     """One column's own local CLUCK narration sentence for
     `cluck_event_index`'s own 1..39 index (real `CLUCK.X2` prose, Phase
@@ -521,14 +536,16 @@ def render_cluck_event(
     turn_report.py render_column_clash()` already uses for the margin
     templates. `secondary` (Phase 605) picks `CLUCK2_TEMPLATE` instead
     -- see `bluck_cluck_uses_secondary_catalog()`; this replaces the
-    former separate `render_cluck2_event()`.
+    former separate `render_cluck2_event()`. ``is_sea`` resolves the
+    catalog's `/S` choices ("negotiate some treacherous currents",
+    "formed a crescent of ships", "sailors" ...), as for BLUCK.
     """
 
     template = CLUCK2_TEMPLATE if secondary else CLUCK_TEMPLATE
     # ``>`` is the possessive of the (anonymous) commander the sentence talks about: the real reports read "picked up his pike".
     # ``@`` is the province name: "men from a disgruntled international Order of Knights, who happened to have
     # <the battlefield> as their home base".
-    return render(template[index], {"=": army_name, ">": "his", "@": province_name}, rng=rng)
+    return render(template[index], {"=": army_name, ">": "his", "@": province_name}, rng=rng, is_sea=is_sea)
 
 
 def column_narration_eligible(attacker_strength: float, defender_strength: float) -> bool:
