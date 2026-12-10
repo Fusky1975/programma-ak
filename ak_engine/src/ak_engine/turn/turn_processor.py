@@ -458,6 +458,8 @@ def run_turn(
     announced in its report but its perk (the Platinum Wand, the Rod, the Golden Abacus, ...) only works from the next one."""
 
     state.office_titles_frozen = True
+    for province in state.provinces.values():
+        province.report_terrain = None  # last turn's Part Sea/Flood no longer needs telling
     ledger_token = XP_LEDGER.set(state.experience_ledger)
     phase_token = XP_PHASE.set(None)
     try:

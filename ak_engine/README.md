@@ -38659,3 +38659,16 @@ supply of any of these doesn't have to be re-derived from scratch:
   ("the waters of X were magically parted.") lanciati su una provincia altrui (`own_province_spell_notices_by_kingdom`). Resta così
   per fedeltà ai sorgenti: "cast **a** Earthquake spell" (l'articolo del lancio è fisso nell'originale; nei report veri compare anche
   "cast a Illusory Terrain spell"), e nessuna frase dedicata quando Reinforced Concrete attenua l'effetto (nessun testo originale).
+
+- **Controllo di Part Sea (Separare le Acque) (2026-12-10)**. Regolamento [4.21.2] contro `cast_execution.py`, `move_execution.py`,
+  la forza delle Balene e il report. **Verificato senza difetti** (ora in `tests/test_part_sea_spell.py`): solo mare come bersaglio, solo
+  la provincia dove ci si trova o una adiacente; il mare diventa pianura fino a fine turno; unità di terra, Ent e Tritoni entrano ed
+  escono, Flotte e Balene no (nemmeno quelle già dentro: "it is illegal to move naval forces from one non-sea province to another");
+  da un mare separato si può passare solo a terra o a un altro mare separato, non al mare aperto; le Balene combattono a forza zero e
+  perdono; a fine turno le acque si richiudono e le unità di terra rimaste dentro restano sull'"isola" e, se vogliono uscire il turno
+  dopo, devono far lanciare di nuovo l'incantesimo; Part Sea e Flood si annullano a vicenda. **Un difetto corretto, nel report**:
+  `terrain_override` si azzera a fine turno ma i report si scrivono dopo, quindi un esercito di terra entrato nel mare separato era
+  raccontato come "sailed into" e la battaglia contro le Balene come battaglia di mare. Ora `ProvinceState.report_terrain` ricorda il
+  terreno che la provincia ebbe durante il turno (Part Sea e Flood lo impostano, il turno dopo lo azzera) e il report usa
+  `terrain_for_report()` per tutte le frasi terra/mare: "marched on Mare Nostrum", "the Plain province of Mare Nostrum". La tabella
+  PROVINCES continua a mostrare il terreno vero della provincia.

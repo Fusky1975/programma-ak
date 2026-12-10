@@ -1546,6 +1546,18 @@ class ProvinceState:
     # of finding another mine in that province is halved").
     mine_find_attempts: int = 0
 
+    # The terrain this province had *during* the turn when a Part Sea/Flood changed it: ``terrain_override`` is cleared at
+    # the end of the turn (the spells last "for the rest of the turn") but the reports are written afterwards, so
+    # without this a land army that walked into a parted sea "sailed" in, and a battle there was told as a sea battle.
+    # Set by the two spells, cleared when the next turn starts; ``None`` when nothing was cast this turn.
+    report_terrain: Terrain | None = None
+
+    def terrain_for_report(self) -> Terrain:
+        """The terrain as the turn's events saw it -- for report prose only; game mechanics use
+        ``effective_terrain()``."""
+
+        return self.report_terrain if self.report_terrain is not None else self.effective_terrain()
+
     def effective_terrain(self) -> Terrain:
         """The province's real current terrain for gameplay mechanics --
         Part Sea/Flood's own ``terrain_override`` (Phase 59) if set,
