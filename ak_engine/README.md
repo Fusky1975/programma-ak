@@ -38672,3 +38672,17 @@ supply of any of these doesn't have to be re-derived from scratch:
   terreno che la provincia ebbe durante il turno (Part Sea e Flood lo impostano, il turno dopo lo azzera) e il report usa
   `terrain_for_report()` per tutte le frasi terra/mare: "marched on Mare Nostrum", "the Plain province of Mare Nostrum". La tabella
   PROVINCES continua a mostrare il terreno vero della provincia.
+
+- **Controllo di Tidal Wave (Onda di marea) (2026-12-10)**. Abilità avanzata `ENHANCED_EARTHQUAKE` ("Create Tidal Wave"): un Terremoto
+  lanciato su una provincia di mare. **Verificato senza difetti** (ora in `tests/test_tidal_wave_spell.py`): 5% per livello di
+  Elementale nella prima provincia, meno 5% a ogni nuova provincia; colpisce ogni armata del mare (Balene e Tritoni si tuffano e si
+  salvano); prosegue in linea retta "nella direzione opposta al mago"; finisce alla prima provincia di terra, dove colpisce solo Flotte,
+  Tritoni e Balene "spiaggiate"; al Ghiaccio polare si ferma; senza l'abilità un Terremoto sul mare è rifiutato. **Due difetti corretti**:
+  (1) **l'onda non era raccontata affatto**: le armate distrutte sparivano senza una parola. I testi originali esistevano in `SAY.PAS`
+  (`_SWave`, `_AEDestr`, `_NoEDest`, `_TWPass`) ma non erano mai stati usati. Ora il mago legge "I cast a Earthquake spell. Mare Primo
+  was hit by a humongous Tidal Wave. The Tidal Wave struck the 104th Fleet in Mare Terzo and destroyed them." (una frase per armata e
+  per provincia; "The Tidal Wave affected no armies in X." se non ha distrutto nulla; "The Wave then passed on into parts unknown." se
+  prosegue in una provincia di cui il mondo non ha traccia); i vicini e il proprietario del mare sentono dell'ondata; ogni Regno che ha
+  perso armate riceve la frase `_AEDestr` per le sue. (L'ordine e il raggruppamento delle frasi sono dedotti dalle stesse regole di
+  Tornado, i testi sono originali.) (2) **una Flotta affondata dall'onda lasciava a bordo il carico** (già corretto per Tornado/Peste,
+  ora vale anche qui).

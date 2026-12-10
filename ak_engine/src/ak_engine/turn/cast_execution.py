@@ -1181,6 +1181,12 @@ class CastExecutionResult:
     # (``SPELL_CAST_ANNOUNCEMENT[Spell.FLOOD]``, SAY.PAS ``_ASlow``: "the Flood slowed = in @, causing them to lose
     # one movement point"). Empty for every other case.
     flood_slowed: list[ArmyState] = field(default_factory=list)
+    # Earthquake on a Sea province with ENHANCED_EARTHQUAKE: the Tidal Wave -- every province it went through (with the
+    # armies it destroyed there) and whether it ran off the map. ``tidal_wave_cast`` tells a wave with nothing in its way
+    # from an ordinary Earthquake.
+    tidal_wave_cast: bool = False
+    tidal_wave_steps: list[TidalWaveStep] = field(default_factory=list)
+    tidal_wave_left_the_map: bool = False
     # Phase 944: a successful Plague's own real destroyed armies, the same
     # "``ArmyState`` snapshot before ``state.remove_army()``" idiom as
     # ``tornado_destroyed`` above (via ``apply_plague_exposure()``'s own
@@ -2682,7 +2688,9 @@ def _execute_tornado(
     )
 
 
-def _apply_tidal_wave_step(state: GameState, coord: HexCoord, chance: float, *, land: bool, rng: random.Random) -> None:
+def _apply_tidal_wave_step(
+    state: GameState, coord: HexCoord, chance: float, *, land: bool, rng: random.Random
+) -> list[ArmyState]:
     """One province's own worth of Tidal Wave destruction (Phase 704).
     At a Sea province (``land=False``): "every military unit... has a
     5% chance per level... of being destroyed (except for Whales and
@@ -2694,10 +2702,11 @@ def _apply_tidal_wave_step(state: GameState, coord: HexCoord, chance: float, *, 
     eligible there, the exact opposite exemption. ``chance`` already
     floored at 0.0 by the caller; a zero chance still visits the
     province (see ``_propagate_tidal_wave()``'s own docstring for why)
-    but never actually destroys anything.
+    but never actually destroys anything. Returns the armies destroyed (for the report).
     """
 
     eligible_types = SEA_ARMY_TYPES if land else None
+    destroyed: list[ArmyState] = []
     for army in list(state.armies_at(coord)):
         if land:
             if army.army_type not in eligible_types:
@@ -2705,12 +2714,24 @@ def _apply_tidal_wave_step(state: GameState, coord: HexCoord, chance: float, *, 
         elif army.army_type in OVERFLIGHT_SEA:
             continue
         if chance > 0 and rng.random() < chance:
+            destroyed.append(army)
             _destroy_army_by_spell(state, army, coord)
+    return destroyed
+
+
+@dataclass(slots=True)
+class TidalWaveStep:
+    """One province the Tidal Wave went through: where, whether it was the land province that ended it, and the armies it
+    destroyed there (snapshots taken before removal, for the report)."""
+
+    coord: HexCoord
+    land: bool
+    destroyed: list[ArmyState] = field(default_factory=list)
 
 
 def _propagate_tidal_wave(
     state: GameState, coord: HexCoord, direction: Direction, chance: float, bounds: MapBounds, rng: random.Random
-) -> None:
+) -> tuple[list[TidalWaveStep], bool]:
     """The Tidal Wave's own real path (Phase 704): starting at the
     already-validated Sea target, steps one hex at a time in a single
     fixed ``direction``, applying ``_apply_tidal_wave_step()`` at every
@@ -2731,19 +2752,23 @@ def _propagate_tidal_wave(
     land province, it will end there" describes a real, definite
     arrival point regardless of how weak the wave has become by then,
     not an early fizzle-out the source never actually describes.
+
+    Returns every province visited and whether the wave went on into a province the world has no record of ("the Wave
+    then passed on into parts unknown", SAY.PAS ``_TWPass``) instead of ending on land or at the Ice Cap.
     """
 
+    steps: list[TidalWaveStep] = []
     while True:
         province = state.provinces.get(coord)
         if province is None:
-            return
+            return steps, True
         if province.effective_terrain() is not Terrain.SEA:
-            _apply_tidal_wave_step(state, coord, chance, land=True, rng=rng)
-            return
-        _apply_tidal_wave_step(state, coord, chance, land=False, rng=rng)
+            steps.append(TidalWaveStep(coord, True, _apply_tidal_wave_step(state, coord, chance, land=True, rng=rng)))
+            return steps, False
+        steps.append(TidalWaveStep(coord, False, _apply_tidal_wave_step(state, coord, chance, land=False, rng=rng)))
         next_coord = neighbor_in_direction(coord, direction, bounds)
         if next_coord is None:
-            return
+            return steps, False  # the Ice Cap: "it simply ends there"
         coord = next_coord
         chance = max(0.0, chance - TIDAL_WAVE_CHANCE_DECAY_PER_PROVINCE)
 
@@ -2806,8 +2831,12 @@ def _execute_earthquake(
             direction = rng.choice(list(Direction))
         level = _caster_level(state, caster, Ability.ELEMENTAL, wand_skill_level)
         bounds = MapBounds(board_width, state.board_height)
-        _propagate_tidal_wave(state, coord, direction, TIDAL_WAVE_CHANCE_PER_LEVEL * level, bounds, rng)
-        return CastExecutionResult(request, applied=True)
+        steps, left_the_map = _propagate_tidal_wave(
+            state, coord, direction, TIDAL_WAVE_CHANCE_PER_LEVEL * level, bounds, rng
+        )
+        return CastExecutionResult(
+            request, applied=True, tidal_wave_steps=steps, tidal_wave_left_the_map=left_the_map, tidal_wave_cast=True
+        )
 
     owner_kingdom_id = province.owner_kingdom_id
     if kingdom_has_discovery(state, owner_kingdom_id, Discovery.REINFORCED_CONCRETE):  # Phase 1048
