@@ -38761,3 +38761,9 @@ supply of any of these doesn't have to be re-derived from scratch:
   provincia *benedetta* (il bersaglio), non necessariamente quella dove sta chi lancia — la rendita e le armate morte riguardano la stessa
   provincia. **Non coperto**: gli avvisi ai proprietari non partono per un Bless lanciato da una bacchetta (vale per tutti gli
   incantesimi: `record_spell_world_events` legge solo i Cast diretti).
+
+- **Incantesimi di provincia lanciati con una bacchetta: stessi avvisi di un Cast diretto (2026-12-10, su richiesta dell'utente)**.
+  `record_spell_world_events` leggeva solo i `CastExecutionResult` diretti: un Bless/Earthquake/Flood/Part Sea/Illusory Terrain/Plague/
+  Tornado/Scar Terrain lanciato da una bacchetta (Use MI, `UseMIExecutionResult.cast_result`) non produceva né le notizie del rapporto
+  generale per i Regni vicini, né gli avvisi al proprietario della provincia, né quelli alle vittime di Plague/Tornado. Ora la
+  bacchetta viene "scartata" e il lancio interno è trattato come un Cast normale (`tests/test_bless_spell.py`).
