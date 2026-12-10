@@ -2507,6 +2507,7 @@ def _execute_part_sea(
     # "Separare le acque neutralizza gli effetti di Inondazione": a land province that a Flood turned into Sea goes
     # back to what it really was, not to Plains.
     province.terrain_override = None if province.terrain is not Terrain.SEA else Terrain.PLAINS
+    province.report_terrain = province.effective_terrain()
     return CastExecutionResult(request, applied=True)
 
 
@@ -2575,6 +2576,7 @@ def _execute_flood(
 
     # ... "e viceversa": flooding a parted Sea simply restores it.
     province.terrain_override = None if province.terrain is Terrain.SEA else Terrain.SEA
+    province.report_terrain = province.effective_terrain()
 
     defended = kingdom_has_discovery(state, province.owner_kingdom_id, Discovery.FLOOD_DAMS)  # Phase 1048
     slowed: list[ArmyState] = []

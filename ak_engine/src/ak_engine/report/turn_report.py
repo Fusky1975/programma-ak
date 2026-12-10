@@ -8713,7 +8713,7 @@ def describe_recruit(
 
     lines: list[str] = []
     province_name = _province_label(state, province.coord)
-    is_sea = province.effective_terrain() is Terrain.SEA
+    is_sea = province.terrain_for_report() is Terrain.SEA
     # The real reports tell one sentence for everything levied in the order ("Teleko levied the 240th Bowmen and the
     # 241st Bowmen in the Dolphin Sea to serve Uga-Buga Makumb") and one for the mercenaries hired ("Teleko hired the
     # 209th Warg Riders, a mercenary army which had arrived in the Dolphin Sea").
@@ -8930,7 +8930,7 @@ def describe_leave(
 
     lines: list[str] = []
     province_name = _province_label(state, province.coord)
-    is_sea = province.effective_terrain() is Terrain.SEA
+    is_sea = province.terrain_for_report() is Terrain.SEA
     # "dropped off the 108th Skeletal Bowmen, the 109th ... in Plumwood": one sentence for the units that went to the same
     # commander (the real reports list them).
     by_commander: dict[str, list[int]] = {}
@@ -9197,7 +9197,7 @@ def describe_defend(state: GameState, *, leader_name: str, province: ProvinceSta
     """
 
     province_name = _province_label(state, province.coord)
-    is_sea = province.effective_terrain() is Terrain.SEA
+    is_sea = province.terrain_for_report() is Terrain.SEA
     return render_defend(leader_name, province_name, rng, is_sea=is_sea)
 
 
@@ -9302,7 +9302,7 @@ def describe_move(
         return None
     province = state.provinces.get(result.new_location)
     province_name = _province_label(state, result.new_location)
-    is_sea = province is not None and province.effective_terrain() is Terrain.SEA
+    is_sea = province is not None and province.terrain_for_report() is Terrain.SEA
     if result.moved_without_armies:
         return render_travel(character_name, province_name, rng, is_sea=is_sea)
     province_number = f"(#{real_province_number(result.new_location)})"
@@ -10213,7 +10213,7 @@ def describe_random_encounter(
         return [render_random_encounter_failure(character_name, rng)]
 
     province = state.provinces.get(result.coord)
-    is_sea = province is not None and province.effective_terrain() is Terrain.SEA
+    is_sea = province is not None and province.terrain_for_report() is Terrain.SEA
     intro = render_random_encounter_intro(character_name, rng, is_sea=is_sea)
 
     lines: list[str] = []
@@ -11249,7 +11249,7 @@ def describe_turn_results(
                 if coord is not None:
                     province_name = _province_label(state, coord)
                     province = state.provinces.get(coord)
-                    is_sea = province is not None and province.effective_terrain() is Terrain.SEA
+                    is_sea = province is not None and province.terrain_for_report() is Terrain.SEA
             lines.extend(
                 describe_practice_side_effects(
                     entry.result, character_name=caster_name, state=state, province_name=province_name, is_sea=is_sea, rng=rng
@@ -11553,7 +11553,7 @@ def describe_turn_results(
             # resolution below.
             caster_location = _leader_location(state, entry.leader_id)
             caster_province = state.provinces.get(caster_location)
-            is_sea = caster_province is not None and caster_province.effective_terrain() is Terrain.SEA
+            is_sea = caster_province is not None and caster_province.terrain_for_report() is Terrain.SEA
             lines.extend(
                 describe_kill_enemy_berserk_retaliation(
                     entry.result, caster_name=caster_name, target_name=target_name, rng=rng, state=state, is_sea=is_sea,
@@ -11765,7 +11765,7 @@ def describe_turn_results(
             # no fire_arrow_shots/melee_swings at all (empty tuples), so
             # this is a genuine no-op for that branch, not a special case.
             province = state.provinces.get(leader_location)
-            is_sea = province is not None and province.effective_terrain() is Terrain.SEA
+            is_sea = province is not None and province.terrain_for_report() is Terrain.SEA
             lines.extend(
                 describe_encounter_combat(
                     entry.result,
@@ -11790,7 +11790,7 @@ def describe_turn_results(
                 continue
             leader_location = _leader_location(state, entry.leader_id)
             province = state.provinces.get(leader_location)
-            is_sea = province is not None and province.effective_terrain() is Terrain.SEA
+            is_sea = province is not None and province.terrain_for_report() is Terrain.SEA
             # 2026-11-06: PatrolExecutionResult now shares the same field
             # names as ChallengeExecutionResult/PursueExecutionResult
             # (see that dataclass's own docstring addendum), so this
@@ -11817,7 +11817,7 @@ def describe_turn_results(
                 continue
             challenger_location = _leader_location(state, entry.leader_id)
             province = state.provinces.get(challenger_location)
-            is_sea = province is not None and province.effective_terrain() is Terrain.SEA
+            is_sea = province is not None and province.terrain_for_report() is Terrain.SEA
             province_name = _province_label(state, challenger_location)
             lines.extend(
                 describe_challenge(
@@ -11867,7 +11867,7 @@ def describe_turn_results(
                 continue
             feature_name = _province_label(state, feature.coord)
             province = state.provinces.get(feature.coord)
-            is_sea = province is not None and province.effective_terrain() is Terrain.SEA
+            is_sea = province is not None and province.terrain_for_report() is Terrain.SEA
             lines.extend(
                 describe_search(
                     entry.result, state=state, character_name=caster_name, feature_name=feature_name, rng=rng, is_sea=is_sea,
@@ -11889,7 +11889,7 @@ def describe_turn_results(
             if explore_coord is not None:
                 explore_province_name = _province_label(state, explore_coord)
                 explore_province = state.provinces.get(explore_coord)
-                explore_is_sea = explore_province is not None and explore_province.effective_terrain() is Terrain.SEA
+                explore_is_sea = explore_province is not None and explore_province.terrain_for_report() is Terrain.SEA
                 if entry.result.fully_explored and entry.result.delta_applied == 0:
                     lines.append(render_explore_already_maxed(caster_name, explore_province_name, rng))
                 else:
@@ -16330,7 +16330,7 @@ def describe_finances_report(
             continue
         province_name = _province_label(state, raid_event.province_coord)
         monster_name = f"the {MONSTER_NAMES[raid_event.monster]}"
-        is_sea = province.effective_terrain() is Terrain.SEA
+        is_sea = province.terrain_for_report() is Terrain.SEA
         if raid_event.kind == "thunderbird":
             story_sink.append(render_thunderbird_intervention(province_name, monster_name, rng))
         else:
@@ -16747,7 +16747,7 @@ def _describe_neighbor_sentence(direction: Direction, coord: HexCoord, state: Ga
 
     name = province.name if province.name else f"({coord.x}, {coord.y})"
     number = real_province_number(coord)
-    terrain_name = TERRAIN_NAME[province.effective_terrain()]
+    terrain_name = TERRAIN_NAME[province.terrain_for_report()]
     race_plural = RACE_PLURAL_NAME[province.race]
     race_adjective = RACE_ADJECTIVE[province.race]
     owner = state.kingdoms.get(province.owner_kingdom_id) if province.owner_kingdom_id is not None else None
@@ -19883,7 +19883,7 @@ def _invasion_opening_sentences(
         if rebattle
         else render_invasion_intro(
             full_name, _kingdom_reference(state, attacker_id, viewer_kingdom_id), province_name,
-            TERRAIN_NAME[province.effective_terrain()], owner_label, rng, is_sea=is_sea,
+            TERRAIN_NAME[province.terrain_for_report()], owner_label, rng, is_sea=is_sea,
         ),
         *render_invasion_commanders(
             _side_commander(state, _commander_leader_id(battle_report, "attacker"), attacker_id, province, viewer_kingdom_id),
@@ -19928,7 +19928,7 @@ def describe_invasion_paragraph(
     attacker_id = battle_report.attacker_kingdom_id
     if province is None or attacker_id is None or battle_report.battle_result.winner == "tie":
         return None
-    is_sea = province.effective_terrain() == Terrain.SEA
+    is_sea = province.terrain_for_report() == Terrain.SEA
     province_name = _province_label(state, coord)
     sentences = _invasion_opening_sentences(state, battle_report, rng, is_sea=is_sea, rebattle=rebattle)
     commander = _side_commander(state, _commander_leader_id(battle_report, "attacker"), attacker_id, province, None)
@@ -19993,7 +19993,7 @@ def describe_battle_for_outsider(
     province = state.provinces.get(coord) if coord is not None else None
     if province is None:
         return []
-    is_sea = province.effective_terrain() == Terrain.SEA
+    is_sea = province.terrain_for_report() == Terrain.SEA
     attacking = side == "attacker"
     commanding = battle_report.attacker_commanding_leader_ids if attacking else battle_report.defender_commanding_leader_ids
     present = battle_report.attacker_present_leader_ids if attacking else battle_report.defender_present_leader_ids
@@ -20146,7 +20146,7 @@ def _battle_narrative_lines(
     if coord is None or battle_report.attacker_kingdom_id is None:
         return []
     province = state.provinces.get(coord)
-    is_sea = province is not None and province.effective_terrain() == Terrain.SEA
+    is_sea = province is not None and province.terrain_for_report() == Terrain.SEA
     phase = int(phase_label[1:]) if phase_label.startswith("P") and phase_label[1:].isdigit() else None
     viewer = battle_report.attacker_kingdom_id if viewer_side == "attacker" else battle_report.defender_kingdom_id
     if battle_report.defender_kingdom_id is not None:
@@ -20278,7 +20278,7 @@ def record_theft_victim_notices(state: GameState, results: list[PhaseDispatchRes
             if label is None or result.raided_kingdom_id is None or result.raided_province is None:
                 continue
             province = state.provinces.get(result.raided_province)
-            is_sea = province is not None and province.effective_terrain() is Terrain.SEA
+            is_sea = province is not None and province.terrain_for_report() is Terrain.SEA
             line = render(
                 THEFT_PIRATE_VICTIM_TEMPLATE if is_sea else THEFT_BANDIT_VICTIM_TEMPLATE,
                 {
@@ -20757,7 +20757,7 @@ def record_spell_world_events(
         elif request.spell is Spell.SCAR_TERRAIN:
             lines = [prefix + render_scar_terrain_cast_notice(province_name, rng)]
             if result.scar_terrain_collapsed:
-                is_sea = province.effective_terrain() is Terrain.SEA
+                is_sea = province.terrain_for_report() is Terrain.SEA
                 lines.append(prefix + render_scar_terrain_zero(province_name, is_sea=is_sea, rng=rng))
                 if not is_sea:
                     for recruit_type in (province.recruit_type_1, province.recruit_type_2):
@@ -21233,7 +21233,7 @@ def record_exploration_world_events(
         if coord is None or leader is None:
             continue
         province = state.provinces.get(coord)
-        is_sea = province is not None and province.effective_terrain() is Terrain.SEA
+        is_sea = province is not None and province.terrain_for_report() is Terrain.SEA
         name = _gir_name(state, entry.leader_id, announced)
         province_name = _province_label(state, coord)
         prefix = _season_phrase_for_phase_label(entry.phase_label)
@@ -21279,7 +21279,7 @@ def record_encounter_world_events(
             if name is None:
                 continue
             province = state.provinces.get(coord)
-            is_sea = province is not None and province.effective_terrain() is Terrain.SEA
+            is_sea = province is not None and province.terrain_for_report() is Terrain.SEA
             lines = describe_search(
                 result, state=state, character_name=name, feature_name=_province_label(state, coord), rng=rng,
                 is_sea=is_sea, leader_id=entry.leader_id,
@@ -21364,7 +21364,7 @@ def describe_uncontested_conquest(
     if province is None:
         return []
     province_name = _province_label(state, new_location)
-    is_sea = province.effective_terrain() == Terrain.SEA
+    is_sea = province.terrain_for_report() == Terrain.SEA
     previous_owner = getattr(result, "previous_owner_kingdom_id", None)
     conqueror = getattr(result, "conquering_kingdom_id", None)
     if conqueror is None:
@@ -21374,7 +21374,7 @@ def describe_uncontested_conquest(
         sentences.append(
             render_invasion_intro(
                 _king_full_name(state, conqueror), _kingdom_display_name(state, conqueror), province_name,
-                TERRAIN_NAME[province.effective_terrain()], _kingdom_display_name(state, previous_owner), rng,
+                TERRAIN_NAME[province.terrain_for_report()], _kingdom_display_name(state, previous_owner), rng,
                 is_sea=is_sea,
             )
         )
@@ -21416,7 +21416,7 @@ def record_uncontested_conquest_world_events(
         if attacker_name is None or province is None:
             continue
         province_name = _province_label(state, new_location)
-        is_sea = province.effective_terrain() == Terrain.SEA
+        is_sea = province.terrain_for_report() == Terrain.SEA
         previous_owner = getattr(result, "previous_owner_kingdom_id", None)
         conqueror = getattr(result, "conquering_kingdom_id", None)
         if conqueror is None:
@@ -21426,7 +21426,7 @@ def record_uncontested_conquest_world_events(
             conquest = _bare_repeats(render_uncontested_conquest(numbered, province_name, rng, is_sea=is_sea), numbered)
             intro = render_invasion_intro(
                 _king_full_name(state, conqueror), _kingdom_display_name(state, conqueror), province_name,
-                TERRAIN_NAME[province.effective_terrain()], _kingdom_display_name(state, previous_owner), rng,
+                TERRAIN_NAME[province.terrain_for_report()], _kingdom_display_name(state, previous_owner), rng,
                 is_sea=is_sea,
             )
             kingdoms = tuple(dict.fromkeys((conqueror, previous_owner)))
@@ -21541,7 +21541,7 @@ def record_wandering_world_events(state: GameState, results: list[PhaseDispatchR
         destination_name = _province_label(state, relocation.destination)
 
         if origin_owner is not None and _king_leader_id(state, origin_owner) is not None:
-            is_sea = origin_province is not None and origin_province.effective_terrain() is Terrain.SEA
+            is_sea = origin_province is not None and origin_province.terrain_for_report() is Terrain.SEA
             line = away_fn(entity_name, origin_name, destination_name, rng, is_sea=is_sea)
             state.record_world_event(relocation.origin, [line], kind="wander")
 
@@ -21550,7 +21550,7 @@ def record_wandering_world_events(state: GameState, results: list[PhaseDispatchR
             and destination_owner != origin_owner
             and _king_leader_id(state, destination_owner) is not None
         ):
-            is_sea = destination_province is not None and destination_province.effective_terrain() is Terrain.SEA
+            is_sea = destination_province is not None and destination_province.terrain_for_report() is Terrain.SEA
             line = in_fn(entity_name, origin_name, destination_name, rng, is_sea=is_sea)
             state.record_world_event(relocation.destination, [line], kind="wander")
 
@@ -21607,7 +21607,7 @@ def record_mercenary_quality_narratives(state: GameState, results: list[PhaseDis
             event.kind,
             quality_name,
             rng,
-            is_sea=province.effective_terrain() is Terrain.SEA,
+            is_sea=province.terrain_for_report() is Terrain.SEA,
         )
         state.mercenary_quality_notices_by_kingdom.setdefault(province.owner_kingdom_id, []).append(line)
 
