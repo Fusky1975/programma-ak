@@ -1418,6 +1418,9 @@ class ProvinceState:
     # alongside it by `turn/cast_execution.py maybe_dissolve_illusory_
     # terrain()` and overwritten by any fresh Illusory Terrain cast.
     illusory_terrain_enhanced: bool = False
+    # The Kingdom whose Illusionist cast it: that Kingdom is not fooled by its own illusion when it looks at the map.
+    # Overwritten by a fresh cast, cleared with the illusion.
+    illusory_terrain_by_kingdom_id: int | None = None
     # Per-kingdom exploration progress (Phase 69) -- see module docstring.
     # Distinct from `explored_percent` above (a single shared scalar,
     # unable to answer "how much has *this* kingdom explored" for the

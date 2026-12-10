@@ -725,6 +725,28 @@ from ak_engine.models.map import HexCoord, Terrain, province_code
 from ak_engine.models.race import HUMANOID_RACES, RACE_NAME, RACE_PLURAL_NAME, Race
 from ak_engine.worldgen.place_map import DEFAULT_WIDTH
 
+
+def terrain_seen_by(state: GameState, province: ProvinceState, kingdom_id: int) -> Terrain:
+    """The terrain ``kingdom_id`` sees on its map for ``province``. An Illusory Terrain ([4.23.1]) "colpisce unicamente chi
+    esamina la provincia da una adiacente": a neighbouring Kingdom with the province on its map sees the terrain the
+    caster chose. Not fooled: the province's own owner, the Kingdom that cast the illusion, a Kingdom with a leader or an
+    army inside ("chi vi entra scoprirà l'inganno"), and one that sees through illusions (Crystal of True Seeing,
+    Ultraviolet Lenses)."""
+
+    real = province.effective_terrain()
+    fake = province.illusory_terrain
+    if fake is None:
+        return real
+    if kingdom_id in (province.owner_kingdom_id, province.illusory_terrain_by_kingdom_id):
+        return real
+    if any(army.kingdom_id == kingdom_id for army in state.armies_at(province.coord)) or any(
+        leader.kingdom_id == kingdom_id for leader in state.leaders_at(province.coord)
+    ):
+        return real
+    from ak_engine.turn.discovery_effects import kingdom_sees_through_illusory_terrain
+
+    return real if kingdom_sees_through_illusory_terrain(state, kingdom_id) else fake
+
 CELL_WIDTH = 16
 CELL_STRIDE = CELL_WIDTH + 1  # one real-space column separates every cell
 
@@ -1301,7 +1323,7 @@ def render_cell(state: GameState, province: ProvinceState, *, viewing_kingdom_id
     sourced field-by-field derivation.
     """
 
-    symbol = TERRAIN_SYMBOL[province.effective_terrain()]
+    symbol = TERRAIN_SYMBOL[terrain_seen_by(state, province, viewing_kingdom_id)]
 
     id_text = f"{province_code(province.coord):04d}"
     raw_name = province.name or ""
@@ -1360,7 +1382,7 @@ def render_cell_dense(state: GameState, province: ProvinceState, *, viewing_king
     own Phase 566 section for the full, sourced derivation.
     """
 
-    symbol = TERRAIN_SYMBOL[province.effective_terrain()]
+    symbol = TERRAIN_SYMBOL[terrain_seen_by(state, province, viewing_kingdom_id)]
 
     id_text = f"{province_code(province.coord):04d}"
     raw_name = province.name or ""
@@ -1638,7 +1660,7 @@ def render_cell_stride12(state: GameState, province: ProvinceState, *, viewing_k
     own Phase 569 section for the full, sourced derivation.
     """
 
-    symbol = TERRAIN_SYMBOL[province.effective_terrain()]
+    symbol = TERRAIN_SYMBOL[terrain_seen_by(state, province, viewing_kingdom_id)]
 
     id_text = f"{province_code(province.coord):04d}"
     raw_name = province.name or ""
@@ -1754,7 +1776,7 @@ def render_cell_stride10(state: GameState, province: ProvinceState, *, viewing_k
     the real corpus's own `Sixth Sea`).
     """
 
-    symbol = TERRAIN_SYMBOL[province.effective_terrain()]
+    symbol = TERRAIN_SYMBOL[terrain_seen_by(state, province, viewing_kingdom_id)]
 
     raw_name = province.name or ""
     if len(raw_name) > STRIDE10_PROVINCE_NAME_TRUNCATION_TRIGGER:
@@ -1869,7 +1891,7 @@ def render_cell_stride9(state: GameState, province: ProvinceState, *, viewing_ki
     these two well-understood real cases.
     """
 
-    symbol = TERRAIN_SYMBOL[province.effective_terrain()]
+    symbol = TERRAIN_SYMBOL[terrain_seen_by(state, province, viewing_kingdom_id)]
 
     raw_name = province.name or ""
     if len(raw_name) > STRIDE9_PROVINCE_NAME_TRUNCATION_TRIGGER:
@@ -1958,7 +1980,7 @@ def render_cell_stride8(state: GameState, province: ProvinceState, *, viewing_ki
     still shows no recruit row).
     """
 
-    symbol = TERRAIN_SYMBOL[province.effective_terrain()]
+    symbol = TERRAIN_SYMBOL[terrain_seen_by(state, province, viewing_kingdom_id)]
 
     raw_name = province.name or ""
     if len(raw_name) > STRIDE8_PROVINCE_NAME_TRUNCATION_TRIGGER:

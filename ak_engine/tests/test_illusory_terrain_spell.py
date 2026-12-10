@@ -132,3 +132,49 @@ def test_the_report_tells_the_illusion_even_when_it_melted_in_the_turn_it_was_ca
     # ... but the neighbours' intelligence report and the owner's own report still carry the news
     assert "In spring, the Plain terrain of Ironvale was magically made to appear as Forest." in letters[1]
     assert "In spring, the Plain terrain of Ironvale was magically made to appear as Forest." in letters[2]
+
+
+# -- what the neighbouring Kingdoms see on their map -----------------------------------------------------------------------
+
+
+def _map_symbol(state: GameState, province: ProvinceState, kingdom_id: int) -> str:
+    from ak_engine.report.ascii_map import render_cell
+
+    return render_cell(state, province, viewing_kingdom_id=kingdom_id)[0][0]  # a cap row is filled with the terrain symbol
+
+
+def _illusion_world() -> GameState:
+    state = _world()
+    state.add_kingdom(KingdomState(3, "Watchers", Race.HUMAN, Alignment.NEUTRAL, HexCoord(0, 0), treasury=10))
+    state.provinces[TARGET].illusory_terrain = Terrain.FOREST
+    state.provinces[TARGET].illusory_terrain_by_kingdom_id = 1
+    return state
+
+
+def test_a_neighbouring_kingdom_sees_the_illusory_terrain_on_its_map():
+    state = _illusion_world()
+    assert _map_symbol(state, state.provinces[TARGET], 3) == "+"  # Forest, the terrain the caster chose
+
+
+def test_the_owner_the_caster_and_whoever_stands_inside_see_the_real_terrain():
+    state = _illusion_world()
+    province = state.provinces[TARGET]
+    assert _map_symbol(state, province, 2) == "_"  # the owner
+    assert _map_symbol(state, province, 1) == "_"  # the caster's own Kingdom
+    state.add_leader(LeaderState(30, 3, "Scout", TARGET))  # a leader of the watchers walks in: "scoprirà l'inganno"
+    assert _map_symbol(state, province, 3) == "_"
+
+
+def test_a_kingdom_that_sees_through_illusions_sees_the_real_terrain():
+    from ak_engine.models.discovery import Discovery
+
+    state = _illusion_world()
+    state.kingdoms[3].discoveries.add(Discovery.ULTRAVIOLET_LENSES)
+    assert _map_symbol(state, state.provinces[TARGET], 3) == "_"
+
+
+def test_once_the_illusion_has_dissolved_the_map_shows_the_real_terrain_again():
+    state = _illusion_world()
+    maybe_dissolve_illusory_terrain(state.provinces[TARGET], ScriptedRandom([0.0]))
+    assert _map_symbol(state, state.provinces[TARGET], 3) == "_"
+    assert state.provinces[TARGET].illusory_terrain_by_kingdom_id is None
