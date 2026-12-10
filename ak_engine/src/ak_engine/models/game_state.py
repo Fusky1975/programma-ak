@@ -314,7 +314,7 @@ from dataclasses import dataclass, field
 
 from ak_engine.models.advanced_ability import AdvancedAbilities, AdvancedAbility
 from ak_engine.models.alignment import Alignment
-from ak_engine.models.army_type import ArmyType
+from ak_engine.models.army_type import MONSTROUS_ARMY_RACE, ArmyType
 from ak_engine.models.discovery import Discovery
 from ak_engine.models.enums import Ability, Spell
 from ak_engine.models.feature import Feature, RaidEvent
@@ -1618,6 +1618,10 @@ class GraveyardEntry:
     # The destroyed army's own number (its "167th Legion" ordinal), so an Explore that uncovers the
     # battlefield can name the fallen by order number. ``None`` for hand-built entries and old saves.
     army_id: int | None = None
+    # The race the destroyed army fought as. A Skeletal Army raised from this entry keeps it: "commanders are
+    # subject to Druidism rules" -- a Human leading ex-Orc skeletons needs Druidism. ``None`` for hand-built
+    # entries (the raised army then fights as its Kingdom's race, as before).
+    race: Race | None = None
 
 
 @dataclass(slots=True)
@@ -2494,6 +2498,7 @@ class GameState:
         *,
         was_skeletal: bool = False,
         army_id: int | None = None,
+        army_race: Race | None = None,
     ) -> None:
         """Appends one ``GraveyardEntry`` for a genuine battle death at ``coord`` -- see
         module docstring for exactly which destruction sites call this.
@@ -2506,10 +2511,14 @@ class GameState:
             # [4.2.5] "When a Skeletal army dies (but not a non-skeletal army), it is reduced in
             # quality by one level": it goes back to the grave one rank lower (floor: Depleted).
             quality = Quality(max(Quality.DEPLETED.value, quality.value - 1))
+        if army_race is None:
+            army_race = MONSTROUS_ARMY_RACE.get(army_type)
+        if army_race is None and kingdom_id is not None and kingdom_id in self.kingdoms:
+            army_race = self.kingdoms[kingdom_id].race
         self.battle_graveyard.setdefault(coord, []).append(
             GraveyardEntry(
                 army_type, quality, kingdom_id, death_seq=self.graveyard_death_counter, death_turn=self.turn_number,
-                army_id=army_id,
+                army_id=army_id, race=army_race,
             )
         )
         self.graveyard_death_counter += 1

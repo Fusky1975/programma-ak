@@ -38708,3 +38708,20 @@ supply of any of these doesn't have to be re-derived from scratch:
   l'illusione (`ProvinceState.illusory_terrain_by_kingdom_id`), un Regno con un personaggio o un'armata dentro la provincia ("chi vi
   entra scoprirà l'inganno") e un Regno con il Cristallo della Vera Vista o le Lenti Ultraviolette. Le notizie testuali ("the Plain
   terrain of X was magically made to appear as Forest") restano com'erano. Quando l'illusione si dissolve la mappa torna al terreno vero.
+
+- **Skeletal Army (Esercito di Scheletri): controllo generale (2026-12-10)**. Regolamento [4.2.5] contro `cast_execution.py`,
+  `battle_orchestrator.py`, `expenses.py`, `skeletal_decay.py` (`tests/test_skeletal_army_spell.py`). **Già a posto**: un'armata per
+  livello di Necromanzia (+1 al titolare di Re Non-Morto), solo unità cadute in turni precedenti, reclutamento gratuito, movimento pieno
+  del tipo di armata, qualità dell'armata morta, nessuna scelta del tipo (il motore prende l'ultima voce del cimitero), messaggio "no
+  skeletons answered the spell's call.", battaglia subito dopo il lancio in una provincia nemica difesa, Leave/Pick Up/consegna a chi non
+  è Re Non-Morto → "dug graves for themselves" e ritorno al cimitero, mantenimento a fine turno (gli scheletri non disertano, ma si
+  sfaldano più spesso), decomposizione ~10% a turno dal turno 4 e tetto mondiale di 350 (le più vecchie per prime), scheletro iniziale
+  del Re Non-Morto, scheletro sconfitto che torna al cimitero un grado più basso (veteran → average, anche a lancio ripetuto).
+  **Due difetti corretti**: (1) la razza dell'armata morta andava persa — lo scheletro rialzato combatteva con la razza del Regno
+  del lanciatore, così un umano al comando di ex-Orchi non pagava mai il Druidismo. Ora `GraveyardEntry.race` (e
+  `record_battle_death(..., army_race=...)`) conserva la razza dell'armata e l'armata rialzata la mantiene. (2) Il fanatismo al 100%
+  per gli Eserciti di Scheletri di un Re Non-Morto era scritto nella regola e nel commento di `strength.py` ma `always_fanatical` non
+  veniva mai passato: gli scheletri tiravano il dado come tutti gli altri (0% per un Regno Undead!), mentre il report scriveva
+  comunque "marched into battle with a fanatical fervor". Ora in `_build_battle_units` uno scheletro di un Regno Undead (o guidato da
+  un personaggio Undead) è sempre fanatico, senza consumare dadi. **Interpretazione mia**: "sotto un Re Non-Morto" = Regno
+  con allineamento Undead o comandante Undead.

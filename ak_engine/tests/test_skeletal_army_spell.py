@@ -1,0 +1,147 @@
+"""Skeletal Army ([4.2.5]) audit, 2026-12: the dead army's race travels into the grave and back out; skeletal
+armies of an Undead King are always fanatical."""
+
+from __future__ import annotations
+
+from ak_engine.models.alignment import Alignment
+from ak_engine.models.army_type import ArmyType
+from ak_engine.models.enums import Ability, Spell
+from ak_engine.models.game_state import ArmyState, GameState, KingdomState, LeaderState
+from ak_engine.models.kingdom import SkillTable
+from ak_engine.models.map import HexCoord, Terrain
+from ak_engine.models.race import Race
+from ak_engine.turn.battle_orchestrator import _build_battle_units
+from ak_engine.turn.cast_decode import CastRequest
+from ak_engine.turn.cast_execution import execute_cast
+from ak_engine.turn.combat import Quality
+from ak_engine.turn.strength import compute_effective_strength
+
+from _helpers import ScriptedRandom
+
+PLACE = HexCoord(3, 3)
+
+
+def _necromancer_state(*, caster_race: Race = Race.HUMAN, alignment: Alignment = Alignment.EVIL) -> GameState:
+    state = GameState()
+    state.turn_number = 6
+    state.add_kingdom(KingdomState(1, "Necrolia", caster_race, alignment, HexCoord(0, 0)))
+    state.add_kingdom(KingdomState(2, "Orcia", Race.ORCISH, Alignment.EVIL, HexCoord(9, 9)))
+    leader = LeaderState(1, 1, "Necromancer", PLACE, skills=SkillTable(raw_values=[0] * 30))
+    leader.skills.raw_values[Ability.NECROMANCY.value * 2] = 2
+    state.add_leader(leader)
+    return state
+
+
+def test_the_graveyard_remembers_the_race_of_the_dead_army():
+    state = _necromancer_state()
+    state.record_battle_death(PLACE, ArmyType.LEGION, Quality.VETERAN, kingdom_id=2)
+    assert state.battle_graveyard[PLACE][0].race is Race.ORCISH  # the Orc kingdom's own race
+    state.record_battle_death(PLACE, ArmyType.LEGION, Quality.VETERAN, kingdom_id=2, army_race=Race.DWARVEN)
+    assert state.battle_graveyard[PLACE][1].race is Race.DWARVEN  # an army with its own race field
+
+
+def test_raised_skeletons_keep_the_race_of_the_dead_army():
+    state = _necromancer_state()
+    state.record_battle_death(PLACE, ArmyType.LEGION, Quality.VETERAN, kingdom_id=2)
+    state.turn_number = 6  # died on an earlier turn than today's
+    state.battle_graveyard[PLACE][0].death_turn = 3
+
+    result = execute_cast(
+        state, 1, 1, CastRequest(spell=Spell.SKELETAL_ARMY, target=0), rng=ScriptedRandom([0.01, 0.5, 0.5])
+    )
+
+    raised = result.skeletal_army_raised
+    assert len(raised) == 1
+    assert raised[0].race is Race.ORCISH and raised[0].is_skeletal is True
+    assert raised[0].quality is Quality.VETERAN
+
+
+def test_a_human_leading_ex_orc_skeletons_is_short_of_druidism_but_not_with_level_one():
+    state = _necromancer_state()
+    state.record_battle_death(PLACE, ArmyType.LEGION, Quality.VETERAN, kingdom_id=2)
+    state.battle_graveyard[PLACE][0].death_turn = 3
+    result = execute_cast(
+        state, 1, 1, CastRequest(spell=Spell.SKELETAL_ARMY, target=0), rng=ScriptedRandom([0.01, 0.5, 0.5])
+    )
+    army = result.skeletal_army_raised[0]
+
+    units = _build_battle_units(
+        [army], state, is_defender=False, terrain=Terrain.PLAINS, province_coord=PLACE, rng=ScriptedRandom([])
+    )
+    assert units[0].druidic_shortfall == 1  # Orcs need Druidism 1 for a Human leader
+
+    state.leaders[1].skills.raw_values[Ability.DRUID.value * 2] = 1
+    units = _build_battle_units(
+        [army], state, is_defender=False, terrain=Terrain.PLAINS, province_coord=PLACE, rng=ScriptedRandom([])
+    )
+    assert units[0].druidic_shortfall == 0
+
+
+def test_a_defeated_skeletal_army_returns_one_rank_lower_and_keeps_its_race():
+    state = _necromancer_state()
+    state.record_battle_death(
+        PLACE, ArmyType.LEGION, Quality.VETERAN, kingdom_id=1, was_skeletal=True, army_race=Race.ORCISH
+    )
+    entry = state.battle_graveyard[PLACE][0]
+    assert entry.quality is Quality.AVERAGE and entry.race is Race.ORCISH
+    entry.death_turn = 3
+
+    result = execute_cast(
+        state, 1, 1, CastRequest(spell=Spell.SKELETAL_ARMY, target=0), rng=ScriptedRandom([0.01, 0.5, 0.5])
+    )
+    assert result.skeletal_army_raised[0].quality is Quality.AVERAGE  # "sarà average e non veteran"
+    assert result.skeletal_army_raised[0].race is Race.ORCISH
+
+
+def _fanatic_strength(army_type: ArmyType) -> tuple[float, float]:
+    return (
+        compute_effective_strength(army_type, Race.HUMAN, Quality.AVERAGE, Terrain.PLAINS),
+        compute_effective_strength(army_type, Race.HUMAN, Quality.AVERAGE, Terrain.PLAINS, is_fanatical=True),
+    )
+
+
+def test_skeletal_armies_of_an_undead_king_are_always_fanatical_without_rolling_dice():
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Undeadia", Race.HUMAN, Alignment.UNDEAD, HexCoord(9, 9)))
+    army = ArmyState(101, 1, ArmyType.LEGION, Quality.AVERAGE, location=PLACE, is_skeletal=True)
+    state.add_army(army)
+
+    units = _build_battle_units(
+        [army], state, is_defender=False, terrain=Terrain.PLAINS, province_coord=PLACE, rng=ScriptedRandom([]),
+        apply_fanaticism=True,
+    )
+
+    plain, fanatic = _fanatic_strength(ArmyType.LEGION)
+    assert fanatic > plain
+    assert units[0].effective_strength == fanatic
+    assert units[0].fanatic_alignment is None  # told by the "marched into battle with a fanatical fervor" line
+
+
+def test_an_ordinary_undead_army_is_not_always_fanatical():
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Undeadia", Race.HUMAN, Alignment.UNDEAD, HexCoord(9, 9)))
+    army = ArmyState(101, 1, ArmyType.LEGION, Quality.AVERAGE, location=PLACE, is_skeletal=False)
+    state.add_army(army)
+
+    units = _build_battle_units(
+        [army], state, is_defender=False, terrain=Terrain.PLAINS, province_coord=PLACE, rng=ScriptedRandom([0.99]),
+        apply_fanaticism=True,
+    )
+
+    plain, _ = _fanatic_strength(ArmyType.LEGION)
+    assert units[0].effective_strength == plain
+
+
+def test_skeletons_of_a_non_undead_kingdom_are_not_automatically_fanatical():
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Evilia", Race.HUMAN, Alignment.EVIL, HexCoord(9, 9)))
+    army = ArmyState(101, 1, ArmyType.LEGION, Quality.AVERAGE, location=PLACE, is_skeletal=True)
+    state.add_army(army)
+
+    units = _build_battle_units(
+        [army], state, is_defender=False, terrain=Terrain.PLAINS, province_coord=PLACE, rng=ScriptedRandom([0.99]),
+        apply_fanaticism=True,
+    )
+
+    plain, _ = _fanatic_strength(ArmyType.LEGION)
+    assert units[0].effective_strength == plain
