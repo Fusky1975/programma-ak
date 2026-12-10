@@ -38604,3 +38604,16 @@ supply of any of these doesn't have to be re-derived from scratch:
   avanzate), Balene a forza 0 fuori dal mare e ritirata in mare, Flotte demoralizzate e non distrutte sulla terra, trasporto (2 fanti o
   1 montato, rifiuto se la capacità manca), ritirata separata per comandante, conquista di mare libero senza il punto in più, Fireball e
   Telekinetic Storm inutili contro mostri sottomarini, punti Ammiraglio. Guardia nuova: `tests/test_sea_prose.py`.
+
+- **Tasse del mondo generato: mare al massimo 4, terre in media circa 5 (2026-12-10)**. Su indicazione dell'utente (nessuna provincia di
+  mare ha mai dato più di 4 di rendita) e dai dati del mondo vero GW3:
+  1. *Mare*: il tiro base di una provincia di mare (`true_sea_tax`) è limitato a 4 (prima arrivava a 6). I bonus di razza restano
+     (Balene +1, Tritoni +2: nel mondo vero un Tritone arriva a 5).
+  2. *Terre*: nel mondo vero i valori delle terre sono solo 1-6 e 10 (i 10 sono le Case dei Re e le province Ricche); non c'è nessun
+     7, 8 o 9, e il 6 è il valore più frequente (31 province su 112). La tassa ordinaria è quindi limitata a 6 (`ORDINARY_LAND_TAX_CAP`),
+     e le province Ricche vicino alla Casa di un Re valgono sempre 10 (`RICH_TAX_RANGE = (10, 10)`; il regolamento dice 7-10 ma nel
+     mondo vero sono 10 su 10: **dedotto da una sola partita**). Per portare la media a circa 5 il tiro ha un intervallo più ampio per
+     terreno (`LAND_TAX_ROLL_MAX`: Pianura 11, Foresta 12, Montagna 11, Giungla 8; il Deserto resta 2): più province si fermano al tetto
+     di 6, come nel mondo vero. È una **taratura del progetto**, non un valore ricavato dai sorgenti; la tabella "confermata"
+     `ORDINARY_LAND_MAX` resta com'era (la usa `island_tax` e la regola del minimo bassso). Media su 8 mondi da 10 Re: 4,94 (mondo vero 5,07),
+     con il 31% di province a 6 (vero: 28%).
