@@ -69,7 +69,7 @@ MIN_HOME_DISTANCE = 3
 RICH_PROVINCE_MIN_TAX = 7
 # Rulebook [1.1]: Rich 7-10 tax, Prosperous 3-6, Poor 0-2.
 PROSPEROUS_PROVINCE_MIN_TAX = 3
-RICH_TAX_RANGE = (10, 10)
+RICH_TAX_RANGE = (7, 10)
 PROSPEROUS_TAX_RANGE = (3, 6)
 
 _HUMANOID_RACES: frozenset[Race] = frozenset({Race.HUMAN, Race.ELVEN, Race.DWARVEN, Race.ORCISH})
