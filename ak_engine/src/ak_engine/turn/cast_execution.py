@@ -2963,6 +2963,7 @@ def _execute_illus_terrain(
 
     province.illusory_terrain = request.terrain
     province.illusory_terrain_enhanced = AdvancedAbility.ENHANCED_ILLUSORY_TERRAIN in caster.advanced_abilities
+    province.illusory_terrain_by_kingdom_id = caster.kingdom_id
     return CastExecutionResult(request, applied=True)
 
 
@@ -2983,6 +2984,7 @@ def maybe_dissolve_illusory_terrain(province: ProvinceState, rng: random.Random)
     if rng.random() < ILLUSORY_TERRAIN_DISSOLVE_CHANCE:
         province.illusory_terrain = None
         province.illusory_terrain_enhanced = False
+        province.illusory_terrain_by_kingdom_id = None
 
 
 def _execute_illus_armies(

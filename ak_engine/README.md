@@ -38701,3 +38701,10 @@ supply of any of these doesn't have to be re-derived from scratch:
   l'illusione inganna proprio "chi esamina la provincia da una adiacente". Non l'ho cambiato perché il testo originale della notizia
   ("... was magically made to appear as ...") rivela la verità a chi vede il lancio, e non so quale delle due letture l'originale
   intendesse.
+
+- **Illusory Terrain: la mappa dei vicini mostra il terreno finto (2026-12-10, su richiesta dell'utente)**. Prima la mappa dei territori
+  vicini mostrava sempre il terreno vero. Ora un Regno che ha la provincia nella propria mappa vede il terreno scelto dal lanciatore
+  (`report/ascii_map.py terrain_seen_by()`). Vedono il terreno vero: il proprietario della provincia, il Regno che ha lanciato
+  l'illusione (`ProvinceState.illusory_terrain_by_kingdom_id`), un Regno con un personaggio o un'armata dentro la provincia ("chi vi
+  entra scoprirà l'inganno") e un Regno con il Cristallo della Vera Vista o le Lenti Ultraviolette. Le notizie testuali ("the Plain
+  terrain of X was magically made to appear as Forest") restano com'erano. Quando l'illusione si dissolve la mappa torna al terreno vero.
