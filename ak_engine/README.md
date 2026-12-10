@@ -38780,3 +38780,16 @@ supply of any of these doesn't have to be re-derived from scratch:
   scritto: ora il Regno con il Radar lo legge quando trova (Explore) o ispeziona (Search) un luogo nascosto da un altro Regno.
   **Lasciato com'è**: il regolamento dice che un Re che *conosce già* il numero del luogo non si lascia ingannare mentre i suoi Eroi
   sì; è in vigore la decisione dell'utente del 2026-12-08 (il luogo non esiste per gli altri Regni, anche per i Re che lo conoscono).
+
+- **Illusory (Phantasmal) Armies: controllo generale (2026-12-10)**. Regolamento [4.23.2] contro `_execute_illus_armies`, `strength.py`,
+  `battle_orchestrator.py` e `SAY.PAS` (`tests/test_illusory_armies_spell.py`). **Verificato**: +15% di forza per livello di Illusionismo
+  di chi lancia alle armate comandate dal bersaglio (lui o un personaggio nella stessa provincia), non cumulativo (vale il livello più
+  alto), finisce con il turno; Observation Balloons riducono il bonus a 5% per livello, Cristallo della Vera Vista e Talento Detect
+  Illusions lo dimezzano ciascuno; le frasi "The army of X used magic to aid their cause." / "Magical phantasmal armies fought with his
+  soldiers." c'erano già. **Messaggi mancanti aggiunti** (SAY.PAS, tutti S_Batt, nel racconto della battaglia): `_CSIA` ("The Illusory
+  Armies fighting for X had only 33% of their normal effect because they were detected by their enemy's Observation Balloons."),
+  `_CSPA` ("... were reduced by 50% because of their enemy's magical power to detect illusions.", una volta per ogni dimezzamento:
+  **scelta mia**, l'originale potrebbe scriverla una sola volta) e, stessa famiglia, `_CSSkel` ("The Skeletal Armies fighting for X
+  were reduced in quality one level because of their enemy's Osteopathic Germ Warfare."): l'effetto c'era già ma la battaglia non lo
+  raccontava. **Ancora muto**: `_CSOrat` (Propaganda Megaphones contro Oratory: "Only 33% of the armies fighting for X were affected by
+  any Oratory spell because of their enemy's Propaganda Megaphones."), perché l'effetto è deciso al momento del lancio, non in battaglia.

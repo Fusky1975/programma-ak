@@ -1077,6 +1077,13 @@ def _build_battle_units(
                 fanatic_alignment=fanatic_alignment,
                 desert_thirst=desert_without_camels,
                 phantasmal_armies=phantasmal_armies_level > 0,
+                phantasmal_balloons_detected=phantasmal_armies_level > 0 and opponent_owns_balloons,
+                phantasmal_halvings=(
+                    int(opponent_owns_crystal_of_true_seeing) + int(opponent_owns_detect_illusions)
+                    if phantasmal_armies_level > 0
+                    else 0
+                ),
+                osteopathic_reduced=battle_quality != army.quality,
                 oratory_boosted=army.oratory_boost_levels > 0,
                 rallied_by_item=(
                     (RACE_LEADERSHIP_TREASURE[army_race], army_race)
