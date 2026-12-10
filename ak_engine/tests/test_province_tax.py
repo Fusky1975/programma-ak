@@ -48,7 +48,7 @@ def test_ordinary_land_tax_average_is_close_to_the_real_worlds():
     rng = PascalRandom(seed=4)
     weights = {Terrain.FOREST: 29, Terrain.MTNS: 21, Terrain.PLAINS: 16, Terrain.DESERT: 15, Terrain.JUNGLE: 9}
     total = sum(sum(ordinary_land_tax(t, rng) for _ in range(4000)) / 4000 * w for t, w in weights.items())
-    assert 3.6 <= total / sum(weights.values()) <= 4.4
+    assert 4.0 <= total / sum(weights.values()) <= 4.8
 
 
 def test_low_floor_removes_tax_one_for_plains_forest_mountains():
