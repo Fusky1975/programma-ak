@@ -1468,7 +1468,9 @@ def _skeletal_army_returns_to_its_grave(state: GameState, army: ArmyState) -> No
     play and goes back to the province's graveyard (user ruling 2026-11-24), where another
     successful Skeletal Armies spell can raise it again."""
 
-    state.record_battle_death(army.location, army.army_type, army.quality, army.kingdom_id, army_id=army.army_id)
+    state.record_battle_death(
+        army.location, army.army_type, army.quality, army.kingdom_id, army_id=army.army_id, army_race=army.race
+    )
     # It goes back to a grave it already left: not a fresh battle death, so it can be raised again at
     # once (the "units that died this very turn" wait only applies to battle casualties).
     state.battle_graveyard[army.location][-1].death_turn = -1

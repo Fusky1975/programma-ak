@@ -199,7 +199,7 @@ from ak_engine.models.alignment import Alignment
 from ak_engine.models.army_type import ARMY_TABLE, MONSTROUS_ARMY_RACE, OVERFLIGHT_AIR, ArmyType, is_overflight_unit
 from ak_engine.models.discovery import Discovery
 from ak_engine.models.enums import Ability, Maneuver
-from ak_engine.models.game_state import ArmyState, GameState, LeaderState, ProvinceState, RaceTitleTally
+from ak_engine.models.game_state import ArmyState, GameState, KingdomState, LeaderState, ProvinceState, RaceTitleTally
 from ak_engine.models.map import HexCoord, Terrain
 from ak_engine.models.office import Office
 from ak_engine.models.race import HUMANOID_RACES, Race
@@ -926,8 +926,19 @@ def _build_battle_units(
             override = None
         # Short-circuited: roll_fanaticism (and its rng.random() call) never
         # runs at all when apply_fanaticism is False -- see docstring.
-        is_fanatical = apply_fanaticism and kingdom is not None and roll_fanaticism(kingdom.alignment, rng)
-        fanatic_alignment = kingdom.alignment if is_fanatical and kingdom is not None else None
+        # Rulebook (Skeletal Army): "Skeletal Armies controlled by an Undead King are 100% fanatical" (and
+        # strength.py: "A Skeletal army fighting under an Undead character will always be fanatical"). Read as: a
+        # skeletal army of an Undead-aligned Kingdom, or led by an Undead-aligned character. No dice are rolled for
+        # it; the report tells it with the `_BFun` line, not with the alignment hymn (`fanatic_alignment` stays None).
+        skeletal_always_fanatical = (
+            apply_fanaticism and army.is_skeletal and _skeletal_army_under_undead(state, army, kingdom)
+        )
+        if skeletal_always_fanatical:
+            is_fanatical = roll_fanaticism(Alignment.UNDEAD, rng, always_fanatical=True)
+            fanatic_alignment = None
+        else:
+            is_fanatical = apply_fanaticism and kingdom is not None and roll_fanaticism(kingdom.alignment, rng)
+            fanatic_alignment = kingdom.alignment if is_fanatical and kingdom is not None else None
         if apply_fanaticism and not is_fanatical and army.commanded_by is not None:
             # See this function's own Phase 390 addendum: an independent,
             # additive second chance, only rolled (consuming rng) when a
@@ -2480,7 +2491,7 @@ def _apply_pursuit(
         destroyed_army = state.armies[army_id]
         state.record_battle_death(
             destroyed_army.location, destroyed_army.army_type, destroyed_army.quality, destroyed_army.kingdom_id,
-            was_skeletal=destroyed_army.is_skeletal, army_id=army_id,
+            was_skeletal=destroyed_army.is_skeletal, army_id=army_id, army_race=destroyed_army.race,
         )
         state.remove_army(army_id)
     return destroyed_ids
@@ -3070,6 +3081,17 @@ _ALIGNMENT_KING_OFFICE: dict[Alignment, Office] = {
 }
 
 
+def _skeletal_army_under_undead(state: GameState, army: ArmyState, kingdom: "KingdomState | None") -> bool:
+    """A skeletal army "under an Undead King": its Kingdom is Undead-aligned, or its commander is an Undead character."""
+
+    if kingdom is not None and kingdom.alignment is Alignment.UNDEAD:
+        return True
+    if army.commanded_by is not None:
+        commander = state.leaders.get(army.commanded_by)
+        return commander is not None and commander.alignment is Alignment.UNDEAD
+    return False
+
+
 def _alignment_king_office_for(state: GameState, commander_leader: LeaderState | None) -> Office | None:
     """Which of the 7 alignment-King offices (if any) ``commander_leader``
     currently holds -- ``None`` for a garrison commander (``leader_id=
@@ -3216,7 +3238,7 @@ def _destroy_armies_of_lost_columns(
             report.destroyed_army_ids.append(army.army_id)
             state.record_battle_death(
                 province_coord, army.army_type, army.quality, army.kingdom_id, was_skeletal=army.is_skeletal,
-                army_id=army.army_id,
+                army_id=army.army_id, army_race=army.race,
             )
             state.remove_army(army.army_id)
     return destroyed
@@ -3992,14 +4014,14 @@ def fight_battle(
             report.destroyed_army_ids.append(army.army_id)
             state.record_battle_death(
                 province_coord, army.army_type, army.quality, army.kingdom_id, was_skeletal=army.is_skeletal,
-                army_id=army.army_id,
+                army_id=army.army_id, army_race=army.race,
             )
             state.remove_army(army.army_id)
         elif not loser_decided and rng.random() < direct_destruction_probability_by_army_id.get(army.army_id, 0.0):
             report.destroyed_army_ids.append(army.army_id)
             state.record_battle_death(
                 province_coord, army.army_type, army.quality, army.kingdom_id, was_skeletal=army.is_skeletal,
-                army_id=army.army_id,
+                army_id=army.army_id, army_race=army.race,
             )
             state.remove_army(army.army_id)
         else:
@@ -4043,14 +4065,14 @@ def fight_battle(
             report.destroyed_army_ids.append(army.army_id)
             state.record_battle_death(
                 province_coord, army.army_type, army.quality, army.kingdom_id, was_skeletal=army.is_skeletal,
-                army_id=army.army_id,
+                army_id=army.army_id, army_race=army.race,
             )
             state.remove_army(army.army_id)
         elif not loser_decided and rng.random() < direct_destruction_probability_by_army_id.get(army.army_id, 0.0):
             report.destroyed_army_ids.append(army.army_id)
             state.record_battle_death(
                 province_coord, army.army_type, army.quality, army.kingdom_id, was_skeletal=army.is_skeletal,
-                army_id=army.army_id,
+                army_id=army.army_id, army_race=army.race,
             )
             state.remove_army(army.army_id)
         else:

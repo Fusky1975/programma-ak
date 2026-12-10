@@ -3642,7 +3642,8 @@ def _execute_skeletal_army(
     2026-11-18, user-confirmed, there's no real-rule basis here for
     guessing a full allowance instead: the dead army could plausibly
     have already spent all of it in the very battle that killed it).
-    Every raised
+    **Update (2026-12)**: the raised army now gets the full movement allowance of its army
+    type, and the race of the dead army (``GraveyardEntry.race``). Every raised
     army gets ``is_skeletal=True`` (Phase 236) -- the real `Zomboid`
     army-state marker (`turn/army_naming.py`'s own docstring), driving
     the " Skel " tag in the real Army List table's own name column. The
@@ -3691,6 +3692,9 @@ def _execute_skeletal_army(
             # "L'Esercito di Scheletri è in tutto e per tutto identico all'esercito morto e ha tutti
             # i suoi punti movimento": the full allowance of its army type.
             movement_points=ARMY_TABLE[entry.army_type].speed,
+            # It fights as the race of the dead army: a Human leading ex-Orc skeletons falls under the
+            # Druidism rules ("i comandanti sono soggetti alle regole del Druidismo"), not the caster's own race.
+            race=entry.race,
         )
         state.add_army(army)
         raised_armies.append(army)
