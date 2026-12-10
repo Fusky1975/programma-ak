@@ -754,6 +754,7 @@ from ak_engine.models.game_state import ArmyState, GameState, LeaderState, Merit
 from ak_engine.models.map import HexCoord, Terrain
 from ak_engine.models.office import Office
 from ak_engine.models.race import HUMANOID_RACES, Race
+from ak_engine.turn.sea_transport import apply_carrier_destruction
 from ak_engine.models.temper import Temper
 from ak_engine.models.treasure import ENHANCED_CHARM_ELIGIBLE_CATEGORIES, TREASURE_CATEGORY
 from ak_engine.turn.sickness import make_sick
@@ -2581,6 +2582,17 @@ def _execute_flood(
     return CastExecutionResult(request, applied=True, discovery_defended=Discovery.FLOOD_DAMS if defended else None)
 
 
+def _destroy_army_by_spell(state: GameState, army: ArmyState, coord: HexCoord) -> None:
+    """Removes an army a spell destroyed (Tornado, Plague, Tidal Wave). A destroyed Fleet/Whale takes the units
+    boarded on it down with it, exactly as in a battle (``turn/sea_transport.py apply_carrier_destruction``) --
+    before this, the cargo stayed behind with ``transported_by`` pointing at an army that no longer existed."""
+
+    army_id = army.army_id
+    army_type = army.army_type
+    state.remove_army(army_id)
+    apply_carrier_destruction(state, army_id, carrier_army_type=army_type, coord=coord)
+
+
 def _execute_tornado(
     state: GameState,
     leader_id: int,
@@ -2650,7 +2662,7 @@ def _execute_tornado(
             continue
         if rng.random() < chance:
             destroyed.append(army)
-            state.remove_army(army.army_id)
+            _destroy_army_by_spell(state, army, coord)
     return CastExecutionResult(
         request,
         applied=True,
@@ -2683,7 +2695,7 @@ def _apply_tidal_wave_step(state: GameState, coord: HexCoord, chance: float, *, 
         elif army.army_type in OVERFLIGHT_SEA:
             continue
         if chance > 0 and rng.random() < chance:
-            state.remove_army(army.army_id)
+            _destroy_army_by_spell(state, army, coord)
 
 
 def _propagate_tidal_wave(
@@ -3293,16 +3305,20 @@ def apply_plague_exposure(
     destroyed: list[ArmyState] = []
     quality_downgraded: list[ArmyState] = []
     for army in list(state.armies_at(coord)):
-        if army.kingdom_id is None:
-            continue
-        kingdom = state.kingdoms[army.kingdom_id]
+        # An army of no Kingdom -- the defenders of an independent province, a mercenary band -- is caught like any
+        # other ("tutte le unità militari in quella provincia"): it has no Kingdom race to fall back on, so the
+        # province's own race stands in for it. (These used to be skipped, which made every independent province
+        # immune to the spell.)
+        kingdom = state.kingdoms.get(army.kingdom_id) if army.kingdom_id is not None else None
+        fallback_race = kingdom.race if kingdom is not None else (province.race if province is not None else None)
         # "Solo le quattro razze umanoidi possono essere contagiate": the race is the army's own (a Dragon wing or a
         # Troll army serving a Human Kingdom is not humanoid), not its Kingdom's.
-        army_race = army.race if army.race is not None else MONSTROUS_ARMY_RACE.get(army.army_type, kingdom.race)
+        army_race = army.race if army.race is not None else MONSTROUS_ARMY_RACE.get(army.army_type, fallback_race)
         if army_race not in HUMANOID_RACES:
             continue
-        protected_by_penicillin = Discovery.PENICILLIN in kingdom.discoveries or (
-            province_owner_has_penicillin and state.is_allied(army.kingdom_id, province_owner_id)
+        protected_by_penicillin = kingdom is not None and (
+            Discovery.PENICILLIN in kingdom.discoveries
+            or (province_owner_has_penicillin and state.is_allied(army.kingdom_id, province_owner_id))
         )
         if protected_by_penicillin:
             if rng.random() < PENICILLIN_QUALITY_DOWNGRADE_CHANCE:
@@ -3321,7 +3337,7 @@ def apply_plague_exposure(
             continue
         if rng.random() < army_chance:
             destroyed.append(army)
-            state.remove_army(army.army_id)
+            _destroy_army_by_spell(state, army, coord)
         else:
             army.plague_immune = True
     return destroyed, quality_downgraded
