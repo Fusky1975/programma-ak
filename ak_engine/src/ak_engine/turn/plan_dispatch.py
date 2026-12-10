@@ -410,7 +410,7 @@ from ak_engine.turn.army_list_decode import ArmyListRequest, decode_army_list_ph
 from ak_engine.turn.aspy_defend_decode import decode_aspy_phase, decode_defend_phase
 from ak_engine.turn.aspy_execution import SpyReport, execute_aspy
 from ak_engine.turn.cast_decode import decode_cast_phase
-from ak_engine.turn.cast_execution import CastExecutionResult, execute_cast
+from ak_engine.turn.cast_execution import CastExecutionResult, execute_cast, hearten_army_with_oratory
 from ak_engine.turn.challenge_execution import ChallengeExecutionResult, execute_challenge
 from ak_engine.turn.challenge_pursue_decode import decode_challenge_phase, decode_pursue_phase
 from ak_engine.turn.discovery_effects import effective_skill_level
@@ -886,12 +886,12 @@ def _dispatch_phase_inner(
         return recruit_result
 
     if action is ActionCode.LEAVE:
-        leave_result = _dispatch_leave(phase, state, leader_id)
+        leave_result = _dispatch_leave(phase, state, leader_id, rng)
         award_pick_up_leave_experience(state, leader_id, leave_result.succeeded)
         return leave_result
 
     if action is ActionCode.PICK_UP:
-        pick_up_result = _dispatch_pick_up(phase, state, leader_id)
+        pick_up_result = _dispatch_pick_up(phase, state, leader_id, rng)
         award_pick_up_leave_experience(state, leader_id, pick_up_result.succeeded)
         return pick_up_result
 
@@ -1265,7 +1265,9 @@ def _refuse_army(result: ArmyListExecutionResult, army_id: int, reason: str) -> 
     result.skipped_reasons[army_id] = reason
 
 
-def _dispatch_leave(phase: PlanPhase, state: GameState, leader_id: int) -> ArmyListExecutionResult:
+def _dispatch_leave(
+    phase: PlanPhase, state: GameState, leader_id: int, rng: random.Random | None = None
+) -> ArmyListExecutionResult:
     """Phase 420: returns a real ``ArmyListExecutionResult`` instead of the
     bare ``ArmyListRequest`` this used to hand back -- see that type's
     own docstring for why (``describe_turn_results()`` needs to know
@@ -1451,6 +1453,8 @@ def _dispatch_leave(phase: PlanPhase, state: GameState, leader_id: int) -> ArmyL
             _skeletal_army_returns_to_its_grave(state, army)
             continue
         army.commanded_by = request.target_leader_id
+        if target_leader is not None and target_leader.oratory_boosted_this_turn:
+            hearten_army_with_oratory(state, army, rng or random.Random())  # joins a commander who already spoke
         if target_leader is not None:
             if target_leader.kingdom_id != army.kingdom_id:
                 # "An army left to a general of another Realm becomes
@@ -1487,7 +1491,9 @@ def _skeletal_army_returns_to_its_grave(state: GameState, army: ArmyState) -> No
     state.remove_army(army.army_id)
 
 
-def _dispatch_pick_up(phase: PlanPhase, state: GameState, leader_id: int) -> ArmyListExecutionResult:
+def _dispatch_pick_up(
+    phase: PlanPhase, state: GameState, leader_id: int, rng: random.Random | None = None
+) -> ArmyListExecutionResult:
     """Phase 420: returns a real ``ArmyListExecutionResult`` -- see
     ``_dispatch_leave()``'s own note above.
 
@@ -1585,6 +1591,8 @@ def _dispatch_pick_up(phase: PlanPhase, state: GameState, leader_id: int) -> Arm
             _skeletal_army_returns_to_its_grave(state, army)
             continue
         army.commanded_by = leader_id
+        if acting_leader.oratory_boosted_this_turn:
+            hearten_army_with_oratory(state, army, rng or random.Random())  # joins a commander who already spoke
         result.succeeded.append(army_id)
 
     return result

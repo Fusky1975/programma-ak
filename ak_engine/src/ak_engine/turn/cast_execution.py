@@ -3024,6 +3024,32 @@ def _execute_illus_armies(
     return CastExecutionResult(request, applied=True)
 
 
+def hearten_army_with_oratory(state: GameState, army: ArmyState, rng: random.Random) -> bool:
+    """Gives one army the rank Oratory adds for the rest of the turn ([4.22.2]) -- at the cast for every army the target
+    leads, and later (``turn/plan_dispatch.py``) for any army that comes under the command of a leader who already
+    made his speech this turn (user ruling 2026-12-10: the spell is cast on the commander, he is the one who speaks).
+    Not cumulative: an army already heartened is left alone. An enemy's Propaganda Megaphones jam it (33% per
+    army). Returns whether the Megaphones were at play (``discovery_defended``)."""
+
+    if army.oratory_boost_levels:
+        return False
+    opposing_megaphones = any(
+        army.kingdom_id is not None
+        and not state.is_allied(army.kingdom_id, other_army.kingdom_id)
+        and kingdom_has_discovery(state, other_army.kingdom_id, Discovery.PROPAGANDA_MEGAPHONES)  # Phase 1048
+        for other_army in state.armies_at(army.location)
+    )
+    if opposing_megaphones:
+        army.oratory_jammed = True
+        if rng.random() >= PROPAGANDA_MEGAPHONES_AFFECTED_CHANCE:
+            return True
+    boosted = Quality(min(int(army.quality) + 1, Quality.ELITE))
+    if boosted != army.quality:
+        army.quality = boosted
+        army.oratory_boost_levels = 1  # taken back at the end of the turn
+    return opposing_megaphones
+
+
 def _execute_oratory(
     state: GameState, leader_id: int, request: CastRequest, rng: random.Random, wand_skill_level: int | None = None
 ) -> CastExecutionResult:
@@ -3082,21 +3108,7 @@ def _execute_oratory(
     defended = False
     if not target.oratory_boosted_this_turn:
         for army in state.armies_commanded_by(request.target):
-            opposing_megaphones = any(
-                army.kingdom_id is not None
-                and not state.is_allied(army.kingdom_id, other_army.kingdom_id)
-                and kingdom_has_discovery(state, other_army.kingdom_id, Discovery.PROPAGANDA_MEGAPHONES)  # Phase 1048
-                for other_army in state.armies_at(army.location)
-            )
-            if opposing_megaphones:
-                defended = True
-                army.oratory_jammed = True
-                if rng.random() >= PROPAGANDA_MEGAPHONES_AFFECTED_CHANCE:
-                    continue
-            boosted = Quality(min(int(army.quality) + 1, Quality.ELITE))
-            if boosted != army.quality:
-                army.quality = boosted
-                army.oratory_boost_levels = 1  # taken back at the end of the turn
+            defended = hearten_army_with_oratory(state, army, rng) or defended
         target.oratory_boosted_this_turn = True
     return CastExecutionResult(
         request, applied=True, discovery_defended=Discovery.PROPAGANDA_MEGAPHONES if defended else None

@@ -38806,3 +38806,10 @@ supply of any of these doesn't have to be re-derived from scratch:
   il tiro del 33% è riuscito. **Lasciato com'è, da decidere**: il bonus è una fotografia delle armate comandate *al momento del lancio*;
   un'armata che il bersaglio raccoglie con Pick Up *dopo* il lancio non è rincuorata (Phantasmal Armies invece è memorizzato sul leader e
   vale anche per le armate raccolte dopo). Il regolamento dice "le unità militari che viaggiano con lui", che può voler dire entrambe le cose.
+
+- **Oratory: anche le armate prese in comando dopo il discorso (2026-12-10, deciso dall'utente)**. L'incantesimo si lancia sul
+  personaggio comandante ed è lui a fare il discorso prima della battaglia, quindi un'armata che passa sotto il suo comando *dopo* il
+  lancio (Pick Up, o Leave a suo favore) viene rincuorata come le altre: `hearten_army_with_oratory()` (usata anche dal lancio),
+  chiamata da `_dispatch_pick_up`/`_dispatch_leave` quando il nuovo comandante ha `oratory_boosted_this_turn`. Sempre non cumulativo (un'armata
+  già rincuorata non sale ancora), i Propaganda Megaphones disturbano anche l'armata arrivata dopo (33%, `oratory_jammed`) e il grado
+  viene ritirato a fine turno come per le altre.
