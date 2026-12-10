@@ -373,15 +373,16 @@ def discover_features(
     """
 
     discovered: list[Feature] = []
-    kingdom = state.kingdoms.get(kingdom_id)
-    has_radar = kingdom is not None and Discovery.HAND_HELD_RADAR in kingdom.discoveries
-    has_seeing = has_true_seeing(state, kingdom_id)
     for feature in state.features_at(coord):
-        if feature.magically_hidden and not has_radar and not has_seeing:
+        # Hidden from every Kingdom but the one whose Hero cast the Hide Feature, unless a Hand-Held Radar or the
+        # Crystal of True Seeing sees through it (``feature_hidden_from``): the caster's own Kingdom used to be unable
+        # to find a place it had itself hidden before finding it.
+        if feature_hidden_from(state, feature, kingdom_id):
             continue
         if feature.discovery_level(kingdom_id) != 0:
             continue
         if rng.random() * 100 < exploration_percent:
             feature.discovered_by_kingdom[kingdom_id] = 3
             discovered.append(feature)
+            state.note_hidden_feature_radar_reveal(feature, kingdom_id)
     return discovered

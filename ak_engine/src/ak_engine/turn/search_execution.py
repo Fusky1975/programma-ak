@@ -2411,6 +2411,7 @@ def _resolve_search_encounter_body(
         # A place hidden by another Kingdom's Hide Feature does not exist for this Hero: the same answer as for a
         # number that names no place (user ruling 2026-12-08).
         return SearchExecutionResult(accepted=False, reason="feature not found")
+    state.note_hidden_feature_radar_reveal(feature, leader.kingdom_id)  # found despite a Hide Feature, thanks to the Radar
 
     if feature.looted:
         # [3.3]: "Si può ispezionare un Luogo Speciale anche se il mostro-guardiano è stato già ucciso" --
