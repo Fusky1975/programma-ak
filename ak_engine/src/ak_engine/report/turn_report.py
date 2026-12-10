@@ -2050,6 +2050,7 @@ def render_bluck_narration(
     attacker_leader_id: int,
     defender_leader_id: int,
     phase: int,
+    is_sea: bool = False,
 ) -> str:
     """Renders the whole-battle BLUCK luck-narration sentence -- real
     `BLUCK.X2`/`BLUCK2.X2` prose (Phase 584/605), keyed by `BattleResult.
@@ -2068,7 +2069,9 @@ def render_bluck_narration(
     secondary = bluck_cluck_uses_secondary_catalog(
         province_coord.x, province_coord.y, attacker_leader_id, defender_leader_id, phase
     )
-    return render_bluck_event(battle_result.bluck_index, attacker_name, defender_name, rng, secondary=secondary)
+    return render_bluck_event(
+        battle_result.bluck_index, attacker_name, defender_name, rng, secondary=secondary, is_sea=is_sea
+    )
 
 
 def render_cluck_narration(
@@ -2081,6 +2084,7 @@ def render_cluck_narration(
     defender_leader_id: int,
     phase: int,
     province_name: str = "",
+    is_sea: bool = False,
 ) -> str | None:
     """Renders one column's local CLUCK luck-narration sentence -- real
     `CLUCK.X2`/`CLUCK2.X2` prose (Phase 584/605). Returns ``None`` when
@@ -2111,7 +2115,9 @@ def render_cluck_narration(
     secondary = bluck_cluck_uses_secondary_catalog(
         province_coord.x, province_coord.y, attacker_leader_id, defender_leader_id, phase
     )
-    return render_cluck_event(column.cluck_index, army_name, rng, secondary=secondary, province_name=province_name)
+    return render_cluck_event(
+        column.cluck_index, army_name, rng, secondary=secondary, province_name=province_name, is_sea=is_sea
+    )
 
 
 def render_battle_winner(
@@ -3645,7 +3651,7 @@ def _battle_column_paragraph(
         cluck_line = render_cluck_narration(
             column, names[front_attacker.source_id], rng, province_coord=battle_report.province_coord,
             attacker_leader_id=luck_leader_ids[0], defender_leader_id=luck_leader_ids[1], phase=phase,
-            province_name=_province_label(state, battle_report.province_coord),
+            province_name=_province_label(state, battle_report.province_coord), is_sea=is_sea,
         )
         if cluck_line is not None:
             sentences.append(cluck_line)
@@ -3984,6 +3990,7 @@ def describe_battle(
                 attacker_leader_id=luck_leader_ids[0],
                 defender_leader_id=luck_leader_ids[1],
                 phase=phase,
+                is_sea=is_sea,
             )
         )
         # Phase 712 -- `_BTac` (TACTICS.X2), immediately after `_BLuck` in the real dispatch.
@@ -7273,12 +7280,17 @@ _GMSPOILS_TEMPLATES: list[str] = [
 _TREASURE_SECURED_TEMPLATE = "< {walked/Sswam over to ^A pile/Rmound of treasure and }bagged/Rsecured the ^L\\."
 
 
-def render_treasure_secured(looter_name: str, treasure_name: str, rng: random.Random) -> str:
+def render_treasure_secured(
+    looter_name: str, treasure_name: str, rng: random.Random, *, is_sea: bool = False
+) -> str:
     """The first choice of GMSPOILS.X, the only one the original engine could ever reach (its header declares `1 1`):
     "I walked over to a mound of treasure and secured the Huge Hoard of Gold." / "Garin secured the Flaming Scimitar."
-    -- one sentence per treasure a guardian's feature yielded."""
+    -- one sentence per treasure a guardian's feature yielded. ``is_sea`` (the feature lies in a Sea province, an
+    undersea cavern or a sunken city) picks the template's `/S` side: the looter "swam over to a mound of treasure"."""
 
-    return render(_TREASURE_SECURED_TEMPLATE, {"<": looter_name}, rng=rng, lists={"\\": [treasure_name]})
+    return render(
+        _TREASURE_SECURED_TEMPLATE, {"<": looter_name}, rng=rng, lists={"\\": [treasure_name]}, is_sea=is_sea
+    )
 
 
 def render_group_spoils_from_corpse(
@@ -15364,7 +15376,8 @@ def _describe_search_lines(
                 for treasure in result.stolen_treasures:
                     lines.append(
                         render_treasure_secured(
-                            character_name, GOLD_HOARD_DISPLAY_NAME.get(treasure) or TREASURE_NAME[treasure], rng
+                            character_name, GOLD_HOARD_DISPLAY_NAME.get(treasure) or TREASURE_NAME[treasure], rng,
+                            is_sea=is_sea,
                         )
                     )
             elif kind == "evaded":
@@ -15581,7 +15594,8 @@ def _describe_search_lines(
             for treasure in killed_for:
                 lines.append(
                     render_treasure_secured(
-                        character_name, GOLD_HOARD_DISPLAY_NAME.get(treasure) or TREASURE_NAME[treasure], rng
+                        character_name, GOLD_HOARD_DISPLAY_NAME.get(treasure) or TREASURE_NAME[treasure], rng,
+                        is_sea=is_sea,
                     )
                 )
 
@@ -16423,8 +16437,8 @@ def describe_provinces_report(state: GameState, kingdom_id: int) -> list[str]:
     None`/`recruit_type_1 is None`) -- no data isn't a true zero, the
     same stance `turn/tax_base.py` itself already takes. `recruit_type_2`
     prints only when known and not the real "no second recruit type"
-    case -- both look identical from a caller's perspective (nothing to
-    show), so this composer doesn't need to distinguish them (see
+    case -- both look identical from a caller's perspective (the real table
+    prints ``None``), so this composer doesn't need to distinguish them (see
     `ProvinceState.recruit_type_2`'s own docstring).
 
     **Type 2 terrain "(Sea)" parenthetical (`pt2`), Phase 282/283**:
@@ -16510,9 +16524,9 @@ def describe_provinces_report(state: GameState, kingdom_id: int) -> list[str]:
     `str.rjust` never truncate a longer value either, the same "overflow
     past the field width, don't cut it" behavior Pascal's `:N` already
     has -- relevant here since an Island's own `"Jungle (Sea)"` terrain
-    string is wider than its 9-char field). A missing Tax/Type-1/Type-2
+    string is wider than its 9-char field). A missing Tax
     value renders as blank spaces filling that same field width, not a
-    fabricated figure -- the column header/caption above them are
+    fabricated figure (a missing Type-1/Type-2 prints the real "None") -- the column header/caption above them are
     literal, hand-aligned Pascal strings in their own right and aren't
     derived from these same field-width computations, so the two need
     not (and in the real source don't) align to the same character
@@ -16546,8 +16560,11 @@ def describe_provinces_report(state: GameState, kingdom_id: int) -> list[str]:
         tax_yield = province_tax_yield(province)
         tax_field = f"{tax_yield:>3}" if tax_yield is not None else " " * 3
 
-        type1_name = ARMY_TYPE_DESIGNATION[province.recruit_type_1] if province.recruit_type_1 is not None else ""
-        type2_name = ARMY_TYPE_DESIGNATION[province.recruit_type_2] if province.recruit_type_2 is not None else ""
+        # `atdesig` has a ``'None'`` entry after Fleet (CTBOTH.PAS): a province with no recruit type in a slot (every
+        # Sea province without a native race, the second slot of most land provinces) prints "None" there -- 44 real
+        # Sea rows and every real land row with an empty second slot read "None", never blank.
+        type1_name = ARMY_TYPE_DESIGNATION[province.recruit_type_1] if province.recruit_type_1 is not None else "None"
+        type2_name = ARMY_TYPE_DESIGNATION[province.recruit_type_2] if province.recruit_type_2 is not None else "None"
 
         lines.append(
             f"{province_label:<20}{tax_field}{race_name:>8}{terrain_name:>9}"
@@ -19913,7 +19930,14 @@ def describe_invasion_paragraph(
 
 
 def _gir_leader_retreat(
-    state: GameState, leader_id: int, destination: str, alone: bool, announced: set[int], rng: random.Random
+    state: GameState,
+    leader_id: int,
+    destination: str,
+    alone: bool,
+    announced: set[int],
+    rng: random.Random,
+    *,
+    is_sea: bool = False,
 ) -> str | None:
     """A leader's retreat as the GENERAL INTELLIGENCE REPORT tells it: "Rolando (#55) retreated to Kajaani." /
     "Tiffany (#87) made for the safety of Kajaani with her motley army." (RETREAT.X, ``_BLRetr``) and, for a
@@ -19929,7 +19953,9 @@ def _gir_leader_retreat(
         template = "> forces completely dispersed/Rdestroyed, < fled/Rescaped {frightened and }alone to ^S."
         text = render(template, {"<": name, "^S": destination, ">": possessive}, rng=rng)
         return text[0].upper() + text[1:]
-    return render(pick_variant(_RETREAT_TEMPLATES, rng), {"<": name, "^S": destination, ">": possessive}, rng=rng)
+    return render(
+        pick_variant(_RETREAT_TEMPLATES, rng), {"<": name, "^S": destination, ">": possessive}, rng=rng, is_sea=is_sea
+    )
 
 
 def describe_battle_for_outsider(
@@ -20011,7 +20037,7 @@ def describe_battle_for_outsider(
             continue
         line = _gir_leader_retreat(
             state, leader_id, _province_label(state, destination), leader_id in battle_report.leaders_retreated_alone,
-            announced, rng,
+            announced, rng, is_sea=is_sea,
         )
         if line is not None:
             retreats.append(line)

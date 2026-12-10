@@ -38584,3 +38584,23 @@ supply of any of these doesn't have to be re-derived from scratch:
   Patrol senza tattica di combattimento, il riepilogo delle unità reclutabili della Spy (nessuna riga simile nei report veri). Aggiunta
   una guardia (`test_every_field_of_a_turn_result_is_read_by_a_report_or_looked_at`): un nuovo campo di risultato che nessun report legge e
   che non sta nell'elenco "esaminati" fa fallire il test.
+
+- **Controllo accurato di Naval e province di mare (2026-12-10)**. Confronto tra regolamento, mondo vero (GW3, 162 province, 50 di mare),
+  motore e report. **Quattro difetti reali corretti**:
+  1. *Razze speciali del mondo generato*: il generatore usava il moltiplicatore ×3 delle "nuove regole" (`NEW_RULES_MULTIPLIER`) e
+     riempiva il mondo di Aquile/Ent/Tritoni (12 Aquile, 9 Ent, 12 Tritoni) lasciando senza Balene, Draghi, Troll e Lupi mannari
+     (Balene 0-2 invece di 6). Il mondo vero ha 27 razze speciali = le quantità base ×1 (Draghi 4, Aquile 5, Lupi mannari 2, Balene 6,
+     Tritoni 4, Ent 2, Troll 4). `generate_new_game(..., new_rules=False)` è ora il valore di partenza: con ×1 i mondi generati danno
+     Balene 7, Tritoni 4, Aquile 4, Troll 4, Ent 3, Lupi 3, Draghi 4. (Il ×3 resta disponibile con `new_rules=True`.)
+  2. *Battaglie in mare raccontate con parole di terra*: le frasi di fortuna `BLUCK`/`CLUCK` hanno scelte `/S` (terra/mare) che
+     `render_bluck_event`/`render_cluck_event` non risolvevano mai: una battaglia navale "era rallentata da un campo fangoso" o "liberava
+     elefanti rosa". Ora `is_sea` arriva fino a queste frasi (82 scelte `/S` in 53 frasi dei quattro cataloghi).
+  3. *Tesoro in una grotta sottomarina*: `render_treasure_secured` diceva "walked over to a mound of treasure" anche sott'acqua; ora "swam
+     over" (`is_sea` della provincia del luogo). Stessa cosa per il ritiro di un comandante nel RAPPORTO INFORMATIVO (`_gir_leader_retreat`).
+  4. *Tabella PROVINCES*: una provincia senza tipo di reclutamento stampava spazi vuoti; i report veri stampano `None` (voce `'None'`
+     di `atdesig` in `CTBOTH.PAS`: 44 righe di mare vere "None None", e "Legion None" per il secondo tipo delle terre).
+  **Controllato e senza difetti**: percentuale di mare (31%), tasse del mare (formula coerente con la media vera 1,39 per le province
+  senza razza), esplorazione 25% e incontri 5% in mare, bonus Naval (+1 movimento per livello, +20% forza fino al livello 4, abilità
+  avanzate), Balene a forza 0 fuori dal mare e ritirata in mare, Flotte demoralizzate e non distrutte sulla terra, trasporto (2 fanti o
+  1 montato, rifiuto se la capacità manca), ritirata separata per comandante, conquista di mare libero senza il punto in più, Fireball e
+  Telekinetic Storm inutili contro mostri sottomarini, punti Ammiraglio. Guardia nuova: `tests/test_sea_prose.py`.
