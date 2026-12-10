@@ -197,3 +197,133 @@ def test_skeletons_of_a_non_undead_kingdom_are_not_automatically_fanatical():
 
     plain, _ = _fanatic_strength(ArmyType.LEGION)
     assert units[0].effective_strength == plain
+
+
+# -- Skeletons that lose their commander dig their own grave ([4.2.5], `_ADig`) --------------------------------------
+
+
+def _state_with_commanded_skeletons(commander_alignment: Alignment | None = Alignment.UNDEAD):
+    state = GameState()
+    state.turn_number = 6
+    state.add_kingdom(KingdomState(1, "Necrolia", Race.ORCISH, Alignment.UNDEAD, HexCoord(0, 0)))
+    state.add_leader(LeaderState(7, 1, "Lich", PLACE, alignment=commander_alignment))
+    skeletons = ArmyState(
+        101, 1, ArmyType.LEGION, Quality.VETERAN, location=PLACE, is_skeletal=True, commanded_by=7, race=Race.ORCISH
+    )
+    living = ArmyState(102, 1, ArmyType.BOWMEN, Quality.AVERAGE, location=PLACE, commanded_by=7)
+    state.add_army(skeletons)
+    state.add_army(living)
+    return state
+
+
+def test_skeletons_dig_their_grave_when_their_commander_dies():
+    state = _state_with_commanded_skeletons()
+
+    state.remove_leader(7)
+    buried = state.bury_orphaned_skeletal_armies()
+
+    assert 101 not in state.armies
+    assert 102 in state.armies and state.armies[102].commanded_by is None  # the living army goes to the garrison
+    assert [(e.army_id, e.kingdom_id) for e in buried] == [(101, 1)]
+    entry = state.battle_graveyard[PLACE][0]
+    assert (entry.army_type, entry.quality, entry.race, entry.death_turn) == (
+        ArmyType.LEGION, Quality.VETERAN, Race.ORCISH, -1
+    )  # same rank (it was not killed in battle), same race, and it can be raised again at once
+
+
+def test_buried_skeletons_can_be_raised_again_by_the_next_spell():
+    state = _state_with_commanded_skeletons()
+    state.leaders[7].skills = SkillTable(raw_values=[0] * 30)
+    state.leaders[7].skills.raw_values[Ability.NECROMANCY.value * 2] = 1
+    state.remove_leader(7)
+    state.bury_orphaned_skeletal_armies()
+    state.add_leader(LeaderState(8, 1, "New Necromancer", PLACE, skills=SkillTable(raw_values=[0] * 30)))
+    state.leaders[8].skills.raw_values[Ability.NECROMANCY.value * 2] = 1
+
+    result = execute_cast(
+        state, 1, 8, CastRequest(spell=Spell.SKELETAL_ARMY, target=0), rng=ScriptedRandom([0.01, 0.5, 0.5])
+    )
+
+    assert [(a.army_type, a.quality, a.race) for a in result.skeletal_army_raised] == [
+        (ArmyType.LEGION, Quality.VETERAN, Race.ORCISH)
+    ]
+
+
+def test_skeletons_dig_their_grave_when_their_commander_is_dismissed():
+    from ak_engine.turn.leader_queries import release_armies_to_garrison
+
+    state = _state_with_commanded_skeletons()
+
+    release_armies_to_garrison(state, 7)
+    state.bury_orphaned_skeletal_armies()
+
+    assert 101 not in state.armies and 102 in state.armies
+    assert len(state.battle_graveyard[PLACE]) == 1
+
+
+def test_skeletons_taken_over_by_an_undead_leader_are_spared():
+    state = _state_with_commanded_skeletons()
+    state.add_leader(LeaderState(9, 1, "Other Lich", PLACE, alignment=Alignment.UNDEAD))
+
+    state.remove_leader(7)
+    state.armies[101].commanded_by = 9  # an Undead leader took them over before the grave was dug
+    buried = state.bury_orphaned_skeletal_armies()
+
+    assert buried == [] and 101 in state.armies
+
+
+def test_the_initial_garrison_skeletons_of_an_undead_king_are_not_buried():
+    # An Undead King starts with a Skeletal Army that nobody commands yet (King Home garrison): only *losing* a
+    # commander buries them.
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Necrolia", Race.HUMAN, Alignment.UNDEAD, HexCoord(0, 0)))
+    state.add_army(ArmyState(101, 1, ArmyType.LEGION, Quality.AVERAGE, location=PLACE, is_skeletal=True))
+
+    assert state.bury_orphaned_skeletal_armies() == []
+    assert 101 in state.armies
+
+
+def test_the_grave_is_told_to_the_owning_kingdom_in_the_original_words():
+    import random
+
+    from ak_engine.report.turn_report import describe_skeletal_graves
+
+    state = _state_with_commanded_skeletons()
+    state.add_kingdom(KingdomState(2, "Bystandia", Race.HUMAN, Alignment.GOOD, HexCoord(9, 9)))
+    state.remove_leader(7)
+    state.bury_orphaned_skeletal_armies()
+
+    lines = describe_skeletal_graves(state, 1, random.Random(1))
+
+    assert len(lines) == 1
+    assert lines[0].startswith("The 101st Skeletal Legion dug graves for themselves")
+    assert describe_skeletal_graves(state, 2, random.Random(1)) == []
+
+
+def test_leaving_skeletons_to_an_undead_hero_keeps_them_but_any_other_hero_buries_them():
+    from ak_engine.turn.plan_dispatch import PlanPhase, dispatch_phase
+    from ak_engine.models.enums import ActionCode
+
+    for alignment, survives in ((Alignment.UNDEAD, True), (Alignment.EVIL, False)):
+        state = _state_with_commanded_skeletons()
+        state.add_leader(LeaderState(9, 1, "Hero", PLACE, alignment=alignment))
+        phase = PlanPhase(label="P3", action=ActionCode.LEAVE, obj=0, extra=[9, 101, -1])
+
+        result = dispatch_phase(phase, state, kingdom_id=1, leader_id=7, board_width=10)
+
+        assert (101 in state.armies) is survives
+        assert bool(result.skeletal_army_lost) is not survives
+
+
+def test_run_turn_buries_skeletons_whose_commander_was_lost_and_the_notice_survives_to_the_report():
+    import random
+
+    from ak_engine.turn.turn_processor import run_turn
+
+    state = _state_with_commanded_skeletons()
+    state.remove_leader(7)  # e.g. killed in a duel earlier in the turn, outside any plan phase
+
+    run_turn([], state, board_width=10, rng=random.Random(1))
+
+    assert 101 not in state.armies
+    assert [e.army_id for e in state.skeletal_grave_events] == [101]

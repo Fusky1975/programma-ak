@@ -1250,6 +1250,16 @@ def _is_undead_king(state: GameState, leader_id: int | None) -> bool:
     return state.kingdoms[leader.kingdom_id].alignment is Alignment.UNDEAD
 
 
+def _is_undead_leader(state: GameState, leader_id: int | None) -> bool:
+    """"Un leader Non-Morto come loro" (`_ADig`): the one a Skeletal Army may be handed to -- an Undead King, or any
+    leader whose own alignment is Undead (user ruling 2026-12-10)."""
+
+    if leader_id is None:
+        return False
+    leader = state.leaders.get(leader_id)
+    return (leader is not None and leader.alignment is Alignment.UNDEAD) or _is_undead_king(state, leader_id)
+
+
 def _refuse_army(result: ArmyListExecutionResult, army_id: int, reason: str) -> None:
     result.skipped.append(army_id)
     result.skipped_reasons[army_id] = reason
@@ -1434,7 +1444,7 @@ def _dispatch_leave(phase: PlanPhase, state: GameState, leader_id: int) -> ArmyL
             continue
         if (
             army.is_skeletal
-            and not _is_undead_king(state, request.target_leader_id)
+            and not _is_undead_leader(state, request.target_leader_id)
             and AdvancedAbility.ENHANCED_SKELETAL_UNITS not in acting_leader.advanced_abilities
         ):
             result.skeletal_army_lost.append((army_id, army.army_type))
@@ -1935,6 +1945,7 @@ def run_leader_plan(
                     rng=rng,
                 )
                 results.append(PhaseDispatchResult(leader.leader_id, segment_index, label, phase.action, result, None))
+                state.bury_orphaned_skeletal_armies()  # skeletons whose commander was lost in this phase
                 if (
                     isinstance(result, RecruitExecutionResult) and not result.carried_out
                 ) or (phase.action is ActionCode.LMOVE and move_could_not_be_carried_out(None, result)):

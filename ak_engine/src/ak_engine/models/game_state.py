@@ -1625,6 +1625,17 @@ class GraveyardEntry:
 
 
 @dataclass(slots=True)
+class SkeletalGraveEvent:
+    """A Skeletal Army that lost its commander and "dug a grave for itself" ([4.2.5], ``_ADig``): told to the
+    Kingdom it belonged to. ``army_type``/``army_id`` name it in the report (the army itself is already gone)."""
+
+    kingdom_id: int | None
+    army_id: int
+    army_type: ArmyType
+    location: HexCoord
+
+
+@dataclass(slots=True)
 class SunkCargoEvent:
     """Phase 736: one unit lost when the Fleet/Whale carrying it was
     destroyed in battle (``turn/sea_transport.py apply_carrier_
@@ -2298,6 +2309,10 @@ class GameState:
     # news about a province it already owns, so without this the owner of a province struck by somebody else's
     # Earthquake/Flood/Part Sea was told nothing at all. Filled by ``record_spell_world_events()``.
     own_province_spell_notices_by_kingdom: dict[int, list[str]] = field(default_factory=dict)
+    # Skeletal armies that just lost their commander (death, firing, a lost duel...), army id -> the Kingdom that owned it:
+    # "the skeletons dig their own grave" unless an Undead leader took them over meanwhile (``bury_orphaned_skeletal_armies``).
+    skeletal_orphans: dict[int, int | None] = field(default_factory=dict)
+    skeletal_grave_events: list[SkeletalGraveEvent] = field(default_factory=list)
     # Two summoning spells (Mirror Image, Gate Demon, Gate Angel, Illusory Hero) that met in an
     # encounter and dissolved each other: (first caster's name, spell, second caster's name,
     # spell, the Kingdoms of the characters involved). Narrated in those Kingdoms' ACTION REPORT.
@@ -2523,6 +2538,29 @@ class GameState:
         )
         self.graveyard_death_counter += 1
 
+    def bury_orphaned_skeletal_armies(self) -> list[SkeletalGraveEvent]:
+        """[4.2.5]: a Skeletal Army that has lost its commander digs its own grave and goes back to the graveyard of the
+        province where it stands (it can be raised again by a later Skeletal Army spell). Armies that an Undead
+        leader took over in the meantime (``commanded_by`` is set again) are spared. Returns the events (also kept in
+        ``skeletal_grave_events`` for the report)."""
+
+        buried: list[SkeletalGraveEvent] = []
+        for army_id, kingdom_id in list(self.skeletal_orphans.items()):
+            army = self.armies.get(army_id)
+            if army is None or not army.is_skeletal or army.commanded_by is not None:
+                continue
+            self.record_battle_death(
+                army.location, army.army_type, army.quality, kingdom_id, army_id=army_id, army_race=army.race
+            )
+            # A grave it already left: not a fresh battle death, so it can be raised again at once.
+            self.battle_graveyard[army.location][-1].death_turn = -1
+            self.remove_army(army_id)
+            event = SkeletalGraveEvent(kingdom_id, army_id, army.army_type, army.location)
+            buried.append(event)
+            self.skeletal_grave_events.append(event)
+        self.skeletal_orphans.clear()
+        return buried
+
     def remove_leader(self, leader_id: int) -> None:
         """Removes a leader from play, archiving it into ``dead_leaders`` (Phase 59) so a
         later Resurrection has something to revive -- see module docstring.
@@ -2612,6 +2650,8 @@ class GameState:
         for army in self.armies.values():
             if army.commanded_by == leader_id:
                 army.commanded_by = None
+                if army.is_skeletal:
+                    self.skeletal_orphans[army.army_id] = army.kingdom_id
         if leader.is_king and leader.kingdom_id is not None:
             if leader.soul_sold:
                 # The contract of the soul: no heir, and the player is out of the game.
@@ -2872,6 +2912,8 @@ class GameState:
         self.tornado_victim_notices_by_kingdom.clear()
         self.plague_victim_notices_by_kingdom.clear()
         self.own_province_spell_notices_by_kingdom.clear()
+        self.skeletal_orphans.clear()
+        self.skeletal_grave_events.clear()
         self.summon_nullifications.clear()
 
     def spy_watched(self, kingdom_id: int, coord: HexCoord, phase: str) -> bool:

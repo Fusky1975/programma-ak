@@ -35,5 +35,7 @@ def release_armies_to_garrison(state: GameState, leader_id: int) -> list[int]:
     released: list[int] = []
     for army in state.armies_commanded_by(leader_id):
         army.commanded_by = None
+        if army.is_skeletal:
+            state.skeletal_orphans[army.army_id] = army.kingdom_id
         released.append(army.army_id)
     return released

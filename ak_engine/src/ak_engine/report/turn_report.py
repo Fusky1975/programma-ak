@@ -8896,6 +8896,17 @@ def render_skeletal_army_dug_grave(army_type_name: str, rng: random.Random) -> s
     return text[:1].upper() + text[1:]  # "the 108th Skeletal Bowmen dug graves ..." opens the sentence
 
 
+def describe_skeletal_graves(state: GameState, kingdom_id: int, rng: random.Random) -> list[str]:
+    """`_ADig` for every Skeletal Army of this Kingdom that lost its commander this turn (death, firing, a lost
+    duel...) and so dug its own grave -- the Leave/Disband orders tell their own."""
+
+    return [
+        render_skeletal_army_dug_grave(_army_label(event.army_id, event.army_type, skeletal=True), rng)
+        for event in state.skeletal_grave_events
+        if event.kingdom_id == kingdom_id
+    ]
+
+
 # ILLEG.X2, the records of a Leave / Pick Up / Disband that could not be carried out (the original's own words; ``{n}`` is
 # the army number the order gave, ``{possessive}`` "his"/"her", ``{king}`` the acting leader's King). The three reasons
 # with no original record are the project's own: a Pick Up of an army recruited this very turn, a Disband of a carrier
@@ -23598,6 +23609,7 @@ def compose_letter_report(
     # placement reasoning as Tornado's own sibling list right above.
     story_lines = story_lines + state.plague_victim_notices_by_kingdom.get(kingdom_id, [])
     story_lines = story_lines + state.own_province_spell_notices_by_kingdom.get(kingdom_id, [])
+    story_lines = story_lines + describe_skeletal_graves(state, kingdom_id, rng)
     story_lines = story_lines + describe_summon_nullifications(state, kingdom_id)
     finance_sentences: list[str] = []
     finances_lines: list[str] = []

@@ -1328,6 +1328,12 @@ def _retreat_or_disband(
         # skeletons": a routed Green/Depleted army that disperses leaves no body in the graveyard.
         state.remove_army(army.army_id)
     else:
+        if army.is_skeletal:
+            # Skeletons do not wander as a mercenary band: with nowhere to retreat to they dig their own grave
+            # ([4.2.5]; ``GameState.bury_orphaned_skeletal_armies``, told in the report by ``_ADig``).
+            army.commanded_by = None
+            state.skeletal_orphans[army.army_id] = army.kingdom_id
+            return
         army.kingdom_id = None
         army.commanded_by = None
         # The real flag "an ownerless, hireable mercenary band" (ARMIES report, Recruit, wandering): without it
@@ -2392,6 +2398,8 @@ def _resolve_duel_death(
                 for army in attacker_armies if duel.loser_side == "attacker" else defender_armies:
                     if army.commanded_by == fled_id:
                         army.commanded_by = None
+                        if army.is_skeletal:
+                            state.skeletal_orphans[army.army_id] = army.kingdom_id
         return
     attacker_lost = duel.loser_side == "attacker"
     loser_id = duel.attacker_commander_leader_id if attacker_lost else duel.defender_commander_leader_id
@@ -2415,8 +2423,16 @@ def _resolve_duel_death(
         successor = max(
             replacements, key=lambda leader: (effective_skill_level(state, leader, Ability.TACTICAL), -leader.leader_id)
         )
+        successor_kingdom = state.kingdoms.get(successor.kingdom_id) if successor.kingdom_id is not None else None
+        successor_is_undead = successor.alignment is Alignment.UNDEAD or (
+            successor.is_king and successor_kingdom is not None and successor_kingdom.alignment is Alignment.UNDEAD
+        )
         for army_id in led_army_ids:
             if army_id in state.armies:
+                if state.armies[army_id].is_skeletal and not successor_is_undead:
+                    # Skeletons only follow an Undead leader: otherwise they dig their own grave ([4.2.5]).
+                    state.skeletal_orphans[army_id] = state.armies[army_id].kingdom_id
+                    continue
                 state.armies[army_id].commanded_by = successor.leader_id
 
 
