@@ -216,3 +216,28 @@ def test_a_bless_that_fails_is_told_as_a_failure_and_changes_nothing():
             assert len(state.battle_graveyard[TARGET]) == 1
             return
     pytest.fail("the Bless never failed")
+
+
+@pytest.mark.parametrize(
+    "spell, sentence",
+    [
+        (Spell.BLESS, "Ironvale was magically blessed and prospered."),
+        (Spell.EARTHQUAKE, "Ironvale was devastated by an earthquake!"),
+        (Spell.FLOOD, "Ironvale was magically flooded."),
+    ],
+)
+def test_a_province_spell_cast_with_a_wand_is_told_to_the_owner_and_the_neighbours_like_a_direct_cast(spell, sentence):
+    from ak_engine.models.enums import ActionCode
+    from ak_engine.turn.cast_execution import CastExecutionResult
+    from ak_engine.turn.plan_dispatch import PhaseDispatchResult
+    from ak_engine.turn.use_mi_execution import UseMIExecutionResult
+
+    state = _world(owner=2)
+    cast = CastExecutionResult(CastRequest(spell, encode_hex_number(TARGET, BOARD_WIDTH)), applied=True)
+    entry = PhaseDispatchResult(10, 0, "P0", ActionCode.USE_MI, UseMIExecutionResult(applied=True, cast_result=cast), None)
+
+    record_spell_world_events(state, [entry], random.Random(1), board_width=BOARD_WIDTH)
+
+    assert any(sentence in line for line in state.own_province_spell_notices_by_kingdom.get(2, []))
+    told_to_all = [line for event in state.world_events for line in event.lines if sentence in line]
+    assert bool(told_to_all) is (spell is not Spell.BLESS)  # Bless is not commonly known (`S_Admin`): no general news

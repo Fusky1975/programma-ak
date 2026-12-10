@@ -20726,6 +20726,10 @@ def record_spell_world_events(
     effective_board_width = board_width if board_width is not None else state.board_width
     for entry in results:
         result = entry.result
+        if isinstance(result, UseMIExecutionResult):
+            # A province spell cast through a wand (Use MI) has the same effect, and is told to the same people, as a
+            # direct Cast.
+            result = result.cast_result
         if not isinstance(result, CastExecutionResult) or not result.applied:
             continue
         request = result.request
