@@ -5577,6 +5577,58 @@ def render_illus_terrain_cast_outcome(
 # "the text is real, the trigger condition isn't modeled yet" shape
 # Scar Terrain's own `_STFite` had before Phase 721/722 and Illusory
 # Terrain's own `_LSeeI` still has.
+# SAY.PAS `_SWave` (S_Comm), `_AEDestr`, `_NoEDest` and `_TWPass` (S_AA) -- the Tidal Wave ("Create Tidal Wave", an
+# Earthquake cast on a Sea province by a mage with ENHANCED_EARTHQUAKE). Real original texts; nothing in the project
+# narrated the wave at all before (the destroyed armies vanished without a word).
+TIDAL_WAVE_HIT_TEMPLATE = "@ was hit_by/Rdeluged_with a humongous/Rcrushing Tidal Wave."
+TIDAL_WAVE_DESTROYED_TEMPLATE = "the Tidal Wave struck = in @ and destroyed them."
+TIDAL_WAVE_NO_ARMIES_TEMPLATE = "the Tidal Wave affected no armies in @."
+TIDAL_WAVE_PASSED_TEMPLATE = "the Wave then passed/Rcontinued {on }into parts_unknown/Rdistant_seas."
+
+
+def _capitalized(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
+def render_tidal_wave_hit(province_name: str, rng: random.Random) -> str:
+    return _capitalized(render(TIDAL_WAVE_HIT_TEMPLATE, {"@": province_name}, rng=rng, is_sea=True))
+
+
+def _tidal_wave_army_name(army: ArmyState) -> str:
+    return f"{make_army_ordinal(army.army_id)} {ARMY_TYPE_NAME[army.army_type]}"
+
+
+def render_tidal_wave_destroyed(
+    army: ArmyState, province_name: str, rng: random.Random, *, sentence_start: bool = True
+) -> str:
+    text = render(TIDAL_WAVE_DESTROYED_TEMPLATE, {"=": _tidal_wave_army_name(army), "@": province_name}, rng=rng)
+    return _capitalized(text) if sentence_start else text
+
+
+def describe_tidal_wave(
+    result: CastExecutionResult, state: GameState, *, caster_name: str, target_name: str, rng: random.Random
+) -> str:
+    """The caster's own account of a Tidal Wave: the cast, the deluge, one sentence per army destroyed in each province
+    the wave went through (``_AEDestr``), "affected no armies" when it destroyed none (``_NoEDest``), and -- when it ran
+    off the map instead of ending on land -- that it passed on into parts unknown (``_TWPass``)."""
+
+    lines = [
+        render(CAST_SPELL_OPENING_COMPLETE_TEMPLATE, {"<": caster_name, "~": SPELL_NAME[Spell.EARTHQUAKE]}, rng=rng),
+        render_tidal_wave_hit(target_name, rng),
+    ]
+    anything_destroyed = False
+    for step in result.tidal_wave_steps:
+        step_name = _province_label(state, step.coord)
+        for army in step.destroyed:
+            anything_destroyed = True
+            lines.append(render_tidal_wave_destroyed(army, step_name, rng))
+    if not anything_destroyed:
+        lines.append(_capitalized(render(TIDAL_WAVE_NO_ARMIES_TEMPLATE, {"@": target_name}, rng=rng)))
+    if result.tidal_wave_left_the_map:
+        lines.append(_capitalized(render(TIDAL_WAVE_PASSED_TEMPLATE, {}, rng=rng, is_sea=True)))
+    return "".join(lines)
+
+
 def render_flood_slowed_notice(army_names: list[str], province_name: str, rng: random.Random) -> str:
     """The Flood Dams notice (SAY.PAS ``_ASlow``): "The Flood slowed the 12th Legion and the 3rd Bowmen in Ironvale,
     causing them to lose one movement point."."""
@@ -11379,6 +11431,13 @@ def describe_turn_results(
                     continue
                 coord = decode_hex_number(entry.result.request.target, board_width)
                 province_name = _province_label(state, coord)
+                if entry.result.tidal_wave_cast:
+                    lines.append(
+                        describe_tidal_wave(
+                            entry.result, state, caster_name=caster_name, target_name=province_name, rng=rng
+                        )
+                    )
+                    continue
                 line = describe_cast(entry.result, caster_name=caster_name, rng=rng, province_name=province_name)
                 if line is not None:
                     lines.append(line)
@@ -20750,6 +20809,22 @@ def record_spell_world_events(
                 name = f"{make_army_ordinal(army.army_id)} {ARMY_TYPE_NAME[army.army_type]}"
                 line = render_quality_downgrade_notice(Spell.TORNADO, name, province_name, rng)
                 state.tornado_victim_notices_by_kingdom.setdefault(army.kingdom_id, []).append(prefix + line)
+        elif request.spell is Spell.EARTHQUAKE and result.tidal_wave_cast:
+            # The Tidal Wave: everyone near hears of the deluge (`_SWave`), and each Kingdom that lost armies to it is
+            # told which (`_AEDestr`), the caster's own Kingdom excepted (their private account already says it).
+            hit_line = prefix + render_tidal_wave_hit(province_name, rng)
+            state.record_world_event(coord, [hit_line], phase=entry.phase_label)
+            _tell_province_owner(state, entry, province, hit_line)
+            caster_leader = state.leaders.get(entry.leader_id)
+            caster_kingdom_id = caster_leader.kingdom_id if caster_leader is not None else None
+            for step in result.tidal_wave_steps:
+                step_name = _province_label(state, step.coord)
+                for army in step.destroyed:
+                    if army.kingdom_id is None or army.kingdom_id == caster_kingdom_id:
+                        continue
+                    state.tornado_victim_notices_by_kingdom.setdefault(army.kingdom_id, []).append(
+                        prefix + render_tidal_wave_destroyed(army, step_name, rng, sentence_start=not prefix)
+                    )
         elif request.spell in _BYSTANDER_SPELL_NOTICE_SPELLS:
             line = render_bystander_spell_notice(request.spell, province_name, rng)
             state.record_world_event(coord, [prefix + line], phase=entry.phase_label)
