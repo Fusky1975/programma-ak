@@ -38740,3 +38740,9 @@ supply of any of these doesn't have to be re-derived from scratch:
   (`describe_skeletal_graves`). Il testo originale dice "Undead leader": ora un'armata di scheletri si può lasciare a **qualsiasi leader con
   allineamento Undead** (oltre al Re Non-Morto, come già era). Lo scheletro iniziale del Re Non-Morto, senza comandante alla
   generazione (guarnigione di King Home), non viene toccato: si seppellisce solo chi *perde* un comandante.
+
+- **Skeletal Army: Pick Up di scheletri senza comandante (2026-12-10, su indicazione dell'utente)**. Uno scheletro senza comandante esiste
+  solo come scheletro iniziale del Re Non-Morto (guarnigione di King Home) o dopo un Leave di chi ha `ENHANCED_SKELETAL_UNITS`. Ora chi
+  lo raccoglie con Pick Up deve essere Undead (leader con allineamento Undead o Re Non-Morto) oppure avere Enhanced Skeletal Units;
+  altrimenti gli scheletri tornano al cimitero e il report dice `_ADig` (come per Leave/Disband). `describe_pick_up` racconta ora
+  `skeletal_army_lost`.

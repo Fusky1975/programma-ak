@@ -9066,6 +9066,8 @@ def describe_pick_up(
         is_sea = all(army.army_type is ArmyType.FLEET for army in armies)
         names = _army_labels(state, [army.army_id for army in armies])
         lines.append(render_pickup_unit(leader_name, province_name, _list_of(names), rng, is_sea=is_sea))
+    for army_id, army_type in result.skeletal_army_lost:
+        lines.append(render_skeletal_army_dug_grave(_army_label(army_id, army_type, skeletal=True), rng))
     lines.extend(
         describe_army_order_refusals(
             result, state, "pick up", leader_name=leader_name, leader_id=leader_id, province_name=province_name

@@ -6,7 +6,7 @@ from __future__ import annotations
 from ak_engine.models.alignment import Alignment
 from ak_engine.models.army_type import ArmyType
 from ak_engine.models.enums import Ability, Spell
-from ak_engine.models.game_state import ArmyState, GameState, KingdomState, LeaderState
+from ak_engine.models.game_state import ArmyState, GameState, KingdomState, LeaderState, ProvinceState
 from ak_engine.models.kingdom import SkillTable
 from ak_engine.models.map import HexCoord, Terrain
 from ak_engine.models.race import Race
@@ -327,3 +327,55 @@ def test_run_turn_buries_skeletons_whose_commander_was_lost_and_the_notice_survi
 
     assert 101 not in state.armies
     assert [e.army_id for e in state.skeletal_grave_events] == [101]
+
+
+def _pick_up(state, leader_id: int, army_id: int):
+    from ak_engine.models.enums import ActionCode
+    from ak_engine.turn.plan_dispatch import PlanPhase, dispatch_phase
+
+    phase = PlanPhase(label="P3", action=ActionCode.PICK_UP, obj=0, extra=[255, army_id, -1])
+    return dispatch_phase(phase, state, kingdom_id=1, leader_id=leader_id, board_width=10)
+
+
+def _uncommanded_skeletons_state(picker_alignment: Alignment | None):
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Necrolia", Race.HUMAN, Alignment.UNDEAD, HexCoord(0, 0)))
+    state.add_leader(LeaderState(9, 1, "Picker", PLACE, alignment=picker_alignment))
+    state.add_army(ArmyState(101, 1, ArmyType.LEGION, Quality.AVERAGE, location=PLACE, is_skeletal=True))
+    return state
+
+
+def test_an_undead_leader_can_pick_up_uncommanded_skeletons():
+    state = _uncommanded_skeletons_state(Alignment.UNDEAD)
+
+    result = _pick_up(state, 9, 101)
+
+    assert result.succeeded == [101] and state.armies[101].commanded_by == 9
+
+
+def test_a_non_undead_leader_picking_up_uncommanded_skeletons_buries_them_and_the_report_says_so():
+    import random
+
+    from ak_engine.report.turn_report import describe_pick_up
+
+    state = _uncommanded_skeletons_state(Alignment.EVIL)
+
+    result = _pick_up(state, 9, 101)
+
+    assert result.succeeded == [] and result.skeletal_army_lost == [(101, ArmyType.LEGION)]
+    assert 101 not in state.armies and len(state.battle_graveyard[PLACE]) == 1
+    lines = describe_pick_up(
+        result, state, leader_name="Picker", province=ProvinceState(PLACE, Terrain.PLAINS, Race.HUMAN), rng=random.Random(1)
+    )
+    assert any("dug graves for themselves" in line for line in lines)
+
+
+def test_a_leader_with_enhanced_skeletal_units_can_pick_up_skeletons_whatever_his_alignment():
+    from ak_engine.models.advanced_ability import AdvancedAbility
+
+    state = _uncommanded_skeletons_state(Alignment.EVIL)
+    state.leaders[9].advanced_abilities.add(AdvancedAbility.ENHANCED_SKELETAL_UNITS)
+
+    result = _pick_up(state, 9, 101)
+
+    assert result.succeeded == [101] and 101 in state.armies
