@@ -38956,11 +38956,11 @@ supply of any of these doesn't have to be re-derived from scratch:
   parola di modifiche di ogni provincia. Il lancio scrive nella provincia il **livello** del mago (tetto 5) e applica l'effetto sulle
   armate con quel livello. A ogni passaggio di fase, in due giri: (1) le province con valore 1-5 "maturano" (+6, cioè 7-11); (2) ogni
   provincia con 7-11 prova una sola volta ciascuno dei 6 vicini col valore 0 (probabilità 0,15 × (1 − f) / (1 + g), dove f e g sono due
-  campi della scheda di razza del vicino), infetta il vicino **con lo stesso livello** (stessa routine del lancio) e infine passa a 12,
+  campi della scheda del Regno proprietario del vicino (correzione del 2026-12-11: non la razza)), infetta il vicino **con lo stesso livello** (stessa routine del lancio) e infine passa a 12,
   "esaurita". A fine turno si azzera solo il 12. **Corretti due punti** (`ProvinceState.plague_level`, `plague_spent`): (1) la diffusione
   colpiva col 10% fisso, ora con 10% + 10% per livello del lancio originale; (2) una provincia infetta ritentava la diffusione a ogni
   fase fino a fine turno, ora prova una sola volta e poi è esaurita (resta infetta: nessun vicino la reinfetta). Prima: tre fonti
-  di diffusione in più del dovuto. **Non toccati**: (3) i fattori di razza f e g, perché leggono una scheda caricata a runtime che il
+  di diffusione in più del dovuto. **Non toccati**: (3) i fattori f e g (campi della scheda del Regno proprietario del vicino, non della razza come avevo scritto prima), perché leggono una scheda caricata a runtime che il
   binario non contiene; (4) il fatto che i valori 1-11 sopravvivono a fine turno (una peste dell'ultima fase potrebbe maturare e
   diffondersi il turno dopo): dipende da quante volte il ciclo gira in un turno, e il progetto lo chiude ancora a fine turno, come i
   report veri T10→T11. Inoltre `_PPlague` (codice 9000) non è mai emessa da nessun eseguibile (nessuna istruzione la scrive): è una frase
@@ -39030,3 +39030,17 @@ supply of any of these doesn't have to be re-derived from scratch:
   charm himself`) ma era raccontato come un lancio fallito qualunque. Ora il lanciatore legge "I could not cast Charm: sorry, but I
   cannot charm myself." (e, nel rapporto di un altro, "X could not cast Charm because he cannot charm himself."). Test in
   `tests/test_resurrection_spell.py`.
+
+- **Kill Enemy: controllo del blocco compilato (2026-12-11)**. Letto `AK.EXE` 0xFE35-0x10062 (Kill Enemy come incantesimo d'Azione).
+  **Correzione di un mio errore precedente**: nella nota su Plague_Val avevo scritto che i due fattori della probabilità di diffusione
+  dipendono dalla *razza* del vicino; dal codice risulta che l'array indicizzato è il **proprietario** della provincia (lo stesso confronto
+  "provincia = Regno del personaggio" che compare in Kill Enemy), quindi f e g sono campi della scheda del **Regno proprietario** del vicino
+  e non si sa ancora quali (le note della peste sono state corrette). **Ordine dei rifiuti dell'originale per Kill Enemy**: Re invulnerabile;
+  bersaglio = lanciatore ("could not summon the courage to carry out his instructions"); altra provincia; bersaglio morto **o Non-Morto**
+  ("could not see X because he was dead"); amuleto; poi il tiro (dimezzato da una moneta se il bersaglio comanda armate, come il progetto).
+  **Corretto**: il Kill Enemy su sé stessi era permesso dal motore; ora è rifiutato con la frase originale ("I could not summon the
+  courage to carry out my instructions."). **Differenza trovata e non applicata, da decidere**: l'esito di un Kill Enemy riuscito. Nel codice
+  l'eroe **muore** se si trova in una provincia del proprio Regno **oppure** se non comanda armate; **cade in coma** soltanto se
+  comanda armate **e** si trova fuori dalle province del proprio Regno (`270f` azzera le abilità e conserva un byte nei bit 5-7 della
+  parola di stato, lo stesso campo che Resurrection controlla per la cura). Il progetto invece usa una regola dell'utente del 2026-11-25:
+  85% morte, 15% coma. Test in `tests/test_resurrection_spell.py`.

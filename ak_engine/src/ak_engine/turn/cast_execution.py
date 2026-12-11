@@ -2179,6 +2179,9 @@ def _execute_kill_enemy(
         return CastExecutionResult(request, applied=False, reason="not co-located")
     if target.is_king:
         return CastExecutionResult(request, applied=False, reason="target is a King, immune to Kill Enemy")
+    if target.leader_id == caster.leader_id:
+        # The original refuses it (``AK.EXE`` 0xFE75, ILLEG "could not summon the courage to carry out his instructions").
+        return CastExecutionResult(request, applied=False, reason="a character cannot kill himself")
     if target.alignment is Alignment.UNDEAD:
         # Bug fix, sourced directly from the user (2026-11-01): "è
         # inefficace contro Non-Morti, fantasmi, demoni e simili, perché
