@@ -38813,3 +38813,19 @@ supply of any of these doesn't have to be re-derived from scratch:
   chiamata da `_dispatch_pick_up`/`_dispatch_leave` quando il nuovo comandante ha `oratory_boosted_this_turn`. Sempre non cumulativo (un'armata
   già rincuorata non sale ancora), i Propaganda Megaphones disturbano anche l'armata arrivata dopo (33%, `oratory_jammed`) e il grado
   viene ritirato a fine turno come per le altre.
+
+- **Clairvoyance (Chiaroveggenza): controllo generale (2026-12-11)**. Regolamento [4.22.3] contro `_execute_clairvoyance`, la sezione
+  CLAIRVOYANCE REPORT (`describe_clairvoyance_report`), Dry Ice Fog, Enhanced Clairvoyance e il Cancelliere (`tests/test_cast_execution.py`,
+  `tests/test_clairvoyance_report.py`). **Verificato**: bersaglio in qualsiasi provincia del mondo (nessuna distanza), tiro [3.10] su Magia
+  Psichica (bacchetta: livello 2), il Gran Cancelliere lancia senza tiro, senza consumare lo slot e riceve l'elenco di uffici/titoli del
+  Regno bersaglio; la sezione mostra al Regno del lanciatore il turno del bersaglio *dal lancio in poi* (lanci con bacchetta compresi;
+  lanci falliti e bersagli del proprio Regno non aprono nulla); un secondo lancio dello stesso personaggio annulla il primo; con Dry Ice
+  Fog passano solo i fatti su grande scala; Enhanced Clairvoyance aggiunge la riga del bersaglio nel CHARACTERS. **Un difetto corretto**:
+  il secondo lancio annullava il primo nel report ma non nello stato (`LeaderState.clairvoyance_watchers` del primo bersaglio restava
+  con il Regno, e l'editor GM lo mostrava ancora osservato); ora il Regno smette di osservarlo, a meno che un altro suo personaggio lo
+  osservi ancora. **Limiti noti, non toccati**: (1) la sezione racconta le *azioni del bersaglio* (come dice anche l'Enhanced
+  Clairvoyance: "information on the character's actions") e le battaglie in cui combatte; ciò che altri gli fanno senza che lui agisca
+  (una sfida, un incantesimo lanciato contro di lui) non compare, e non compare neanche nella lettera del suo stesso Regno;
+  (2) se il bersaglio disserta (kingdom_id → None) nel corso del turno, il Dry Ice Fog del suo ex Regno non si applica più alla
+  sezione; (3) la sezione è un'invenzione del progetto (decisione dell'utente del 2026-11-22): l'originale non ha un flusso funzionante
+  per la Chiaroveggenza.
