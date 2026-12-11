@@ -38829,3 +38829,18 @@ supply of any of these doesn't have to be re-derived from scratch:
   (2) se il bersaglio disserta (kingdom_id → None) nel corso del turno, il Dry Ice Fog del suo ex Regno non si applica più alla
   sezione; (3) la sezione è un'invenzione del progetto (decisione dell'utente del 2026-11-22): l'originale non ha un flusso funzionante
   per la Chiaroveggenza.
+
+- **Mystic Winds: controllo generale (2026-12-11)**. Incantesimo segreto dell'abilità avanzata "Mystic Winds" (nessun testo nel
+  regolamento: vale la descrizione dell'abilità) contro `_execute_mystic_winds`, `move_execution.py`, `battle_orchestrator.py` e
+  `SANOTE.X2`/`SAY.PAS` (`tests/test_mystic_winds_spell.py`). **Verificato**: si lancia su se stessi o su un personaggio nella
+  stessa provincia; ogni unità comandata dal bersaglio ha il movimento fissato a 5 (un *set*, non un'aggiunta) e si muove come unità
+  aerea (le flotte non si imbarcano, ogni unità spende i propri punti); un secondo lancio non restituisce il movimento già speso; l'incantesimo
+  finisce poco prima che il leader entri in una battaglia tra armate (entrambi i lati) e comunque col turno, con le armate che tornano
+  al movimento normale meno quanto speso; `_LWWalk` ("rode the Mystic Winds into X") c'era già. **Messaggio corretto**: la frase del
+  lancio era inventata ("X cast a Mystic Winds spell and the Wind Spirits carried Y into the sky."); il testo originale è
+  `SANOTE.X2` voce 44 ("< called upon magical Mystic Winds to transport [ {and ] armies }into the skies/Rwild_blue_yonder."), ora usato,
+  con "and his armies" solo se il leader ne comanda (nell'originale è un'aggiunta facoltativa). Gravità `sa_lev[44]` = `S_Admin`: nessuna
+  notizia nel rapporto generale, ma il Regno del leader trasportato, se diverso da quello di chi lancia, riceve la stessa frase
+  (**inferito** dalla gravità, come per Bless). **Deciso per analogia con Oratory**: un'armata che passa sotto il comando del leader
+  *dopo* il lancio (Pick Up o Leave a suo favore) è portata anch'essa a 5 punti (`carry_army_on_mystic_winds`); prima era già "unità aerea"
+  (il segno sta sul leader) ma con il suo movimento normale. Se non lo vuoi, basta togliere le due chiamate in `plan_dispatch.py`.

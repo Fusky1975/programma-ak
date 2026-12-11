@@ -19487,7 +19487,11 @@ def test_a_mystic_winds_cast_names_the_leader_carried_into_the_sky():
 
     lines = _secret_cast_report(Spell.MYSTIC_WINDS, "leader")
 
-    assert lines == ["Caster cast a Mystic Winds spell and the Wind Spirits carried Friend into the sky."]
+    # SANOTE.X2: "< called upon magical Mystic Winds to transport [ {and ] armies }into the skies/Rwild_blue_yonder."
+    assert lines in (
+        ["Caster called upon magical Mystic Winds to transport Friend into the skies."],
+        ["Caster called upon magical Mystic Winds to transport Friend into the wild blue yonder."],
+    )
 
 
 def test_a_failed_secret_spell_is_told_as_a_failed_cast():

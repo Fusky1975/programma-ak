@@ -5922,6 +5922,16 @@ def describe_cast(
 # Scar Terrain, Mystic Winds and Illusory Fog (the secret action spells that had
 # no line in the caster's own report): no Pascal text survives for them, so the
 # sentences are the project's own, in the style of the other cast announcements.
+MYSTIC_WINDS_NOTE_TEMPLATE = (
+    "< called upon magical Mystic Winds to transport [ {and ] armies }into the skies/Rwild_blue_yonder."
+)
+MYSTIC_WINDS_NOTE_TEMPLATE_ALONE = "< called upon magical Mystic Winds to transport [ into the skies/Rwild_blue_yonder."
+
+
+def _reflexive_for(possessive: str) -> str:
+    return {"her": "herself", "their": "themselves"}.get(possessive, "himself")
+
+
 def render_secret_spell_cast(
     spell: Spell,
     caster_name: str,
@@ -5929,6 +5939,9 @@ def render_secret_spell_cast(
     province_name: str | None = None,
     target_name: str | None = None,
     collapsed: bool = False,
+    target_possessive: str = "his",
+    leads_armies: bool = False,
+    rng: random.Random | None = None,
 ) -> str | None:
     if spell is Spell.SCAR_TERRAIN and province_name is not None:
         sentence = f"{caster_name} cast a Scar Terrain spell and {province_name} was scarred and mangled."
@@ -5942,9 +5955,14 @@ def render_secret_spell_cast(
         # caster only learning of it from the visit, if he won it.
         return f"{caster_name} cast a Gate Angel spell and opened a gate to Valhalla."
     if spell is Spell.MYSTIC_WINDS and target_name is not None:
-        if target_name == caster_name:
-            return f"{caster_name} cast a Mystic Winds spell and the Wind Spirits carried {caster_name} into the sky."
-        return f"{caster_name} cast a Mystic Winds spell and the Wind Spirits carried {target_name} into the sky."
+        # `SANOTE.X2` (entry 44 of the secret-spell notes): "< called upon magical Mystic Winds to transport [ {and ]
+        # armies }into the skies/Rwild_blue_yonder." -- `[` the affected leader, `]` his/her possessive, the braces the
+        # optional "and his armies", kept only when he really leads some.
+        template = MYSTIC_WINDS_NOTE_TEMPLATE if leads_armies else MYSTIC_WINDS_NOTE_TEMPLATE_ALONE
+        who = _reflexive_for(target_possessive) if target_name == caster_name else target_name
+        return render(
+            template, {"<": caster_name, "[": who, "]": target_possessive}, rng=rng or random.Random(0)
+        )
     return None
 
 
@@ -11623,6 +11641,9 @@ def describe_turn_results(
                     province_name=province_name,
                     target_name=target_name,
                     collapsed=getattr(entry.result, "scar_terrain_collapsed", False),
+                    target_possessive=_possessive_for(state, entry.result.request.target),
+                    leads_armies=bool(state.armies_commanded_by(entry.result.request.target)),
+                    rng=rng,
                 )
                 if line is not None:
                     lines.append(line)
@@ -20802,6 +20823,9 @@ def record_spell_world_events(
     effective_board_width = board_width if board_width is not None else state.board_width
     for entry in results:
         result = entry.result
+        if isinstance(result, CastExecutionResult) and result.applied and result.request.spell is Spell.MYSTIC_WINDS:
+            _tell_mystic_winds_target_kingdom(state, entry, result, rng)
+            continue
         if isinstance(result, UseMIExecutionResult):
             # A province spell cast through a wand (Use MI) has the same effect, and is told to the same people, as a
             # direct Cast.
@@ -20967,6 +20991,31 @@ def record_spell_world_events(
                                 )
                             )
             state.record_world_event(coord, lines, phase=entry.phase_label)
+
+
+def _tell_mystic_winds_target_kingdom(
+    state: GameState, entry: PhaseDispatchResult, result: CastExecutionResult, rng: random.Random
+) -> None:
+    """`_SANote` of Mystic Winds is `S_Admin` (`sa_lev[44]`): above the Kingdom-only level, below the commonly known one.
+    No general-intelligence news, but when the leader carried into the sky belongs to another Kingdom than the caster's,
+    that Kingdom is told (the same note, in the caster's words)."""
+
+    target = state.leaders.get(result.request.target)
+    caster = state.leaders.get(entry.leader_id)
+    if target is None or caster is None or target.kingdom_id is None or target.kingdom_id == caster.kingdom_id:
+        return
+    line = render_secret_spell_cast(
+        Spell.MYSTIC_WINDS,
+        caster.name,
+        target_name=target.name,
+        target_possessive=_possessive_for(state, target.leader_id),
+        leads_armies=bool(state.armies_commanded_by(target.leader_id)),
+        rng=rng,
+    )
+    if line is not None:
+        state.own_province_spell_notices_by_kingdom.setdefault(target.kingdom_id, []).append(
+            _season_phrase_for_phase_label(entry.phase_label) + line
+        )
 
 
 def _tell_province_owner(state: GameState, entry: PhaseDispatchResult, province: ProvinceState, line: str) -> None:
