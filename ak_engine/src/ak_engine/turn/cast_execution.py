@@ -2413,19 +2413,26 @@ def _execute_resurrection(
     del state.dead_leaders[request.target]
     target.kingdom_id = kingdom_id
     kingdom = state.kingdoms.get(kingdom_id)
+    # The compiled routine (``AK.EXE`` 0xF5D6-0xF72x, 2026-12-11) applies three alignment rules, in this order:
+    #   1. the caster is a King of Divine alignment -> the (non-King) hero becomes Good;
+    #   2. the caster holds ENHANCED_RESURRECTION -> the hero takes the alignment of the caster's King;
+    #   3. whatever the hero is *still* Undead after that -> he takes the alignment of the **caster himself** (a copy of the
+    #      caster's own alignment byte), not of the caster's Kingdom ("assumono l'allineamento di chi li ha resuscitati").
     if resurrector_is_divine_king:
-        # [4.2.1]: "Un Eroe resuscitato da un Re Divino diventa
-        # automaticamente di allineamento Buono."
+        # [4.2.1]: "Un Eroe resuscitato da un Re Divino diventa automaticamente di allineamento Buono."
         target.alignment = Alignment.GOOD
-    elif target.alignment is Alignment.UNDEAD and kingdom is not None:
-        # [4.2.1]: "I personaggi Non-Morti possono essere riportati in vita se
-        # muoiono e in quel caso assumono l'allineamento di chi li ha
-        # resuscitati (fanno eccezione i Re Non-Morti)" -- the Undead King's
-        # own return is the Royal-Heir branch above, which restores him verbatim.
-        target.alignment = Alignment.GOOD if kingdom.alignment is Alignment.DIVINE else kingdom.alignment
     elif AdvancedAbility.ENHANCED_RESURRECTION in caster.advanced_abilities:
         if kingdom is not None:
             target.alignment = kingdom.alignment
+    if target.alignment is Alignment.UNDEAD:
+        # [4.2.1]: "I personaggi Non-Morti possono essere riportati in vita se muoiono e in quel caso assumono l'allineamento
+        # di chi li ha resuscitati (fanno eccezione i Re Non-Morti)" -- the Undead King's own return is the Royal-Heir branch
+        # above, which restores him verbatim.
+        if caster.alignment is not None:
+            new_alignment = caster.alignment
+        else:
+            new_alignment = kingdom.alignment if kingdom is not None else Alignment.UNDEAD
+        target.alignment = Alignment.GOOD if new_alignment is Alignment.DIVINE else new_alignment
     state.leaders[request.target] = target
     if target.is_king and kingdom is not None and kingdom.out_of_game and target.kingdom_id == kingdom.kingdom_id:
         # The King of an out-of-game Kingdom (contract of the soul) is back among the living: his realm is in the game again.

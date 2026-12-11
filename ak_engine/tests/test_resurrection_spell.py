@@ -70,3 +70,49 @@ def test_the_other_refusals_use_the_originals_words(spell, reason, expected):
     result = CastExecutionResult(CastRequest(spell, 30), applied=False, reason=reason)
     line = _illegal_character_cast_line(result, state, "I")
     assert line is not None and expected in line
+
+
+# -- alignments (AK.EXE 0xF5D6-0xF72x): Divine King -> Good; Enhanced -> the caster's King; still Undead -> the caster himself --
+
+
+def _alignment_after(caster_alignment, dead_alignment, *, kingdom_alignment=None, enhanced=False):
+    from ak_engine.models.advanced_ability import AdvancedAbility
+    from ak_engine.models.alignment import Alignment  # noqa: F401
+    from ak_engine.turn.cast_execution import execute_cast
+
+    state = build_state()  # kingdom 1 Good, kingdom 2 Evil
+    if kingdom_alignment is not None:
+        state.kingdoms[1].alignment = kingdom_alignment
+    state.leaders[CASTER_ID].alignment = caster_alignment
+    if enhanced:
+        state.leaders[CASTER_ID].advanced_abilities.add(AdvancedAbility.ENHANCED_RESURRECTION)
+    state.dead_leaders[78] = LeaderState(78, 2, "Fallen", LOCATION, alignment=dead_alignment)
+    result = execute_cast(state, 1, CASTER_ID, CastRequest(Spell.RESURRECTION, 78))
+    assert result.applied is True
+    return state.leaders[78].alignment
+
+
+def test_an_undead_hero_takes_the_alignment_of_the_caster_himself_not_of_his_kingdom():
+    from ak_engine.models.alignment import Alignment
+
+    # an Evil hero in a Good Kingdom: the Undead hero he raises becomes Evil, not Good
+    assert _alignment_after(Alignment.EVIL, Alignment.UNDEAD) is Alignment.EVIL
+
+
+def test_an_undead_hero_raised_by_an_undead_caster_stays_undead():
+    from ak_engine.models.alignment import Alignment
+
+    assert _alignment_after(Alignment.UNDEAD, Alignment.UNDEAD) is Alignment.UNDEAD
+
+
+def test_a_living_type_hero_keeps_his_alignment_without_the_enhanced_ability_or_a_divine_king():
+    from ak_engine.models.alignment import Alignment
+
+    assert _alignment_after(Alignment.EVIL, Alignment.NEUTRAL) is Alignment.NEUTRAL
+
+
+def test_enhanced_resurrection_gives_the_kings_alignment_and_that_wins_over_the_casters_own_for_an_undead_hero():
+    from ak_engine.models.alignment import Alignment
+
+    # the King is Good, the caster Evil: Enhanced makes the hero Good first, so he is no longer Undead for the last rule
+    assert _alignment_after(Alignment.EVIL, Alignment.UNDEAD, enhanced=True) is Alignment.GOOD
