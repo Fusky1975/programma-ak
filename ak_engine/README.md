@@ -39044,3 +39044,8 @@ supply of any of these doesn't have to be re-derived from scratch:
   comanda armate **e** si trova fuori dalle province del proprio Regno (`270f` azzera le abilità e conserva un byte nei bit 5-7 della
   parola di stato, lo stesso campo che Resurrection controlla per la cura). Il progetto invece usa una regola dell'utente del 2026-11-25:
   85% morte, 15% coma. Test in `tests/test_resurrection_spell.py`.
+
+- **Kill Enemy: esito della morte confermato (2026-12-11, decisione dell'utente)**. Dopo aver visto che il codice compilato usa una regola
+  deterministica (morte se l'eroe è in una provincia del proprio Regno o non comanda armate, coma solo se comanda armate fuori dal proprio
+  Regno), l'utente ha confermato di **tenere la propria regola 85% morte / 15% coma** del 2026-11-25. Nessuna modifica al codice
+  (`KILL_ENEMY_ACTION_DEATH_CHANCE`); la regola dell'originale resta documentata nella nota precedente come differenza nota e voluta.
