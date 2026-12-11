@@ -1,0 +1,72 @@
+"""Resurrection ([4.21.1]): what the report says when the spell is not allowed -- ILLEG.X2's own sentences, read off the compiled
+routine (`AK.EXE` 0xF3xx): the target was in another province, was still alive, a Royal Heir already trained, a King."""
+
+from __future__ import annotations
+
+import random
+import re
+
+import pytest
+from test_cast_execution import CASTER_ID, LOCATION, _skills_with, build_state
+from test_turn_processor import BOARD_WIDTH, _cast_phase
+
+from ak_engine.models.enums import Ability, Spell
+from ak_engine.models.game_state import LeaderState
+from ak_engine.models.leader import Leader
+from ak_engine.models.map import HexCoord
+from ak_engine.models.plan import ActionPlan, PlanSegment
+from ak_engine.orchestrator import ABILITY_NAME
+from ak_engine.report.turn_report import compose_letter_report, _illegal_character_cast_line
+from ak_engine.turn.cast_decode import CastRequest
+from ak_engine.turn.cast_execution import CastExecutionResult
+from ak_engine.turn.turn_processor import TurnLeader, run_turn
+
+
+def _letter(state, spell: Spell, target: int) -> str:
+    phase = _cast_phase("P0", spell, target)
+    plan = ActionPlan(leader_id=CASTER_ID, segments=[PlanSegment(0, 0, (), {"P0": phase})])
+    results = run_turn(
+        [TurnLeader(Leader(leader_id=CASTER_ID, name="Priest", plan=plan), 1)], state, board_width=BOARD_WIDTH,
+        rng=random.Random(1),
+    )
+    letter = compose_letter_report(
+        results, state, 1, random.Random(1), ability_names=ABILITY_NAME, board_width=BOARD_WIDTH, pascal_layout=True
+    )
+    return " ".join(" ".join(letter).split())
+
+
+def _state():
+    state = build_state()
+    state.leaders[CASTER_ID].skills = _skills_with(Ability.WHITE, 9)
+    return state
+
+
+def test_resurrecting_someone_still_alive_says_so():
+    state = _state()
+    state.add_leader(LeaderState(30, 1, "Gregor", LOCATION))
+    assert "Caster could not cast Resurrection on Gregor because he was still alive." in _letter(state, Spell.RESURRECTION, 30)
+
+
+def test_resurrecting_someone_who_died_in_another_province_says_so():
+    state = _state()
+    state.dead_leaders[31] = LeaderState(31, 2, "Morwen", HexCoord(9, 9))
+    letter = _letter(state, Spell.RESURRECTION, 31)
+    assert re.search(r"Caster could not cast Resurrection on Morwen because (he|she|they) was in another province\.", letter)
+
+
+@pytest.mark.parametrize(
+    "spell, reason, expected",
+    [
+        (Spell.RESURRECTION, "Royal Heir has trained past the Resurrection threshold",
+         "I could not resurrect Gregor's predecessor because he had already advanced in skill."),
+        (Spell.KILL_ENEMY, "target is a King, immune to Kill Enemy", "Kings are invulnerable to Kill Enemy."),
+        (Spell.CHARM, "a King cannot be acquired by Action Charm", "Kings are invulnerable to Charm."),
+        (Spell.CHARM, "target commands military units", "he commanded armies."),
+    ],
+)
+def test_the_other_refusals_use_the_originals_words(spell, reason, expected):
+    state = _state()
+    state.add_leader(LeaderState(30, 1, "Gregor", LOCATION))
+    result = CastExecutionResult(CastRequest(spell, 30), applied=False, reason=reason)
+    line = _illegal_character_cast_line(result, state, "I")
+    assert line is not None and expected in line
