@@ -4,6 +4,7 @@ sea comes back at the end of the turn, and what the report calls the place while
 from __future__ import annotations
 
 import random
+import re
 
 import pytest
 from test_turn_processor import BOARD_WIDTH, _BOUNDS, _cast_phase, _lmove_phase
@@ -123,6 +124,22 @@ def test_the_whales_of_a_parted_sea_fight_at_zero_strength_and_the_battle_is_tol
     assert state.provinces[SEA].owner_kingdom_id == 1  # taken from the Whales
     assert "Plain province of Mare Nostrum" in letter  # as the land it was, not "the Sea province"
     assert "Sea province" not in letter
+    # SAY.PAS `_BAWFlop`, between the commanders and the battle lines as in the real report SE3__T5.K1
+    flop = "The defending whales dove through the seawalls of the parted waters and flopped into their lines."
+    assert flop in letter
+    commanders = re.search(r"The defending forces were (commanded|led) by", letter)
+    assert commanders is not None
+    assert commanders.start() < letter.index(flop) < letter.index("The armies were drawn up")
+
+
+def test_whales_defending_in_their_own_open_sea_do_not_flop_into_anything():
+    def whales(state: GameState) -> None:
+        state.add_army(ArmyState(50, None, ArmyType.WHALES, Quality.AVERAGE, SEA, movement_points=3))
+        state.add_army(ArmyState(2, 1, ArmyType.FLEET, Quality.AVERAGE, HOME, commanded_by=11, movement_points=3))
+
+    _state, letter = _play(lambda: _world(Race.WHALES, whales), cast=False, moves=[("P1", SEA)])
+
+    assert "flopped into their lines" not in letter
 
 
 def test_a_fleet_inside_a_sea_that_is_parted_cannot_leave_it():

@@ -3002,6 +3002,12 @@ def _bluck_cluck_leader_id(commander_leader_id: int | None, kingdom_id: int | No
 # sourcing, including why a unit past the cutoff still really fights
 # (this is a display-only limit, not a combat-participation one).
 _BATTLE_LINE_INTRO_SENTENCE = "The armies were drawn up into lines of battle as shown here:"
+# SAY.PAS `_BAWFlop` (S_Batt): told after "The defending forces were commanded by ..." and before the battle lines when
+# whales defend in a province that is not sea during the battle (a Part Sea spell turned it into plain). Real report
+# `SE3__T5.K1` has it in exactly that place; the trigger (defending Whales, battle not at sea) is deduced from it.
+_BATTLE_DEFENDING_WHALES_FLOP_SENTENCE = (
+    "The defending whales dove through the seawalls of the parted waters and flopped into their lines."
+)
 
 _BATTLE_DIAGRAM_QUALITY_LETTER: dict[Quality, str] = {
     Quality.DEPLETED: "D",
@@ -3835,6 +3841,10 @@ def describe_battle(
                 state, battle_report, rng, is_sea=is_sea, viewer_kingdom_id=viewer_kingdom_id, rebattle=rebattle
             )
         )
+        if not is_sea and any(
+            unit.army_type is ArmyType.WHALES for column in result.columns for unit in column.defender_units
+        ):
+            intro.append(_BATTLE_DEFENDING_WHALES_FLOP_SENTENCE)
 
     # Phase 1035 -- the real battle-line ASCII diagram (rulebook [7.2])
     # prints before any of this composer's own narrative lines (confirmed
