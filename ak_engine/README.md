@@ -39010,3 +39010,17 @@ supply of any of these doesn't have to be re-derived from scratch:
   `_LPenta`, `_LRise`) sono tutte dentro un commento `(* … *)` del sorgente, cioè una regola tolta dal gioco: ritengo (dedotto) che anche
   quel rifiuto sia un residuo e che oggi un Non-Morto morto si possa sempre resuscitare, come dice il regolamento. Nuovi test in
   `tests/test_resurrection_spell.py`.
+
+- **Charm: controllo generale (2026-12-11)**. Regolamento [4.2.2] contro `_execute_charm`, `SAY.PAS` (`_SCharm`, `_LPsych`), `ILLEG.X2` e il
+  blocco compilato dell'incantesimo (`AK.EXE` 0x1102E-0x1140x). **Confermato** nell'ordine del codice: nota sul bersaglio, rifiuto se il
+  bersaglio comanda armate, rifiuto se è un Re, rifiuto se è in un'altra provincia, rifiuto se è morto, controllo amuleto, tiro di
+  lancio, passaggio del personaggio al Regno del lanciatore (stipendio azzerato, "gratuitamente"), memoria del Regno d'origine con
+  Analytical Psychology, tesoro con `ENHANCED_CHARM`, conversione dell'Eroe in Non-Morto se il lanciatore è un Re Non-Morto (già
+  verificata il 2026-12-09). **Due lacune nel report**: (1) **la fine di un Charm protetto era muta**. Con Analytical Psychology il Charm
+  dura solo il turno e a fine turno il personaggio torna al suo Re; l'originale lo racconta (`_LPsych`, `S_Adv`): "Rolf loyally returned to
+  <Re>, the Charm spell having worn off." Ora la frase è nel rapporto sia del Regno che lo teneva sia di quello a cui torna
+  (`GameState.charm_wear_off_events`, `describe_charm_wear_off`). (2) il rifiuto su un bersaglio **morto** (Charm e Kill Enemy), e su un
+  Non-Morto con Kill Enemy, ora dice "could not see X because he was dead." (`ILLEG`, lo stesso controllo dell'originale: per
+  Kill Enemy un Non-Morto conta come morto). Dedotto: a chi va detto `_LPsych` (S_Adv = ai Regni coinvolti nel personaggio). **Non
+  toccato**: il Charm di un personaggio su sé stesso, che il progetto rifiuta e il codice originale non controlla. Test in
+  `tests/test_resurrection_spell.py`.

@@ -116,3 +116,43 @@ def test_enhanced_resurrection_gives_the_kings_alignment_and_that_wins_over_the_
 
     # the King is Good, the caster Evil: Enhanced makes the hero Good first, so he is no longer Undead for the last rule
     assert _alignment_after(Alignment.EVIL, Alignment.UNDEAD, enhanced=True) is Alignment.GOOD
+
+
+def test_charm_and_kill_enemy_on_a_dead_or_undead_target_say_he_was_dead():
+    # AK.EXE 0x110BB (Charm) / 0xFEBE (Kill Enemy): ILLEG "could not see [ because [1 was dead."
+    from ak_engine.models.alignment import Alignment
+
+    state = _state()
+    state.dead_leaders[32] = LeaderState(32, 2, "Corvin", LOCATION)
+    state.add_leader(LeaderState(33, 2, "Vlad", LOCATION, alignment=Alignment.UNDEAD))
+    for spell, target_id, name in ((Spell.CHARM, 32, "Corvin"), (Spell.KILL_ENEMY, 33, "Vlad")):
+        reason = "target character not found" if target_id == 32 else "target is Undead, immune to Kill Enemy"
+        result = CastExecutionResult(CastRequest(spell, target_id), applied=False, reason=reason)
+        line = _illegal_character_cast_line(result, state, "I")
+        assert line is not None and f"could not see {name} because" in line and line.endswith("dead.")
+
+
+def test_a_protected_charm_that_wears_off_is_told_to_both_kingdoms():
+    # _LPsych (S_Adv): "< loyally returned to [, the Charm spell having worn off."
+    from ak_engine.models.discovery import Discovery
+    from ak_engine.report.turn_report import describe_charm_wear_off
+
+    state = _state()
+    state.kingdoms[2].discoveries.add(Discovery.ANALYTICAL_PSYCHOLOGY)
+    state.add_leader(LeaderState(34, 2, "Rolf", LOCATION))
+    phase = _cast_phase("P0", Spell.CHARM, 34)
+    plan = ActionPlan(leader_id=CASTER_ID, segments=[PlanSegment(0, 0, (), {"P0": phase})])
+    for seed in range(1, 60):
+        state_try = _state()
+        state_try.kingdoms[2].discoveries.add(Discovery.ANALYTICAL_PSYCHOLOGY)
+        state_try.leaders[CASTER_ID].skills = _skills_with(Ability.PSYCHIC, 9)
+        state_try.add_leader(LeaderState(34, 2, "Rolf", LOCATION))
+        run_turn([TurnLeader(Leader(leader_id=CASTER_ID, name="Priest", plan=plan), 1)], state_try, board_width=BOARD_WIDTH, rng=random.Random(seed))
+        if state_try.charm_wear_off_events:
+            assert state_try.charm_wear_off_events == [(34, 1, 2)]
+            assert state_try.leaders[34].kingdom_id == 2
+            for kingdom_id in (1, 2):
+                [line] = describe_charm_wear_off(state_try, kingdom_id)
+                assert line.startswith("Rolf loyally returned to ") and line.endswith(", the Charm spell having worn off.")
+            return
+    pytest.fail("the Charm never worked")
