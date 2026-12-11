@@ -29,7 +29,7 @@ from ak_engine.turn.wandering_units import (
     _wander_step_hex,
     army_eligible_for_wander,
     hero_eligible_for_wander,
-    MERCENARY_QUALITY_CHANGE_CHANCE,
+    MERCENARY_QUALITY_CHANGE_THRESHOLD,
     roll_mercenary_quality_change,
     resolve_army_wander,
     resolve_hero_wander,
@@ -389,7 +389,7 @@ def test_resolve_army_wander_continues_across_sea():
     assert army.movement_points == 1
 
 
-# -- roll_mercenary_quality_change() (user table of 2026-11-24) --
+# -- roll_mercenary_quality_change() (original rule, AK.OVR 0xDD1C-0xE488) --
 
 
 def _band(quality: Quality) -> tuple[GameState, ArmyState]:
@@ -399,55 +399,58 @@ def _band(quality: Quality) -> tuple[GameState, ArmyState]:
     return state, army
 
 
-def test_the_mercenary_quality_table_matches_the_users_percentages():
-    assert MERCENARY_QUALITY_CHANGE_CHANCE == {
-        Quality.GREEN: (0.07, 0.07),
-        Quality.AVERAGE: (0.07, 0.07),
-        Quality.VETERAN: (0.02, 0.07),
-        Quality.CRACK: (0.0, 0.05),
+def test_the_quality_change_thresholds_are_one_hundred_shifted_by_the_level():
+    assert MERCENARY_QUALITY_CHANGE_THRESHOLD == {
+        Quality.GREEN: 100,
+        Quality.AVERAGE: 50,
+        Quality.VETERAN: 25,
+        Quality.CRACK: 12,
+        Quality.ELITE: 6,
     }
 
 
-def test_each_quality_rises_and_sinks_by_one_level_on_its_own_rolls():
+def test_a_band_under_its_threshold_sinks_or_rises_one_level_on_the_coin():
     expectations = [
-        (Quality.GREEN, 0.06, "up", Quality.AVERAGE),
-        (Quality.GREEN, 0.13, "down", Quality.DEPLETED),
-        (Quality.AVERAGE, 0.06, "up", Quality.VETERAN),
-        (Quality.AVERAGE, 0.13, "down", Quality.GREEN),
-        (Quality.VETERAN, 0.01, "up", Quality.CRACK),
-        (Quality.VETERAN, 0.08, "down", Quality.AVERAGE),
-        (Quality.CRACK, 0.04, "down", Quality.VETERAN),
+        (Quality.GREEN, 0.99, 0.4, "down", Quality.DEPLETED),
+        (Quality.GREEN, 0.99, 0.6, "up", Quality.AVERAGE),
+        (Quality.AVERAGE, 0.49, 0.4, "down", Quality.GREEN),
+        (Quality.AVERAGE, 0.49, 0.6, "up", Quality.VETERAN),
+        (Quality.VETERAN, 0.24, 0.6, "up", Quality.CRACK),
+        (Quality.VETERAN, 0.24, 0.4, "down", Quality.AVERAGE),
+        (Quality.CRACK, 0.11, 0.6, "up", Quality.ELITE),
+        (Quality.CRACK, 0.11, 0.4, "down", Quality.VETERAN),
+        (Quality.ELITE, 0.05, 0.4, "down", Quality.CRACK),
     ]
-    for start, roll, kind, end in expectations:
+    for start, check, coin, kind, end in expectations:
         state, army = _band(start)
-        event = roll_mercenary_quality_change(state, army, ScriptedRandom([roll]))
-        assert (event.kind, event.new_quality, army.quality) == (kind, end, end), (start, roll)
+        event = roll_mercenary_quality_change(state, army, ScriptedRandom([check, coin]))
+        assert (event.kind, event.new_quality, army.quality) == (kind, end, end), (start, check, coin)
         assert (event.army_id, event.coord) == (1, HOME)
 
 
-def test_a_roll_above_both_chances_changes_nothing():
-    for start in (Quality.GREEN, Quality.AVERAGE, Quality.VETERAN, Quality.CRACK):
+def test_a_check_at_or_over_the_threshold_changes_nothing():
+    for start, check in (
+        (Quality.AVERAGE, 0.50),
+        (Quality.VETERAN, 0.25),
+        (Quality.CRACK, 0.12),
+        (Quality.ELITE, 0.06),
+    ):
         state, army = _band(start)
-        assert roll_mercenary_quality_change(state, army, ScriptedRandom([0.5])) is None
+        assert roll_mercenary_quality_change(state, army, ScriptedRandom([check])) is None
         assert army.quality is start
 
 
-def test_crack_never_rises_and_veteran_needs_a_roll_under_two_percent():
-    state, army = _band(Quality.CRACK)
-    assert roll_mercenary_quality_change(state, army, ScriptedRandom([0.0])).kind == "down"  # no rise branch at all
-    state, army = _band(Quality.VETERAN)
-    assert roll_mercenary_quality_change(state, army, ScriptedRandom([0.03])).kind == "down"  # 3% is past the 2% rise
+def test_an_elite_band_cannot_rise_so_the_up_coin_does_nothing():
+    state, army = _band(Quality.ELITE)
+    assert roll_mercenary_quality_change(state, army, ScriptedRandom([0.0, 0.9])) is None
+    assert army.quality is Quality.ELITE
 
 
-def test_a_depleted_band_dissolves_with_twenty_percent_each_turn():
+def test_a_depleted_band_that_stays_put_always_dissolves_without_rolling():
     state, army = _band(Quality.DEPLETED)
-    event = roll_mercenary_quality_change(state, army, ScriptedRandom([0.19]))
+    event = roll_mercenary_quality_change(state, army, ScriptedRandom([]))
     assert event.kind == "dissolved" and event.new_quality is None
     assert 1 not in state.armies
-
-    state, army = _band(Quality.DEPLETED)
-    assert roll_mercenary_quality_change(state, army, ScriptedRandom([0.2])) is None
-    assert 1 in state.armies and army.quality is Quality.DEPLETED
 
 
 # -- resolve_wandering(): the once-per-turn dispatch loop --
@@ -539,6 +542,20 @@ def test_resolve_wandering_skips_a_band_disbanded_this_turn():
     resolve_wandering(state, {}, ScriptedRandom([0.9]), events)
 
     assert events == [] and 1 in state.armies
+
+
+def test_resolve_wandering_a_band_that_wanders_gets_no_quality_check():
+    # Original rule: the access roll < 3 sends the band wandering (or leaves it where it is when it
+    # cannot); only a band that stays put (roll >= 3) is checked -- so a Depleted band that tries to
+    # move this turn does not dissolve.
+    state = build_state()
+    state.add_army(ArmyState(1, None, ArmyType.BOWMEN, Quality.DEPLETED, HOME, is_mercenary=True))
+    events: list = []
+
+    resolve_wandering(state, {}, ScriptedRandom([0.1] + [0.0] * 20), events)
+
+    assert events == [] and 1 in state.armies
+
 
 def test_army_eligible_for_wander_never_when_it_has_a_commander():
     # "Le unita' militari non possono muovere senza personaggi": an independent Hero's own army (kingdom_id

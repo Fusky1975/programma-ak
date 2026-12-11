@@ -39049,3 +39049,20 @@ supply of any of these doesn't have to be re-derived from scratch:
   deterministica (morte se l'eroe è in una provincia del proprio Regno o non comanda armate, coma solo se comanda armate fuori dal proprio
   Regno), l'utente ha confermato di **tenere la propria regola 85% morte / 15% coma** del 2026-11-25. Nessuna modifica al codice
   (`KILL_ENEMY_ACTION_DEATH_CHANCE`); la regola dell'originale resta documentata nella nota precedente come differenza nota e voluta.
+
+- **Unità mercenarie libere: cambio di qualità e dissoluzione come l'originale (2026-12-11, decisione dell'utente)**. Letto in `AK.OVR`
+  0xDD1C-0xE488 (stesso ciclo per armata del vagabondaggio, **certo** il flusso). Ogni turno, per ogni banda mercenaria libera, si tira
+  `IRand(6)`: con meno di 3 la banda tenta di vagare, con 3 o più **resta ferma** (metà delle volte). **Solo le bande ferme** fanno il controllo
+  di qualità (quindi vagabondaggio e cambio di qualità non avvengono nello stesso turno; prima il progetto li applicava entrambi, ogni turno).
+  Per una banda ferma: se è **Depleted si scioglie sempre** (`_MSplut`); altrimenti tira `IRand(100)` e cambia qualità solo se esce meno di
+  `100 >> (qualità-1)`, cioè Green 100, Average 50, Veteran 25, Crack 12, Elite 6 (per cento); poi una moneta (inferito 50/50) decide giù
+  (`_MDec`) o su (`_MInc`); una banda Elite non può salire (nessun evento). Probabilità per turno intero (con il 50% di restare ferme):
+  Green 25% su / 25% giù, Average 12,5% / 12,5%, Veteran 6,25% / 6,25%, Crack 3% / 3% (può diventare Elite), Elite 1,5% giù, Depleted 50% di
+  sciogliersi. Altra regola dell'originale **non portata** (`AK.OVR` 0xFA..., `AK.EXE` 0x24555): quando la tabella delle armate è quasi piena
+  (350 slot) il generatore di armate scioglie la banda mercenaria di qualità più bassa per liberare uno slot (`_MSplut`); il progetto gestisce
+  il tetto mondiale con il decadimento degli scheletri (`skeletal_decay.py`) e non ha un tetto sugli id.
+  **Tabella dell'utente del 2026-11-24, conservata qui per non perderla** (rimossa dal codice per decisione dell'utente, che ha scelto
+  l'originale): ogni turno e per ogni banda, probabilità di salire / scendere di un gradino: Green 7% / 7% (→ Average / → Depleted), Average
+  7% / 7% (→ Veteran / → Green), Veteran 2% / 7% (→ Crack / → Average), Crack 0% / 5% (→ Veteran, tetto Crack); una banda Depleted si scioglie
+  con il 20% a turno (`_MSplut`). Costanti: `MERCENARY_QUALITY_CHANGE_THRESHOLD` in `turn/wandering_units.py`; test in
+  `tests/test_wandering_units.py`.

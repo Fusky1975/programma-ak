@@ -17,8 +17,8 @@ King-orders-flag gate is implemented faithfully (see ``turn/turn_
 processor.py _kingdom_submitted_real_orders()``). The armies-only quality
 change/dissolution (``roll_mercenary_quality_change()`` below) was first an
 approximation of an under-characterized branch of the source document; since
-2026-11-24 it follows the user's own table of per-turn chances instead
-(``MERCENARY_QUALITY_CHANGE_CHANCE``), with the original SAY.PAS texts
+2026-12 it follows the original rule read from AK.OVR 0xDD1C-0xE488
+(``MERCENARY_QUALITY_CHANGE_THRESHOLD``), with the original SAY.PAS texts
 (``_MInc``/``_MDec``/``_MSplut``) narrated in the report.
 
 The shared hex-stepper (``_wander_step_hex()``) is a deliberate,
@@ -356,18 +356,22 @@ def resolve_army_wander(state: GameState, army: ArmyState, rng: random.Random) -
     return current
 
 
-# User ruling 2026-11-24 (replaces the earlier MERCHERO.md "decay" approximation, which had no
-# increase branch): every turn each free mercenary band may rise or sink one quality level --
-# ``(chance to rise, chance to sink)`` per current quality. Veteran -> Crack is the ceiling of
-# this rule (a band never rises above Crack); a Depleted band can only dissolve.
-MERCENARY_QUALITY_CHANGE_CHANCE: dict[Quality, tuple[float, float]] = {
-    Quality.GREEN: (0.07, 0.07),  # -> Average / -> Depleted
-    Quality.AVERAGE: (0.07, 0.07),  # -> Veteran / -> Green
-    Quality.VETERAN: (0.02, 0.07),  # -> Crack / -> Average
-    Quality.CRACK: (0.0, 0.05),  # -> (ceiling) / -> Veteran
+# Original rule (AK.OVR 0xDD1C-0xE488, the same per-army loop as the wandering): each turn a free
+# band either tries to wander (roll ``IRand(6) < 3``) or STAYS PUT (roll >= 3, half the time);
+# only a band that stays put gets the quality check, so the two never happen in the same turn.
+# For a band that stayed put: a Depleted one always dissolves ("_MSplut"); any other one
+# changes quality only when ``IRand(100) < 100 >> (quality - 1)`` (Green 100, Average 50, Veteran
+# 25, Crack 12, Elite 6 percent), and then a coin decides one level down ("_MDec") or up
+# ("_MInc"; an Elite band cannot rise, so nothing happens). (The coin being fair is inferred.)
+# The earlier user table of 2026-11-24 (Green 7/7, Average 7/7, Veteran 2/7, Crack 0/5 percent,
+# Depleted dissolving 20%) is kept in the README so it is not lost.
+MERCENARY_QUALITY_CHANGE_THRESHOLD = {
+    Quality.GREEN: 100,
+    Quality.AVERAGE: 50,
+    Quality.VETERAN: 25,
+    Quality.CRACK: 12,
+    Quality.ELITE: 6,
 }
-# A Depleted mercenary band disbands for good with this chance each turn ("_MSplut").
-DEPLETED_MERCENARY_DISSOLVE_CHANCE = 0.20
 
 
 class MercenaryQualityEvent:
@@ -387,30 +391,25 @@ class MercenaryQualityEvent:
 
 
 def roll_mercenary_quality_change(state: GameState, army: ArmyState, rng: random.Random) -> MercenaryQualityEvent | None:
-    """One draw decides: a Depleted band dissolves (and is removed) with
-    ``DEPLETED_MERCENARY_DISSOLVE_CHANCE``; any other band rises with its first chance, sinks with
-    the next one (see ``MERCENARY_QUALITY_CHANGE_CHANCE``), else nothing happens. Returns the
-    event, or ``None`` when nothing changed."""
+    """The quality check of a free band that stayed put this turn (see the rule above): a Depleted
+    band dissolves (and is removed) for certain; any other one draws ``int(random()*100)`` against
+    its threshold, then a coin for down/up. Returns the event, or ``None`` when nothing changed."""
 
-    roll = rng.random()
     if army.quality is Quality.DEPLETED:
-        if roll < DEPLETED_MERCENARY_DISSOLVE_CHANCE:
-            event = MercenaryQualityEvent(army.army_id, army.army_type, army.location, "dissolved", None)
-            state.remove_army(army.army_id)
-            return event
+        event = MercenaryQualityEvent(army.army_id, army.army_type, army.location, "dissolved", None)
+        state.remove_army(army.army_id)
+        return event
+    threshold = MERCENARY_QUALITY_CHANGE_THRESHOLD.get(army.quality)
+    if threshold is None or int(rng.random() * 100) >= threshold:
         return None
-    chances = MERCENARY_QUALITY_CHANGE_CHANCE.get(army.quality)
-    if chances is None:
-        return None
-    rise, sink = chances
-    if roll < rise:
-        army.quality = Quality(int(army.quality) + 1)
-        kind = "up"
-    elif roll < rise + sink:
+    if rng.random() < 0.5:
         army.quality = Quality(int(army.quality) - 1)
         kind = "down"
-    else:
+    elif army.quality is Quality.ELITE:
         return None
+    else:
+        army.quality = Quality(int(army.quality) + 1)
+        kind = "up"
     return MercenaryQualityEvent(army.army_id, army.army_type, army.location, kind, army.quality)
 
 
@@ -441,9 +440,9 @@ def resolve_wandering(
     even for an object the eligibility gates will reject** (MERCHERO
     section 12.4 point 4's own RNG-fidelity warning) -- then resolves a
     real wander for whichever ones both pass the roll and are eligible.
-    Every free mercenary band also rolls its own quality change each turn
-    (``roll_mercenary_quality_change()``, user ruling 2026-11-24), appended
-    to ``quality_events`` when given.
+    A free mercenary band that does not wander this turn (roll >= 3) gets
+    its quality check instead (``roll_mercenary_quality_change()``, the
+    original rule), appended to ``quality_events`` when given.
 
     Returns only the real net displacements (initial != final
     coordinate) -- callers already apply the corresponding location
@@ -475,13 +474,13 @@ def resolve_wandering(
     )
     for army in armies:
         accessed = int(rng.random() * 6) < 3
-        if army.is_mercenary and not army.unhireable_this_turn:  # (just disbanded this turn: not yet)
-            event = roll_mercenary_quality_change(state, army, rng)
-            if event is not None and quality_events is not None:
-                quality_events.append(event)
-            if event is not None and event.kind == "dissolved":
-                continue
-        if not accessed or not army_eligible_for_wander(state, army, orders_flag):
+        if not accessed:
+            if not army.unhireable_this_turn:  # (just disbanded this turn: not yet)
+                event = roll_mercenary_quality_change(state, army, rng)
+                if event is not None and quality_events is not None:
+                    quality_events.append(event)
+            continue
+        if not army_eligible_for_wander(state, army, orders_flag):
             continue
         origin = army.location
         destination = resolve_army_wander(state, army, rng)
