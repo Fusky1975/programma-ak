@@ -11137,6 +11137,40 @@ def _illegal_province_cast_line(
     return f"{opening}{TERRAIN_NAME[province.terrain_for_report()]} terrain is illegal for the {SPELL_NAME[spell]} spell."
 
 
+# ILLEG.X2 (``S_Priv``, 2026-12-11, from the compiled Resurrection/Charm/Kill Enemy routines): the original's words for a
+# spell on a character that was not allowed -- "[1 was in another province", "[1 was still alive" (Resurrection on the living),
+# "Kings are invulnerable to ~", "[1 commanded armies", and for a Royal Heir already trained past the threshold "could not
+# resurrect ['s predecessor because [1 had already advanced in skill". Which refusal stands for which record is read from the
+# words and from where the compiled code raises each one (`AK.EXE` 0xF4xx for Resurrection).
+def _illegal_character_cast_line(result: CastExecutionResult, state: GameState, caster_name: str) -> str | None:
+    spell = result.request.spell
+    reason = result.reason
+    if spell not in SPELL_NAME:
+        return None
+    target_id = result.request.target
+    target = _leader_name(state, target_id)
+    if target is None:
+        return None
+    subject = _king_pronouns(state, target_id)[0]
+    was = "were" if subject == "they" else "was"
+    opening = f"{caster_name} could not cast {SPELL_NAME[spell]} on {target} because "
+    if reason == "not co-located" and spell in _CHARACTER_TARGET_ILLEGAL_SPELLS:
+        return f"{opening}{subject} {was} in another province."
+    if spell is Spell.RESURRECTION:
+        if reason == "target character not found" and target_id in state.leaders:
+            return f"{opening}{subject} {was} still alive."
+        if reason == "Royal Heir has trained past the Resurrection threshold":
+            return f"{caster_name} could not resurrect {target}'s predecessor because {subject} had already advanced in skill."
+    if reason in ("target is a King, immune to Kill Enemy", "a King cannot be acquired by Action Charm"):
+        return f"{opening}Kings are invulnerable to {SPELL_NAME[spell]}."
+    if reason == "target commands military units" and spell is Spell.CHARM:
+        return f"{opening}{subject} commanded armies."
+    return None
+
+
+_CHARACTER_TARGET_ILLEGAL_SPELLS = frozenset({Spell.RESURRECTION, Spell.CHARM, Spell.KILL_ENEMY})
+
+
 def _crystal_ball_lines(result: CastExecutionResult, caster_name: str, state: GameState) -> list[str]:
     """The High Chancellor's Crystal Ball: "it will also list all offices and titles held by the kingdom of the spied-upon
     character" (``ABLITÀ.txt``/NEWTIT.X2). The cast result always carried the list (``clairvoyance_target_offices``) but no report
@@ -11501,8 +11535,10 @@ def describe_turn_results(
                 # 2026-11-27: a Cast that did not take effect is told whatever its spell and target (a failed roll, a
                 # target not there, a Personal-Combat spell cast as an Action...): it used to vanish in the per-spell
                 # branches below, each of which needs a name, a province or a board width it cannot always resolve.
-                line = _illegal_province_cast_line(entry.result, state, caster_name, board_width) or describe_cast(
-                    entry.result, caster_name=caster_name, rng=rng
+                line = (
+                    _illegal_province_cast_line(entry.result, state, caster_name, board_width)
+                    or _illegal_character_cast_line(entry.result, state, caster_name)
+                    or describe_cast(entry.result, caster_name=caster_name, rng=rng)
                 )
                 if line is not None:
                     lines.append(line)

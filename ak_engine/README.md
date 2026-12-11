@@ -38979,3 +38979,18 @@ supply of any of these doesn't have to be re-derived from scratch:
   lo porta già un'altra armata viva, ne prende uno nuovo). **Dedotto**: che il perno sia estratto su 350 posizioni (la tabella ha
   `[0xC338]` voci, che attribuisco al tetto di 350 armate) e che una voce senza numero (immissione a mano) vada in coda. Test in
   `tests/test_skeletal_army_spell.py`.
+
+- **Resurrection: controllo generale (2026-12-11)**. Regolamento [4.21.1] contro `_execute_resurrection`, `ILLEG.X2`, `SAY.PAS` (`_SResur`),
+  `SPNOTE.X2` e la routine compilata (`AK.EXE` 0xF3xx-0xF730). **Confermato dal codice compilato**: stesso provincia obbligatoria; un
+  Re (indice sotto `[0xC33A]`) non si resuscita se il suo Erede ha già `Total_USkill > 6` ("predecessor … advanced in skill"); il
+  Non-Morto prende l'allineamento del Regno di chi lo resuscita; `ENHANCED_RESURRECTION` copia l'allineamento del Re del mago; il
+  successo registra `_SResur` ("X was resurrected by the spell cast by Y.", `S_PCom`, privata). Tutto già come nel progetto. **Una
+  lacuna nel report** (la stessa di Flood): i rifiuti raccontati con la frase del lancio *fallito* ("I failed in my ineffectual
+  attempt…") hanno in realtà frasi dedicate in `ILLEG.X2`. Nuova numerazione scoperta: il codice di una frase è 32500 + il numero di
+  riga del file (intestazione "99 1" = riga 0, righe vuote comprese), come mostrano i punti dove la routine le emette. Ora, per i lanci su
+  un personaggio, il lanciatore legge: "… could not cast Resurrection on X because he was in another province." (`ILLEG` 31, per
+  Resurrection, Charm e Kill Enemy), "… because he was still alive." (32, Resurrection su un vivo non comatoso), "… could not resurrect
+  X's predecessor because he had already advanced in skill." (81, Erede già addestrato), "… because Kings are invulnerable to Kill
+  Enemy/Charm." (36), "… because he commanded armies." (Charm su un comandante). **Dedotto**: quale rifiuto interno corrisponde a
+  quale frase (lo leggo dalle parole e dal punto del codice che le emette); la frase "perished Undead" (85) non ha un punto di emissione
+  trovabile e non è usata. Test in `tests/test_resurrection_spell.py`.
