@@ -908,6 +908,8 @@ TORNADO_DESTROY_CHANCE_PER_LEVEL = 0.10
 # The Personal-Combat spells already work that way (``turn/encounter.py PERSONAL_COMBAT_SPELL_LEVEL_CAP``); the Action spells here
 # now do too: both the per-level term of the cast chance and the level an effect scales with stop at 4.
 ACTION_SPELL_LEVEL_CAP = 4
+# [4.2.5]: 350 armies in the whole game, living and dead -- also the size of the table the original's Skeletal Army scans.
+WORLD_UNIT_CAP = 350
 
 # [4.25.2] Kill Enemy cast as an Action spell: chance that a success kills instead of causing a coma
 # (user ruling 2026-11-25).
@@ -3718,11 +3720,21 @@ def _execute_skeletal_army(
     risable = [entry for entry in graveyard if entry.death_turn < state.turn_number]
     raised_count = min(necromancy_level, len(risable))
     raised_armies: list[ArmyState] = []
+    # The original (AK.EXE 0xFC06, 2026-12-11) draws a random starting slot in its table of armies and walks it round, in
+    # order of army number, raising the dead armies of this province it meets: nobody chooses the type ("chi lancia
+    # l'incantesimo non ha modo di decidere"), and it is not simply the latest to fall. The raised army is the dead army's own
+    # record brought back to life, so it keeps its number ("the 250th Skeletal Bowmen" was the 250th Bowmen).
+    pivot = int(rng.random() * WORLD_UNIT_CAP) if raised_count else 0
+    risable.sort(key=lambda entry: (entry.army_id if entry.army_id is not None else WORLD_UNIT_CAP + entry.death_seq))
+    risable = [entry for entry in risable if (entry.army_id or 0) >= pivot] + [
+        entry for entry in risable if (entry.army_id or 0) < pivot
+    ]
     for _ in range(raised_count):
-        entry = risable.pop()
+        entry = risable.pop(0)
         graveyard.remove(entry)
+        revived_id = entry.army_id if entry.army_id is not None and entry.army_id not in state.armies else None
         army = ArmyState(
-            state.new_army_id(),
+            revived_id if revived_id is not None else state.new_army_id(),
             kingdom_id,
             entry.army_type,
             entry.quality,

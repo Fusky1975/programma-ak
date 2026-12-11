@@ -38965,3 +38965,17 @@ supply of any of these doesn't have to be re-derived from scratch:
   diffondersi il turno dopo): dipende da quante volte il ciclo gira in un turno, e il progetto lo chiude ancora a fine turno, come i
   report veri T10→T11. Inoltre `_PPlague` (codice 9000) non è mai emessa da nessun eseguibile (nessuna istruzione la scrive): è una frase
   morta, quella usata per la peste è `_SPlague`.
+
+- **Skeletal Army: secondo controllo (2026-12-11)**. Riletto contro regolamento [4.2.5], `SAY.PAS` (`_ARises`, `_SNoSkel`, `_ADig`),
+  `SPNOTE.X2` e la routine compilata dell'incantesimo (`AK.EXE` 0xFC06). **Confermato**: un'armata per livello di Necromanzia (tetto 4
+  dalla PR del limite di livello, +1 al titolare di Re Non-Morto), solo armate cadute nella provincia del mago, nessuna spesa, "no
+  skeletons answered the spell's call." quando non ne risponde nessuna, tutto il resto del controllo del 2026-12-10. **Due differenze
+  trovate nel codice compilato e corrette**: (1) **la scelta**: l'originale estrae una posizione casuale della sua tabella di armate
+  (0..349), poi la percorre in giro per numero d'armata e rialza le armate morte della provincia che incontra: nessuno sceglie, e non
+  sono semplicemente le ultime cadute (il progetto prendeva sempre l'ultima voce del cimitero). Ora `_execute_skeletal_army` estrae il
+  perno con un tiro (`int(rng.random() * 350)`) e rialza le voci in ordine di numero a partire da lì; (2) **il numero**: l'armata morta
+  *torna in vita nella stessa scheda* (`[di-0x46ff]` da morta a viva, stesso indice), quindi mantiene il suo numero ("la 250ª Bowmen" →
+  "la 250ª Skeletal Bowmen"); il progetto le dava un numero nuovo. Ora lo scheletro riprende il numero dell'armata morta, se libero (se
+  lo porta già un'altra armata viva, ne prende uno nuovo). **Dedotto**: che il perno sia estratto su 350 posizioni (la tabella ha
+  `[0xC338]` voci, che attribuisco al tetto di 350 armate) e che una voce senza numero (immissione a mano) vada in coda. Test in
+  `tests/test_skeletal_army_spell.py`.

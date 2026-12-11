@@ -47,7 +47,7 @@ def test_raised_skeletons_keep_the_race_of_the_dead_army():
     state.battle_graveyard[PLACE][0].death_turn = 3
 
     result = execute_cast(
-        state, 1, 1, CastRequest(spell=Spell.SKELETAL_ARMY, target=0), rng=ScriptedRandom([0.01, 0.5, 0.5])
+        state, 1, 1, CastRequest(spell=Spell.SKELETAL_ARMY, target=0), rng=ScriptedRandom([0.01, 0.0, 0.5, 0.5])
     )
 
     raised = result.skeletal_army_raised
@@ -61,7 +61,7 @@ def test_a_human_leading_ex_orc_skeletons_is_short_of_druidism_but_not_with_leve
     state.record_battle_death(PLACE, ArmyType.LEGION, Quality.VETERAN, kingdom_id=2)
     state.battle_graveyard[PLACE][0].death_turn = 3
     result = execute_cast(
-        state, 1, 1, CastRequest(spell=Spell.SKELETAL_ARMY, target=0), rng=ScriptedRandom([0.01, 0.5, 0.5])
+        state, 1, 1, CastRequest(spell=Spell.SKELETAL_ARMY, target=0), rng=ScriptedRandom([0.01, 0.0, 0.5, 0.5])
     )
     army = result.skeletal_army_raised[0]
 
@@ -87,7 +87,7 @@ def test_a_defeated_skeletal_army_returns_one_rank_lower_and_keeps_its_race():
     entry.death_turn = 3
 
     result = execute_cast(
-        state, 1, 1, CastRequest(spell=Spell.SKELETAL_ARMY, target=0), rng=ScriptedRandom([0.01, 0.5, 0.5])
+        state, 1, 1, CastRequest(spell=Spell.SKELETAL_ARMY, target=0), rng=ScriptedRandom([0.01, 0.0, 0.5, 0.5])
     )
     assert result.skeletal_army_raised[0].quality is Quality.AVERAGE  # "sarà average e non veteran"
     assert result.skeletal_army_raised[0].race is Race.ORCISH
@@ -241,7 +241,7 @@ def test_buried_skeletons_can_be_raised_again_by_the_next_spell():
     state.leaders[8].skills.raw_values[Ability.NECROMANCY.value * 2] = 1
 
     result = execute_cast(
-        state, 1, 8, CastRequest(spell=Spell.SKELETAL_ARMY, target=0), rng=ScriptedRandom([0.01, 0.5, 0.5])
+        state, 1, 8, CastRequest(spell=Spell.SKELETAL_ARMY, target=0), rng=ScriptedRandom([0.01, 0.0, 0.5, 0.5])
     )
 
     assert [(a.army_type, a.quality, a.race) for a in result.skeletal_army_raised] == [
@@ -379,3 +379,40 @@ def test_a_leader_with_enhanced_skeletal_units_can_pick_up_skeletons_whatever_hi
     result = _pick_up(state, 9, 101)
 
     assert result.succeeded == [101] and 101 in state.armies
+
+
+def test_a_raised_army_keeps_the_number_of_the_dead_army_and_the_pivot_decides_who_rises_first():
+    # AK.EXE 0xFC06: the dead army's own record comes back to life ("the 250th Bowmen" -> "the 250th Skeletal Bowmen"), and the
+    # scan of the army table starts at a random slot, taking the dead armies of the province in order of number from there.
+    def graves() -> GameState:
+        state = _necromancer_state()
+        for army_id in (50, 150, 250):
+            state.record_battle_death(PLACE, ArmyType.LEGION, Quality.AVERAGE, kingdom_id=2, army_id=army_id)
+            state.battle_graveyard[PLACE][-1].death_turn = 3
+        return state
+
+    state = graves()  # level 2, pivot at slot 0: the two lowest numbers
+    result = execute_cast(
+        state, 1, 1, CastRequest(spell=Spell.SKELETAL_ARMY, target=0), rng=ScriptedRandom([0.01, 0.0, 0.5, 0.5])
+    )
+    assert [a.army_id for a in result.skeletal_army_raised] == [50, 150]
+
+    state = graves()  # pivot at slot 200 (0.6 * 350 = 210): 250 first, then the scan wraps round to 50
+    result = execute_cast(
+        state, 1, 1, CastRequest(spell=Spell.SKELETAL_ARMY, target=0), rng=ScriptedRandom([0.01, 0.6, 0.5, 0.5])
+    )
+    assert [a.army_id for a in result.skeletal_army_raised] == [250, 50]
+    assert [e.army_id for e in state.battle_graveyard[PLACE]] == [150]  # the one left in the grave
+
+
+def test_a_dead_army_whose_number_is_in_use_again_is_raised_under_a_new_number():
+    state = _necromancer_state()
+    state.add_army(ArmyState(50, 2, ArmyType.BOWMEN, Quality.AVERAGE, HexCoord(9, 9)))
+    state.record_battle_death(PLACE, ArmyType.LEGION, Quality.AVERAGE, kingdom_id=2, army_id=50)
+    state.battle_graveyard[PLACE][0].death_turn = 3
+
+    result = execute_cast(
+        state, 1, 1, CastRequest(spell=Spell.SKELETAL_ARMY, target=0), rng=ScriptedRandom([0.01, 0.0, 0.5, 0.5])
+    )
+
+    assert [a.army_id for a in result.skeletal_army_raised] == [51]
