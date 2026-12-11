@@ -38899,3 +38899,13 @@ supply of any of these doesn't have to be re-derived from scratch:
   Terremoto rifiutato sul mare aperto non è muto ("I failed in my ineffectual attempt to cast an Earthquake spell."), nuovo test.
   Resta come deciso: bersaglio qualsiasi provincia di terra (decisione dell'utente del 2026-11-25, il regolamento dice "nemica") e
   "cast a Earthquake spell" con l'articolo fisso dell'originale.
+
+- **Part Sea: secondo controllo (2026-12-11)**. Riletto contro regolamento [4.21.2], `SAY.PAS` (`_SPart` = `Sps(Part_Sea,S_Comm)`),
+  `ILLMOVE.X2` (voci 14 e 15, "fleets couldn't enter/leave the parted sea", già usate) e i report veri (`SE3__T5.K1`). **Confermato**
+  tutto il resto del controllo del 2026-12-10 (chi può entrare e uscire, Balene a forza zero, acque che si richiudono a fine turno,
+  annullamento con Flood, notizie a lanciatore/vicini/proprietario, frase del lancio fallito "…covered with psycho-kinetic slime").
+  **Una lacuna**: `SAY.PAS _BAWFlop` ("The defending whales dove through the seawalls of the parted waters and flopped into their
+  lines.", `S_Batt`) non era mai usata. Il report vero `SE3__T5.K1` la mostra in una battaglia contro le Balene nel mare diviso,
+  **dopo** "The defending forces were commanded by …" e **prima** di "The armies were drawn up into lines of battle…": ora è lì.
+  **Dedotta**: la condizione (Balene tra i difensori e battaglia non in mare, cioè nel mare diviso); nell'originale compilato non
+  la posso leggere. Test in `tests/test_part_sea_spell.py` (compresa la prova che Balene nel loro mare aperto non la dicono).
