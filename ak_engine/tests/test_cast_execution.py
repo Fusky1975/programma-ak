@@ -1802,6 +1802,22 @@ def test_tornado_destroys_units_that_roll_under_the_per_level_chance():
     assert [a.army_id for a in result.tornado_destroyed] == [1]
 
 
+def test_tornado_effect_stops_growing_at_level_4():
+    # SAL.X2: "The effects of the "Tornadoes"... spells are also capped at level 4": a level-9 mage destroys at 40%, not 90%.
+    state = build_state()
+    state.add_province(ProvinceState(LOCATION, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=2))
+    state.leaders[CASTER_ID].skills = _skills_with(Ability.ELEMENTAL, 9)
+    state.add_army(ArmyState(1, 2, ArmyType.BOWMEN, Quality.AVERAGE, LOCATION))
+    state.add_army(ArmyState(2, 2, ArmyType.LEGION, Quality.AVERAGE, LOCATION))
+    request = CastRequest(spell=Spell.TORNADO, target=_target(LOCATION))
+    rng = ScriptedRandom([0.01, 0.39, 0.45, 0.5, 0.5])  # cast roll; army 1 under 40%; army 2 over 40% (under the old 90%)
+
+    result = execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=rng)
+
+    assert [a.army_id for a in result.tornado_destroyed] == [1]
+    assert 2 in state.armies
+
+
 def test_tornado_destroys_nothing_when_caster_has_no_recorded_level():
     state = build_state()
     state.add_province(ProvinceState(LOCATION, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=2))
@@ -3325,13 +3341,14 @@ def test_gate_angel_failed_roll_does_not_touch_any_state():
 # ---------------------------------------------------------------------------
 
 
-def test_action_spell_chance_caps_at_95_percent_even_at_high_skill_level():
-    # Level 10: 15% + 15%*10 = 165% uncapped -- now clamped to 95%.
+def test_action_spell_chance_stops_growing_at_level_4():
+    # SAL.X2: "At levels 5 and up, the usual 15% per level increase in the cast chance is discontinued": level 10 casts
+    # at the level-4 chance, 15% + 15%*4 = 75% (the 95% ceiling is only reached through the Pagan/Places bonuses).
     state = build_state()
     state.leaders[CASTER_ID].skills = _skills_with(Ability.NECROMANCY, 10)
     state.add_leader(LeaderState(78, 2, "Enemy Hero", LOCATION))
     request = CastRequest(spell=Spell.KILL_ENEMY, target=78)
-    rng = ScriptedRandom([0.94, 0.90, 0.5, 0.5])  # [0] under the 95% cap, [1] coma band, [2:] Add_Experience gain draws
+    rng = ScriptedRandom([0.74, 0.90, 0.5, 0.5])  # [0] under the 75%, [1] coma band, [2:] Add_Experience gain draws
 
     result = execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=rng)
 
@@ -3348,7 +3365,7 @@ def test_action_spell_can_fail_above_the_95_percent_cap_at_high_skill_level():
     state.leaders[CASTER_ID].skills = _skills_with(Ability.PSYCHIC, 10)
     state.add_leader(LeaderState(78, 2, "Enemy Hero", LOCATION))
     request = CastRequest(spell=Spell.CHARM, target=78)
-    rng = ScriptedRandom([0.96])  # over the 95% cap
+    rng = ScriptedRandom([0.80])  # over the level-4 chance of 75%, which is all a level-10 caster has
 
     result = execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=rng)
 

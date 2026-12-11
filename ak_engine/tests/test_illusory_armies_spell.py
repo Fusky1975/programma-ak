@@ -74,10 +74,12 @@ def test_repeated_casts_are_not_cumulative_and_a_weaker_one_does_not_undo_a_stro
     _cast(state, 20, level=2)
     _cast(state, 20, level=2)
     assert state.leaders[20].phantasmal_armies_level == 2
-    _cast(state, 20, level=5)
-    assert state.leaders[20].phantasmal_armies_level == 5
+    _cast(state, 20, level=4)
+    assert state.leaders[20].phantasmal_armies_level == 4
     _cast(state, 20, level=1)
-    assert state.leaders[20].phantasmal_armies_level == 5
+    assert state.leaders[20].phantasmal_armies_level == 4
+    _cast(state, 20, level=7)  # SAL.X2: the effect of Phantasmal Armies stops at level 4
+    assert state.leaders[20].phantasmal_armies_level == 4
 
 
 def test_the_phantoms_last_for_the_rest_of_the_turn_only():

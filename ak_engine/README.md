@@ -38922,3 +38922,17 @@ supply of any of these doesn't have to be re-derived from scratch:
   queste. **Dedotto**: quale rifiuto va a quale voce (lo leggo dalle parole, non dal codice compilato); le altre voci di `ILLEG.X2`
   per i lanci (34/37/39/40 sui personaggi, 41 sulle località) restano da collegare spell per spell. Non usata: la voce 26 di `SANOTE.X2`
   ("using advanced March Through Floods ability,_"), un'apertura senza frase di destinazione nota.
+
+- **Tornado: secondo controllo (2026-12-11)**. Riletto contro regolamento [4.2.4], `SAY.PAS` (`_STorn`, `_ATDestr`, `_ATTorn`),
+  `SPNOTE.X2`, `DD2.X2` (Giant Fan) e `SAL.X2`. **Confermato** tutto il resto del controllo del 2026-12-10 (10% per livello su ogni armata
+  della provincia, anche proprie e alleate; Giant Fan 50% di perdere un livello di qualità; frasi per lanciatore, vicini e proprietari).
+  **Una lacuna, più larga di Tornado**: `SAL.X2` (il testo letto da chi arriva al livello 5 in una scuola di magia) dice "At levels 5
+  and up, the usual 15% per level increase in the cast chance is discontinued" e che gli effetti di Tornado (Elementale), Plague e
+  Skeletal Armies (Necromanzia), Phantasmal Armies (Illusione) "are also capped at level 4". Il progetto lo applicava già a Fireball, Ice
+  Suspension e agli altri incantesimi di combattimento personale (`PERSONAL_COMBAT_SPELL_LEVEL_CAP`), ma non a quelli d'Azione: un
+  Elementalista di livello 9 distruggeva il 90% delle armate (invece del 40%) e ogni mago di livello 6+ lanciava al 95% (invece del
+  75% del livello 4). Ora `ACTION_SPELL_LEVEL_CAP = 4`: il termine per livello del tiro di lancio e il livello su cui scalano Tornado,
+  Plague, Skeletal Army e Phantasmal Armies si fermano a 4; il tetto universale del 95% resta (raggiungibile solo con i bonus Pagano/Luoghi).
+  **Dedotto**: che "discontinued" significhi "resta al valore del livello 4" (la formula compilata dei combattimenti personali fa
+  così: `L_c = min(livello, 4)`); le caselle per turno (3 Azione) erano già al limite. Non toccati: Bless e Tidal Wave (non nominati
+  nel testo, scalano ancora col livello pieno).
