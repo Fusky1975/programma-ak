@@ -38858,3 +38858,15 @@ supply of any of these doesn't have to be re-derived from scratch:
   straniero, ma la voce è nella tabella delle note dei lanci segreti, `_SANote`, che per Scar Terrain scatta a ogni lancio riuscito).
   **Da decidere**: "entering or leaving it" — una mossa da una provincia nebbiosa a un'altra nebbiosa paga 1 punto in più, non 2
   (il codice legge "una delle due province è nebbiosa"); resta così, con un test che lo registra.
+
+- **Gate Angel: controllo generale (2026-12-11)**. Incantesimo segreto di Magia Bianca contro `_execute_gate_angel`,
+  `gate_angel_due_alignment`, `finalize_gate_angel_visit` e `SANOTE.X2` (`tests/test_gate_angel_spell.py`). **Verificato**: lo lancia con
+  successo solo il Regno dell'allineamento "di turno" (uno dei 5 da Good a Evil, a rotazione, nessuno ripetuto nel ciclo, che ricomincia
+  col turno 4 mod 5 come in AKGEN); Regni Divine e Undead non ricevono mai visite (decisione dell'utente sul testo VALHALLA, che prevale
+  sulla frase "Divine come Good, Undead come Evil" della descrizione dell'abilità); se più Regni lanciano, ne vince uno solo (regola
+  AKGEN 50% per ogni lancio successivo) e il visitatore #199 arriva a fine turno accanto al Re vincitore. **Due correzioni al report**:
+  (1) la riga del lancio ("X cast a Gate Angel spell and opened a gate to Valhalla", inventata e approvata il 2026-12-02 quando non se
+  ne conosceva il testo) è sostituita dal testo originale `SANOTE.X2` voce 32 (`S_PCom`, privata): "X cast a Gate Angel spell,
+  praying for a visitor from Valhalla."; (2) il Regno il cui incantesimo è stato **annullato** da un altro Gate Angel dello stesso turno
+  non leggeva nulla (nessun eroe, nessuna spiegazione): ora la riga finisce con "But no hero came: another Gate Angel spell cast this turn
+  nullified it." (frase del progetto: nell'originale non ne sopravvive una).
