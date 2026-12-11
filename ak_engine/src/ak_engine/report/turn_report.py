@@ -5955,9 +5955,10 @@ def render_secret_spell_cast(
         note = render_illusory_fog_foreign_entry_note(province_name, rng or random.Random(0))
         return f"{caster_name} cast an Illusory Fog spell and {note}"
     if spell is Spell.GATE_ANGEL:
-        # Project-original (no Pascal text survives; user-approved 2026-12-02): the cast itself used to leave no line, the
-        # caster only learning of it from the visit, if he won it.
-        return f"{caster_name} cast a Gate Angel spell and opened a gate to Valhalla."
+        # `SANOTE.X2` entry 32 (`sa_lev[32]` = `S_PCom`, private to the caster): "< cast a Gate Angel spell, praying for a
+        # visitor from Valhalla." -- the real text, found after the project-original line the user approved on 2026-12-02
+        # ("... and opened a gate to Valhalla") had been written; it replaces it.
+        return f"{caster_name} cast a Gate Angel spell, praying for a visitor from Valhalla."
     if spell is Spell.MYSTIC_WINDS and target_name is not None:
         # `SANOTE.X2` (entry 44 of the secret-spell notes): "< called upon magical Mystic Winds to transport [ {and ]
         # armies }into the skies/Rwild_blue_yonder." -- `[` the affected leader, `]` his/her possessive, the braces the
@@ -11626,6 +11627,19 @@ def describe_turn_results(
             if spell is Spell.GATE_ANGEL:
                 line = render_secret_spell_cast(spell, caster_name)
                 if line is not None:
+                    # "If more than one player casts the Gate Angel spell, one of the spells will be nullified": the cast
+                    # itself succeeded, but another Kingdom's gate was the one the hero of the turn came through. No
+                    # original text survives for the loser, so this sentence is project-original.
+                    caster = state.leaders.get(entry.leader_id) or state.dead_leaders.get(entry.leader_id)
+                    winner = state.last_gate_angel_kingdom
+                    if (
+                        entry.result.applied
+                        and caster is not None
+                        and winner is not None
+                        and caster.kingdom_id is not None
+                        and winner != caster.kingdom_id
+                    ):
+                        line += " But no hero came: another Gate Angel spell cast this turn nullified it."
                     lines.append(line)
                 continue
             if spell in (Spell.SCAR_TERRAIN, Spell.ILLUS_FOG, Spell.MYSTIC_WINDS):

@@ -8693,7 +8693,9 @@ def test_a_gate_angel_cast_leaves_a_line_in_the_casters_report_whether_it_works_
         entry = PhaseDispatchResult(leader_id=1, segment_index=0, phase_label="P0", action=ActionCode.CAST, result=result, error=None)
         return describe_turn_results([entry], state, ScriptedRandom([0.1] * 60, [0] * 20), board_width=18)
 
-    assert told(CastExecutionResult(request=request, applied=True)) == ["Aldric cast a Gate Angel spell and opened a gate to Valhalla."]
+    assert told(CastExecutionResult(request=request, applied=True)) == [
+        "Aldric cast a Gate Angel spell, praying for a visitor from Valhalla."  # SANOTE.X2 entry 32
+    ]
     failed = told(CastExecutionResult(request=request, applied=False, reason="not this alignment's turn for a Valhalla visit"))
     assert len(failed) == 1 and "Gate Angel" in failed[0]
 
