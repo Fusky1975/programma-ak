@@ -38994,3 +38994,19 @@ supply of any of these doesn't have to be re-derived from scratch:
   Enemy/Charm." (36), "… because he commanded armies." (Charm su un comandante). **Dedotto**: quale rifiuto interno corrisponde a
   quale frase (lo leggo dalle parole e dal punto del codice che le emette); la frase "perished Undead" (85) non ha un punto di emissione
   trovabile e non è usata. Test in `tests/test_resurrection_spell.py`.
+
+- **Resurrection: allineamento del Re Divino e Non-Morto morto (2026-12-11)**. Letta la routine compilata (`AK.EXE` 0xF5D6-0xF72x): ordine
+  esatto delle tre regole sull'allineamento di un eroe resuscitato. (1) Se il lanciatore è un **Re** con allineamento Divino, l'eroe
+  (non Re) diventa **Buono**: vale anche per un Non-Morto o un Malvagio, e anche quando il Re Divino lo lancia su un proprio eroe vivo
+  (allora il lanciatore deve avere allineamento Divino ed essere il Re del Regno dell'eroe); un eroe del Regno Divino che non è il Re non
+  cambia nulla. (2) Con `ENHANCED_RESURRECTION` l'eroe prende l'allineamento del **Re** del lanciatore (non del lanciatore stesso).
+  (3) Se dopo queste due regole l'eroe è ancora **Non-Morto**, prende l'allineamento del **lanciatore stesso**, copiato dal suo byte
+  personale: **non** quello del suo Regno (il progetto usava il Regno). Un Non-Morto resuscitato da un Non-Morto resta Non-Morto; da un
+  Malvagio in un Regno Buono diventa Malvagio. Corretto (`_execute_resurrection`): (3) ora usa l'allineamento del lanciatore (quello del
+  Regno solo se il lanciatore non ne ha uno registrato; Divino → Buono), e `ENHANCED_RESURRECTION` si applica prima, come nell'originale
+  (un Non-Morto resuscitato con quell'abilità prende l'allineamento del Re, perché non è più Non-Morto per la regola 3). **Re Non-Morto**:
+  non cambia, torna con l'Erede e il suo allineamento originale. **Frase "perished Undead"** (`ILLEG.X2`): nessun punto del codice la
+  emette; le frasi vicine del Pascal sulla fine di un Non-Morto ("finished off by White Magic: holy water… a stake", `_LStake`,
+  `_LPenta`, `_LRise`) sono tutte dentro un commento `(* … *)` del sorgente, cioè una regola tolta dal gioco: ritengo (dedotto) che anche
+  quel rifiuto sia un residuo e che oggi un Non-Morto morto si possa sempre resuscitare, come dice il regolamento. Nuovi test in
+  `tests/test_resurrection_spell.py`.
