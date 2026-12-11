@@ -39024,3 +39024,9 @@ supply of any of these doesn't have to be re-derived from scratch:
   Kill Enemy un Non-Morto conta come morto). Dedotto: a chi va detto `_LPsych` (S_Adv = ai Regni coinvolti nel personaggio). **Non
   toccato**: il Charm di un personaggio su sé stesso, che il progetto rifiuta e il codice originale non controlla. Test in
   `tests/test_resurrection_spell.py`.
+
+- **Charm su sé stesso (2026-12-11, decisione dell'utente)**. Il codice originale non controlla il caso; l'utente ha deciso che l'incantesimo
+  fallisce con un messaggio del tipo "mi spiace ma non posso incantare me stesso". Il rifiuto c'era già nel motore (`a character cannot
+  charm himself`) ma era raccontato come un lancio fallito qualunque. Ora il lanciatore legge "I could not cast Charm: sorry, but I
+  cannot charm myself." (e, nel rapporto di un altro, "X could not cast Charm because he cannot charm himself."). Test in
+  `tests/test_resurrection_spell.py`.
