@@ -5949,7 +5949,11 @@ def render_secret_spell_cast(
             sentence += f" {province_name} could no longer support life."
         return sentence
     if spell is Spell.ILLUS_FOG and province_name is not None:
-        return f"{caster_name} cast an Illusory Fog spell and a dense fog blanketed {province_name}."
+        # The caster's own line is project-original, in the same shape as Scar Terrain's; what happened is `SANOTE.X2`
+        # entry 56 ("@ was magically/Rmysteriously shrouded_in/Rclouded_by a {vast/Rdisorienting }phantasmal/Rillusory
+        # fog/Rmist which slowed_down/Rdelayed and confused/Rdisoriented all/Rany air/Rflying units/Rarmies.").
+        note = render_illusory_fog_foreign_entry_note(province_name, rng or random.Random(0))
+        return f"{caster_name} cast an Illusory Fog spell and {note}"
     if spell is Spell.GATE_ANGEL:
         # Project-original (no Pascal text survives; user-approved 2026-12-02): the cast itself used to leave no line, the
         # caster only learning of it from the visit, if he won it.
@@ -20976,6 +20980,13 @@ def record_spell_world_events(
                     province_name, result.bless_graveyard_cleared, rng, army_ids=result.bless_graveyard_cleared_ids
                 ),
             )
+        elif request.spell is Spell.ILLUS_FOG:
+            # `_SANote` of the Illusory Fog ability is `S_Comm` (`sa_lev[56]`, `MOVE.md` 21.3): commonly known, so the
+            # neighbours read it in the general intelligence report and the owner of the fogged province is told too (the
+            # same note a foreign general reads on walking into the fog). Told at the cast by analogy with Scar Terrain.
+            fog_line = prefix + render_illusory_fog_foreign_entry_note(province_name, rng)
+            state.record_world_event(coord, [fog_line], phase=entry.phase_label)
+            _tell_province_owner(state, entry, province, fog_line)
         elif request.spell is Spell.SCAR_TERRAIN:
             lines = [prefix + render_scar_terrain_cast_notice(province_name, rng)]
             if result.scar_terrain_collapsed:

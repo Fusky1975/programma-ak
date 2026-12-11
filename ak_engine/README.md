@@ -38844,3 +38844,17 @@ supply of any of these doesn't have to be re-derived from scratch:
   (**inferito** dalla gravità, come per Bless). **Deciso per analogia con Oratory**: un'armata che passa sotto il comando del leader
   *dopo* il lancio (Pick Up o Leave a suo favore) è portata anch'essa a 5 punti (`carry_army_on_mystic_winds`); prima era già "unità aerea"
   (il segno sta sul leader) ma con il suo movimento normale. Se non lo vuoi, basta togliere le due chiamate in `plan_dispatch.py`.
+
+- **Illusory Fog: controllo generale (2026-12-11)**. Incantesimo segreto dell'abilità avanzata "Illusory Fog" (nessun testo nel
+  regolamento: vale la descrizione dell'abilità) contro `_execute_illus_fog`, `strength.py`, `move_execution.py`, `turn_processor.py`
+  e `SANOTE.X2`/`MOVE.md` (`tests/test_illusory_fog_spell.py` più i test già esistenti). **Verificato**: si lancia sulla provincia dove
+  sta chi lancia o su una adiacente (non oltre); tutte le unità aeree (Dragon Wings, Eagle Wings e quelle di un leader sotto Mystic
+  Winds) hanno la forza dimezzata in ogni battaglia della provincia, per entrambi i lati; pagano 1 punto movimento in più entrando o
+  uscendo (dedotto dopo la mossa); finisce a fine turno; la nota "foreign entry" (un generale straniero che entra) c'era già.
+  **Messaggio corretto/aggiunto**: la frase del lancio era inventata ("a dense fog blanketed X") e nessuno era avvisato del lancio;
+  la nota originale è `SANOTE.X2` voce 56 (`sa_lev[56]` = `S_Comm`, "@ was magically shrouded in a vast phantasmal fog which slowed down
+  and confused all air units"): ora è nella riga del lancio, nel rapporto generale dei Regni vicini e al proprietario della provincia
+  coperta dalla nebbia (**inferito** per analogia con Scar Terrain: `MOVE.md` documenta la nota solo all'ingresso di un generale
+  straniero, ma la voce è nella tabella delle note dei lanci segreti, `_SANote`, che per Scar Terrain scatta a ogni lancio riuscito).
+  **Da decidere**: "entering or leaving it" — una mossa da una provincia nebbiosa a un'altra nebbiosa paga 1 punto in più, non 2
+  (il codice legge "una delle due province è nebbiosa"); resta così, con un test che lo registra.
