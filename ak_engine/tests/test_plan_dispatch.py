@@ -3344,7 +3344,7 @@ def test_a_given_up_skeletal_army_returns_to_the_graveyard_and_a_new_spell_can_r
 
     state.leaders[LEADER_ID].skills = _skills_with(Ability.NECROMANCY, 1)
     request = CastRequest(spell=Spell.SKELETAL_ARMY, target=0)
-    result = execute_cast(state, kingdom_id=1, leader_id=LEADER_ID, request=request, rng=ScriptedRandom([0.01, 0.5, 0.5]))
+    result = execute_cast(state, kingdom_id=1, leader_id=LEADER_ID, request=request, rng=ScriptedRandom([0.01, 0.0, 0.5, 0.5]))
 
     assert result.applied is True
     assert [(a.army_type, a.quality, a.is_skeletal) for a in result.skeletal_army_raised] == [

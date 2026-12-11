@@ -2860,7 +2860,7 @@ def test_skeletal_army_raises_a_unit_from_the_casters_own_province_graveyard():
     state.battle_graveyard[LOCATION] = [GraveyardEntry(ArmyType.LEGION, Quality.VETERAN, kingdom_id=2)]
     state.leaders[CASTER_ID].skills = _skills_with(Ability.NECROMANCY, 1)  # level 1 -> raise up to 1
     request = CastRequest(spell=Spell.SKELETAL_ARMY, target=0)
-    rng = ScriptedRandom([0.01, 0.5, 0.5])  # [0] cast success -- raising itself is deterministic, [1:] Add_Experience gain draws
+    rng = ScriptedRandom([0.01, 0.0, 0.5, 0.5])  # [0] cast success -- raising itself is deterministic, [1:] Add_Experience gain draws
 
     result = execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=rng)
 
@@ -2904,7 +2904,7 @@ def test_skeletal_army_caps_the_raised_count_at_the_casters_necromancy_level():
     ]
     state.leaders[CASTER_ID].skills = _skills_with(Ability.NECROMANCY, 2)  # level 2 -> raise at most 2 of the 3
     request = CastRequest(spell=Spell.SKELETAL_ARMY, target=0)
-    rng = ScriptedRandom([0.01, 0.5, 0.5])  # [0] cast success, [1:] Add_Experience gain draws
+    rng = ScriptedRandom([0.01, 0.0, 0.5, 0.5])  # [0] cast success, [1:] Add_Experience gain draws
 
     result = execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=rng)
 
@@ -2917,7 +2917,7 @@ def test_skeletal_army_raises_nothing_when_caster_has_no_recorded_level():
     state = build_state()
     state.battle_graveyard[LOCATION] = [GraveyardEntry(ArmyType.LEGION, Quality.AVERAGE, kingdom_id=2)]
     request = CastRequest(spell=Spell.SKELETAL_ARMY, target=0)
-    rng = ScriptedRandom([])  # no skills recorded -> cast succeeds free, no roll consumed
+    rng = ScriptedRandom([0.0])  # no skills recorded -> cast succeeds free, no roll consumed # the pivot of the original's scan of the army table
 
     result = execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=rng)
 
@@ -2948,7 +2948,7 @@ def test_undead_king_titleholder_raises_one_extra_skeletal_army():
     ]
     state.leaders[CASTER_ID].skills = _skills_with(Ability.NECROMANCY, 2)  # unboosted cap 2, titled cap 3
     request = CastRequest(spell=Spell.SKELETAL_ARMY, target=0)
-    rng = ScriptedRandom([0.01, 0.5, 0.5])  # [0] cast success, [1:] Add_Experience gain draws
+    rng = ScriptedRandom([0.01, 0.0, 0.5, 0.5])  # [0] cast success, [1:] Add_Experience gain draws
 
     result = execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=rng)
 
@@ -2969,7 +2969,7 @@ def test_non_titleholder_stays_at_the_ordinary_skeletal_army_cap():
     ]
     state.leaders[CASTER_ID].skills = _skills_with(Ability.NECROMANCY, 2)
     request = CastRequest(spell=Spell.SKELETAL_ARMY, target=0)
-    rng = ScriptedRandom([0.01, 0.5, 0.5])
+    rng = ScriptedRandom([0.01, 0.0, 0.5, 0.5])
 
     result = execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=rng)
 
@@ -4196,7 +4196,7 @@ def test_execute_cast_credits_necromancy_school_title_merit():
     state.battle_graveyard[LOCATION] = [GraveyardEntry(ArmyType.LEGION, Quality.VETERAN, kingdom_id=2)]
     state.leaders[CASTER_ID].skills = _skills_with(Ability.NECROMANCY, 1)
     request = CastRequest(spell=Spell.SKELETAL_ARMY, target=0)
-    rng = ScriptedRandom([0.01, 0.5, 0.5])
+    rng = ScriptedRandom([0.01, 0.0, 0.5, 0.5])
 
     result = execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=rng)
 
@@ -4625,7 +4625,7 @@ def test_skeletal_army_cannot_raise_units_that_died_this_very_turn():
     state.leaders[CASTER_ID].skills = _skills_with(Ability.NECROMANCY, 3)
     request = CastRequest(spell=Spell.SKELETAL_ARMY, target=0)
 
-    result = execute_cast(state, 1, CASTER_ID, request, rng=ScriptedRandom([0.01, 0.5, 0.5]))
+    result = execute_cast(state, 1, CASTER_ID, request, rng=ScriptedRandom([0.01, 0.0, 0.5, 0.5]))
 
     assert result.applied is True
     assert result.skeletal_army_raised == []
@@ -4633,7 +4633,7 @@ def test_skeletal_army_cannot_raise_units_that_died_this_very_turn():
 
     state.turn_number = 6
     state.leaders[CASTER_ID].skills = _skills_with(Ability.NECROMANCY, 3)
-    result = execute_cast(state, 1, CASTER_ID, request, rng=ScriptedRandom([0.01, 0.5, 0.5]))
+    result = execute_cast(state, 1, CASTER_ID, request, rng=ScriptedRandom([0.01, 0.0, 0.5, 0.5]))
     assert len(result.skeletal_army_raised) == 1
 
 
@@ -4643,7 +4643,7 @@ def test_a_raised_skeletal_army_has_the_full_movement_allowance_of_its_type():
     state.leaders[CASTER_ID].skills = _skills_with(Ability.NECROMANCY, 1)
     request = CastRequest(spell=Spell.SKELETAL_ARMY, target=0)
 
-    result = execute_cast(state, 1, CASTER_ID, request, rng=ScriptedRandom([0.01, 0.5, 0.5]))
+    result = execute_cast(state, 1, CASTER_ID, request, rng=ScriptedRandom([0.01, 0.0, 0.5, 0.5]))
 
     assert result.skeletal_army_raised[0].movement_points == ARMY_TABLE[ArmyType.LEGION].speed > 0
 
