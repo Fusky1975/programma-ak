@@ -185,3 +185,20 @@ def test_a_failed_earthquake_is_not_told_as_a_success():
     result = _cast(state, Spell.EARTHQUAKE, rng=ScriptedRandom([0.99, 0.5, 0.5]))
     assert result.applied is False
     assert province_tax_yield(state.provinces[LOCATION]) == 5
+
+
+def test_an_earthquake_refused_on_the_open_sea_is_still_told_to_the_caster():
+    # A refusal ("target province is not land") must not be a mute action: the letter says the cast failed.
+    state = _world()
+    state.provinces[TARGET].terrain = Terrain.SEA
+    phase = _cast_phase("P0", Spell.EARTHQUAKE, encode_hex_number(TARGET, BOARD_WIDTH))
+    plan = ActionPlan(leader_id=10, segments=[PlanSegment(0, 0, (), {"P0": phase})])
+    results = run_turn(
+        [TurnLeader(Leader(leader_id=10, name="Mage", plan=plan), 1)], state, board_width=BOARD_WIDTH, rng=random.Random(1)
+    )
+    record_spell_world_events(state, results, random.Random(1), board_width=BOARD_WIDTH)
+    letter = " ".join(" ".join(compose_letter_report(
+        results, state, 1, random.Random(1), ability_names=ABILITY_NAME, board_width=BOARD_WIDTH, pascal_layout=True)).split())
+
+    assert "I failed in my ineffectual attempt to cast an Earthquake spell." in letter
+    assert state.provinces[TARGET].tax_modifier_percent == 0
