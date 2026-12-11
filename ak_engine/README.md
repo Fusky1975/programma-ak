@@ -38936,3 +38936,17 @@ supply of any of these doesn't have to be re-derived from scratch:
   **Dedotto**: che "discontinued" significhi "resta al valore del livello 4" (la formula compilata dei combattimenti personali fa
   così: `L_c = min(livello, 4)`); le caselle per turno (3 Azione) erano già al limite. Non toccati: Bless e Tidal Wave (non nominati
   nel testo, scalano ancora col livello pieno).
+
+- **Plague: secondo controllo (2026-12-11)**. Riletto contro regolamento [4.25.3], `SAY.PAS` (`_SPlague`, `_PPlague`, `_APDestr`, `_APSick`),
+  `SPNOTE.X2`, `DD2.X2` (Penicillina), `TITLE.X2` (Re Buono, −15%), `RUMORS.PAS End_Effects` e i report veri (`SE3__T10.K1`). **Confermato**
+  quanto verificato il 2026-12-10 e il limite di livello 4 della PR precedente (10% + 10% per livello, immunità, Penicillina, Re Buono,
+  diffusione al 15% per fase, effetto non cumulativo). **Due lacune nel report**: (1) quando la peste **si diffondeva** a una provincia
+  vicina, le armate distrutte o indebolite sparivano senza una parola (il risultato di `apply_plague_exposure` era scartato): ora il
+  Regno di ogni armata colpita riceve "…was hit by a plague. The plague struck the Nth X in P and destroyed them." / "…reduced them by one
+  quality level." (`_APDestr`/`_APSick`, `S_AA`, come per un lancio); (2) il **proprietario della provincia colpita** (lancio altrui o
+  diffusione) non leggeva nulla se non aveva armate colpite, perché il rapporto informativo non descrive le province proprie: ora riceve
+  "X was hit by a plague." (`_SPlague`, `S_Comm`). Nuovo test `tests/test_plague_reports.py`. **Dedotto**: che anche la diffusione dica
+  le frasi di `_APDestr`/`_APSick` ai proprietari (nei report d'esempio ce n'è una sola diffusione senza armate). **Non risolto**:
+  `_PPlague` ("plague ravaged the province of @.", `S_Comm`, codice 9000) non ha una condizione d'uso leggibile; e `RUMORS.PAS` ha un
+  contatore `Plague_Val` per provincia (0..12, azzerato a 12 a fine turno) la cui regola esatta non si può leggere dai sorgenti: il progetto
+  continua a chiudere la peste a fine turno, come mostrano i report veri (T10→T11).
