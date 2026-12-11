@@ -38890,3 +38890,12 @@ supply of any of these doesn't have to be re-derived from scratch:
   "By Mage's advanced Elemental powers, Mare Primo was hit by a humongous Tidal Wave." (al lanciatore "By my advanced…"; ai vicini e
   al proprietario "In spring, by Mage's enhanced…"). **Dedotto, non letto in un report vero**: l'attacco della voce a `_SWave` (nei
   report d'esempio non c'è nessuna onda di marea).
+
+- **Earthquake: secondo controllo (2026-12-11)**. Riletto contro `SAY.PAS` (`_SQuake` = `Sps(Earthquake,S_Comm)`), `SPNOTE.X2` ("@ was
+  devastated by an earthquake!"), `SPDESC.X2` (descrizione del bersaglio), `RUMORS.PAS End_Effects` (il flag `Quake_Eff` si azzera a
+  fine turno insieme a Bless e Flood) e le voci della Pietra del Tremore (bacchetta a livello 2, già coperta dai test del 2026-12-11
+  sui lanci con bacchetta). **Nessun difetto nuovo**: portata, rendita a zero non cumulativa, ordine con Bless e Scar Terrain,
+  Reinforced Concrete, notizie a lanciatore/vicini/proprietario sono come nel controllo del 2026-12-10. **Verificato in più**: un
+  Terremoto rifiutato sul mare aperto non è muto ("I failed in my ineffectual attempt to cast an Earthquake spell."), nuovo test.
+  Resta come deciso: bersaglio qualsiasi provincia di terra (decisione dell'utente del 2026-11-25, il regolamento dice "nemica") e
+  "cast a Earthquake spell" con l'articolo fisso dell'originale.
