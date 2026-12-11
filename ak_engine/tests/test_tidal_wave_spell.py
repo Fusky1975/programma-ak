@@ -4,6 +4,7 @@ that the report finally tells it (SAY.PAS _SWave, _AEDestr, _NoEDest, _TWPass)."
 from __future__ import annotations
 
 import random
+import re
 
 import pytest
 from test_cast_execution import CASTER_ID, LOCATION, _skills_with, _target, build_state
@@ -129,7 +130,7 @@ def test_the_caster_is_told_the_deluge_and_every_army_the_wave_destroyed():
     text = _told(state, result, sea1)
 
     assert text.startswith("Mage cast a Earthquake spell.")
-    assert "Mare Primo was " in text and "Tidal Wave." in text
+    assert re.search(r"By Mage's (advanced|enhanced) Elemental powers, Mare Primo was (hit by|deluged with) a (humongous|crushing) Tidal Wave\.", text)
     assert "The Tidal Wave struck 10th Fleet in Mare Primo and destroyed them." in text
     assert "The Tidal Wave struck 11th Fleet in Mare Secondo and destroyed them." in text
 
@@ -153,4 +154,60 @@ def test_each_owner_of_a_destroyed_army_and_the_neighbours_hear_of_it():
 
     assert state.tornado_victim_notices_by_kingdom[2] == ["In spring, the Tidal Wave struck 10th Fleet in Mare Primo and destroyed them."]
     assert 1 not in state.tornado_victim_notices_by_kingdom  # the caster's own account already says it
-    assert any("Tidal Wave" in line for event in state.world_events for line in event.lines)
+    assert any(
+        re.search(r"^In spring, by \S+'s (advanced|enhanced) Elemental powers, Mare Primo was (hit by|deluged with) a ", line)
+        for event in state.world_events
+        for line in event.lines
+    )
+
+
+def test_in_the_letters_the_caster_the_neighbours_and_the_victim_read_the_wave_with_its_opening():
+    from test_earthquake_spell import HOME
+    from test_turn_processor import BOARD_WIDTH, _cast_phase
+    from ak_engine.models.alignment import Alignment
+    from ak_engine.models.game_state import GameState, KingdomState, LeaderState
+    from ak_engine.models.kingdom import SkillTable
+    from ak_engine.models.leader import Leader
+    from ak_engine.models.plan import ActionPlan, PlanSegment
+    from ak_engine.orchestrator import ABILITY_NAME
+    from ak_engine.report.turn_report import compose_letter_report
+    from ak_engine.turn.hex_numbering import encode_hex_number
+    from ak_engine.turn.turn_processor import TurnLeader, run_turn
+
+    sea = neighbors(HOME, _BOUNDS)[0]
+    for seed in range(1, 100):
+        state = GameState()
+        state.add_kingdom(KingdomState(1, "Seaworth", Race.HUMAN, Alignment.GOOD, HOME, treasury=100))
+        state.add_kingdom(KingdomState(2, "Landia", Race.HUMAN, Alignment.NEUTRAL, HexCoord(2, 2), treasury=100))
+        state.add_province(ProvinceState(HOME, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=1))
+        state.add_province(ProvinceState(HexCoord(2, 2), Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=2))
+        state.add_province(ProvinceState(sea, Terrain.SEA, Race.NO_RACE, name="Mare Primo"))
+        state.add_army(ArmyState(10, 2, ArmyType.FLEET, Quality.AVERAGE, sea))
+        raw = [0] * 30
+        raw[Ability.ELEMENTAL.value * 2] = 9
+        mage = LeaderState(10, 1, "Mage", HOME, skills=SkillTable(raw_values=raw))
+        mage.advanced_abilities.add(AdvancedAbility.ENHANCED_EARTHQUAKE)
+        state.add_leader(mage)
+        state.add_leader(LeaderState(20, 2, "Admiral", HexCoord(2, 2)))
+        phase = _cast_phase("P0", Spell.EARTHQUAKE, encode_hex_number(sea, BOARD_WIDTH))
+        plan = ActionPlan(leader_id=10, segments=[PlanSegment(0, 0, (), {"P0": phase})])
+        results = run_turn(
+            [
+                TurnLeader(Leader(leader_id=10, name="Mage", plan=plan), 1),
+                TurnLeader(Leader(leader_id=20, name="Admiral", plan=ActionPlan(leader_id=20, segments=[])), 2),
+            ],
+            state, board_width=BOARD_WIDTH, rng=random.Random(seed),
+        )
+        if not any(getattr(r.result, "tidal_wave_cast", False) for r in results) or 10 in state.armies:
+            continue
+        record_spell_world_events(state, results, random.Random(1), board_width=BOARD_WIDTH)
+        letters = {
+            kid: " ".join(" ".join(compose_letter_report(
+                results, state, kid, random.Random(1), ability_names=ABILITY_NAME, board_width=BOARD_WIDTH,
+                pascal_layout=True)).split())
+            for kid in (1, 2)
+        }
+        assert re.search(r"By my (advanced|enhanced) Elemental powers, Mare Primo was (hit by|deluged with) a ", letters[1])
+        assert any("Tidal Wave struck 10th Fleet in Mare Primo" in n for n in state.tornado_victim_notices_by_kingdom[2])
+        return
+    pytest.fail("the Tidal Wave never succeeded")

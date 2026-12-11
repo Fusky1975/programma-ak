@@ -38881,3 +38881,12 @@ supply of any of these doesn't have to be re-derived from scratch:
   una provincia propria leggeva solo la riga del lancio e non cosa era diventata la provincia: ora legge anche le righe del crollo.
   La riga del lancio è ora solo quella originale ("… was scarred and mangled."): la frase aggiuntiva "could no longer support life",
   inventata dal progetto, è tolta perché il destino della provincia lo raccontano già le righe originali del crollo.
+
+- **Tidal Wave: secondo controllo (2026-12-11)**. Riletto il lavoro del 2026-12-10 contro `SANOTE.X2` e `SAY.PAS`
+  (`tests/test_tidal_wave_spell.py`). **Confermato** tutto il resto (probabilità, direzione, arresto a terra, Balene e Tritoni,
+  proprietario del mare e Regni che perdono armate informati). **Una lacuna**: la voce 42 di `SANOTE.X2` (`Tidal_Wave`, livello
+  `S_Comm` come `_SWave`), " by <'s advanced/Renhanced Elemental powers,", non era mai usata. È un'apertura di frase che finisce con
+  una virgola, quindi non può che introdurre `_SWave`, l'unico punto in cui l'onda è raccontata: ora la riga dell'onda dice
+  "By Mage's advanced Elemental powers, Mare Primo was hit by a humongous Tidal Wave." (al lanciatore "By my advanced…"; ai vicini e
+  al proprietario "In spring, by Mage's enhanced…"). **Dedotto, non letto in un report vero**: l'attacco della voce a `_SWave` (nei
+  report d'esempio non c'è nessuna onda di marea).

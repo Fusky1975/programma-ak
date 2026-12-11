@@ -5658,8 +5658,20 @@ def _capitalized(text: str) -> str:
     return text[:1].upper() + text[1:]
 
 
-def render_tidal_wave_hit(province_name: str, rng: random.Random) -> str:
-    return _capitalized(render(TIDAL_WAVE_HIT_TEMPLATE, {"@": province_name}, rng=rng, is_sea=True))
+# `SANOTE.X2` entry 42 (`Tidal_Wave`, `sa_lev[42]` = `S_Comm` like `_SWave` itself): " by <'s advanced/Renhanced Elemental
+# powers," -- a sentence opener that ends in a comma, so it can only lead into `_SWave` (the one place the wave is told).
+TIDAL_WAVE_POWERS_TEMPLATE = "by <'s advanced/Renhanced Elemental powers,"
+
+
+def render_tidal_wave_hit(
+    province_name: str, rng: random.Random, *, caster_name: str | None = None, sentence_start: bool = True
+) -> str:
+    hit = render(TIDAL_WAVE_HIT_TEMPLATE, {"@": province_name}, rng=rng, is_sea=True)
+    if caster_name is None:
+        return _capitalized(hit)
+    powers = render(TIDAL_WAVE_POWERS_TEMPLATE, {"<": caster_name}, rng=rng)
+    text = f"{powers} {hit}"
+    return _capitalized(text) if sentence_start else text
 
 
 def _tidal_wave_army_name(army: ArmyState) -> str:
@@ -5682,7 +5694,7 @@ def describe_tidal_wave(
 
     lines = [
         render(CAST_SPELL_OPENING_COMPLETE_TEMPLATE, {"<": caster_name, "~": SPELL_NAME[Spell.EARTHQUAKE]}, rng=rng),
-        render_tidal_wave_hit(target_name, rng),
+        render_tidal_wave_hit(target_name, rng, caster_name=caster_name),
     ]
     anything_destroyed = False
     for step in result.tidal_wave_steps:
@@ -20961,10 +20973,15 @@ def record_spell_world_events(
         elif request.spell is Spell.EARTHQUAKE and result.tidal_wave_cast:
             # The Tidal Wave: everyone near hears of the deluge (`_SWave`), and each Kingdom that lost armies to it is
             # told which (`_AEDestr`), the caster's own Kingdom excepted (their private account already says it).
-            hit_line = prefix + render_tidal_wave_hit(province_name, rng)
+            caster_leader = state.leaders.get(entry.leader_id)
+            hit_line = prefix + render_tidal_wave_hit(
+                province_name,
+                rng,
+                caster_name=_leader_name(state, entry.leader_id),
+                sentence_start=not prefix,
+            )
             state.record_world_event(coord, [hit_line], phase=entry.phase_label)
             _tell_province_owner(state, entry, province, hit_line)
-            caster_leader = state.leaders.get(entry.leader_id)
             caster_kingdom_id = caster_leader.kingdom_id if caster_leader is not None else None
             for step in result.tidal_wave_steps:
                 step_name = _province_label(state, step.coord)
