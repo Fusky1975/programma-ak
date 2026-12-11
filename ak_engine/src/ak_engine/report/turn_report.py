@@ -11168,6 +11168,10 @@ def _illegal_character_cast_line(result: CastExecutionResult, state: GameState, 
         return None
     subject = _king_pronouns(state, target_id)[0]
     was = "were" if subject == "they" else "was"
+    if spell is Spell.KILL_ENEMY and reason == "a character cannot kill himself":
+        # ILLEG "< could not summon the courage to carry out > instructions." (the original's refusal of a Kill Enemy on oneself)
+        own = "my" if caster_name == "I" else _possessive_for(state, target_id)
+        return f"{caster_name} could not summon the courage to carry out {own} instructions."
     if spell is Spell.CHARM and reason == "a character cannot charm himself":
         # User ruling 2026-12-11 (the original does not check it): the spell fails with a message like "Sorry, but I cannot charm
         # myself."

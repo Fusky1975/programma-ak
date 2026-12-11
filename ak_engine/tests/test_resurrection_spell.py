@@ -166,3 +166,23 @@ def test_a_character_who_tries_to_charm_himself_is_told_he_cannot():
     assert re.search(r"Caster could not cast Charm because (he|she|they) cannot charm (himself|herself|themselves)\.", letter)
     result = CastExecutionResult(CastRequest(Spell.CHARM, CASTER_ID), applied=False, reason="a character cannot charm himself")
     assert _illegal_character_cast_line(result, state, "I") == "I could not cast Charm: sorry, but I cannot charm myself."
+
+
+def test_a_kill_enemy_on_oneself_is_refused_with_the_originals_words():
+    # AK.EXE 0xFE75: ILLEG "could not summon the courage to carry out his instructions."
+    from ak_engine.turn.cast_execution import execute_cast
+
+    state = _state()
+    state.leaders[CASTER_ID].skills = _skills_with(Ability.NECROMANCY, 9)
+    result = execute_cast(state, 1, CASTER_ID, CastRequest(Spell.KILL_ENEMY, CASTER_ID))
+    assert result.applied is False and result.reason == "a character cannot kill himself"
+    assert CASTER_ID in state.leaders  # nothing happened to him
+    line = _illegal_character_cast_line(result, state, "I")
+    assert line == "I could not summon the courage to carry out my instructions."
+    assert "could not summon the courage to carry out" in (_letter(_state_with_necro(), Spell.KILL_ENEMY, CASTER_ID))
+
+
+def _state_with_necro():
+    state = _state()
+    state.leaders[CASTER_ID].skills = _skills_with(Ability.NECROMANCY, 9)
+    return state

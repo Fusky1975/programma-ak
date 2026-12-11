@@ -65,8 +65,8 @@ def resolve_plague_spread(state: GameState, rng: random.Random, bounds: MapBound
     **Read from the original's compiled code (``AK.OVR`` 0xCEB0, 2026-12-11)**: a province spreads *once* -- after its one
     round of attempts on the neighbours it is spent (``Plague_Val`` 12) and never tries again that turn (``plague_spent``) --
     and it hands its own level on: a province reached by the spread is hit with the chance of the original cast, 10% + 10% per
-    level (``plague_level``), not the bare 10%. The neighbour's race changes the 15% (zero or half for some races, from a race
-    table loaded at runtime), which is not modelled.
+    level (``plague_level``), not the bare 10%. The neighbour's *owner Kingdom* changes the 15% (zero or half through two fields of its record, loaded at runtime), which is not
+    modelled.
     """
 
     source_coords = [
