@@ -902,6 +902,12 @@ PLAGUE_DESTROY_CHANCE_PER_LEVEL = 0.10
 
 # [4.24.2]: "un 10% di probabilita' per livello del mago di essere distrutte" (Tornado).
 TORNADO_DESTROY_CHANCE_PER_LEVEL = 0.10
+# SAL.X2 (the text a character reads on reaching skill level 5 in a magic school): "At levels 5 and up, the usual 15% per level
+# increase in the cast chance is discontinued ... The effects of the "Tornadoes", "Fireball" and "Ice Suspension" spells [Necromancy:
+# "Skeletal Armies", "Plague" and "Hand of Death"; Illusion: "Mirror Image" and "Phantasmal Armies"] are also capped at level 4".
+# The Personal-Combat spells already work that way (``turn/encounter.py PERSONAL_COMBAT_SPELL_LEVEL_CAP``); the Action spells here
+# now do too: both the per-level term of the cast chance and the level an effect scales with stop at 4.
+ACTION_SPELL_LEVEL_CAP = 4
 
 # [4.25.2] Kill Enemy cast as an Action spell: chance that a success kills instead of causing a coma
 # (user ruling 2026-11-25).
@@ -1632,7 +1638,7 @@ def _roll_cast_success(
     if not _consume_action_cast_slot(state, caster.leader_id, ability, level):
         return False, "no action-cast slots remaining this turn for this ability"
 
-    chance = ACTION_SPELL_BASE_CHANCE + ACTION_SPELL_CHANCE_PER_LEVEL * level
+    chance = ACTION_SPELL_BASE_CHANCE + ACTION_SPELL_CHANCE_PER_LEVEL * min(level, ACTION_SPELL_LEVEL_CAP)
     if ability is not Ability.WHITE and _caster_kingdom_is_pagan(state, caster):
         chance += PAGAN_MAGE_ORDER_BONUS
     if ability is Ability.WHITE and _caster_kingdom_holds_pagan_king_title(state, caster):
@@ -1646,6 +1652,14 @@ def _roll_cast_success(
     if roll < chance:
         return True, None
     return False, "spell failed"
+
+
+def _effect_level(
+    state: GameState, caster: LeaderState, ability: Ability, wand_skill_level: int | None = None
+) -> int:
+    """The level a spell's *effect* scales with: the caster's level, but never above ``ACTION_SPELL_LEVEL_CAP`` (SAL.X2)."""
+
+    return min(_caster_level(state, caster, ability, wand_skill_level), ACTION_SPELL_LEVEL_CAP)
 
 
 def _caster_level(
@@ -2667,7 +2681,7 @@ def _execute_tornado(
     if early is not None:
         return early
 
-    chance = TORNADO_DESTROY_CHANCE_PER_LEVEL * _caster_level(state, caster, Ability.ELEMENTAL, wand_skill_level)
+    chance = TORNADO_DESTROY_CHANCE_PER_LEVEL * _effect_level(state, caster, Ability.ELEMENTAL, wand_skill_level)
     defended = False
     destroyed: list[ArmyState] = []
     quality_downgraded: list[ArmyState] = []
@@ -3019,7 +3033,7 @@ def _execute_illus_armies(
     # "L'uso ripetuto di questo incantesimo non è cumulativo": a second cast never stacks on the
     # first, and a weaker caster never undoes a stronger caster's phantoms -- the best level stands.
     target.phantasmal_armies_level = max(
-        target.phantasmal_armies_level, _caster_level(state, caster, Ability.ILLUSION, wand_skill_level)
+        target.phantasmal_armies_level, _effect_level(state, caster, Ability.ILLUSION, wand_skill_level)
     )
     return CastExecutionResult(request, applied=True)
 
@@ -3450,7 +3464,7 @@ def _execute_plague(
         return CastExecutionResult(request, applied=True)
 
     province.plague_active = True
-    chance = PLAGUE_BASE_DESTROY_CHANCE + PLAGUE_DESTROY_CHANCE_PER_LEVEL * _caster_level(
+    chance = PLAGUE_BASE_DESTROY_CHANCE + PLAGUE_DESTROY_CHANCE_PER_LEVEL * _effect_level(
         state, caster, Ability.NECROMANCY, wand_skill_level
     )
     destroyed, quality_downgraded = apply_plague_exposure(state, coord, chance, rng)
@@ -3695,7 +3709,7 @@ def _execute_skeletal_army(
     if not succeeded:
         return CastExecutionResult(request, applied=False, reason=reason)
 
-    necromancy_level = _caster_level(state, caster, Ability.NECROMANCY, wand_skill_level)
+    necromancy_level = _effect_level(state, caster, Ability.NECROMANCY, wand_skill_level)
     undead_king_holder = resolve_office_holder(state, Office.UNDEAD_KING)
     if undead_king_holder is not None and undead_king_holder.leader_id == leader_id:
         necromancy_level += 1
