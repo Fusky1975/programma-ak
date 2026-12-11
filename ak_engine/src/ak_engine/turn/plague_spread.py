@@ -77,6 +77,8 @@ def resolve_plague_spread(state: GameState, rng: random.Random, bounds: MapBound
                 continue
             if rng.random() < PLAGUE_SPREAD_CHANCE:
                 neighbor.plague_active = True
-                apply_plague_exposure(state, neighbor_coord, PLAGUE_BASE_DESTROY_CHANCE, rng)
+                state.plague_spread_effects[neighbor_coord] = apply_plague_exposure(
+                    state, neighbor_coord, PLAGUE_BASE_DESTROY_CHANCE, rng
+                )
                 newly_infected.append(neighbor_coord)
     return newly_infected

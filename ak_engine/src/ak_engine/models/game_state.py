@@ -2310,6 +2310,9 @@ class GameState:
     # world_events()`'s own Phase 947 addendum, the same "before any
     # `compose_letter_report()` call" contract as every sibling dict here.
     plague_victim_notices_by_kingdom: dict[int, list[str]] = field(default_factory=dict)
+    # What the Plague spread to a neighbouring province did this turn (armies destroyed, armies that lost a quality level),
+    # by province: ``turn/plague_spread.py`` writes it, ``report/turn_report.py record_plague_spread_world_events()`` tells it.
+    plague_spread_effects: dict[HexCoord, tuple[list[ArmyState], list[ArmyState]]] = field(default_factory=dict)
     # What a spell did to a Kingdom's own province, told to that Kingdom ("Ironvale was devastated by an earthquake!",
     # "... was magically flooded.", "... were magically parted."): the GENERAL INTELLIGENCE REPORT never shows a Kingdom
     # news about a province it already owns, so without this the owner of a province struck by somebody else's
@@ -2931,6 +2934,7 @@ class GameState:
         self.mercenary_quality_notices_by_kingdom.clear()
         self.tornado_victim_notices_by_kingdom.clear()
         self.plague_victim_notices_by_kingdom.clear()
+        self.plague_spread_effects.clear()
         self.own_province_spell_notices_by_kingdom.clear()
         self.skeletal_orphans.clear()
         self.skeletal_grave_events.clear()

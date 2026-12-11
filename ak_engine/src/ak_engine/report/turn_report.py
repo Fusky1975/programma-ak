@@ -20916,6 +20916,7 @@ def record_spell_world_events(
         if request.spell is Spell.PLAGUE:
             hit_line = render_plague_world_event(province_name, rng)
             state.record_world_event(coord, [prefix + hit_line], phase=entry.phase_label)
+            victims_told: set[int] = set()
             if result.plague_destroyed or result.plague_quality_downgraded:
                 # Phase 947: _APDestr's own real S_AA victim-kingdom
                 # notice -- see `GameState.plague_victim_notices_by_
@@ -20942,7 +20943,8 @@ def record_spell_world_events(
                     if army.kingdom_id is None or army.kingdom_id == caster_kingdom_id:
                         continue
                     downgraded_by_kingdom.setdefault(army.kingdom_id, []).append(army)
-                for victim_kingdom_id in {*destroyed_by_kingdom, *downgraded_by_kingdom}:
+                victims_told = {*destroyed_by_kingdom, *downgraded_by_kingdom}
+                for victim_kingdom_id in victims_told:
                     victim_lines = []
                     for army in destroyed_by_kingdom.get(victim_kingdom_id, []):
                         name = f"{make_army_ordinal(army.army_id)} {ARMY_TYPE_NAME[army.army_type]}"
@@ -20952,6 +20954,9 @@ def record_spell_world_events(
                         victim_lines.append(render_quality_downgrade_notice(Spell.PLAGUE, name, province_name, rng))
                     notice = prefix + hit_line + "".join(victim_lines)
                     state.plague_victim_notices_by_kingdom.setdefault(victim_kingdom_id, []).append(notice)
+            # The owner of the province (``_SPlague``, S_Comm) is told too, unless the notice above already tells them.
+            if province.owner_kingdom_id not in victims_told:
+                _tell_province_owner(state, entry, province, prefix + hit_line)
         elif request.spell is Spell.ILLUS_TERRAIN and isinstance(request.terrain, Terrain):
             # The terrain the caster chose comes from the request, not from ``province.illusory_terrain``: the illusion's
             # 15% end-of-turn dissolve has already run by the time the reports are written, and an illusion that melted
@@ -21163,7 +21168,29 @@ def record_plague_spread_world_events(state: GameState, results: list[PhaseDispa
             continue
         coord = entry.result
         province_name = _province_label(state, coord)
-        state.record_world_event(coord, [render_plague_world_event(province_name, rng)])
+        hit_line = render_plague_world_event(province_name, rng)
+        state.record_world_event(coord, [hit_line])
+        # The armies the spread destroyed or weakened were silent until now: each owning Kingdom is told, as for a cast
+        # (``_APDestr``/``_APSick``, S_AA), and so is the owner of the province itself (``_SPlague``, S_Comm).
+        destroyed, downgraded = state.plague_spread_effects.get(coord, ([], []))
+        lines_by_kingdom: dict[int, list[str]] = {}
+        for army in destroyed:
+            if army.kingdom_id is not None:
+                name = f"{make_army_ordinal(army.army_id)} {ARMY_TYPE_NAME[army.army_type]}"
+                lines_by_kingdom.setdefault(army.kingdom_id, []).append(
+                    render(PLAGUE_DESTROYED_TEMPLATE, {"=": name, "@": province_name}, rng=rng)
+                )
+        for army in downgraded:
+            if army.kingdom_id is not None:
+                name = f"{make_army_ordinal(army.army_id)} {ARMY_TYPE_NAME[army.army_type]}"
+                lines_by_kingdom.setdefault(army.kingdom_id, []).append(
+                    render_quality_downgrade_notice(Spell.PLAGUE, name, province_name, rng)
+                )
+        for kingdom_id, victim_lines in lines_by_kingdom.items():
+            state.plague_victim_notices_by_kingdom.setdefault(kingdom_id, []).append(hit_line + "".join(victim_lines))
+        province = state.provinces.get(coord)
+        if province is not None and province.owner_kingdom_id is not None and province.owner_kingdom_id not in lines_by_kingdom:
+            state.own_province_spell_notices_by_kingdom.setdefault(province.owner_kingdom_id, []).append(hit_line)
 
 
 # HostAK/TP/SAY.PAS `_LFly` (Phase 257) -- a single, real, hardcoded
