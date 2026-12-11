@@ -4730,3 +4730,40 @@ def test_the_roll_of_a_chance_that_is_not_a_whole_percentage_shows_a_decimal():
 
     assert CastRoll(chance=0.525, roll=0.527).describe() == "prob. 52.5% rolled 52.7"
     assert CastRoll(chance=0.95, roll=0.999).describe() == "prob. 95% rolled 99"
+
+
+def test_clairvoyance_a_second_cast_cancels_the_previous_one_so_the_kingdom_no_longer_watches_the_first_target():
+    # "Se ne lancia un secondo, quello precedente viene annullato."
+    state = build_state()
+    state.add_leader(LeaderState(78, 2, "Enemy Hero", ELSEWHERE))
+    state.add_leader(LeaderState(79, 2, "Another Enemy Hero", ELSEWHERE))
+
+    execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=CastRequest(spell=Spell.CLAIRVOYANCE, target=78))
+    execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=CastRequest(spell=Spell.CLAIRVOYANCE, target=79))
+
+    assert state.leaders[78].clairvoyance_watchers == set()
+    assert state.leaders[79].clairvoyance_watchers == {1}
+
+
+def test_clairvoyance_keeps_watching_a_target_another_character_of_the_kingdom_still_watches():
+    state = build_state()
+    state.add_leader(LeaderState(20, 1, "Second Caster", LOCATION))
+    state.add_leader(LeaderState(78, 2, "Enemy Hero", ELSEWHERE))
+    state.add_leader(LeaderState(79, 2, "Another Enemy Hero", ELSEWHERE))
+    cast = lambda who, target: execute_cast(  # noqa: E731
+        state, kingdom_id=1, leader_id=who, request=CastRequest(spell=Spell.CLAIRVOYANCE, target=target)
+    )
+
+    cast(CASTER_ID, 78)
+    cast(20, 78)
+    cast(CASTER_ID, 79)  # the first caster moves on; the second still watches 78
+
+    assert state.leaders[78].clairvoyance_watchers == {1}
+
+
+def test_clairvoyance_recasting_on_the_same_target_keeps_the_watch():
+    state = build_state()
+    state.add_leader(LeaderState(78, 2, "Enemy Hero", ELSEWHERE))
+    for _ in range(2):
+        execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=CastRequest(spell=Spell.CLAIRVOYANCE, target=78))
+    assert state.leaders[78].clairvoyance_watchers == {1}

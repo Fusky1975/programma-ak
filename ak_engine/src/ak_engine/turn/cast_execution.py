@@ -3807,6 +3807,18 @@ def _execute_clairvoyance(
     if not succeeded:
         return CastExecutionResult(request, applied=False, reason=reason)
 
+    # "Ciascun personaggio può lanciare un solo incantesimo di Chiaroveggenza per turno. Se ne lancia un secondo, quello
+    # precedente viene annullato": the Kingdom stops watching the previous target, unless another of its characters
+    # still has a Clairvoyance on him.
+    previous_id = caster.clairvoyance_cast_target
+    if previous_id is not None and previous_id != target.leader_id:
+        previous = state.leaders.get(previous_id)
+        still_watched = any(
+            other.leader_id != caster.leader_id and other.kingdom_id == kingdom_id and other.clairvoyance_cast_target == previous_id
+            for other in state.leaders.values()
+        )
+        if previous is not None and not still_watched:
+            previous.clairvoyance_watchers.discard(kingdom_id)
     target.clairvoyance_watchers.add(kingdom_id)
     caster.clairvoyance_cast_target = target.leader_id
 

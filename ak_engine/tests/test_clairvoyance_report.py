@@ -371,3 +371,42 @@ def test_without_fog_a_battle_the_target_fought_is_told_in_full():
 
     assert "Nothing befell Target" not in section  # the battle fills the report
     assert "fog of dry ice" not in section
+
+
+def test_a_clairvoyance_cast_with_a_wand_opens_the_section_like_a_spell():
+    from ak_engine.turn.use_mi_execution import UseMIExecutionResult
+
+    state = _world()
+    cast = CastExecutionResult(CastRequest(Spell.CLAIRVOYANCE, target=2), applied=True)
+    results = [PhaseDispatchResult(1, 0, "P0", ActionCode.USE_MI, UseMIExecutionResult(applied=True, cast_result=cast), None)]
+    _act(state, results, "P1", ActionCode.PRACTICE, Ability.SAGE.value)
+
+    section = _section(state, results)
+
+    assert "through the Clairvoyance of Caster" in section and "Sage" in section
+
+
+def test_a_failed_clairvoyance_opens_no_section():
+    state = _world()
+    failed = CastExecutionResult(CastRequest(Spell.CLAIRVOYANCE, target=2), applied=False, reason="cast failed")
+    results = [PhaseDispatchResult(1, 0, "P0", ActionCode.CAST, failed, None)]
+    _act(state, results, "P1", ActionCode.PRACTICE, Ability.SAGE.value)
+
+    assert _section(state, results) == ""
+
+
+def test_two_characters_of_a_kingdom_can_each_watch_a_different_target():
+    state = _world()
+    state.add_leader(LeaderState(4, 1, "Second Caster", HOME, skills=_skills()))
+    state.add_leader(LeaderState(5, 2, "Other Target", HOME, skills=_skills()))
+    results = [_cast("P0", caster=1, target=2), _cast("P0", caster=4, target=5)]
+    results[1] = PhaseDispatchResult(4, 0, "P0", ActionCode.CAST, results[1].result, None)
+    for who, label in ((2, "P1"), (5, "P2")):
+        phase = PlanPhase(label=label, action=ActionCode.PRACTICE, obj=Ability.SAGE.value, extra=[])
+        result = dispatch_phase(phase, state, 2, who, board_width=BW, rng=random.Random(3))
+        results.append(PhaseDispatchResult(who, 0, label, ActionCode.PRACTICE, result, None))
+
+    section = _section(state, results)
+
+    assert "Clairvoyance of Caster" in section and "Clairvoyance of Second Caster" in section
+    assert "all that befalls Target" in section and "all that befalls Other Target" in section
