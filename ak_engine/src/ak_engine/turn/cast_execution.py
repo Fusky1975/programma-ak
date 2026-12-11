@@ -3141,12 +3141,19 @@ def _execute_mystic_winds(
 
     target.mystic_winds_active = True
     for army in state.armies_commanded_by(request.target):
-        # A second cast while the spell lasts is a no-op: it must not hand
-        # back the movement already spent under the first.
-        if army.mystic_winds_prior_movement is None:
-            army.mystic_winds_prior_movement = army.movement_points
-            army.movement_points = MYSTIC_WINDS_MOVEMENT_POINTS
+        carry_army_on_mystic_winds(army)
     return CastExecutionResult(request, applied=True)
+
+
+def carry_army_on_mystic_winds(army: ArmyState) -> None:
+    """Sets the army's movement at 5 while the spell lasts ("Each unit led by the affected leader"). A second cast, or an
+    army already carried, is a no-op: it must not hand back the movement already spent under the first. Also used for an
+    army that comes under the command of a leader already under the spell after the cast (user ruling 2026-12-11, as for
+    Oratory: the spell is cast on the commander)."""
+
+    if army.mystic_winds_prior_movement is None:
+        army.mystic_winds_prior_movement = army.movement_points
+        army.movement_points = MYSTIC_WINDS_MOVEMENT_POINTS
 
 
 def end_mystic_winds_movement(armies: list[ArmyState]) -> None:

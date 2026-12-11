@@ -410,7 +410,12 @@ from ak_engine.turn.army_list_decode import ArmyListRequest, decode_army_list_ph
 from ak_engine.turn.aspy_defend_decode import decode_aspy_phase, decode_defend_phase
 from ak_engine.turn.aspy_execution import SpyReport, execute_aspy
 from ak_engine.turn.cast_decode import decode_cast_phase
-from ak_engine.turn.cast_execution import CastExecutionResult, execute_cast, hearten_army_with_oratory
+from ak_engine.turn.cast_execution import (
+    CastExecutionResult,
+    carry_army_on_mystic_winds,
+    execute_cast,
+    hearten_army_with_oratory,
+)
 from ak_engine.turn.challenge_execution import ChallengeExecutionResult, execute_challenge
 from ak_engine.turn.challenge_pursue_decode import decode_challenge_phase, decode_pursue_phase
 from ak_engine.turn.discovery_effects import effective_skill_level
@@ -1455,6 +1460,8 @@ def _dispatch_leave(
         army.commanded_by = request.target_leader_id
         if target_leader is not None and target_leader.oratory_boosted_this_turn:
             hearten_army_with_oratory(state, army, rng or random.Random())  # joins a commander who already spoke
+        if target_leader is not None and target_leader.mystic_winds_active:
+            carry_army_on_mystic_winds(army)  # joins a commander already under the Mystic Winds
         if target_leader is not None:
             if target_leader.kingdom_id != army.kingdom_id:
                 # "An army left to a general of another Realm becomes
@@ -1593,6 +1600,8 @@ def _dispatch_pick_up(
         army.commanded_by = leader_id
         if acting_leader.oratory_boosted_this_turn:
             hearten_army_with_oratory(state, army, rng or random.Random())  # joins a commander who already spoke
+        if acting_leader.mystic_winds_active:
+            carry_army_on_mystic_winds(army)  # joins a commander already under the Mystic Winds
         result.succeeded.append(army_id)
 
     return result
