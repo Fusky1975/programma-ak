@@ -11105,6 +11105,38 @@ def _illegal_order_lines(entry: PhaseDispatchResult, state: GameState, who: str)
     return []
 
 
+# ILLEG.X2 records 34, 35 and 38 (``S_Priv``): the original's own words for a province spell the caster was not allowed to cast,
+# told instead of the "bungled it" of SFAIL.X (which is for a cast that was legal and whose roll failed). Which refusal each one
+# stands for is read from the words: "needed to be in or next to the target province" (range), "it is a non-flooded land hex"
+# (Part Sea on dry land), "` terrain is illegal for the ~ spell" (Flood on mountains or sea, Earthquake on the open sea).
+_ILLEGAL_CAST_REASON_RANGE = "province not found or not in range"
+_ILLEGAL_CAST_REASON_NOT_SEA = "target province is not Sea"
+_ILLEGAL_CAST_TERRAIN_REASONS = frozenset(
+    {"target province is not a non-mountain land province", "target province is not land"}
+)
+
+
+def _illegal_province_cast_line(
+    result: CastExecutionResult, state: GameState, caster_name: str, board_width: int | None
+) -> str | None:
+    reason = result.reason
+    spell = result.request.spell
+    if board_width is None or spell not in SPELL_NAME:
+        return None
+    if reason not in (_ILLEGAL_CAST_REASON_RANGE, _ILLEGAL_CAST_REASON_NOT_SEA, *_ILLEGAL_CAST_TERRAIN_REASONS):
+        return None
+    coord = decode_hex_number(result.request.target, board_width)
+    province = state.provinces.get(coord)
+    if province is None:
+        return None
+    opening = f"{caster_name} could not cast {SPELL_NAME[spell]} on {_province_label(state, coord)} because "
+    if reason == _ILLEGAL_CAST_REASON_RANGE:
+        return f"{opening}{caster_name} needed to be in or next to the target province."
+    if reason == _ILLEGAL_CAST_REASON_NOT_SEA:
+        return f"{opening}it is a non-flooded land hex."
+    return f"{opening}{TERRAIN_NAME[province.terrain_for_report()]} terrain is illegal for the {SPELL_NAME[spell]} spell."
+
+
 def _crystal_ball_lines(result: CastExecutionResult, caster_name: str, state: GameState) -> list[str]:
     """The High Chancellor's Crystal Ball: "it will also list all offices and titles held by the kingdom of the spied-upon
     character" (``ABLITÀ.txt``/NEWTIT.X2). The cast result always carried the list (``clairvoyance_target_offices``) but no report
@@ -11469,7 +11501,9 @@ def describe_turn_results(
                 # 2026-11-27: a Cast that did not take effect is told whatever its spell and target (a failed roll, a
                 # target not there, a Personal-Combat spell cast as an Action...): it used to vanish in the per-spell
                 # branches below, each of which needs a name, a province or a board width it cannot always resolve.
-                line = describe_cast(entry.result, caster_name=caster_name, rng=rng)
+                line = _illegal_province_cast_line(entry.result, state, caster_name, board_width) or describe_cast(
+                    entry.result, caster_name=caster_name, rng=rng
+                )
                 if line is not None:
                     lines.append(line)
                 continue

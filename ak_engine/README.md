@@ -38909,3 +38909,16 @@ supply of any of these doesn't have to be re-derived from scratch:
   **dopo** "The defending forces were commanded by …" e **prima** di "The armies were drawn up into lines of battle…": ora è lì.
   **Dedotta**: la condizione (Balene tra i difensori e battaglia non in mare, cioè nel mare diviso); nell'originale compilato non
   la posso leggere. Test in `tests/test_part_sea_spell.py` (compresa la prova che Balene nel loro mare aperto non la dicono).
+
+- **Flood: secondo controllo (2026-12-11)**. Riletto contro regolamento [4.24.1], `SAY.PAS` (`_SFlood`, `_ASlow`), `SPNOTE.X2`,
+  `ILLMOVE`/`SAY.PAS` (movimento bloccato), `DD2.X2` (Flood Dams) e `ILLEG.X2`. **Confermato** tutto il resto del controllo del
+  2026-12-10 (provincia di terra non montuosa, propria o adiacente; unità di terra bloccate; mare e aria indenni; fine a fine turno;
+  annullamento con Part Sea; Flood Dams con la frase `_ASlow`). **Una lacuna, che riguarda anche Part Sea ed Earthquake**: un lancio
+  *illegale* (bersaglio fuori portata, Part Sea su terra asciutta, Flood su una montagna o sul mare, Earthquake sul mare aperto) veniva
+  raccontato con la frase di un lancio *fallito* ("I failed in my ineffectual attempt to cast a Flood spell."), cioè `SFAIL.X`. Ma
+  l'originale ha le sue frasi per i rifiuti (`ILLEG.X2`, `S_Priv`, solo il lanciatore): "I could not cast Flood on Ironvale because I
+  needed to be in or next to the target province." (voce 34), "… because it is a non-flooded land hex." (35, Part Sea su terra non
+  allagata), "… because Mountains terrain is illegal for the Flood spell." (38, il segnaposto "`" è il nome del terreno). Ora sono
+  queste. **Dedotto**: quale rifiuto va a quale voce (lo leggo dalle parole, non dal codice compilato); le altre voci di `ILLEG.X2`
+  per i lanci (34/37/39/40 sui personaggi, 41 sulle località) restano da collegare spell per spell. Non usata: la voce 26 di `SANOTE.X2`
+  ("using advanced March Through Floods ability,_"), un'apertura senza frase di destinazione nota.

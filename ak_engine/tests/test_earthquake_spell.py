@@ -188,7 +188,7 @@ def test_a_failed_earthquake_is_not_told_as_a_success():
 
 
 def test_an_earthquake_refused_on_the_open_sea_is_still_told_to_the_caster():
-    # A refusal ("target province is not land") must not be a mute action: the letter says the cast failed.
+    # A refusal ("target province is not land") must not be a mute action: ILLEG.X2's "terrain is illegal" sentence.
     state = _world()
     state.provinces[TARGET].terrain = Terrain.SEA
     phase = _cast_phase("P0", Spell.EARTHQUAKE, encode_hex_number(TARGET, BOARD_WIDTH))
@@ -200,5 +200,5 @@ def test_an_earthquake_refused_on_the_open_sea_is_still_told_to_the_caster():
     letter = " ".join(" ".join(compose_letter_report(
         results, state, 1, random.Random(1), ability_names=ABILITY_NAME, board_width=BOARD_WIDTH, pascal_layout=True)).split())
 
-    assert "I failed in my ineffectual attempt to cast an Earthquake spell." in letter
+    assert "I could not cast Earthquake on" in letter and "Sea terrain is illegal for the Earthquake spell." in letter
     assert state.provinces[TARGET].tax_modifier_percent == 0

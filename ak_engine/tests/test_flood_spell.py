@@ -4,6 +4,7 @@ of the turn, and what the report says for each outcome."""
 from __future__ import annotations
 
 import random
+import re
 
 import pytest
 from test_cast_execution import CASTER_ID, LOCATION, _skills_with, _target, build_state
@@ -200,7 +201,7 @@ def test_part_sea_cast_after_a_flood_gives_the_land_back_and_the_army_walks_in()
 
 
 def test_a_bungled_or_illegal_flood_is_told_apart_in_the_report():
-    # illegal target (a mountain): "ineffectual attempt"; the dice failing: "bungled" -- two different lines
+    # illegal target (a mountain): ILLEG.X2's refusal; the dice failing: SFAIL.X's "bungled" -- two different lines
     def mountain() -> GameState:
         state = _world()
         state.provinces[TARGET].terrain = Terrain.MTNS
@@ -208,8 +209,28 @@ def test_a_bungled_or_illegal_flood_is_told_apart_in_the_report():
 
     state, letter = _play(mountain, [("P0", Spell.FLOOD)], [], applied_casts=0)
 
-    assert "I failed in my ineffectual attempt to cast a Flood spell." in letter
+    assert re.search(
+        r"I could not cast Flood on Ironvale because Mountains? terrain is illegal for the Flood spell\.", letter
+    ), letter[:3000]
+    assert "ineffectual attempt" not in letter
     assert state.provinces[TARGET].terrain_override is None
+
+
+def test_a_province_spell_cast_from_too_far_or_on_dry_land_is_refused_in_the_originals_own_words():
+    # ILLEG.X2 records 34 and 35: "needed to be in or next to the target province", "it is a non-flooded land hex"
+    def far_away() -> GameState:
+        state = _world()
+        far = HexCoord(1, 1)
+        state.add_province(ProvinceState(far, Terrain.PLAINS, Race.HUMAN))
+        state.leaders[10].location = far
+        return state
+
+    _state, too_far = _play(far_away, [("P0", Spell.FLOOD)], [], applied_casts=0)
+    assert "I could not cast Flood on Ironvale because I needed to be in or next to the target province." in too_far
+
+    _state, dry_land = _play(_world, [("P0", Spell.PART_SEA)], [], applied_casts=0)
+    assert "I could not cast Part Sea on Ironvale because it is a non-flooded land hex." in dry_land
+    assert "ineffectual attempt" not in too_far + dry_land
 
 
 # -- Flood Dams -----------------------------------------------------------------------------------------------------------
