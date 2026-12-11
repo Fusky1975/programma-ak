@@ -19479,7 +19479,14 @@ def test_an_illusory_fog_cast_is_told_to_the_caster():
 
     lines = _secret_cast_report(Spell.ILLUS_FOG, "province")
 
-    assert lines == ["Caster cast an Illusory Fog spell and a dense fog blanketed Home."]
+    # SANOTE.X2 entry 56 in the caster's line: "@ was magically/Rmysteriously shrouded_in/Rclouded_by a {vast/Rdisorienting }..."
+    assert len(lines) == 1
+    assert re.fullmatch(
+        r"Caster cast an Illusory Fog spell and Home was (magically|mysteriously) (shrouded in|clouded by) a "
+        r"((vast|disorienting) )?(phantasmal|illusory) (fog|mist) which (slowed down|delayed) and "
+        r"(confused|disoriented) (all|any) (air|flying) (units|armies)\.",
+        lines[0],
+    ), lines[0]
 
 
 def test_a_mystic_winds_cast_names_the_leader_carried_into_the_sky():
