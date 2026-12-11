@@ -9038,6 +9038,21 @@ def describe_skeletal_graves(state: GameState, kingdom_id: int, rng: random.Rand
     ]
 
 
+def describe_charm_wear_off(state: GameState, kingdom_id: int) -> list[str]:
+    """`_LPsych` (S_Adv): "< loyally returned to [, the Charm spell having worn off." -- a hero held by a protected Charm (Analytical
+    Psychology) goes back to his own King at the end of the turn; told to the Kingdom that held him and to the one he went back to."""
+
+    lines: list[str] = []
+    for hero_id, held_by, returned_to in state.charm_wear_off_events:
+        if kingdom_id not in (held_by, returned_to):
+            continue
+        hero = _leader_name(state, hero_id)
+        if hero is None:
+            continue
+        lines.append(f"{hero} loyally returned to {_king_full_name(state, returned_to, with_number=False)}, the Charm spell having worn off.")
+    return lines
+
+
 # ILLEG.X2, the records of a Leave / Pick Up / Disband that could not be carried out (the original's own words; ``{n}`` is
 # the army number the order gave, ``{possessive}`` "his"/"her", ``{king}`` the acting leader's King). The three reasons
 # with no original record are the project's own: a Pick Up of an army recruited this very turn, a Disband of a carrier
@@ -11161,6 +11176,13 @@ def _illegal_character_cast_line(result: CastExecutionResult, state: GameState, 
             return f"{opening}{subject} {was} still alive."
         if reason == "Royal Heir has trained past the Resurrection threshold":
             return f"{caster_name} could not resurrect {target}'s predecessor because {subject} had already advanced in skill."
+    if spell in (Spell.CHARM, Spell.KILL_ENEMY) and (
+        (reason == "target character not found" and target_id in state.dead_leaders)
+        or reason == "target is Undead, immune to Kill Enemy"
+    ):
+        # ILLEG "< could not see [ because [1 was dead.": the original raises it for a dead target (Charm, Kill Enemy) and also for an
+        # Undead one against Kill Enemy -- the same check, the Undead counting as dead ("inefficace contro Non-Morti").
+        return f"{caster_name} could not see {target} because {subject} {was} dead."
     if reason in ("target is a King, immune to Kill Enemy", "a King cannot be acquired by Action Charm"):
         return f"{opening}Kings are invulnerable to {SPELL_NAME[spell]}."
     if reason == "target commands military units" and spell is Spell.CHARM:
@@ -23929,6 +23951,7 @@ def compose_letter_report(
     story_lines = story_lines + state.plague_victim_notices_by_kingdom.get(kingdom_id, [])
     story_lines = story_lines + state.own_province_spell_notices_by_kingdom.get(kingdom_id, [])
     story_lines = story_lines + describe_skeletal_graves(state, kingdom_id, rng)
+    story_lines = story_lines + describe_charm_wear_off(state, kingdom_id)
     story_lines = story_lines + describe_summon_nullifications(state, kingdom_id)
     finance_sentences: list[str] = []
     finances_lines: list[str] = []

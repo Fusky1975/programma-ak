@@ -1200,6 +1200,10 @@ def _revert_analytical_psychology_charms(state: GameState) -> None:
 
     for leader in state.leaders.values():
         if leader.analytical_psychology_revert_kingdom_id is not None:
+            if leader.kingdom_id != leader.analytical_psychology_revert_kingdom_id:
+                state.charm_wear_off_events.append(
+                    (leader.leader_id, leader.kingdom_id, leader.analytical_psychology_revert_kingdom_id)
+                )
             leader.kingdom_id = leader.analytical_psychology_revert_kingdom_id
             leader.analytical_psychology_revert_kingdom_id = None
 

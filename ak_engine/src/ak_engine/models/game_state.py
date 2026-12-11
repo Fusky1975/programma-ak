@@ -2329,6 +2329,9 @@ class GameState:
     # "the skeletons dig their own grave" unless an Undead leader took them over meanwhile (``bury_orphaned_skeletal_armies``).
     skeletal_orphans: dict[int, int | None] = field(default_factory=dict)
     skeletal_grave_events: list[SkeletalGraveEvent] = field(default_factory=list)
+    # A protected Charm (Analytical Psychology) that wore off at the end of the turn: (hero, the Kingdom that held him under the
+    # spell, the Kingdom he went back to). The original says "< loyally returned to [, the Charm spell having worn off." (`_LPsych`).
+    charm_wear_off_events: list[tuple[int, int | None, int]] = field(default_factory=list)
     # Two summoning spells (Mirror Image, Gate Demon, Gate Angel, Illusory Hero) that met in an
     # encounter and dissolved each other: (first caster's name, spell, second caster's name,
     # spell, the Kingdoms of the characters involved). Narrated in those Kingdoms' ACTION REPORT.
@@ -2945,6 +2948,7 @@ class GameState:
         self.own_province_spell_notices_by_kingdom.clear()
         self.skeletal_orphans.clear()
         self.skeletal_grave_events.clear()
+        self.charm_wear_off_events.clear()
         self.summon_nullifications.clear()
 
     def spy_watched(self, kingdom_id: int, coord: HexCoord, phase: str) -> bool:
