@@ -19468,12 +19468,14 @@ def test_a_scar_terrain_cast_is_told_to_the_caster():
     assert lines == ["Caster cast a Scar Terrain spell and Home was scarred and mangled."]
 
 
-def test_a_scar_terrain_that_exhausts_the_province_says_it_can_no_longer_support_life():
+def test_a_scar_terrain_that_exhausts_the_province_leaves_its_fate_to_the_real_wasteland_lines():
     from ak_engine.models.enums import Spell
 
     lines = _secret_cast_report(Spell.SCAR_TERRAIN, "province", collapsed=True)
 
-    assert lines == ["Caster cast a Scar Terrain spell and Home was scarred and mangled. Home could no longer support life."]
+    # `_STZero`/`_STFite` ("... was magically changed into a wasteland ...") follow in the world events and, on the caster's
+    # own province, in his own notices: the cast line no longer carries a sentence of its own about it.
+    assert lines == ["Caster cast a Scar Terrain spell and Home was scarred and mangled."]
 
 
 def test_an_illusory_fog_cast_is_told_to_the_caster():

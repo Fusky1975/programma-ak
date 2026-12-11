@@ -5944,10 +5944,9 @@ def render_secret_spell_cast(
     rng: random.Random | None = None,
 ) -> str | None:
     if spell is Spell.SCAR_TERRAIN and province_name is not None:
-        sentence = f"{caster_name} cast a Scar Terrain spell and {province_name} was scarred and mangled."
-        if collapsed:
-            sentence += f" {province_name} could no longer support life."
-        return sentence
+        # What became of a province whose tax base reached 0 is told by the real `_STZero`/`_STFite` lines that follow
+        # (`record_spell_world_events`), not by a sentence of the project's own.
+        return f"{caster_name} cast a Scar Terrain spell and {province_name} was scarred and mangled."
     if spell is Spell.ILLUS_FOG and province_name is not None:
         # The caster's own line is project-original, in the same shape as Scar Terrain's; what happened is `SANOTE.X2`
         # entry 56 ("@ was magically/Rmysteriously shrouded_in/Rclouded_by a {vast/Rdisorienting }phantasmal/Rillusory
@@ -21016,6 +21015,19 @@ def record_spell_world_events(
                                 )
                             )
             state.record_world_event(coord, lines, phase=entry.phase_label)
+            # The general intelligence report never describes a Kingdom's own province: when somebody else scarred it, its
+            # owner is told the same lines (`_SANote` is `S_Comm`, `_STZero`/`_STFite` are `S_Army`).
+            for scar_line in lines:
+                _tell_province_owner(state, entry, province, scar_line)
+            caster_leader = state.leaders.get(entry.leader_id) or state.dead_leaders.get(entry.leader_id)
+            if (
+                caster_leader is not None
+                and caster_leader.kingdom_id is not None
+                and province.owner_kingdom_id == caster_leader.kingdom_id
+            ):
+                # On his own province the caster reads no general intelligence report of it: what the spell made of the
+                # province (`_STZero`, `_STFite`) is told to him here; the cast line already carries the first note.
+                state.own_province_spell_notices_by_kingdom.setdefault(caster_leader.kingdom_id, []).extend(lines[1:])
 
 
 def _tell_mystic_winds_target_kingdom(

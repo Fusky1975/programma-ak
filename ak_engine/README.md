@@ -38870,3 +38870,14 @@ supply of any of these doesn't have to be re-derived from scratch:
   praying for a visitor from Valhalla."; (2) il Regno il cui incantesimo è stato **annullato** da un altro Gate Angel dello stesso turno
   non leggeva nulla (nessun eroe, nessuna spiegazione): ora la riga finisce con "But no hero came: another Gate Angel spell cast this turn
   nullified it." (frase del progetto: nell'originale non ne sopravvive una).
+
+- **Scar Terrain: controllo generale (2026-12-11)**. Incantesimo segreto di Necromanzia (`tests/test_scar_terrain_spell.py`).
+  **Verificato** (SCAR.md): ogni lancio toglie 2 monete alla base di tassazione della provincia (stessa o adiacente), in modo
+  permanente e cumulativo, prima del bonus Bless e senza scendere sotto 0; quando la base arriva a 0 la provincia perde razza e
+  reclute e, se è di terra, le tribù vicine (Orchi, Draghi, Troll) la ripopolano con fino a 10 tiri; in mare resta senza razza;
+  con base ignota non crolla mai; un secondo lancio su una provincia già esaurita rifà i tiri. **Due correzioni al report**:
+  (1) il proprietario di una provincia sfregiata da un altro Regno non leggeva nulla: ora riceve la nota `SANOTE.X2` voce 39 e le
+  righe `_STZero`/`_STFite` ("…was magically changed into a wasteland…", "A wandering tribe of … settled there…"); (2) chi sfregia
+  una provincia propria leggeva solo la riga del lancio e non cosa era diventata la provincia: ora legge anche le righe del crollo.
+  La riga del lancio è ora solo quella originale ("… was scarred and mangled."): la frase aggiuntiva "could no longer support life",
+  inventata dal progetto, è tolta perché il destino della provincia lo raccontano già le righe originali del crollo.
