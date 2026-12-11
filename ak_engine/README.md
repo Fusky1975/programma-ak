@@ -38950,3 +38950,18 @@ supply of any of these doesn't have to be re-derived from scratch:
   `_PPlague` ("plague ravaged the province of @.", `S_Comm`, codice 9000) non ha una condizione d'uso leggibile; e `RUMORS.PAS` ha un
   contatore `Plague_Val` per provincia (0..12, azzerato a 12 a fine turno) la cui regola esatta non si può leggere dai sorgenti: il progetto
   continua a chiudere la peste a fine turno, come mostrano i report veri (T10→T11).
+
+- **Plague_Val: come funziona la peste nel codice originale (2026-12-11)**. Letto dal codice compilato (`AK.OVR` 0xCEB0, `AK.EXE`;
+  gli stessi punti di `RUMORS.PAS End_Effects`). `Plague_Val`/`Assign_Peff` leggono e scrivono un campo di 4 bit (bit 4-7) della
+  parola di modifiche di ogni provincia. Il lancio scrive nella provincia il **livello** del mago (tetto 5) e applica l'effetto sulle
+  armate con quel livello. A ogni passaggio di fase, in due giri: (1) le province con valore 1-5 "maturano" (+6, cioè 7-11); (2) ogni
+  provincia con 7-11 prova una sola volta ciascuno dei 6 vicini col valore 0 (probabilità 0,15 × (1 − f) / (1 + g), dove f e g sono due
+  campi della scheda di razza del vicino), infetta il vicino **con lo stesso livello** (stessa routine del lancio) e infine passa a 12,
+  "esaurita". A fine turno si azzera solo il 12. **Corretti due punti** (`ProvinceState.plague_level`, `plague_spent`): (1) la diffusione
+  colpiva col 10% fisso, ora con 10% + 10% per livello del lancio originale; (2) una provincia infetta ritentava la diffusione a ogni
+  fase fino a fine turno, ora prova una sola volta e poi è esaurita (resta infetta: nessun vicino la reinfetta). Prima: tre fonti
+  di diffusione in più del dovuto. **Non toccati**: (3) i fattori di razza f e g, perché leggono una scheda caricata a runtime che il
+  binario non contiene; (4) il fatto che i valori 1-11 sopravvivono a fine turno (una peste dell'ultima fase potrebbe maturare e
+  diffondersi il turno dopo): dipende da quante volte il ciclo gira in un turno, e il progetto lo chiude ancora a fine turno, come i
+  report veri T10→T11. Inoltre `_PPlague` (codice 9000) non è mai emessa da nessun eseguibile (nessuna istruzione la scrive): è una frase
+  morta, quella usata per la peste è `_SPlague`.

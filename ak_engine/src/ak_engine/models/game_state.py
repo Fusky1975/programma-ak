@@ -1509,6 +1509,13 @@ class ProvinceState:
     # have a cumulative effect" guard: a recast on an already-`True`
     # province is a no-op beyond confirming `applied=True`.
     plague_active: bool = False
+    # The plague's level (what the original keeps in the 4-bit ``Plague_Val`` field of the province, 1..5): the caster's
+    # level, passed on unchanged to every province the plague spreads to, so a spread hits as hard as the cast did
+    # (``turn/plague_spread.py``). 0 (a province marked ``plague_active`` by hand) means the base 10% only.
+    plague_level: int = 0
+    # A province spreads once: after its one round of attempts on the neighbours it is "spent" (the original sets
+    # ``Plague_Val`` to 12), stays afflicted -- no neighbour can re-infect it -- but never tries again that turn.
+    plague_spent: bool = False
     # Type 2 terrain "Island" (Phase 282, pt2). **Phase 723 correction**:
     # `pt2` is a real, parsed field after all -- `parser/gw_world.py
     # GWProvinceRecord.alternate_terrain` has decoded it since Phase 373

@@ -3464,9 +3464,9 @@ def _execute_plague(
         return CastExecutionResult(request, applied=True)
 
     province.plague_active = True
-    chance = PLAGUE_BASE_DESTROY_CHANCE + PLAGUE_DESTROY_CHANCE_PER_LEVEL * _effect_level(
-        state, caster, Ability.NECROMANCY, wand_skill_level
-    )
+    level = _effect_level(state, caster, Ability.NECROMANCY, wand_skill_level)
+    province.plague_level = level  # the spread carries it on (``turn/plague_spread.py``)
+    chance = PLAGUE_BASE_DESTROY_CHANCE + PLAGUE_DESTROY_CHANCE_PER_LEVEL * level
     destroyed, quality_downgraded = apply_plague_exposure(state, coord, chance, rng)
     return CastExecutionResult(
         request, applied=True, plague_destroyed=destroyed, plague_quality_downgraded=quality_downgraded

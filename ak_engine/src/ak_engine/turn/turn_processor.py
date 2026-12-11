@@ -1386,6 +1386,8 @@ def _replenish_turn_scoped_state(state: GameState) -> None:
         # Plague ([4.25.3]) spreads "each phase" of the turn it was cast in;
         # the real reports show no spread in the turn after (SE3__T10 -> T11).
         province.plague_active = False
+        province.plague_level = 0
+        province.plague_spent = False
     for leader in state.leaders.values():
         leader.oratory_boosted_this_turn = False
         # Mystic Winds: the spell ends with the turn.

@@ -27,14 +27,9 @@ source the *next* time this function runs. That's a direct reading of
 "the next phase" (propagation is gradual, phase by phase), not a
 guessed rate-limit.
 
-**Spread exposure uses the base 10% chance with no caster-level
-bonus**, a documented, unsourced design choice, not a recovered
-formula: the rulebook's own "+10% per level of the spellcaster" clause
-is stated only for the original cast, where an actual caster and skill
-level exist. A spread event has no caster to draw a level from, so the
-natural reading is the disease's own baseline rate, undiluted by
-anyone's skill -- `apply_plague_exposure()`'s own immunity/quality-
-downgrade rules apply identically either way.
+**Spread exposure carries the level of the cast** (revised 2026-12-11 from the original's compiled code, replacing an earlier
+"base 10%, no caster level" design choice): the plague keeps a level (``ProvinceState.plague_level``) and a province reached by the
+spread is exposed with 10% + 10% per level, as the cast was. A province also spreads only once (``plague_spent``).
 
 **Meant to be called once per phase boundary from ``turn/
 turn_processor.py``**, the same "runs before every phase after the
@@ -49,7 +44,11 @@ import random
 
 from ak_engine.models.game_state import GameState
 from ak_engine.models.map import HexCoord
-from ak_engine.turn.cast_execution import PLAGUE_BASE_DESTROY_CHANCE, apply_plague_exposure
+from ak_engine.turn.cast_execution import (
+    PLAGUE_BASE_DESTROY_CHANCE,
+    PLAGUE_DESTROY_CHANCE_PER_LEVEL,
+    apply_plague_exposure,
+)
 from ak_engine.turn.movement import MapBounds, neighbors
 
 # [4.25.3]: "il 15% di probabilita' per ogni provincia adiacente che la
@@ -58,27 +57,33 @@ PLAGUE_SPREAD_CHANCE = 0.15
 
 
 def resolve_plague_spread(state: GameState, rng: random.Random, bounds: MapBounds) -> list[HexCoord]:
-    """Rolls one spread attempt per (already-afflicted province, unafflicted
-    neighbor) pair -- see module docstring for the "one hop per call" and
-    "base chance, no caster-level bonus" design choices. Returns the
-    coordinates newly infected this call (possibly empty), for a future
-    caller to narrate if it chooses -- this function itself doesn't
-    render anything (the same "compute, don't narrate" separation
-    ``turn/battle_orchestrator.py fight_battle()`` already established
-    for `report/turn_report.py`'s own recorders).
+    """Rolls one spread attempt per (afflicted province that has not spread yet, unafflicted neighbor) pair -- see module
+    docstring for the "one hop per call" choice. Returns the coordinates newly infected this call (possibly empty), for a
+    caller to narrate -- this function itself doesn't render anything (the same "compute, don't narrate" separation
+    ``turn/battle_orchestrator.py fight_battle()`` already established for `report/turn_report.py`'s own recorders).
+
+    **Read from the original's compiled code (``AK.OVR`` 0xCEB0, 2026-12-11)**: a province spreads *once* -- after its one
+    round of attempts on the neighbours it is spent (``Plague_Val`` 12) and never tries again that turn (``plague_spent``) --
+    and it hands its own level on: a province reached by the spread is hit with the chance of the original cast, 10% + 10% per
+    level (``plague_level``), not the bare 10%. The neighbour's race changes the 15% (zero or half for some races, from a race
+    table loaded at runtime), which is not modelled.
     """
 
-    source_coords = [coord for coord, province in state.provinces.items() if province.plague_active]
+    source_coords = [
+        coord for coord, province in state.provinces.items() if province.plague_active and not province.plague_spent
+    ]
     newly_infected: list[HexCoord] = []
     for coord in source_coords:
+        source = state.provinces[coord]
+        chance = PLAGUE_BASE_DESTROY_CHANCE + PLAGUE_DESTROY_CHANCE_PER_LEVEL * source.plague_level
         for neighbor_coord in neighbors(coord, bounds):
             neighbor = state.provinces.get(neighbor_coord)
             if neighbor is None or neighbor.plague_active:
                 continue
             if rng.random() < PLAGUE_SPREAD_CHANCE:
                 neighbor.plague_active = True
-                state.plague_spread_effects[neighbor_coord] = apply_plague_exposure(
-                    state, neighbor_coord, PLAGUE_BASE_DESTROY_CHANCE, rng
-                )
+                neighbor.plague_level = source.plague_level
+                state.plague_spread_effects[neighbor_coord] = apply_plague_exposure(state, neighbor_coord, chance, rng)
                 newly_infected.append(neighbor_coord)
+        source.plague_spent = True
     return newly_infected

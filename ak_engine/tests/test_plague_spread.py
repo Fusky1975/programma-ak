@@ -88,3 +88,71 @@ def test_resolve_plague_spread_returns_empty_list_with_no_active_provinces():
     newly_infected = resolve_plague_spread(state, rng, BOUNDS)
 
     assert newly_infected == []
+
+
+def test_a_spread_hits_with_the_level_of_the_cast_not_the_bare_10_percent():
+    # AK.OVR 0xCEB0: the plague keeps its level (Plague_Val) and passes it on. Level 3 -> 10% + 30% = 40%.
+    state = make_state()
+    state.provinces[HOME].plague_level = 3
+    state.add_army(ArmyState(1, 1, ArmyType.LEGION, Quality.AVERAGE, N1))
+    rng = ScriptedRandom([0.01, 0.35])  # spread hits; 0.35 is under 40% but over the old flat 10%
+
+    resolve_plague_spread(state, rng, BOUNDS)
+
+    assert 1 not in state.armies
+    assert state.provinces[N1].plague_level == 3  # and the new province hands the same level on
+
+
+def test_a_province_without_a_recorded_level_keeps_the_base_10_percent():
+    state = make_state()  # plague_active set by hand: plague_level 0
+    state.add_army(ArmyState(1, 1, ArmyType.LEGION, Quality.AVERAGE, N1))
+    rng = ScriptedRandom([0.01, 0.35])
+
+    resolve_plague_spread(state, rng, BOUNDS)
+
+    assert 1 in state.armies
+
+
+def test_a_province_spreads_only_once():
+    # Plague_Val 12 ("spent") after its one round of attempts: the next phase it tries nothing more.
+    state = make_state()
+    first = resolve_plague_spread(state, ScriptedRandom([0.99] * 12), BOUNDS)
+    assert first == [] and state.provinces[HOME].plague_spent is True
+
+    second = resolve_plague_spread(state, ScriptedRandom([0.01] * 12), BOUNDS)  # every roll would hit, if any were made
+
+    assert second == []
+    assert state.provinces[N1].plague_active is False
+
+
+def test_the_end_of_the_turn_clears_the_plague_level_and_the_spent_mark():
+    from ak_engine.turn.turn_processor import run_turn
+
+    state = make_state()
+    state.provinces[HOME].plague_level = 4
+    state.provinces[HOME].plague_spent = True
+
+    import random
+
+    run_turn([], state, board_width=NORMAL_MAP_BOUNDS[0], rng=random.Random(1))
+
+    province = state.provinces[HOME]
+    assert (province.plague_active, province.plague_level, province.plague_spent) == (False, 0, False)
+
+
+def test_a_cast_records_the_level_on_the_province():
+    from test_cast_execution import CASTER_ID, LOCATION, _skills_with, _target, build_state as build_cast_state
+    from ak_engine.models.enums import Ability, Spell
+    from ak_engine.turn.cast_decode import CastRequest
+    from ak_engine.turn.cast_execution import execute_cast
+
+    state = build_cast_state()
+    state.leaders[CASTER_ID].skills = _skills_with(Ability.NECROMANCY, 3)
+    state.add_province(ProvinceState(LOCATION, Terrain.PLAINS, Race.HUMAN))
+
+    execute_cast(
+        state, kingdom_id=1, leader_id=CASTER_ID, request=CastRequest(Spell.PLAGUE, _target(LOCATION)),
+        rng=ScriptedRandom([0.01, 0.99, 0.5, 0.5]),
+    )
+
+    assert state.provinces[LOCATION].plague_active is True and state.provinces[LOCATION].plague_level == 3
