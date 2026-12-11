@@ -156,3 +156,13 @@ def test_a_protected_charm_that_wears_off_is_told_to_both_kingdoms():
                 assert line.startswith("Rolf loyally returned to ") and line.endswith(", the Charm spell having worn off.")
             return
     pytest.fail("the Charm never worked")
+
+
+def test_a_character_who_tries_to_charm_himself_is_told_he_cannot():
+    # User ruling 2026-12-11: "mi spiace ma non posso incantare me stesso"
+    state = _state()
+    state.leaders[CASTER_ID].skills = _skills_with(Ability.PSYCHIC, 9)
+    letter = _letter(state, Spell.CHARM, CASTER_ID)
+    assert re.search(r"Caster could not cast Charm because (he|she|they) cannot charm (himself|herself|themselves)\.", letter)
+    result = CastExecutionResult(CastRequest(Spell.CHARM, CASTER_ID), applied=False, reason="a character cannot charm himself")
+    assert _illegal_character_cast_line(result, state, "I") == "I could not cast Charm: sorry, but I cannot charm myself."

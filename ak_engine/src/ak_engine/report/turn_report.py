@@ -11168,6 +11168,13 @@ def _illegal_character_cast_line(result: CastExecutionResult, state: GameState, 
         return None
     subject = _king_pronouns(state, target_id)[0]
     was = "were" if subject == "they" else "was"
+    if spell is Spell.CHARM and reason == "a character cannot charm himself":
+        # User ruling 2026-12-11 (the original does not check it): the spell fails with a message like "Sorry, but I cannot charm
+        # myself."
+        if caster_name == "I":
+            return "I could not cast Charm: sorry, but I cannot charm myself."
+        reflexive = {"he": "himself", "she": "herself"}.get(subject, "themselves")
+        return f"{caster_name} could not cast Charm because {subject} cannot charm {reflexive}."
     opening = f"{caster_name} could not cast {SPELL_NAME[spell]} on {target} because "
     if reason == "not co-located" and spell in _CHARACTER_TARGET_ILLEGAL_SPELLS:
         return f"{opening}{subject} {was} in another province."
