@@ -5,6 +5,8 @@ these exercise.
 
 from __future__ import annotations
 
+import pytest
+
 from ak_engine.models.army_type import ArmyType
 from ak_engine.models.game_state import ArmyState, GameState
 from ak_engine.models.map import HexCoord
@@ -151,6 +153,17 @@ def test_a_garrison_is_ordinary_infantry_for_a_fleet():
     state = _state(fleet)
 
     assert can_board(state, fleet, ArmyType.GARRISON) is True
+
+
+@pytest.mark.parametrize(
+    "cargo", [ArmyType.VAMPIRES, ArmyType.MARAUDERS, ArmyType.SHAMANS, ArmyType.SPIDERS, ArmyType.D_TURTLE, ArmyType.ARTILLERY]
+)
+def test_the_extension_types_never_board_a_fleet_even_with_druidic_transport(cargo):
+    # AK.EXE 0x41CC3: boarding class 0 for every ordinal above 0x14 -- only Ents and Dinosaurs get class 2, with the ability.
+    fleet = _army(1, ArmyType.FLEET)
+    state = _state(fleet)
+
+    assert can_board(state, fleet, cargo, caster_has_druidic_transport=True) is False
 
 
 # -- can_board(): Whales, DRUIDIC_WHALE_TRANSPORT ---------------------------

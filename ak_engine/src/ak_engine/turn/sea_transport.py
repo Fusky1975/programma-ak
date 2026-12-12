@@ -172,7 +172,9 @@ def can_board(
             return 1 if t in FLEET_INFANTRY_ARMY_TYPES else 2
 
         if cargo_type not in FLEET_INFANTRY_ARMY_TYPES and cargo_type not in FLEET_MOUNTED_ARMY_TYPES:
-            if not caster_has_druidic_transport:
+            # Only Ents and Dinosaurs, and only with Druidic Transport; every other type (Vampires, Marauders, Shamans,
+            # Spiders, D Turtle, Artillery -- ordinals above 0x14) is class 0 in AK.EXE 0x41CC3: it never boards.
+            if cargo_type not in (ArmyType.ENTS, ArmyType.DINOSAURS) or not caster_has_druidic_transport:
                 return False
         return sum(points(t) for t in current_cargo_types) + points(cargo_type) <= FLEET_CAPACITY_POINTS
 
