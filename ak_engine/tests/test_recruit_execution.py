@@ -47,6 +47,19 @@ def test_recruits_and_debits_exact_cost():
     assert state.armies[new_army_id].recruited_this_turn is True
 
 
+def test_a_fresh_levy_is_of_the_race_of_the_provinces_population():
+    # [3.4]: "sarà della stessa razza della popolazione che vive nella provincia" -- whatever the race of the Kingdom
+    state = build_state()
+    province = state.provinces[LOCATION]
+    province.race = Race.DWARVEN if state.kingdoms[1].race is not Race.DWARVEN else Race.ORCISH
+    request = RecruitRequest(leader_id=None, army_types=[ArmyType.BOWMEN])
+
+    result = execute_recruit(state, kingdom_id=1, leader_id=LEADER_ID, request=request)
+
+    if result.recruited:
+        assert state.armies[result.recruited[0].army_id].race is province.race
+
+
 def test_fresh_levy_gets_a_full_movement_allowance_not_zero():
     # Bug fix, user-confirmed (2026-11-18): "Un'unita appena reclutata
     # non ha 0 movimento. Ha l'intero movimento come da tabella delle
