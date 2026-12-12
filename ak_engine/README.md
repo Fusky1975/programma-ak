@@ -39182,3 +39182,9 @@ supply of any of these doesn't have to be re-derived from scratch:
 ### 2026-12-12 — Encounter che inizia con TA: niente combattimento (risposta dell'utente)
 
 - **Deciso dall'utente**: dopo un Encounter il cui piano **inizia** con TA non scatta il combattimento, anche con tattiche seguenti (`[TA, ME]`). `execute_challenge()` controlla comunque l'incontro (accettazione, rifiuto per temperamento) e, se avviene, applica gli effetti del Talk (Bravest, Spy Brainwash, rivelazione, esperienza DR) e si ferma: `combat_occurred=False`. Un piano con Talk non in testa (`[ME, TA]`) combatte come prima. Solo Challenge (non Pursue/Patrol).
+
+### 2026-12-12 — Talk-first anche in Pursue e Patrol; GIVE dopo un TALK
+
+- **Deciso dall'utente**: Pursue e Patrol si comportano come Encounter quando il piano apre con TA, e un GIVE dopo un TALK deve funzionare.
+- **Fatto**: `stamp_opening_talk()`/`play_gifts_after_talk()` (challenge_execution.py) sono condivisi; Pursue (caso senza armate) e Patrol, quando il piano inizia con Talk, registrano `talked`/prezzo/rivelazione sul risultato, ricordano allineamento e temperamento nel Regno, danno esperienza Druidismo, **non combattono** e consegnano i GIVE che seguono il Talk (gli altri tattici dopo il Talk non vengono giocati); `describe_encounter_talk()` racconta saluto e risposta anche per Pursue e Patrol. Il compositore delle mosse ammetteva già GIVE dopo TALK (Talk solo al primo posto, esclusivo solo con Fulfill/Steal); mancava l'esecuzione: con "Talk apre = niente combattimento" il GIVE successivo sarebbe stato perso, ora viene consegnato.
+- **Non applicato a Pursue/Patrol**: Bravest e Spy Brainwash restano solo dell'Encounter, come già prima.

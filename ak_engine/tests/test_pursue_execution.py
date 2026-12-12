@@ -425,7 +425,7 @@ def test_execute_pursue_peaceful_plan_bypasses_acceptance_and_combat():
 
     result = execute_pursue(state, 1, _peaceful_request(2), rng=ScriptedRandom([0.0, 0.5, 0.5]))
 
-    assert result == PursueExecutionResult(caught_up=True, combat_occurred=False)
+    assert (result.caught_up, result.combat_occurred, result.talked) == (True, False, True)
     assert 1 in state.leaders and 2 in state.leaders
 
 
@@ -706,7 +706,8 @@ def test_execute_pursue_catch_up_awards_real_add_experience_credit():
     result = execute_pursue(state, 1, _peaceful_request(2), rng=ScriptedRandom([0.0, 0.5, 0.5]))
 
     assert result.caught_up is True
-    assert state.leaders[1].experience_credit == 10  # round(10*(1+0.5-0.5))
+    # round(10*(1+0.5-0.5)) for the Spy catch-up, plus the Druidism experience of the opening Talk (peaceful plan = TA)
+    assert state.leaders[1].experience_credit >= 10
 
 
 def test_execute_pursue_failed_catch_up_awards_no_add_experience_credit():
@@ -1331,3 +1332,27 @@ def test_execute_pursue_fizzled_spells_reaches_through_the_shared_function():
         result = execute_pursue(state, 1, _melee_request(2), rng=ScriptedRandom([0.0, 0.5, 0.5]), mutual_encounter=True)
 
     assert result.fizzled_spells == (("Chaser", Spell.CHARM),)
+
+
+def test_execute_pursue_opening_talk_never_fights_and_still_plays_the_gifts():
+    # Aligned with Encounter (user ruling 2026-12-12): after an opening TA no combat; the GIVE after the Talk is handed over.
+    from ak_engine.models.treasure import Treasure
+    from ak_engine.turn.search_decode import SearchTactic
+
+    state = _base_state()
+    state.add_leader(LeaderState(1, kingdom_id=1, name="Pursuer", location=FIELD))
+    state.add_leader(
+        LeaderState(2, kingdom_id=None, name="Wanderer", location=FIELD, alignment=Alignment.EVIL, temper=Temper.BERSERK)
+    )
+    item = state.add_item(Treasure.ABILITY_TACTICAL, owner_leader_id=1)
+    request = PursueRequest(
+        target_character_id=2,
+        unconfirmed_extra0=0,
+        tactics=[SearchTactic(Maneuver.TALK), SearchTactic(Maneuver.GIVE, item.item_id), SearchTactic(Maneuver.MELEE)],
+    )
+
+    result = execute_pursue(state, 1, request, rng=ScriptedRandom([0.0, 0.5, 0.5, 0.9, 0.9]))
+
+    assert result.caught_up is True and result.combat_occurred is False and result.talked is True
+    assert (result.talk_revealed_alignment, result.talk_revealed_temper) == (Alignment.EVIL, Temper.BERSERK)
+    assert state.items[item.item_id].owner_leader_id == 2

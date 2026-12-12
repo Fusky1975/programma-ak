@@ -140,8 +140,11 @@ from ak_engine.turn.challenge_execution import (
     award_combat_cast_experience,
     character_meeting_refusal,
     is_encounter_accepted,
+    _talk_snapshot,
+    play_gifts_after_talk,
     plan_needs_combat_dispatch,
     resolve_challenge_combat,
+    stamp_opening_talk,
     target_evades_via_sense_danger,
 )
 from ak_engine.turn.challenge_pursue_decode import PursueRequest
@@ -369,6 +372,12 @@ class PatrolExecutionResult:
     # The temper of the target who turned the meeting down by his own temper; see ``ChallengeExecutionResult``.
     refused_by_temper: Temper | None = None
     refused_by_challenger: bool = False
+    # An opening Talk (TA): see ``ChallengeExecutionResult.talked`` -- same fields, same meaning.
+    talked: bool = False
+    talk_target_serves_a_king: bool = False
+    talk_hire_price: int | None = None
+    talk_revealed_alignment: "Alignment | None" = None
+    talk_revealed_temper: "Temper | None" = None
     combat_occurred: bool = False
     winner_leader_id: int | None = None
     loser_leader_id: int | None = None
@@ -442,8 +451,13 @@ def execute_patrol(
                 intercepted=False, target_leader_id=target.leader_id, reason="wandered into a random hex"
             )
 
+    # (a Patrol meets its intruder in the next hex too -- rule (i) -- so the two need not stand in the same one)
+    talk = _talk_snapshot(state, patroller_leader_id, request, require_colocated=False)
     if not plan_needs_combat_dispatch(request):
-        return PatrolExecutionResult(intercepted=True, target_leader_id=target.leader_id, combat_occurred=False)
+        peaceful = PatrolExecutionResult(intercepted=True, target_leader_id=target.leader_id, combat_occurred=False)
+        if talk is not None:
+            stamp_opening_talk(peaceful, state, patroller_leader_id, target.leader_id, talk)
+        return peaceful
 
     has_spy_assassinate = AdvancedAbility.SPY_ASSASSINATE in patroller.advanced_abilities
     accepted = is_encounter_accepted(
@@ -491,6 +505,14 @@ def execute_patrol(
     # (find_patrol_target()'s own rule (a) filter), so [5.10]'s own
     # Special Encounter Plan eligibility check applies identically.
     target_tactics = list(target.special_encounter_plan) if target_uses_special_encounter_plan(state, target) else None
+    if talk is not None:
+        # An opening Talk (TA) ends the meeting with the talk, the gifts after it still given: no fight (user ruling,
+        # 2026-12-12), the same as an Encounter.
+        talked = PatrolExecutionResult(intercepted=True, target_leader_id=target.leader_id, combat_occurred=False)
+        stamp_opening_talk(talked, state, patroller_leader_id, target.leader_id, talk)
+        play_gifts_after_talk(state, request.tactics, patroller, target)
+        return talked
+
     combat_result = resolve_challenge_combat(
         request.tactics,
         patroller,

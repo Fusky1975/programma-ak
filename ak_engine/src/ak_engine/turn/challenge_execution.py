@@ -282,7 +282,7 @@ from __future__ import annotations
 
 from contextvars import ContextVar
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 import random
 from dataclasses import dataclass, field, replace
@@ -3400,15 +3400,7 @@ def resolve_challenge_combat(
             # docstring) rather than Cast's dedicated target-side path;
             # a Give tactic never ends the encounter either way, so it
             # simply continues the plan regardless.
-            item = state.items.get(tactic.sub_object) if tactic.sub_object is not None else None
-            if (
-                item is not None
-                and caster_leader is not None
-                and item.owner_leader_id == caster_leader.leader_id
-                and item.item_id != caster_leader.valhalla_fixed_item_id
-                and target_leader is not None
-            ):
-                state.transfer_item(item.item_id, target_leader.leader_id)
+            _give_item_tactic(state, tactic, caster_leader, target_leader)
             continue
         # every other tactic is unwired -- skip it and keep walking
     # The plan ran out: the computer fights on in melee, so whoever is still far away closes in first.
@@ -3665,8 +3657,36 @@ def _apply_duel_encounter_merit(
         winner_leader.merit_tally.bravery_merit += bravery_gain
 
 
+def _give_item_tactic(
+    state: GameState, tactic: SearchTactic, caster_leader: LeaderState | None, target_leader: LeaderState | None
+) -> None:
+    """One GIVE tactic of an Encounter Plan: the caster hands the named item over to the character he meets (never gold, only
+    what he owns and is free to part with). Used by the plan walk and, after an opening Talk, by ``play_gifts_after_talk()``."""
+
+    item = state.items.get(tactic.sub_object) if tactic.sub_object is not None else None
+    if (
+        item is not None
+        and caster_leader is not None
+        and item.owner_leader_id == caster_leader.leader_id
+        and item.item_id != caster_leader.valhalla_fixed_item_id
+        and target_leader is not None
+    ):
+        state.transfer_item(item.item_id, target_leader.leader_id)
+
+
+def play_gifts_after_talk(
+    state: GameState, tactics: Sequence[SearchTactic], challenger: LeaderState, target: LeaderState
+) -> None:
+    """A plan that opens with Talk (TA) ends with the talk, no fight following -- but the Give (GI) tactics after it still
+    take place: the gifts are handed over in order, anything else after the Talk is not played (user ruling, 2026-12-12)."""
+
+    for tactic in tactics[1:]:
+        if tactic.maneuver is Maneuver.GIVE:
+            _give_item_tactic(state, tactic, challenger, target)
+
+
 def _talk_snapshot(
-    state: GameState, challenger_leader_id: int, request: ChallengeRequest
+    state: GameState, challenger_leader_id: int, request: ChallengeRequest, *, require_colocated: bool = True
 ) -> tuple[bool, int | None, Alignment | None, Temper | None] | None:
     """What a Talk (TA) at the head of the plan finds out about the target, read before anything else happens in the
     encounter: ``(target serves a King, price to hire him, his Alignment, his Temper)``; ``None`` when the plan does not
@@ -3677,7 +3697,7 @@ def _talk_snapshot(
         return None
     challenger = state.leaders.get(challenger_leader_id)
     target = state.leaders.get(request.target_character_id)
-    if challenger is None or target is None or challenger.location != target.location:
+    if challenger is None or target is None or (require_colocated and challenger.location != target.location):
         return None
     alignment, temper = (None, None) if target.is_king else (target.alignment, target.temper)
     if target.is_king or target.kingdom_id is not None:
@@ -3686,6 +3706,27 @@ def _talk_snapshot(
     if king is None or not king.is_king:
         return False, None, alignment, temper
     return False, required_pay(state, target, king), alignment, temper
+
+
+def stamp_opening_talk(
+    result: object, state: GameState, challenger_leader_id: int, target_id: int, talk: tuple
+) -> None:
+    """Records on an Encounter/Pursue/Patrol result what an opening Talk (TA) found out (``talked``, whether the target serves a
+    King, the hire price of an independent Hero, his revealed Alignment and Temper), remembers the Hero's traits in the
+    talker's Kingdom, and gives the talker Druidism experience like every Talk."""
+
+    result.talked = True
+    result.talk_target_serves_a_king, result.talk_hire_price = talk[0], talk[1]
+    result.talk_revealed_alignment, result.talk_revealed_temper = talk[2], talk[3]
+    challenger = state.leaders.get(challenger_leader_id)
+    if talk[2] is not None or talk[3] is not None:
+        kingdom = (
+            state.kingdoms.get(challenger.kingdom_id) if challenger is not None and challenger.kingdom_id is not None else None
+        )
+        if kingdom is not None:
+            kingdom.known_character_traits[target_id] = (talk[2], talk[3])
+    if challenger is not None:
+        award_talk_experience(state, challenger, target_id)
 
 
 def execute_challenge(
@@ -3701,17 +3742,7 @@ def execute_challenge(
     talk = _talk_snapshot(state, challenger_leader_id, request)
     result = _execute_challenge(state, challenger_leader_id, request, rng, mutual_encounter=mutual_encounter)
     if talk is not None and result.accepted and result.reason is None:
-        result.talked = True
-        result.talk_target_serves_a_king, result.talk_hire_price = talk[0], talk[1]
-        result.talk_revealed_alignment, result.talk_revealed_temper = talk[2], talk[3]
-        challenger = state.leaders.get(challenger_leader_id)
-        if talk[2] is not None or talk[3] is not None:
-            kingdom = state.kingdoms.get(challenger.kingdom_id) if challenger is not None and challenger.kingdom_id is not None else None
-            if kingdom is not None:
-                kingdom.known_character_traits[request.target_character_id] = (talk[2], talk[3])
-        if challenger is not None:
-            # Like every Talk (TA): Druidism experience for the one who spoke.
-            award_talk_experience(state, challenger, request.target_character_id)
+        stamp_opening_talk(result, state, challenger_leader_id, request.target_character_id, talk)
     return result
 
 
@@ -3882,6 +3913,7 @@ def _execute_challenge(
         # An Encounter whose plan opens with Talk (TA) ends with the talk: no fight follows, whatever tactics come after
         # (user ruling, 2026-12-12). The meeting itself was still checked above (acceptance, refusal by temper).
         if request.tactics[0].maneuver is Maneuver.TALK:
+            play_gifts_after_talk(state, request.tactics, challenger, target)
             return ChallengeExecutionResult(accepted=True, combat_occurred=False, used_spy_assassinate=used_spy_assassinate)
 
     combat_result = resolve_challenge_combat(

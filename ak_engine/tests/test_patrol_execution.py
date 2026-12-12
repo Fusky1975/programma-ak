@@ -881,3 +881,23 @@ def test_execute_patrol_sense_danger_talent_can_refuse_the_encounter():
     # execute_patrol()'s real dispatch path at all. target_evades_via_
     # sense_danger()'s own allied-exemption is already covered directly
     # in test_challenge_execution.py.
+
+
+def test_execute_patrol_opening_talk_never_fights_and_reveals_the_intruder():
+    # Aligned with Encounter (user ruling 2026-12-12): [TA, ME] -> no fight, the talk reveals alignment and temper.
+    state = _base_state()
+    state.add_leader(LeaderState(1, kingdom_id=1, name="Patroller", location=HOME))
+    state.add_leader(
+        LeaderState(2, kingdom_id=2, name="Intruder", location=HOME, alignment=Alignment.EVIL, temper=Temper.BERSERK)
+    )
+    request = PursueRequest(
+        target_character_id=2, unconfirmed_extra0=0, tactics=[SearchTactic(Maneuver.TALK), SearchTactic(Maneuver.MELEE)]
+    )
+
+    result = execute_patrol(
+        state, 1, request, ScriptedRandom([0.9] * 6), board_width=NORMAL_MAP_BOUNDS[0], board_height=NORMAL_MAP_BOUNDS[1]
+    )
+
+    assert result.intercepted is True and result.combat_occurred is False and result.talked is True
+    assert (result.talk_revealed_alignment, result.talk_revealed_temper) == (Alignment.EVIL, Temper.BERSERK)
+    assert state.kingdoms[1].known_character_traits == {2: (Alignment.EVIL, Temper.BERSERK)}

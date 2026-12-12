@@ -191,8 +191,11 @@ from ak_engine.turn.challenge_execution import (
     award_combat_cast_experience,
     character_meeting_refusal,
     is_encounter_accepted,
+    _talk_snapshot,
+    play_gifts_after_talk,
     plan_needs_combat_dispatch,
     resolve_challenge_combat,
+    stamp_opening_talk,
     target_evades_via_sense_danger,
 )
 from ak_engine.turn.challenge_pursue_decode import PursueRequest
@@ -323,6 +326,12 @@ class PursueExecutionResult:
     # The temper of the target who turned the meeting down by his own temper; see ``ChallengeExecutionResult``.
     refused_by_temper: Temper | None = None
     refused_by_challenger: bool = False
+    # An opening Talk (TA): see ``ChallengeExecutionResult.talked`` -- same fields, same meaning.
+    talked: bool = False
+    talk_target_serves_a_king: bool = False
+    talk_hire_price: int | None = None
+    talk_revealed_alignment: "Alignment | None" = None
+    talk_revealed_temper: "Temper | None" = None
     combat_occurred: bool = False
     winner_leader_id: int | None = None
     loser_leader_id: int | None = None
@@ -535,8 +544,12 @@ def execute_pursue(
     # bring along.
     pursuer.location = target.location
 
+    talk = _talk_snapshot(state, pursuer_leader_id, request)
     if not plan_needs_combat_dispatch(request):
-        return PursueExecutionResult(caught_up=True, combat_occurred=False, guessed_distance=guessed_distance)
+        peaceful = PursueExecutionResult(caught_up=True, combat_occurred=False, guessed_distance=guessed_distance)
+        if talk is not None:
+            stamp_opening_talk(peaceful, state, pursuer_leader_id, request.target_character_id, talk)
+        return peaceful
 
     has_spy_assassinate = AdvancedAbility.SPY_ASSASSINATE in pursuer.advanced_abilities
     accepted = is_encounter_accepted(
@@ -588,6 +601,14 @@ def execute_pursue(
             refused_by_temper=refused_by_temper,
             refused_by_challenger=refused_by_challenger,
         )
+
+    if talk is not None:
+        # An opening Talk (TA) ends the meeting with the talk, the gifts after it still given: no fight (user ruling,
+        # 2026-12-12), the same as an Encounter.
+        talked = PursueExecutionResult(caught_up=True, combat_occurred=False, guessed_distance=guessed_distance)
+        stamp_opening_talk(talked, state, pursuer_leader_id, request.target_character_id, talk)
+        play_gifts_after_talk(state, request.tactics, pursuer, target)
+        return talked
 
     combat_result = resolve_challenge_combat(
         request.tactics,
