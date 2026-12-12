@@ -2893,36 +2893,37 @@ def _qual_modfr_score_by_army_id(
 def _apply_werebeast_bites(
     battle_result: BattleResult, state: GameState, rng: random.Random, bite_log: list[tuple[int, int]] | None = None
 ) -> None:
-    """The Werebeast bite, as the original's post-battle position loop makes it (``AK.OVR`` 0x66B1-0x6747, SAY.PAS
-    ``_BBite``): for every unit of the side that LOST a column (not a tie), at each formation depth, the opposing unit at
-    the same depth -- or, when there is none, the front unit of the column -- is its "pursuer". If the loser is not a
-    Fleet and is of a humanoid race, ``Random(6) < |bres|`` (the margin of the column, 1..5) makes the roll; when the
-    pursuer is Werebeasts the loser is bitten and its army queued in ``GameState.werebeast_bitten_army_ids`` for the
-    transformation at the end of the turn (``_apply_werebeast_transformations``). The rulebook's "circa 40%" is this
-    margin/6 chance on average. ``bite_log`` collects (biter army id, bitten army id) for the report.
+    """The Werebeast bite, after the original's post-battle position loop (``AK.OVR`` 0x66B1-0x6747, SAY.PAS
+    ``_BBite``): for the front-line unit of the side that LOST a column (not a tie), facing the front-line unit of the
+    winning side -- **user ruling 2026-12-12: only the units that fight directly bite and are bitten** (the original
+    walks every formation position; the meaning of the per-position state flag it compares with 1 is not decoded, and
+    the contact reading was chosen). If the loser is not a Fleet and is of a humanoid race, ``Random(6) < |bres|`` (the
+    margin of the column, 1..5) makes the roll; when the winner is Werebeasts the loser is bitten and its army queued
+    in ``GameState.werebeast_bitten_army_ids`` for the transformation at the end of the turn
+    (``_apply_werebeast_transformations``). The rulebook's "circa 40%" is this margin/6 chance on average.
+    ``bite_log`` collects (biter army id, bitten army id) for the report.
 
     The original only reaches this check for units that survived the contest (a destroyed army is never bitten):
-    ``fight_battle`` drops the bites of armies the battle removed. A pair whose pursuer is not Werebeasts makes no roll
+    ``fight_battle`` drops the bites of armies the battle removed. A pair whose winner is not Werebeasts makes no roll
     here (the original rolls first, then looks at the pursuer: the same odds, without wasting random numbers).
     """
 
     for column in battle_result.columns:
         if column.bres == 0:
             continue
-        winning_units = column.attacker_units if column.bres > 0 else column.defender_units
-        losing_units = column.defender_units if column.bres > 0 else column.attacker_units
-        if not winning_units:
+        winners = column.attacker_units if column.bres > 0 else column.defender_units
+        losers = column.defender_units if column.bres > 0 else column.attacker_units
+        if not winners or not losers:
             continue
-        for depth, unit in enumerate(losing_units):
-            if not unit.is_humanoid_race or unit.army_type is ArmyType.FLEET or unit.source_id is None:
-                continue
-            biter = winning_units[depth] if depth < len(winning_units) else winning_units[0]
-            if biter.army_type is not ArmyType.WEREBEASTS:
-                continue
-            if int(rng.random() * 6) < abs(column.bres):
-                state.werebeast_bitten_army_ids.add(unit.source_id)
-                if biter.source_id is not None and bite_log is not None:
-                    bite_log.append((biter.source_id, unit.source_id))
+        biter, unit = winners[0], losers[0]
+        if not unit.is_humanoid_race or unit.army_type is ArmyType.FLEET or unit.source_id is None:
+            continue
+        if biter.army_type is not ArmyType.WEREBEASTS:
+            continue
+        if int(rng.random() * 6) < abs(column.bres):
+            state.werebeast_bitten_army_ids.add(unit.source_id)
+            if biter.source_id is not None and bite_log is not None:
+                bite_log.append((biter.source_id, unit.source_id))
 
 
 MONSTER_SUMMONING_INVASION_DEFECTION_CHANCE = 0.33
