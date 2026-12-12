@@ -16203,6 +16203,88 @@ def _diplomacy_entry(
     return entry
 
 
+def _king_display_name(state: GameState, kingdom_id: int, *, king_cache: dict[int, int | None] | None = None) -> str:
+    """The King's own name, without the "(#n)" ``_kingdom_display_name()`` adds."""
+
+    king_id = _king_leader_id(state, kingdom_id, cache=king_cache)
+    return state.leaders[king_id].name if king_id is not None else state.kingdoms[kingdom_id].name
+
+
+def _player_contact_description(
+    state: GameState, kingdom_id: int, *, paren: bool, king_cache: dict[int, int | None] | None = None
+) -> str | None:
+    """``Enc_Say`` (RUMORS.PAS): "King #2, Alessio Albertoni, ,  ,      , a Human ruler, (>InterNet:joker@clessidra.it)"
+    + ".)  " (``paren``) or ".  ". The original prints the player's name, street, city, state, country, zip and phone
+    (this project only keeps name and phone, so the address fields stay empty exactly as in the real reports), then the
+    King's race -- with ", Divine " / ", Undead " inserted before "ruler" for those two alignments -- and the player's
+    e-mail. ``None`` for a Kingdom with no player data at all (the original says "not currently a player-controlled
+    position" for those)."""
+
+    kingdom = state.kingdoms[kingdom_id]
+    if not (kingdom.player_name or kingdom.player_email or kingdom.player_phone):
+        return None
+    king_id = _king_leader_id(state, kingdom_id, cache=king_cache)
+    king = state.leaders.get(king_id) if king_id is not None else None
+    race = king.race if king is not None and king.race is not None else kingdom.race
+    alignment = king.alignment if king is not None and king.alignment is not None else kingdom.alignment
+    text = f"King #{kingdom_id}, {kingdom.player_name}, ,  ,      {kingdom.player_phone}"
+    adjective = f", a {race.name.capitalize()} ruler,"
+    if alignment in (Alignment.DIVINE, Alignment.UNDEAD):
+        adjective = adjective[:-6] + f", {alignment.value} " + adjective[-6:]
+    text += adjective
+    if kingdom.player_email:
+        text += f" (>InterNet:{kingdom.player_email})"
+    return text + (".)" if paren else ".")
+
+
+def describe_diplomatic_contacts(
+    state: GameState, kingdom_id: int, *, king_cache: dict[int, int | None] | None = None
+) -> list[str]:
+    """The end of the DIPLOMACY section (REPORTS.PAS ``_LKNext1``/``_LKNex``): for each Kingdom that became adjacent to
+    this one this turn, "(As a result of their Kingdoms becoming adjacent, A and B have established diplomatic contact.
+    B is King #n, <player>, ... (>InterNet:<e-mail>).)" -- the player's name and addresses let the two players write to
+    each other -- followed by the same particulars of every King already met (without the "As a result" frame)."""
+
+    viewer_name = _king_display_name(state, kingdom_id, king_cache=king_cache)
+    new_ids = sorted(
+        other
+        for other in state.kingdoms
+        if other != kingdom_id
+        and frozenset({kingdom_id, other}) in state.new_kingdom_contacts
+        and not state.kingdoms[other].out_of_game
+    )
+    old_ids = sorted(
+        other
+        for other in state.kingdoms
+        if other != kingdom_id
+        and other not in new_ids
+        and state.has_met(kingdom_id, other)
+        and not state.kingdoms[other].out_of_game
+    )
+    lines: list[str] = []
+    for other in new_ids:
+        other_name = _king_display_name(state, other, king_cache=king_cache)
+        sentence = (
+            f"(As a result of their Kingdoms becoming adjacent, {viewer_name} and {other_name} "
+            "have established diplomatic contact."
+        )
+        description = _player_contact_description(state, other, paren=True, king_cache=king_cache)
+        if description is not None:
+            sentence += f"  {other_name} is {description}"
+        else:
+            sentence += ")"
+        lines.extend(["", sentence])
+    previous = [
+        (other, _player_contact_description(state, other, paren=False, king_cache=king_cache)) for other in old_ids
+    ]
+    previous = [(other, text) for other, text in previous if text is not None]
+    if previous:
+        if not new_ids:
+            lines.append("")
+        lines.extend(f"{_king_display_name(state, other, king_cache=king_cache)} is {text}" for other, text in previous)
+    return lines
+
+
 def describe_diplomacy_report(
     state: GameState, kingdom_id: int, *, king_cache: dict[int, int | None] | None = None
 ) -> list[str]:
@@ -16296,6 +16378,7 @@ def describe_diplomacy_report(
         [_diplomacy_entry(state, kingdom_id, k, known_tax, known_treasury, king_cache=king_cache) for k in neutral_ids]
         or [_DIPLOMACY_NONE_AT_PRESENT]
     )
+    lines.extend(describe_diplomatic_contacts(state, kingdom_id, king_cache=king_cache))
 
     return lines
 

@@ -287,6 +287,20 @@ def _parse_sex_field(form) -> Sex | None:
         raise ValueError("Please choose a valid Sex.") from None
 
 
+def _parse_player_contact_fields(form) -> tuple[str, str, str]:
+    """The real player's name, e-mail and phone number (all optional) from a King form -- told to the neighbouring
+    Kings in the DIPLOMACY section. Whitespace is collapsed (they are printed inside a sentence); an e-mail, when given,
+    must at least look like one."""
+
+    def clean(key: str) -> str:
+        return " ".join(form.get(key, "").split())
+
+    email = clean("player_email")
+    if email and ("@" not in email or " " in email):
+        raise ValueError("The player's e-mail address does not look valid.")
+    return clean("player_name"), email, clean("player_phone")
+
+
 def _parse_king_form_fields(form) -> tuple[str, Race, Alignment, Temper, dict[Ability, int]]:
     """The "name/race/alignment/temper/4-point talent allocation" fields
     every post-world King-creation form submits (rulebook [2.1]) --
@@ -597,7 +611,15 @@ def create_app(games_root: Path | None = None) -> Flask:
             )
 
         try:
-            add_player(game_dir(root, slug), name, race, alignment, temper, talent_allocation, sex)
+            player_name, player_email, player_phone = _parse_player_contact_fields(request.form)
+        except ValueError as exc:
+            return redirect(url_for("players_setup", slug=slug, error=str(exc)))
+
+        try:
+            add_player(
+                game_dir(root, slug), name, race, alignment, temper, talent_allocation, sex,
+                player_name, player_email, player_phone,
+            )
         except RosterFullError:
             return redirect(
                 url_for("players_setup", slug=slug, error=f"A game can have at most {MAX_PLAYERS} Kings.")
@@ -711,6 +733,7 @@ def create_app(games_root: Path | None = None) -> Flask:
         try:
             name, race, alignment, temper, talent_allocation = _parse_king_form_fields(request.form)
             sex = _parse_sex_field(request.form)
+            player_name, player_email, player_phone = _parse_player_contact_fields(request.form)
         except ValueError as exc:
             return redirect(url_for("world_setup", slug=slug, error=str(exc)))
 
@@ -730,6 +753,9 @@ def create_app(games_root: Path | None = None) -> Flask:
                 talent_allocation=talent_allocation,
                 coord=HexCoord(x, y),
                 sex=sex,
+                player_name=player_name,
+                player_email=player_email,
+                player_phone=player_phone,
             )
         except NoProvinceAtCoordError:
             return redirect(
@@ -810,8 +836,13 @@ def create_app(games_root: Path | None = None) -> Flask:
             if points:
                 talent_allocation[ability] = points
 
+        try:
+            player_name, player_email, player_phone = _parse_player_contact_fields(request.form)
+        except ValueError as exc:
+            return _form_error(str(exc))
         result = assign_new_player(
-            state, kingdom_id, name=name, temper=temper, sex=sex, alignment=alignment, talent_allocation=talent_allocation
+            state, kingdom_id, name=name, temper=temper, sex=sex, alignment=alignment, talent_allocation=talent_allocation,
+            player_name=player_name, player_email=player_email, player_phone=player_phone,
         )
         if not result.applied:
             message = result.reason or "couldn't assign a new player"
@@ -956,6 +987,7 @@ def create_app(games_root: Path | None = None) -> Flask:
         try:
             name, race, alignment, temper, talent_allocation = _parse_king_form_fields(request.form)
             sex = _parse_sex_field(request.form)
+            player_name, player_email, player_phone = _parse_player_contact_fields(request.form)
         except ValueError as exc:
             return _create_error(str(exc))
 
@@ -969,6 +1001,9 @@ def create_app(games_root: Path | None = None) -> Flask:
                 talent_allocation=talent_allocation,
                 coord=HexCoord(x, y),
                 sex=sex,
+                player_name=player_name,
+                player_email=player_email,
+                player_phone=player_phone,
             )
         except NoProvinceAtCoordError:
             return redirect(url_for("provinces_list", slug=slug, error="Province not found."))
@@ -1052,9 +1087,15 @@ def create_app(games_root: Path | None = None) -> Flask:
         except ValueError:
             return _edit_error("Account number must be a whole number.")
 
+        try:
+            player_name, player_email, player_phone = _parse_player_contact_fields(request.form)
+        except ValueError as exc:
+            return _edit_error(str(exc))
+
         kingdom.name = name
         kingdom.race = race
         kingdom.alignment = alignment
+        kingdom.player_name, kingdom.player_email, kingdom.player_phone = player_name, player_email, player_phone
         kingdom.treasury = treasury
         kingdom.account_number = account_number
         kingdom.king_title_prefix = request.form.get("king_title_prefix", "").strip()

@@ -276,6 +276,15 @@
         <label for="new_kingdom_name">King's Name</label>
         <input type="text" id="new_kingdom_name" name="name" required>
 
+      <label for="new_kingdom_player_name">Player's Name</label>
+      <input type="text" id="new_kingdom_player_name" name="player_name" placeholder="real name of the player">
+
+      <label for="new_kingdom_player_email">Player's E-mail</label>
+      <input type="email" id="new_kingdom_player_email" name="player_email" placeholder="name@example.com">
+
+      <label for="new_kingdom_player_phone">Player's Phone</label>
+      <input type="text" id="new_kingdom_player_phone" name="player_phone" placeholder="optional">
+
         <label for="new_kingdom_race">Race</label>
         <select id="new_kingdom_race" name="race" required>
           {% for race in races %}

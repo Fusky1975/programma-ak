@@ -61,7 +61,18 @@ def create_world(
     king_setups: list[KingSetup] = []
     for kingdom_id, player in enumerate(players, start=1):
         placeholder_home = HexCoord(0, 0)  # generate_new_game() overwrites this with the real, auto-placed Home
-        state.add_kingdom(KingdomState(kingdom_id, player.name, player.race_enum, player.alignment_enum, placeholder_home))
+        state.add_kingdom(
+            KingdomState(
+                kingdom_id,
+                player.name,
+                player.race_enum,
+                player.alignment_enum,
+                placeholder_home,
+                player_name=player.player_name,
+                player_email=player.player_email,
+                player_phone=player.player_phone,
+            )
+        )
         state.add_leader(
             LeaderState(
                 kingdom_id,

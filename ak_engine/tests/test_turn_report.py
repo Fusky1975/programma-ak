@@ -11725,6 +11725,76 @@ def test_describe_diplomacy_report_unallied_kingdom_is_neutral():
     ]
 
 
+def _contact_state() -> GameState:
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Testland", Race.ORCISH, Alignment.UNDEAD, HexCoord(0, 0)))
+    state.add_kingdom(
+        KingdomState(
+            2, "Otherland", Race.HUMAN, Alignment.GOOD, HexCoord(1, 1),
+            player_name="Alessio Albertoni", player_email="joker@clessidra.it",
+        )
+    )
+    state.add_kingdom(
+        KingdomState(3, "Third", Race.HUMAN, Alignment.DIVINE, HexCoord(2, 2), player_name="Alberto Clerici", player_phone="123")
+    )
+    state.add_leader(LeaderState(1, 1, "Uga-Buga Makumb", HexCoord(0, 0), is_king=True, race=Race.ORCISH, alignment=Alignment.UNDEAD))
+    state.add_leader(LeaderState(2, 2, "Bradipo I", HexCoord(1, 1), is_king=True, race=Race.HUMAN, alignment=Alignment.GOOD))
+    state.add_leader(LeaderState(3, 3, "Giovanna", HexCoord(2, 2), is_king=True, race=Race.HUMAN, alignment=Alignment.DIVINE))
+    return state
+
+
+def test_describe_diplomacy_report_tells_a_new_adjacent_king_with_the_players_name_and_email():
+    # The original's `_LKNext1` + `Enc_Say`, verbatim from a real report: "(As a result of their Kingdoms becoming
+    # adjacent, Uga-Buga Makumb and Bradipo I have established diplomatic contact.  Bradipo I is King #2, Alessio
+    # Albertoni, ,  ,      , a Human ruler, (>InterNet:joker@clessidra.it).)"
+    state = _contact_state()
+    state.kingdoms_met = {frozenset({1, 2})}
+    state.new_kingdom_contacts = {frozenset({1, 2})}
+
+    lines = describe_diplomacy_report(state, 1)
+
+    assert lines[-2:] == [
+        "",
+        "(As a result of their Kingdoms becoming adjacent, Uga-Buga Makumb and Bradipo I have established diplomatic "
+        "contact.  Bradipo I is King #2, Alessio Albertoni, ,  ,      , a Human ruler, "
+        "(>InterNet:joker@clessidra.it).)",
+    ]
+
+
+def test_describe_diplomacy_report_lists_the_kings_already_met_with_alignment_and_without_email():
+    # "Giovanna is King #7, Alberto Clerici, ,  ,      , a Human , Divine ruler, (>InterNet:...).": the alignment is
+    # inserted before "ruler" for Divine and Undead Kings; a player with no e-mail ends "ruler,.".
+    state = _contact_state()
+    state.kingdoms_met = {frozenset({1, 2}), frozenset({1, 3})}
+    state.new_kingdom_contacts = set()
+
+    lines = describe_diplomacy_report(state, 1)
+
+    assert lines[-3:] == [
+        "",
+        "Bradipo I is King #2, Alessio Albertoni, ,  ,      , a Human ruler, (>InterNet:joker@clessidra.it).",
+        "Giovanna is King #3, Alberto Clerici, ,  ,      123, a Human , Divine ruler,.",
+    ]
+
+
+def test_describe_diplomacy_report_a_new_contact_without_player_data_is_still_announced():
+    state = _contact_state()
+    state.kingdoms[2].player_name = state.kingdoms[2].player_email = ""
+    state.kingdoms_met = {frozenset({1, 2})}
+    state.new_kingdom_contacts = {frozenset({1, 2})}
+
+    lines = describe_diplomacy_report(state, 1)
+
+    assert lines[-1] == (
+        "(As a result of their Kingdoms becoming adjacent, Uga-Buga Makumb and Bradipo I have established diplomatic contact.)"
+    )
+
+
+def test_describe_diplomacy_report_without_contacts_adds_nothing():
+    state = _contact_state()
+    assert describe_diplomacy_report(state, 1)[-1] == "Giovanna (#3)"
+
+
 def test_describe_diplomacy_report_allied_kingdom_is_listed_as_allied():
     state = GameState()
     state.add_kingdom(KingdomState(1, "Testland", Race.HUMAN, Alignment.NEUTRAL, HexCoord(0, 0)))

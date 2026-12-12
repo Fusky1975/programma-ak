@@ -60,6 +60,9 @@ def create_kingdom(
     talent_allocation: dict[Ability, int],
     coord: HexCoord,
     sex: Sex | None = None,
+    player_name: str = "",
+    player_email: str = "",
+    player_phone: str = "",
 ) -> int:
     """Creates a new Kingdom and its King at ``coord``, returning the new
     ``kingdom_id`` (always equal to the King's own ``leader_id``, the
@@ -96,6 +99,9 @@ def create_kingdom(
             alignment=alignment,
             home_province=coord,
             treasury=STARTING_TREASURY,
+            player_name=player_name,
+            player_email=player_email,
+            player_phone=player_phone,
         )
     )
     state.add_leader(
