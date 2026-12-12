@@ -11547,7 +11547,8 @@ def describe_turn_results(
                     is_sea = province is not None and province.terrain_for_report() is Terrain.SEA
             lines.extend(
                 describe_practice_side_effects(
-                    entry.result, character_name=caster_name, state=state, province_name=province_name, is_sea=is_sea, rng=rng
+                    entry.result, character_name=caster_name, state=state, province_name=province_name, is_sea=is_sea,
+                    possessive=_possessive_for(state, entry.leader_id), rng=rng,
                 )
             )
             # Banditry/Piracy "also counts as a normal 'Spy' action": the province's Spy report follows the raid.
@@ -12658,14 +12659,16 @@ def describe_sage_discovery(
 # trained_army_ids`/`advanced_ability_granted`/`society_maps_revealed`/
 # `gems_gold_gained`/`gold_looted_as_bandit` had a single reader outside
 # `practice_execution.py` itself). **Project-original, not sourced from
-# SAY.PAS/RUMORS.PAS/PROSE** -- same convention as `SKILL_BOOK_READ_
+# SAY.PAS/RUMORS.PAS/PROSE** (except army training, which turned out to be SAY.PAS ``_APract``, 2026-12-12) -- same convention as `SKILL_BOOK_READ_
 # TEMPLATE`/`WAND_USED_IMPROPERLY_TEMPLATE` above: no matching template
 # exists anywhere in the available archive for any of these five (the
 # same "Congratulations, new ability" gap already flagged, project-wide,
 # for Move's own naval/march Advanced Ability grants). User's own
 # explicit choice, asked directly: project-original text for all 5
 # rather than leaving them silent.
-PRACTICE_ARMY_TRAINED_TEMPLATE = "< drilled = in training maneuvers, and it is now rated as ^A ^Q unit."
+PRACTICE_ARMY_TRAINED_TEMPLATE = (
+    "< took_>_men_on/Rconducted tactical/Rmilitary maneuvers/Rexercises and = rose/Rimproved in quality."
+)
 # SAY.PAS ``_LCong``: "Congratulations!  You have reached level 5 in Thievery.  At levels 5 and up, the usual 15% per
 # level increase in stealing ability is discontinued.  Instead, your characters of this high level gain a new
 # Advanced Ability:" and, on a paragraph of its own, the ability's announcement (``PROSE/SA.X2``).
@@ -12683,8 +12686,13 @@ PRACTICE_BANDIT_RAID_TEMPLATE = "< raided @ as a bandit and brought back # gold 
 PRACTICE_PIRATE_RAID_TEMPLATE = "< raided @ as a pirate and brought back # gold to the treasury."
 
 
-def render_practice_army_trained(leader_name: str, army_name: str, quality_name: str, rng: random.Random) -> str:
-    values = {"<": leader_name, "=": army_name, "^Q": quality_name}
+def render_practice_army_trained(
+    leader_name: str, army_names: Sequence[str], rng: random.Random, *, possessive: str = "his"
+) -> str:
+    """SAY.PAS ``_APract`` (S_AA): "Tlazolteotl took her men on tactical exercises and the 106th Dragons improved in
+    quality." -- one sentence for all the armies the Tactics practice raised."""
+
+    values = {"<": leader_name, ">": possessive, "=": _list_of([f"the {name}" for name in army_names])}
     return render(PRACTICE_ARMY_TRAINED_TEMPLATE, values, rng=rng)
 
 
@@ -12734,6 +12742,7 @@ def describe_practice_side_effects(
     state: GameState,
     province_name: str | None = None,
     is_sea: bool = False,
+    possessive: str = "his",
     rng: random.Random,
 ) -> list[str]:
     """Sibling composer to ``describe_practice()``/``describe_sage_
@@ -12751,13 +12760,11 @@ def describe_practice_side_effects(
     """
 
     lines: list[str] = []
-    for army_id in result.trained_army_ids:
-        army = state.armies.get(army_id)
-        if army is None:
-            continue
-        army_name = _trail_army_name(state, army)
-        quality_name = QUALITY_NAME[army.quality]
-        lines.append(render_practice_army_trained(character_name, army_name, quality_name, rng))
+    trained_names = [
+        _trail_army_name(state, army) for army in (state.armies.get(a) for a in result.trained_army_ids) if army is not None
+    ]
+    if trained_names:
+        lines.append(render_practice_army_trained(character_name, trained_names, rng, possessive=possessive))
     if result.advanced_ability_granted is not None and result.new_skill is not None:
         lines.extend(
             describe_advanced_ability_congratulations(
@@ -21753,10 +21760,43 @@ def record_recruit_world_events(
         if province is None or name is None:
             continue
         lines = describe_recruit(entry.result, state, recruiter_name=name, province=province, rng=rng, include_refusals=False)
-        if lines:
+        recruiter = state.leaders.get(entry.leader_id)
+        if lines and recruiter is not None and recruiter.kingdom_id is not None:
+            # SAY.PAS ``_ARecr: FD('recruit', S_AA, 3)``: below S_Army, so the owner of the province and the spies hear
+            # it (not a mere neighbour), filed under the Kingdom that recruited.
             state.record_world_event(
-                coord, [_season_phrase_for_phase_label(entry.phase_label) + lines[0], *lines[1:]], phase=entry.phase_label
+                coord, [_season_phrase_for_phase_label(entry.phase_label) + lines[0], *lines[1:]], phase=entry.phase_label,
+                section_kingdom_ids=(recruiter.kingdom_id,), severity=_SEVERITY_AA,
             )
+
+
+def record_practice_drill_world_events(
+    state: GameState, results: list[PhaseDispatchResult], rng: random.Random, announced: set[int] | None = None
+) -> None:
+    """The armies a Tactics/Naval practice raised, as news (SAY.PAS ``_APract``, ``S_AA``): "In early winter,
+    Tlazolteotl took her men on tactical exercises and the 106th Dragons improved in quality." Below ``S_Army``, so the
+    GENERAL INTELLIGENCE REPORT tells it only to whoever owns the province or has a spy there, filed under the
+    Kingdom that drilled (the real GIRs of SE3__T9.K2 -- "From Adele: ..." -- and SE3__T6.K1/T9.K6 show it)."""
+
+    announced = announced if announced is not None else set()
+    for entry in results:
+        if entry.action is not ActionCode.PRACTICE or not isinstance(entry.result, PracticeExecutionResult):
+            continue
+        names = [
+            _trail_army_name(state, army)
+            for army in (state.armies.get(army_id) for army_id in entry.result.trained_army_ids)
+            if army is not None
+        ]
+        leader = state.leaders.get(entry.leader_id)
+        coord = _leader_location(state, entry.leader_id)
+        name = _gir_name(state, entry.leader_id, announced)
+        if not names or leader is None or leader.kingdom_id is None or coord is None or name is None:
+            continue
+        line = render_practice_army_trained(name, names, rng, possessive=_possessive_for(state, entry.leader_id))
+        state.record_world_event(
+            coord, [line], phase=entry.phase_label, seasonal=True, section_kingdom_ids=(leader.kingdom_id,),
+            leader_id=entry.leader_id, severity=_SEVERITY_AA,
+        )
 
 
 def record_illusory_fog_foreign_entry_world_events(
@@ -22055,6 +22095,8 @@ def record_mercenary_quality_narratives(state: GameState, results: list[PhaseDis
 
 _GENERAL_INTELLIGENCE_REPORT_HEADER = "GENERAL INTELLIGENCE REPORT"
 _GENERAL_INTELLIGENCE_REPORT_NONE = "None at present"
+_GIR_NEIGHBOUR_SEVERITY = 8  # CTBOTH.PAS S_Army: the lowest severity that reaches the neighbouring Kingdoms
+_SEVERITY_AA = 6  # CTBOTH.PAS S_AA
 
 
 def describe_general_intelligence_report(
@@ -22183,6 +22225,12 @@ def describe_general_intelligence_report(
             # SAY.PAS `phasewrit`: the "In <season>, " opening is written once per run of one Kingdom's news of the
             # same phase; the following paragraph just starts a new sentence.
             opening = "" if phase and last_phase.get(section) == phase else _season_phrase_for_phase_label(phase)
+            if opening:
+                # YAK.PAS Spread: a reader whose own spy brought the news gets "From <spy>:  " before the season.
+                spy = state.spy_watch_leader(kingdom_id, event.coord, phase)
+                spy_name = _leader_name(state, spy) if spy is not None else None
+                if spy_name:
+                    opening = f"From {spy_name}:  " + opening
             lines[0] = opening + lines[0] if opening else lines[0][:1].upper() + lines[0][1:]
         groups.setdefault(section, []).extend(lines)
         last_phase[section] = phase
@@ -22202,6 +22250,11 @@ def describe_general_intelligence_report(
         if view == "only":
             if kingdom_id not in involved:
                 continue  # the narrative of a battle goes to the Kingdoms that fought it
+        elif getattr(event, "severity", 8) < _GIR_NEIGHBOUR_SEVERITY:
+            # News below S_Army (SAY.PAS) is not told to a mere neighbour: only to whoever owns the province or has
+            # a spy there, and then by the intel level (RUMORS.PAS Set_Intel).
+            if state.intel_threshold(kingdom_id, event.coord, getattr(event, "phase", "")) > event.severity:
+                continue
         elif not is_visible_to(state, kingdom_id, event.coord, bounds) and not state.spy_watched(
             kingdom_id, event.coord, getattr(event, "phase", "")
         ):
@@ -22581,7 +22634,7 @@ def _first_person_verbs(sentence: str) -> str:
 
 _WRITER_POSSESSIVE = re.compile(
     r"(\bI\b[^.!?\"]*?)\b(?:his|her|its|their) "
-    r"((?:vaunted |fearsome |hated |feared )?(?:nemesis|enemy|foe)\b|courage\b|wits\b|weapon\b|will\b|strength\b|aim\b|(?:unseemly|tragic) end\b)"
+    r"((?:vaunted |fearsome |hated |feared )?(?:nemesis|enemy|foe)\b|men on\b|courage\b|wits\b|weapon\b|will\b|strength\b|aim\b|(?:unseemly|tragic) end\b)"
 )
 _WRITER_EXPERIENCE = re.compile(r"\b([Mm]y (?:experience|efforts) (?:raised|improved) )(?:his|her|their) (?=(?:skill|prowess|aptitude)\b)")
 _FIRST_PERSON_VERBS = ((re.compile(r"\bI has\b"), "I have"), (re.compile(r"\bI is\b"), "I am"), (re.compile(r"\bI does\b"), "I do"), (re.compile(r"\bI doesn't\b"), "I don't"))

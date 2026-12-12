@@ -180,6 +180,151 @@ def test_watches_are_cleared_with_the_turns_other_report_scratch():
     assert state.spy_watches == [] and state.spy_force_reports == set()
 
 
+# -- "From <spy>:" opens the news a spy brings (YAK.PAS Spread, RUMORS.PAS Set_Intel prov_spy) --
+
+
+def test_the_spy_who_watched_is_named_before_the_season():
+    state = _state()
+    state.record_world_event(TARGET, ["Hotspot was overrun."], phase="P1", seasonal=True)
+    state.spy_watches.append((4, TARGET, "P1"))
+    state.spy_watch_sources.append((4, TARGET, "P1", 40, 1))
+
+    assert _gir(state, 4)[2] == "From Agent:  In early summer, Hotspot was overrun."
+
+
+def test_news_seen_without_a_spy_has_no_from():
+    state = _state()
+    state.record_world_event(TARGET, ["Hotspot was overrun."], phase="P1", seasonal=True)
+    state.add_province(ProvinceState(HexCoord(26, 12), Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=4))
+
+    # the watch is there but nobody is on record behind it: no name to give
+    state.spy_watches.append((4, TARGET, "P1"))
+
+    assert _gir(state, 4)[2] == "In early summer, Hotspot was overrun."
+
+
+def test_the_named_spy_is_the_last_one_to_more_than_double_the_level():
+    state = _state()
+    # leaders 40 (+1), 41 (+1), 42 (+3): level 1 (names 40), 2 (not more than double: stays 40), 5 (names 42)
+    for leader_id, bonus in ((42, 3), (40, 1), (41, 1)):
+        state.spy_watch_sources.append((4, TARGET, "P1", leader_id, bonus))
+    assert state.spy_watch_leader(4, TARGET, "P1") == 42
+
+    state.spy_watch_sources.clear()
+    for leader_id, bonus in ((40, 1), (41, 1)):
+        state.spy_watch_sources.append((4, TARGET, "P1", leader_id, bonus))
+    assert state.spy_watch_leader(4, TARGET, "P1") == 40
+    assert state.spy_watch_leader(4, TARGET, "P2") is None
+    assert state.spy_watch_leader(5, TARGET, "P1") is None
+
+
+def test_a_spy_order_adds_one_plus_the_skill_and_a_move_one_plus_half_of_it():
+    state = _state(spy_level=2)
+    report = execute_aspy(state, 40, SpyProvinceRequest(0, 0), rng=random.Random(1))
+    note_spy_watch(state, 40, _phase("P2", ActionCode.ASPY), report)
+    assert state.spy_watch_sources == [(4, TARGET, "P2", 40, 3)]
+
+    state = _state(spy_level=3)
+
+    class _Moved:
+        moved = True
+        new_location = OTHER
+
+    note_spy_watch(state, 40, _phase("P3", ActionCode.LMOVE), _Moved())
+    assert state.spy_watch_sources == [(4, OTHER, "P3", 40, 2)]
+
+
+def test_the_sources_are_cleared_with_the_watches():
+    state = _state()
+    state.spy_watch_sources.append((4, TARGET, "P1", 40, 1))
+
+    state.reset_turn_report_scratch()
+
+    assert state.spy_watch_sources == []
+
+
+# -- news below S_Army (SAY.PAS S_AA) reaches only the province's owner and the spies, by intel level --
+
+
+def test_a_low_severity_event_is_not_told_to_a_mere_neighbour():
+    state = _state()
+    state.add_kingdom(KingdomState(5, "Neighbour", Race.HUMAN, Alignment.GOOD, HexCoord(26, 12)))
+    state.add_province(ProvinceState(HexCoord(4, 4), Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=5))  # next to TARGET
+    state.record_world_event(TARGET, ["Quiet drill."], phase="P1", section_kingdom_ids=(4,), severity=6)
+
+    assert _gir(state, 5) == ["GENERAL INTELLIGENCE REPORT", "None at present"]
+
+
+def test_a_low_severity_event_is_told_to_the_owner_of_the_province():
+    state = _state()
+    state.add_kingdom(KingdomState(7, "Guest", Race.HUMAN, Alignment.GOOD, FAR))
+    state.record_world_event(TARGET, ["Quiet drill."], phase="P1", section_kingdom_ids=(7,), severity=6)
+
+    # Owneria (1) owns TARGET: its owner's intel level is 4, which hears S_AA whatever the draw
+    assert _gir(state, 1) == ["GENERAL INTELLIGENCE REPORT", "Kingdom of Guest (#7):", "Quiet drill."]
+
+
+def test_a_spy_with_a_high_enough_level_hears_a_low_severity_event():
+    state = _state()
+    state.record_world_event(TARGET, ["Quiet drill."], phase="P1", section_kingdom_ids=(1,), severity=6)
+    state.spy_watches.append((4, TARGET, "P1"))
+    state.spy_watch_sources.append((4, TARGET, "P1", 40, 4))  # level 4: threshold S_PCom + 0..2
+
+    assert _gir(state, 4) == ["GENERAL INTELLIGENCE REPORT", "Kingdom of Owneria (#1):", "Quiet drill."]
+
+
+def test_an_intel_level_of_zero_hears_nothing_below_the_diplomatic_tier():
+    state = _state()
+    assert state.intel_threshold(4, TARGET, "P1") == 10
+
+
+def test_the_intel_levels_map_to_their_tiers():
+    state = _state()
+    thresholds = {}
+    for bonus in (1, 2, 3, 4, 5):
+        state.spy_watch_sources.clear()
+        state.spy_watch_sources.append((4, TARGET, "P1", 40, bonus))
+        thresholds[bonus] = state.intel_threshold(4, TARGET, "P1")
+    assert 6 <= thresholds[1] <= 8 and 5 <= thresholds[2] <= 7 and 4 <= thresholds[3] <= 6
+    assert 3 <= thresholds[4] <= 5 and 3 <= thresholds[5] <= 4
+    state.add_province(ProvinceState(HexCoord(20, 5), Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=4))
+    assert state.intel_threshold(4, HexCoord(20, 5), "P1") in (3, 4, 5)  # the owner alone: level 4
+
+
+def test_a_tactics_practice_is_recorded_as_s_aa_news_and_read_by_the_owner_and_a_spy():
+    from ak_engine.models.army_type import ArmyType
+    from ak_engine.report.turn_report import record_practice_drill_world_events
+    from ak_engine.turn.plan_dispatch import PhaseDispatchResult
+    from ak_engine.turn.practice_execution import PracticeExecutionResult
+
+    state = _state()
+    state.add_kingdom(KingdomState(7, "Drillers", Race.HUMAN, Alignment.GOOD, FAR))
+    state.add_leader(LeaderState(70, 7, "Tlazolteotl", TARGET))
+    state.add_army(ArmyState(9, 7, ArmyType.BOWMEN, Quality.GREEN, TARGET))
+    results = [
+        PhaseDispatchResult(
+            leader_id=70, segment_index=0, phase_label="P4", action=ActionCode.PRACTICE,
+            result=PracticeExecutionResult(ability=Ability.TACTICAL, trained_army_ids=(9,)), error=None,
+        )
+    ]
+
+    record_practice_drill_world_events(state, results, random.Random(3))
+
+    event = state.world_events[0]
+    assert event.severity == 6 and event.section_kingdom_ids == (7,) and event.seasonal
+    assert event.lines[0].startswith("Tlazolteotl (#70) ") and event.lines[0].endswith("the 9th Bowmen rose in quality.") or (
+        event.lines[0].endswith("the 9th Bowmen improved in quality.")
+    )
+    owner = _gir(state, 1)  # Owneria owns TARGET: hears S_AA news there
+    assert owner[1] == "Kingdom of Drillers (#7):" and owner[2].startswith("In early winter, Tlazolteotl (#70) ")
+    assert _gir(state, 4) == ["GENERAL INTELLIGENCE REPORT", "None at present"]  # a far kingdom with no spy there
+
+    state.spy_watches.append((4, TARGET, "P4"))
+    state.spy_watch_sources.append((4, TARGET, "P4", 40, 4))
+    spied = _gir(state, 4)
+    assert spied[2].startswith("From Agent:  In early winter, Tlazolteotl (#70) ")
+
+
 # -- the military/characters report is made once per turn --
 
 

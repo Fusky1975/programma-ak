@@ -36,6 +36,7 @@ def note_spy_watch(state: GameState, leader_id: int, phase: PlanPhase, result: o
         return
 
     coord = None
+    bonus = 1
     action = phase.action
     if action is ActionCode.ASPY:
         coord = getattr(result, "province", None)
@@ -52,11 +53,18 @@ def note_spy_watch(state: GameState, leader_id: int, phase: PlanPhase, result: o
     elif action in (ActionCode.LMOVE, ActionCode.EXPLORE):
         from ak_engine.turn.discovery_effects import effective_skill_level
 
-        if effective_skill_level(state, leader, Ability.SPY) > 0:
+        skill = effective_skill_level(state, leader, Ability.SPY)
+        if skill > 0:
+            bonus = 1 + skill // 2
             if action is ActionCode.LMOVE:
                 coord = result.new_location if getattr(result, "moved", False) else None
             else:
                 coord = leader.location
 
     if coord is not None:
+        if action in (ActionCode.ASPY, ActionCode.TRAIL):
+            from ak_engine.turn.discovery_effects import effective_skill_level
+
+            bonus = 1 + effective_skill_level(state, leader, Ability.SPY)
         state.spy_watches.append((leader.kingdom_id, coord, phase.label))
+        state.spy_watch_sources.append((leader.kingdom_id, coord, phase.label, leader.leader_id, bonus))
