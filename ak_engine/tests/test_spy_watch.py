@@ -443,6 +443,28 @@ def test_an_ordinary_travel_is_s_adv_news_filed_under_the_traveller_and_not_told
     assert _gir(state, 5) == ["GENERAL INTELLIGENCE REPORT", "None at present"]
 
 
+def test_a_flight_is_filed_under_the_kingdom_of_the_one_who_flies_and_a_neighbour_still_hears_it():
+    from types import SimpleNamespace
+
+    from ak_engine.report.turn_report import record_move_world_events
+    from ak_engine.turn.plan_dispatch import PhaseDispatchResult
+
+    state = _state()
+    state.add_kingdom(KingdomState(7, "Fliers", Race.HUMAN, Alignment.GOOD, FAR))
+    state.add_kingdom(KingdomState(5, "Neighbour", Race.HUMAN, Alignment.GOOD, HexCoord(26, 12)))
+    state.add_province(ProvinceState(HexCoord(4, 4), Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=5))  # next to TARGET
+    state.add_leader(LeaderState(70, 7, "Tlazolteotl", TARGET))
+    state.add_army(ArmyState(9, 7, ArmyType.DRAGON_WING, Quality.AVERAGE, TARGET, commanded_by=70))
+    move = SimpleNamespace(moved=True, new_location=TARGET, wind_walking=False)
+    results = [PhaseDispatchResult(leader_id=70, segment_index=0, phase_label="P1", action=ActionCode.LMOVE, result=move, error=None)]
+
+    record_move_world_events(state, results, random.Random(1))
+
+    assert state.world_events[0].section_kingdom_ids == (7,) and state.world_events[0].severity == 8
+    for reader in (1, 5):  # the owner of the province and its neighbour: S_Army reaches both
+        assert _gir(state, reader)[1] == "Kingdom of Fliers (#7):"
+
+
 # -- the military/characters report is made once per turn --
 
 

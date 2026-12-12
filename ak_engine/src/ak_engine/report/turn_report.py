@@ -21603,7 +21603,12 @@ def record_move_world_events(state: GameState, results: list[PhaseDispatchResult
             line = render_fly_move_world_event(leader.name, province_name, rng)
         else:
             continue
-        state.record_world_event(new_location, [prefix + line], phase=entry.phase_label, leader_id=entry.leader_id)
+        # filed under the Kingdom of the one who flies ("Kingdom of Babba Sissoko (#0): In early summer, Tlazolteotl (#88) rode
+        # her flying armies into Moongard."); an independent hero has none, so his flight stays under the province's owner
+        state.record_world_event(
+            new_location, [prefix + line], phase=entry.phase_label, leader_id=entry.leader_id,
+            section_kingdom_ids=(leader.kingdom_id,) if leader.kingdom_id is not None else (),
+        )
 
 
 def _gir_name(state: GameState, leader_id: int, announced: set[int]) -> str | None:
