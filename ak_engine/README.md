@@ -39066,3 +39066,24 @@ supply of any of these doesn't have to be re-derived from scratch:
   7% / 7% (→ Veteran / → Green), Veteran 2% / 7% (→ Crack / → Average), Crack 0% / 5% (→ Veteran, tetto Crack); una banda Depleted si scioglie
   con il 20% a turno (`_MSplut`). Costanti: `MERCENARY_QUALITY_CHANGE_THRESHOLD` in `turn/wandering_units.py`; test in
   `tests/test_wandering_units.py`.
+
+- **GENERAL INTELLIGENCE REPORT: "From <spia>:", notizie sotto S_Army, drill di Tactics (2026-12-12)**. Controllo del GIR confrontato con
+  `YAK.PAS` (`Spread`, `Get_News`), `RUMORS.PAS` (`Set_Intel`) e con i report reali (128 file). **Cose trovate e corrette**:
+  (1) nei report reali una notizia appresa tramite una spia comincia con **"From <nome della spia>:  "** prima della stagione
+  ("From Behemond:  In spring, Hope (#94) journeyed to Kerry."): `YAK.PAS` lo scrive quando `prov_spy[re]` è impostato, cioè quando
+  una spia del lettore ha almeno raddoppiato il livello di intelligence in quella provincia e fase. Il progetto non lo scriveva.
+  Ora `GameState.spy_watch_sources` registra chi ha guardato e con quale contributo (Spy order e Trail: 1 + abilità; Move/Explore con
+  abilità Spy: 1 + abilità/2; massimo 5), e `spy_intel()` ricostruisce la regola (personaggi in ordine di numero, nominato l'ultimo che
+  più che raddoppia il livello). Manca ancora il caso della spia presente a una battaglia e quello della Clairvoyance
+  (`prov_spy` impostato anche lì). (2) Le notizie sotto `S_Army` (gravità 8) non arrivano ai Regni confinanti: arrivano solo a chi è
+  **proprietario della provincia** (+4 al livello) o ha una **spia** lì, e il livello decide la soglia (0 → solo S_IDipl; 1 → S_AA+0..2;
+  2 → S_Batt+0..2; 3 → S_Adv+0..2; 4 → S_PCom+0..2; 5 → S_PCom+0..1). `WorldEvent.severity` (default 8) e
+  `GameState.intel_threshold()` lo realizzano; il termine casuale `0..2` dell'originale dipende da `lplan[re].lobjects[0]` che qui
+  non è noto: si usa `(x*64+y+turno+Regno) mod 3` (**inferito**). Le reclute (`_ARecr`, S_AA) sono ora notizie di gravità 6 filate sotto il
+  Regno che recluta. (3) **Il drill di Tactics/Naval** aveva una frase inventata ("X drilled the 1st Garrison in training maneuvers…",
+  scelta dell'utente quando non esisteva una fonte): in `SAY.PAS` c'è `_APract` (S_AA), confermata dai report reali ("I conducted
+  military exercises and the 124th Skeletal Dragons improved in quality.", "Tlazolteotl took her men on tactical exercises and
+  the 106th Dragons improved in quality."). Ora il testo è quello originale, una sola frase per tutte le armate allenate, anche come
+  notizia S_AA nel GIR di chi ha la provincia o una spia. **Non fatto, da decidere**: la frase `_ATrain` ("the 343rd Garrison … trained well
+  and improved in quality.") del paragrafo finanziario (le armate Reclute/Demoralizzate che salgono di un livello a fine turno, regolamento
+  6.1) non è narrata; né altre notizie di bassa gravità per le spie (Illusory Armies formate, `_LCatch` S_Adv, Hire/Leave/Pick Up/Disband S_AA).

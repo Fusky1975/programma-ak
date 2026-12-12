@@ -1728,6 +1728,10 @@ class WorldEvent:
     seasonal: bool = False
     # The character the news is about, so that a Move and the invasion it started stay together.
     leader_id: int | None = None
+    # SAY.PAS severity of the news (``S_Army`` = 8 and up reaches every neighbour; below it only whoever owns the
+    # province or has a spy there hears it, according to the intel level -- ``GameState.intel_threshold()``).
+    # Read with ``getattr(event, "severity", 8)``: saved games predate it.
+    severity: int = 8
 
 
 @dataclass(slots=True)
@@ -2191,6 +2195,9 @@ class GameState:
     # RUMORS.PAS Set_Intel). Filled by `turn/spy_watch.py`, cleared with the other per-turn
     # report scratch lists.
     spy_watches: list[tuple[int, HexCoord, str]] = field(default_factory=list)
+    # (watching kingdom id, province, phase label, the spying leader, the intel he adds) -- who is behind a watch,
+    # for the "From <name>:" that opens the news he brings (YAK.PAS Spread / RUMORS.PAS Set_Intel ``prov_spy``).
+    spy_watch_sources: list[tuple[int, HexCoord, str, int, int]] = field(default_factory=list)
     # Travel quests completed this turn, for the report (``FUVIS.X2``): ``(hero, the quest item he carried, the
     # province, the label of the phase in which he got there -- "" if only found at the end of the turn)``.
     # Filled by ``turn/search_execution.py note_quest_visits()``, cleared with the other per-turn scratch.
@@ -2928,6 +2935,7 @@ class GameState:
         # Rumors are only ever read to be told in the report of the turn that produced them.
         self.rumors.clear()
         self.spy_watches.clear()
+        self.spy_watch_sources.clear()
         self.quest_visits.clear()
         self.experience_notes.clear()
         self.experience_ledger.clear()
@@ -2957,6 +2965,60 @@ class GameState:
 
         return bool(phase) and (kingdom_id, coord, phase) in self.spy_watches
 
+    def spy_intel(self, kingdom_id: int, coord: HexCoord, phase: str) -> tuple[int, int | None]:
+        """``(intel level, the leader named in the report)`` of ``kingdom_id``'s spies at ``coord`` in ``phase``
+        (``(0, None)`` when none was watching). RUMORS.PAS ``Set_Intel``: the Kingdom's leaders are taken in number
+        order, each adds ``1 + skill`` (a Spy order, a caught Trail) or ``1 + skill // 2`` (a Move or Explore by a
+        character with Spy skill) to the level (at most 5); the last one who more than doubles it is the one the
+        report names ("From <name>:")."""
+
+        if not phase:
+            return 0, None
+        level = 0
+        named: int | None = None
+        for _kingdom, _where, _label, leader_id, bonus in sorted(
+            (entry for entry in self.spy_watch_sources if entry[:3] == (kingdom_id, coord, phase)),
+            key=lambda entry: entry[3],
+        ):
+            before = level
+            level = min(5, level + bonus)
+            if level > before * 2:
+                named = leader_id
+        return level, named
+
+    def spy_watch_leader(self, kingdom_id: int, coord: HexCoord, phase: str) -> int | None:
+        """The leader the news of ``coord`` in ``phase`` reaches ``kingdom_id`` through (see ``spy_intel``)."""
+
+        return self.spy_intel(kingdom_id, coord, phase)[1]
+
+    def intel_threshold(self, kingdom_id: int, coord: HexCoord, phase: str) -> int:
+        """The lowest severity ``kingdom_id`` hears at ``coord`` in ``phase`` (RUMORS.PAS ``Set_Intel``): the owner of
+        the province adds 4 to the intel level, and the level maps to a tier -- 0: nothing below ``S_IDipl`` (10);
+        1: ``S_AA`` (6) + 0..2; 2: ``S_Batt`` (5) + 0..2; 3: ``S_Adv`` (4) + 0..2; 4: ``S_PCom`` (3) + 0..2; 5:
+        ``S_PCom`` + 0..1; above: ``S_PCom``. The 0..2 is ``LRand = _prov + turn + kingdom + the King's first
+        plan object`` in the original; the last term is not known here, so it is left out (inferred)."""
+
+        level = self.spy_intel(kingdom_id, coord, phase)[0]
+        if (kingdom_id, coord, phase) in self.spy_watches and level == 0:
+            level = 3  # a watch with no recorded source (older saves): a middling level
+        province = self.provinces.get(coord)
+        if province is not None and province.owner_kingdom_id == kingdom_id:
+            level += 4
+        draw = (coord.x * 64 + coord.y + self.turn_number + kingdom_id) % 3
+        if level <= 0:
+            return 10
+        if level == 1:
+            return 6 + draw
+        if level == 2:
+            return 5 + draw
+        if level == 3:
+            return 4 + draw
+        if level == 4:
+            return 3 + draw
+        if level == 5:
+            return 3 + draw % 2
+        return 3
+
     def record_world_event(
         self,
         coord: HexCoord,
@@ -2971,6 +3033,7 @@ class GameState:
         seasonal: bool = False,
         leader_id: int | None = None,
         after_leader: bool = False,
+        severity: int = 8,
     ) -> None:
         """Appends one ``WorldEvent`` at ``coord`` -- see that class's own
         docstring for GENERAL INTELLIGENCE REPORT's own real raw material
@@ -2980,7 +3043,7 @@ class GameState:
 
         event = WorldEvent(
             coord, lines, kind, phase, actor_kingdom_id, section_kingdom_ids, involved_kingdom_ids, involved_view,
-            seasonal, leader_id,
+            seasonal, leader_id, severity,
         )
         if after_leader and leader_id is not None:
             for index in range(len(self.world_events) - 1, -1, -1):

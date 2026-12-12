@@ -6618,9 +6618,12 @@ def _sage_practice_state() -> GameState:
 
 
 def test_render_practice_army_trained():
-    rng = ScriptedRandom([])
-    line = render_practice_army_trained("Aldric", "1st Pikemen", "Average", rng)
-    assert line == "Aldric drilled 1st Pikemen in training maneuvers, and it is now rated as an Average unit."
+    rng = ScriptedRandom([0.1] * 10)
+    line = render_practice_army_trained("Aldric", ["1st Pikemen"], rng)
+    assert line == "Aldric took his men on tactical maneuvers and the 1st Pikemen rose in quality."
+    assert render_practice_army_trained("Aldric", ["1st Pikemen", "2nd Bowmen"], ScriptedRandom([0.9] * 10), possessive="her") == (
+        "Aldric conducted military exercises and the 1st Pikemen and the 2nd Bowmen improved in quality."
+    )
 
 
 def test_congratulations_at_level_five_tells_what_changes_and_announces_the_ability():
@@ -6703,8 +6706,8 @@ def _army_training_state() -> GameState:
 def test_describe_practice_side_effects_renders_the_army_training_outcome():
     state = _army_training_state()
     result = PracticeExecutionResult(ability=Ability.TACTICAL, trained_army_ids=(1,))
-    lines = describe_practice_side_effects(result, character_name="Aldric", state=state, rng=ScriptedRandom([]))
-    assert lines == ["Aldric drilled 1st Garrison in training maneuvers, and it is now rated as an Average unit."]
+    lines = describe_practice_side_effects(result, character_name="Aldric", state=state, rng=ScriptedRandom([0.1] * 10))
+    assert len(lines) == 1 and lines[0].startswith("Aldric ") and lines[0].endswith(" the 1st Garrison rose in quality.")
 
 
 def test_describe_practice_side_effects_skips_an_army_id_no_longer_in_state():
@@ -6784,7 +6787,7 @@ def test_describe_practice_side_effects_renders_every_independent_effect_togethe
         rng=ScriptedRandom([0.1] * 20, choice_indices=[0] * 20),
     )
     text = [line.removeprefix(NEW_PARAGRAPH) for line in lines]
-    drill = text.index("Aldric drilled 1st Garrison in training maneuvers, and it is now rated as an Average unit.")
+    drill = next(i for i, line in enumerate(text) if "the 1st Garrison" in line and "in quality." in line)
     congratulations = next(i for i, line in enumerate(text) if line.startswith("Congratulations!"))
     maps = text.index("Aldric received 1 map of unexplored provinces from the Explorers' Society.")
     assert drill < congratulations < maps
