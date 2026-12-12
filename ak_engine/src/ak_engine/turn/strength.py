@@ -128,9 +128,15 @@ from ak_engine.turn.cast_execution import illusory_fog_strength
 from ak_engine.turn.combat import DEFENDER_BONUS, NEMESIS_PENALTY, Quality
 
 # Rulebook: "Elephants are unpredictable in battle and can have a strength
-# of anywhere between 2 and 5." No formula for the exact value -- rolled
-# uniformly, a documented choice.
+# of anywhere between 2 and 5." The original (RUMORS.PAS `Army_Str`: ``ast:= D4+1+R01``, D4 = Trunc(4*Random)+1 and
+# R01 = Trunc(2*Random), AK.EXE 0x40E34/0x3B0BB) really rolls 2..6, with odds 1/8, 2/8, 2/8, 2/8, 1/8 -- user ruling
+# 2026-12-12: follow the original, for the battle roll (``roll_elephants_strength``). ``ELEPHANTS_STRENGTH_RANGE`` is
+# the rulebook's range, still what the world generator uses for the starting strength of a King Home's Elephants.
 ELEPHANTS_STRENGTH_RANGE = (2, 5)
+ELEPHANTS_BATTLE_ROLL_RANGE = (2, 6)
+# AK.OVR 0x9F19: in battle an Elephants army's strength is multiplied by 16 / (2 * roll + 8) (a roll of 4 changes nothing).
+ELEPHANTS_BATTLE_COMPRESSION_NUMERATOR = 16
+ELEPHANTS_BATTLE_COMPRESSION_BASE = 8
 
 # Phase 691: `AdvancedAbility.DRUIDIC_DINOSAURS`'s own real description
 # (`models/advanced_ability.py`) -- "Strength: Unpredictable (5 to 10)."
@@ -247,7 +253,15 @@ DRUID_TABLE: dict[Race, int] = {
 
 
 def roll_elephants_strength(rng: random.Random) -> int:
-    return rng.randint(*ELEPHANTS_STRENGTH_RANGE)
+    """``D4+1+R01`` of the original: a d4, plus 1, plus a coin (0 or 1) -- 2..6."""
+
+    return int(rng.random() * 4) + 1 + 1 + int(rng.random() * 2)
+
+
+def elephants_battle_compression(roll: int) -> float:
+    """The factor AK.OVR 0x9F19 applies to an Elephants army's strength in battle: ``16 / (2 * roll + 8)``."""
+
+    return ELEPHANTS_BATTLE_COMPRESSION_NUMERATOR / (2 * roll + ELEPHANTS_BATTLE_COMPRESSION_BASE)
 
 
 def roll_dinosaurs_strength(rng: random.Random) -> int:

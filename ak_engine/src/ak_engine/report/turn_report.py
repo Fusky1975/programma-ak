@@ -3337,6 +3337,24 @@ _SWITCH_TEMPLATE = (
 )
 _QUALITY_CHANGES_HEADER = "The battle affected the quality of our forces:"
 # ``SAY.PAS _AThirst``, ``_BMagic``/``_BIA``, ``_BSpite``/``_BStill``, ``_BPFail``.
+# SAY.PAS ``_BEleph`` / PROSE/ELEPHANT.X (AK.OVR 0x9FAD): one line per Elephants (and Dinosaurs) army, picked by its
+# battle roll -- 1 (a Dinosaurs roll of 1) panics and rampages, 6 tramples its enemies.
+_ELEPHANT_TEMPLATES = {
+    1: "= fought/Rbattled hard/Raggressively, but panicked/Rwent_on_an_uncontrollable_rampage and considerably/Rsomewhat damaged/Rhurt themselves/Rtheir_allies!",
+    2: "= became confused/Rdisoriented {by/Rin the din/Rmayhem of battle }and did_not/Rdidn't fight/Rperform well/Rsatisfactorily.",
+    3: "= fought satisfactorily/Radequately, if/Rthough {somewhat }uninspiredly/Rsluggishly.",
+    4: "= acquitted/Rconducted themselves well/Rmost_satisfactorily{ in battle}.",
+    5: "= fought/Rattacked with  admirable/Rcommendable zeal/Rbattle-lust.",
+    6: "= attacked/Rassaulted_them ferociously/Rrecklessly and trampled/Rknocked down/Rover their enemies/Ropponents{ left and right}.",
+}
+
+
+def render_elephant_behaviour(army_name: str, roll: int, rng: random.Random) -> str:
+    """The ELEPHANT.X line for an Elephants/Dinosaurs army that made ``roll`` this battle."""
+
+    return render(_ELEPHANT_TEMPLATES[max(1, min(6, roll))], {"=": army_name}, rng=rng)
+
+
 _THIRST_TEMPLATE = "<'s men/Rsoldiers, ill-supplied/Rwith_no_camels in/Rfor the {tortuous }desert{ campaign}, suffered from thirst."
 _MAGIC_AID_TEMPLATE = "The army of < used magic to aid their cause."
 _PHANTASMAL_TEMPLATE = "Magical phantasmal armies/Snavies fought with > soldiers."
@@ -3991,6 +4009,10 @@ def describe_battle(
             leader_name = _leader_name(state, commander_id) if commander_id is not None else None
             who = leader_name or _kingdom_reference(state, kingdom_id, viewer_kingdom_id)
             pre_column.append(render(_THIRST_TEMPLATE, {"<": who}, rng=rng))
+    for side, *_rest in side_info:
+        for unit in side_units[side]:
+            if unit.elephant_roll is not None and unit.source_id in names:
+                pre_column.append(render_elephant_behaviour(names[unit.source_id], unit.elephant_roll, rng))
     for side, kingdom_id, commander_id, _commanding in side_info:
         if kingdom_id is not None and any(unit.phantasmal_armies for unit in side_units[side]):
             king_id = _king_leader_id(state, kingdom_id)

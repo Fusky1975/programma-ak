@@ -273,6 +273,7 @@ from ak_engine.turn.strength import (
     modified_quality,
     quality_modifier_delta,
     roll_dinosaurs_strength,
+    elephants_battle_compression,
     roll_elephants_strength,
     roll_fanaticism,
     roll_title_fanaticism,
@@ -1019,6 +1020,9 @@ def _build_battle_units(
             illusory_terrain_enhanced=illusory_terrain_enhanced,
             adapt_tactics_to_terrain=adapt_tactics_to_terrain,
         )
+        # AK.OVR 0x9F19: an Elephants army's strength is compressed by 16 / (2 * roll + 8) in battle.
+        compression = elephants_battle_compression(override) if army.army_type is ArmyType.ELEPHANTS else 1.0
+        strength *= compression
         duellist_bonus_if_selected = None
         alignment_king_bonus_if_selected = None
         alignment_king_eligible = alignment_king_office is not None and not (
@@ -1048,7 +1052,7 @@ def _build_battle_units(
                 illusory_terrain_enhanced=illusory_terrain_enhanced,
                 adapt_tactics_to_terrain=adapt_tactics_to_terrain,
             )
-            bonus = fanatic_strength - strength
+            bonus = fanatic_strength * compression - strength
             if duellist_side:
                 duellist_bonus_if_selected = bonus
             if alignment_king_eligible:
@@ -1085,6 +1089,10 @@ def _build_battle_units(
                 is_skeletal=army.is_skeletal,
                 fanatic_alignment=fanatic_alignment,
                 desert_thirst=desert_without_camels,
+                elephant_roll=(
+                    override if army.army_type is ArmyType.ELEPHANTS
+                    else override - 4 if army.army_type is ArmyType.DINOSAURS and override is not None else None
+                ),
                 phantasmal_armies=phantasmal_armies_level > 0,
                 phantasmal_balloons_detected=phantasmal_armies_level > 0 and opponent_owns_balloons,
                 phantasmal_halvings=(

@@ -39250,3 +39250,16 @@ Confronto con regolamento ([6.2] movimento/trasporto, tabella unità, Druidismo)
 **Decisione dell'utente (2026-12-12): tipi estesi mai imbarcabili su Flotta.** Vampiri, Predoni, Sciamani, Spiders, Tartaruga e Artiglieria non salgono più su una Flotta nemmeno con Druidic Transport (classe 0 in `AK.EXE` 0x41CC3); come carico speciale restano solo Ent e Dinosauri. Balestrieri e Giavellottisti (tipi estesi già classificati come fanteria dal progetto) non sono stati toccati: nell'originale sarebbero classe 0 anche loro, decisione da prendere se si vuole.
 
 **Decisione dell'utente (2026-12-12): anche Balestrieri e Giavellottisti.** `ArmyType.CROSSBOW` e `JAVELINS` (ordinali 24 e 25 del catalogo, nomi senza statistiche nel progetto) escono dalla fanteria imbarcabile: come gli altri tipi oltre l'ordinale 0x14 non salgono mai su una Flotta (né, di conseguenza, su Balene o unità aeree, che usano lo stesso insieme). Ora come carico imbarcabile restano solo fanteria 0..4, Tritoni (solo su unità aeree), Troll e Bestie Mannare, le unità montate, e Ent/Dinosauri con Druidic Transport.
+
+### 2026-12-12 — Controllo degli Elefanti
+
+Confronto con regolamento, tabelle compilate in `AK.EXE` (0x4F1AD…), `RUMORS.PAS` (`Army_Str`, `Adverse_Terrain`, `Nemo`), `SAY.PAS`/`ELEPHANT.X` e `AK.OVR` (0x9F19, 0x9FAD).
+
+**Già corretto:** velocità 2, paga 3, nessuna nemesi, terreni ostili Foresta/Montagna/Mare, unità montata per il trasporto su Flotta, paura dei cavalli.
+
+**Applicato (decisione dell'utente, 2026-12-12):**
+- **Tiro della forza = originale (certo):** `D4+1+R01` (d4 = `Trunc(4*Random)+1`, moneta = `Trunc(2*Random)`, `AK.EXE` 0x40E34/0x3B0BB), cioè 2..6 con probabilità 1/8, 2/8, 2/8, 2/8, 1/8, invece del 2..5 uniforme del regolamento. `ELEPHANTS_STRENGTH_RANGE` (2, 5) resta per la forza iniziale degli Elefanti nelle Case dei Re; il tiro di battaglia è `roll_elephants_strength()` (range in `ELEPHANTS_BATTLE_ROLL_RANGE`).
+- **Compressione in battaglia (istruzione letta con certezza in `AK.OVR` 0x9F19, oggetto dedotto):** la forza di un'armata di Elefanti è moltiplicata per `16 / (2·tiro + 8)` (tiro 4 → nessun cambio, 2 → ×1,33, 6 → ×0,8); vale per l'armata nelle colonne, non per la forza usata nell'inseguimento. La stima Augur non cambia (usa 3).
+- **Frase `_BEleph` (`ELEPHANT.X`):** una riga per ogni armata di Elefanti (e di Dinosauri, che nell'originale usa lo stesso file con tiro = forza − 4) prima delle colonne, scelta dal tiro 1..6.
+
+**Non cambiato (decisione dell'utente): terreno favorevole.** Il progetto segue il regolamento (Giungla); la tabella compilata dell'originale ha Foresta, che è anche tra i terreni ostili (verosimilmente un refuso del gioco).

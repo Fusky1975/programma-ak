@@ -93,11 +93,28 @@ def test_dinosaurs_require_base_strength_override():
     assert strength == pytest.approx(7 * int(Quality.GREEN))
 
 
-def test_roll_elephants_strength_within_range():
+def test_roll_elephants_strength_is_the_original_d4_plus_1_plus_a_coin():
+    # RUMORS.PAS `Army_Str`: ast:= D4+1+R01 -- 2..6 with odds 1/8, 2/8, 2/8, 2/8, 1/8 (rulebook says "2 to 5").
+    from ak_engine.turn.strength import ELEPHANTS_BATTLE_ROLL_RANGE
+    from tests._helpers import ScriptedRandom
+
+    assert ELEPHANTS_BATTLE_ROLL_RANGE == (2, 6)
+    # d4 = int(r*4)+1 then coin = int(r*2): the two ends and a middle value.
+    assert roll_elephants_strength(ScriptedRandom([0.0, 0.0])) == 2
+    assert roll_elephants_strength(ScriptedRandom([0.99, 0.99])) == 6
+    assert roll_elephants_strength(ScriptedRandom([0.3, 0.9])) == 4
     rng = random.Random(0)
-    for _ in range(200):
-        value = roll_elephants_strength(rng)
-        assert ELEPHANTS_STRENGTH_RANGE[0] <= value <= ELEPHANTS_STRENGTH_RANGE[1]
+    values = {roll_elephants_strength(rng) for _ in range(500)}
+    assert values == {2, 3, 4, 5, 6}
+
+
+def test_elephants_battle_compression_is_16_over_2_roll_plus_8():
+    # AK.OVR 0x9F19: a roll of 4 changes nothing; a low roll is raised, a high one lowered.
+    from ak_engine.turn.strength import elephants_battle_compression
+
+    assert elephants_battle_compression(4) == pytest.approx(1.0)
+    assert elephants_battle_compression(2) == pytest.approx(16 / 12)
+    assert elephants_battle_compression(6) == pytest.approx(16 / 20)
 
 
 def test_roll_dinosaurs_strength_within_range():

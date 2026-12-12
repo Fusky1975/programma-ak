@@ -21721,3 +21721,13 @@ def test_the_troll_regeneration_sentence_is_one_of_the_real_variants():
 
     assert "After the battle was over, the dismembered trolls reformed into a disgruntled band of mercenaries." in texts
     assert all(t.startswith("After the battle") and t.endswith("band of mercenaries.") for t in texts)
+
+
+def test_render_elephant_behaviour_picks_the_line_by_the_roll():
+    # SAY.PAS `_BEleph` / ELEPHANT.X: six lines, from the panicked rampage (1) to the ferocious trampling (6).
+    from ak_engine.report.turn_report import render_elephant_behaviour
+
+    assert "uncontrollable rampage" in render_elephant_behaviour("the 12th Elephants", 1, random.Random(1)) or "panicked" in render_elephant_behaviour("the 12th Elephants", 1, random.Random(1))
+    assert render_elephant_behaviour("the 12th Elephants", 4, random.Random(1)).startswith("the 12th Elephants acquitted")
+    assert "trampled" in render_elephant_behaviour("the 12th Elephants", 6, random.Random(1)) or "knocked down" in render_elephant_behaviour("the 12th Elephants", 6, random.Random(1))
+    assert render_elephant_behaviour("the 12th Elephants", 9, random.Random(1)) == render_elephant_behaviour("the 12th Elephants", 6, random.Random(1))
