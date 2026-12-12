@@ -64,6 +64,7 @@ against `army.location` instead of a live battle's province.
 
 from __future__ import annotations
 
+from ak_engine.turn.army_race import derive_army_race
 from ak_engine.models.advanced_ability import AdvancedAbility
 from ak_engine.models.army_type import ArmyType, MONSTROUS_ARMY_RACE
 from ak_engine.models.enums import Ability
@@ -106,7 +107,7 @@ def compute_army_modified_quality(state: GameState, army: ArmyState) -> Quality:
         )
     )
 
-    army_race = army.race if army.race is not None else MONSTROUS_ARMY_RACE.get(army.army_type, kingdom.race)
+    army_race = derive_army_race(state, army) or kingdom.race
     druidic_shortfall = druidic_shortfall_for(army, state, army_race, army.location)
 
     race_item_bonus = race_item_bonus_for(state, army_race, army.commanded_by)
@@ -163,7 +164,7 @@ def army_peacetime_strength(state: GameState, army: ArmyState, ability: Ability)
     is_island = province.is_island if province is not None else False
     illusory_terrain = province.illusory_terrain if province is not None else None
     illusory_terrain_enhanced = province.illusory_terrain_enhanced if province is not None else False
-    army_race = army.race if army.race is not None else MONSTROUS_ARMY_RACE.get(army.army_type, kingdom.race)
+    army_race = derive_army_race(state, army) or kingdom.race
     quality = compute_army_modified_quality(state, army)
 
     ability_level = 0

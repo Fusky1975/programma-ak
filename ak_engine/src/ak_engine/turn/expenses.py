@@ -131,6 +131,7 @@ describes armies deserting for unpaid ``ACost``.
 from __future__ import annotations
 
 import random
+from ak_engine.turn.army_race import freeze_army_race
 from ak_engine.models.alignment import Alignment
 from ak_engine.models.army_naming import make_army_name
 from ak_engine.models.army_type import ARMY_TABLE
@@ -273,6 +274,7 @@ def _desert_army(state: GameState, army: ArmyState, result: MaintenanceResult) -
         result.disbanded_army_ids.append(army.army_id)
         state.remove_army(army.army_id)
         return
+    freeze_army_race(state, army)  # the band keeps the race it was raised as
     army.kingdom_id = None
     army.commanded_by = None
     army.is_mercenary = True

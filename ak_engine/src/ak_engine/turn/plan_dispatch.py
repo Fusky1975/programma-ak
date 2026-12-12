@@ -393,6 +393,7 @@ from ak_engine.models.alignment import Alignment
 from ak_engine.models.army_type import ArmyType
 from ak_engine.turn.alternate_order import alternate_practice_phase, alternate_word, move_could_not_be_carried_out
 from ak_engine.turn.sickness import apply_sickness
+from ak_engine.turn.army_race import freeze_army_race
 from ak_engine.turn.spy_watch import note_spy_watch
 from ak_engine.turn.command_experience import (
     award_explore_experience,
@@ -1697,6 +1698,7 @@ def _dispatch_disband(phase: PlanPhase, state: GameState, leader_id: int) -> Arm
             result.skeletal_army_lost.append((army_id, army.army_type))
             _skeletal_army_returns_to_its_grave(state, army)
             continue
+        freeze_army_race(state, army)  # a disbanded unit keeps the race it was raised as
         army.kingdom_id = None
         army.commanded_by = None
         army.is_mercenary = True

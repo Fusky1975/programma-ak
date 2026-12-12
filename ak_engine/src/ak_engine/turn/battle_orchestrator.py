@@ -265,6 +265,7 @@ from ak_engine.turn.sea_transport import (
 from ak_engine.turn.search_decode import SearchTactic
 from ak_engine.turn.stay_decision import StayInputs, loser_stays, stay_threshold
 from ak_engine.turn.sep_decode import sep_accepts_challenge, sep_is_aggressive
+from ak_engine.turn.army_race import derive_army_race, freeze_army_race
 from ak_engine.turn.strength import (
     PHANTASMAL_ARMIES_BONUS_PER_LEVEL,
     compute_druidic_shortfall,
@@ -916,7 +917,7 @@ def _build_battle_units(
         # already safe with `None`) only for an unowned, non-monstrous
         # army type, where no source says what race it should fight as.
         kingdom = state.kingdoms.get(army.kingdom_id) if army.kingdom_id is not None else None
-        army_race = army.race if army.race is not None else MONSTROUS_ARMY_RACE.get(army.army_type, kingdom.race if kingdom is not None else None)
+        army_race = derive_army_race(state, army)
         is_home = kingdom is not None and province_coord == kingdom.home_province
         if army.army_type is ArmyType.ELEPHANTS:
             override = roll_elephants_strength(rng)
@@ -1342,6 +1343,7 @@ def _retreat_or_disband(
             army.commanded_by = None
             state.skeletal_orphans[army.army_id] = army.kingdom_id
             return
+        freeze_army_race(state, army)  # the band keeps the race it was raised as
         army.kingdom_id = None
         army.commanded_by = None
         # The real flag "an ownerless, hireable mercenary band" (ARMIES report, Recruit, wandering): without it
@@ -2485,7 +2487,7 @@ def _apply_pursuit(
         # for an army type with a fixed, intrinsic race, else `None` (no
         # sourced race, no race-based strength bonus -- not a guess).
         kingdom = state.kingdoms.get(army.kingdom_id) if army.kingdom_id is not None else None
-        army_race = army.race if army.race is not None else MONSTROUS_ARMY_RACE.get(army.army_type, kingdom.race if kingdom is not None else None)
+        army_race = derive_army_race(state, army)
         pursued_quality = Quality(max(int(Quality.DEPLETED), int(army.quality) - 1))
         # 2026-11-21 bug fix (crash): Elephants/Dinosaurs have no fixed base
         # strength, so a fleeing one reaching this step used to raise
@@ -2535,10 +2537,7 @@ def _record_race_title_merit(
     if commander is None:
         return
     for army in armies:
-        kingdom = state.kingdoms.get(army.kingdom_id) if army.kingdom_id is not None else None
-        race = army.race if army.race is not None else MONSTROUS_ARMY_RACE.get(
-            army.army_type, kingdom.race if kingdom is not None else None
-        )
+        race = derive_army_race(state, army)
         if race not in RACE_TITLE_OFFICE:
             continue
         tally = commander.race_title_tally.setdefault(race, RaceTitleTally())
@@ -2837,7 +2836,7 @@ def _qual_modfr_score_by_army_id(
         # fixed, intrinsic race else `None` (no sourced race -- not a
         # guess).
         kingdom = state.kingdoms.get(army.kingdom_id) if army.kingdom_id is not None else None
-        army_race = army.race if army.race is not None else MONSTROUS_ARMY_RACE.get(army.army_type, kingdom.race if kingdom is not None else None)
+        army_race = derive_army_race(state, army)
         is_home = kingdom is not None and province_coord == kingdom.home_province
         desert_without_camels = terrain is Terrain.DESERT and not explorer_find_water and not camel_corps_present
         druidic_shortfall = druidic_shortfall_for(

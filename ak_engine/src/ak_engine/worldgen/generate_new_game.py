@@ -366,6 +366,7 @@ from __future__ import annotations
 import random
 from dataclasses import dataclass
 
+from ak_engine.turn.army_race import levied_army_race
 from ak_engine.models.alignment import ALIGNMENT_ORDINAL, Alignment
 from ak_engine.models.army_type import ARMY_TABLE, BASE_STRENGTH, ArmyType
 from ak_engine.models.feature import Feature
@@ -1056,6 +1057,9 @@ def generate_new_game(
                     # run_turn()`'s own start-of-turn housekeeping).
                     movement_points=ARMY_TABLE[army_type].speed,
                     is_skeletal=index == 0 and first_army_is_skeletal,
+                    # the unit is of the race of the people of its province ([3.4]): this is what gives an independent
+                    # province's Dwarven Axemen their Dwarf bonuses
+                    race=levied_army_race(army_type, game_state.provinces[coord].race),
                 )
             )
 
