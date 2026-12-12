@@ -650,7 +650,9 @@ def test_execute_challenge_peaceful_plan_bypasses_acceptance_and_combat():
 
     result = execute_challenge(state, 1, _peaceful_request(2), rng=ScriptedRandom([]))
 
-    assert result == ChallengeExecutionResult(accepted=True, combat_occurred=False)
+    assert result == ChallengeExecutionResult(
+        accepted=True, combat_occurred=False, talked=True, talk_target_serves_a_king=True
+    )
     assert 1 in state.leaders and 2 in state.leaders
 
 
@@ -4159,8 +4161,50 @@ def test_execute_challenge_peaceful_talk_plan_shifts_the_targets_alignment():
 
     result = execute_challenge(state, 1, _peaceful_request(2), rng=ScriptedRandom([]))
 
-    assert result == ChallengeExecutionResult(accepted=True, combat_occurred=False)
+    assert result == ChallengeExecutionResult(
+        accepted=True, combat_occurred=False, talked=True, talk_target_serves_a_king=True
+    )
     assert state.leaders[2].alignment is Alignment.PAGAN
+
+
+def test_execute_challenge_opening_talk_with_an_independent_hero_learns_the_hire_price():
+    # An Encounter whose plan opens with Talk (TA): the independent Hero names the price of hiring him.
+    from ak_engine.turn.hire_pay import required_pay
+
+    state = _base_state()
+    state.add_leader(LeaderState(1, kingdom_id=1, name="Bard", location=FIELD, is_king=True))
+    hero = LeaderState(2, kingdom_id=None, name="Wanderer", location=FIELD)
+    state.add_leader(hero)
+
+    result = execute_challenge(state, 1, _peaceful_request(2), rng=ScriptedRandom([]))
+
+    assert result.talked is True
+    assert result.talk_target_serves_a_king is False
+    assert result.talk_hire_price == required_pay(state, hero, state.leaders[1])
+
+
+def test_execute_challenge_opening_talk_with_a_vassal_only_speaks_with_him():
+    state = _base_state()
+    state.add_leader(LeaderState(1, kingdom_id=1, name="Bard", location=FIELD, is_king=True))
+    state.add_leader(LeaderState(2, kingdom_id=2, name="Vassal", location=FIELD))
+
+    result = execute_challenge(state, 1, _peaceful_request(2), rng=ScriptedRandom([]))
+
+    assert result.talked is True and result.talk_target_serves_a_king is True and result.talk_hire_price is None
+
+
+def test_a_plan_that_does_not_open_with_talk_records_no_talk():
+    from ak_engine.turn.challenge_execution import _talk_snapshot
+
+    state = _base_state()
+    state.add_leader(LeaderState(1, kingdom_id=1, name="Bard", location=FIELD, is_king=True))
+    state.add_leader(LeaderState(2, kingdom_id=None, name="Wanderer", location=FIELD))
+    steal_first = ChallengeRequest(
+        target_character_id=2, unconfirmed_extra0=0, tactics=[SearchTactic(Maneuver.STEAL), SearchTactic(Maneuver.TALK)]
+    )
+
+    assert _talk_snapshot(state, 1, steal_first) is None
+    assert _talk_snapshot(state, 1, _talk_then_melee_request(2)) is not None  # Talk first, then a fight
 
 
 def _talk_then_melee_request(target_id: int) -> ChallengeRequest:
@@ -4181,7 +4225,9 @@ def test_execute_challenge_peaceful_talk_plan_inspires_the_titleholders_hero_tar
 
     result = execute_challenge(state, 1, _peaceful_request(2), rng=ScriptedRandom([]))
 
-    assert result == ChallengeExecutionResult(accepted=True, combat_occurred=False)
+    assert result == ChallengeExecutionResult(
+        accepted=True, combat_occurred=False, talked=True, talk_target_serves_a_king=True
+    )
     assert state.leaders[2].temper is Temper.BRAVE
 
 

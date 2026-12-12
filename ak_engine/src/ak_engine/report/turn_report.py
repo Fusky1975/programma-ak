@@ -10544,6 +10544,28 @@ def render_assassinate_encounter_note(challenger_name: str, target_name: str, rn
     return render(_SANOTE_ASSASSINATE_TEMPLATE, values, rng=rng)
 
 
+_LINFO_TEMPLATE = "< spoke_with/Rtalked_to [."
+
+
+def describe_encounter_talk(
+    result: ChallengeExecutionResult, *, challenger_name: str, target_name: str, rng: random.Random, is_sea: bool = False
+) -> list[str]:
+    """What an Encounter that opens with Talk (TA) tells: the greeting (``_LCTalk`` -> LHAIL.X, "< hailed [ with friendly words"),
+    then what the talk found out -- ``_LInfo`` (SAY.PAS): "< spoke with [." for a King or a character who serves one, and
+    for an independent Hero ``_LTalkOK`` -> LTALKOK.X, "< talked to [ and learned that [1 could be hired for # gold." (the
+    price comes from ``required_pay()``, fixed when the talk took place). Nothing when the plan did not open with Talk or the
+    meeting did not happen (the refusal is told elsewhere)."""
+
+    if not result.talked:
+        return []
+    lines = [render_talk_hail(challenger_name, target_name, rng, is_sea=is_sea)]
+    if result.talk_target_serves_a_king or result.talk_hire_price is None:
+        lines.append(render(_LINFO_TEMPLATE, {"<": challenger_name, "[": target_name}, rng=rng, is_sea=is_sea))
+    else:
+        lines.append(render_talk_learned_hire_price(challenger_name, target_name, result.talk_hire_price, rng))
+    return lines
+
+
 def describe_challenge(
     result: ChallengeExecutionResult,
     *,
@@ -10595,6 +10617,7 @@ def describe_challenge(
         return lines
     if result.used_spy_assassinate:
         lines.append(render_assassinate_encounter_note(challenger_name, target_name, rng))
+    lines.extend(describe_encounter_talk(result, challenger_name=challenger_name, target_name=target_name, rng=rng, is_sea=is_sea))
     lines.extend(
         describe_encounter_combat(
             result,
