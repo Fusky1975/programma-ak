@@ -21643,8 +21643,8 @@ def record_ordinary_move_world_events(
             continue
         new_location = getattr(result, "new_location", None)
         leader = state.leaders.get(entry.leader_id)
-        if new_location is None or leader is None:
-            continue
+        if new_location is None or leader is None or leader.kingdom_id is None:
+            continue  # (an independent hero has no Kingdom to file the news under)
         armies = [army for army in state.armies_commanded_by(entry.leader_id) if army.location == new_location]
         if armies and all(is_overflight_unit(army.army_type) for army in armies):
             continue  # told by record_move_world_events()
@@ -21653,9 +21653,13 @@ def record_ordinary_move_world_events(
         if not sentence:
             continue
         announced.add(entry.leader_id)
+        # SAY.PAS: a march with armies is ``FD('march', S_Admin)``, a character travelling alone ``FD('trav', S_Adv)`` --
+        # both below S_Army, so only the owner of the province and the spies hear it, and it is filed under the Kingdom
+        # of the one who moves ("Kingdom of Babba Sissoko (#0): In spring, Hope (#94) journeyed to Kerry.").
         state.record_world_event(
             new_location, [_season_phrase_for_phase_label(entry.phase_label) + sentence], phase=entry.phase_label,
-            leader_id=entry.leader_id,
+            leader_id=entry.leader_id, section_kingdom_ids=(leader.kingdom_id,),
+            severity=_SEVERITY_ADMIN if armies else _SEVERITY_ADV,
         )
         # A Special Place the Move turned up is news too.
         for feature in getattr(result, "discovered_features", ()):
@@ -22178,6 +22182,7 @@ _GENERAL_INTELLIGENCE_REPORT_NONE = "None at present"
 _GIR_NEIGHBOUR_SEVERITY = 8  # CTBOTH.PAS S_Army: the lowest severity that reaches the neighbouring Kingdoms
 _SEVERITY_AA = 6  # CTBOTH.PAS S_AA
 _SEVERITY_ADV = 4  # CTBOTH.PAS S_Adv
+_SEVERITY_ADMIN = 7  # CTBOTH.PAS S_Admin
 
 
 def _event_character_ids(event: object) -> set[int]:
