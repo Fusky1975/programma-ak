@@ -39195,3 +39195,12 @@ supply of any of these doesn't have to be re-derived from scratch:
 - **Corretto 1 — i Dinosauri portano un'unità di fanteria**: il testo di `DRUIDIC_DINOSAURS` dice "each can transport one infantry unit"; il motore non lo faceva (nessun trasportatore). Ora un Dinosauro porta una fanteria come un'ala aerea (niente Tritoni, niente unità montate), non se stesso a bordo di una Flotta. Resta vero che non attraversano il mare (nessuna eccezione: "dinosaur_shoreline").
 - **Corretto 2 — "flew / flying armies" per Balene e Tritoni**: la frase di volo del rapporto (e la notizia GIR) scattava per ogni unità di "sorvolo", cioè anche per Balene e Tritoni, che nuotano. Ora solo Draghi e Aquile (gruppo "air").
 - **Da notare (non corretto, fonte in conflitto)**: la descrizione dei Dinosauri dice che "non possono essere trasportati per mare o per aria", mentre `DRUIDIC_TRANSPORT` dice che una Flotta può trasportare "Ents and Dinosaurs"; il progetto segue la seconda per la Flotta (con l'abilità) e la prima per le ali aeree. I Dinosauri non volano: non sono nel gruppo "aereo" né sorvolano il mare.
+
+### 2026-12-12 — I Dinosauri non volano nell'originale (verifica sul codice compilato)
+
+- **Controllato su AK.EXE/AK.OVR** (dopo l'obiezione dell'utente: "tra i dinosauri ci sono gli pterodattili"): nessuna traccia di pterodattili in PROSE/Mostri/Pascal (c'è solo l'Elasmosaurus marino tra i mostri). Nel codice compilato:
+  - la funzione di capacità dei trasportatori (AK.EXE 0x41D35): Flotta 2, Draghi/Aquile (tipi 11/12) 1, Balene (13) 1 con l'abilità, **Dinosauri (tipo 20) 1** — conferma il trasporto di una fanteria aggiunto oggi;
+  - il predicato "aereo" delle routine di battaglia e della mappa (AK.OVR 0x4839 e 0x1380) è esattamente `tipo 11 o 12`: i Dinosauri non ci rientrano;
+  - il rifiuto di movimento è `ILLMOVE.X2`: "dinosaurs refused to cross the shoreline" (come gli Ent), e la descrizione dell'abilità dice "They can't be transported by sea or air";
+  - la classificazione di imbarco su Flotta (AK.EXE 0x41CC3) mette Ent e Dinosauri insieme, ammessi solo con `DRUIDIC_TRANSPORT`.
+- **Conclusione**: nel gioco originale i Dinosauri **non volano**; il progetto resta com'è. Se l'utente li vuole volanti (pterodattili) è una regola nuova del progetto da decidere esplicitamente.
