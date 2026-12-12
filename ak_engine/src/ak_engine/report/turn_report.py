@@ -17336,12 +17336,9 @@ _CHARACTERS_NONE_AT_PRESENT = "None at present"
 # printer underline (`UL`/`NUL`, a terminal escape code with no plain-
 # text equivalent) highlighted the column header beneath it -- kept for
 # fidelity regardless.
-# 2026-12-12, user request (graphic tweak): the "Pay / Ini" caption of the original is stacked over three lines ("Pay",
-# "/", "Ini"); here it is one "Pay/Ini" on the first line, ending over the last column of the figures, so the columns
-# below it do not move.
-_CHARACTERS_CAPTION_LINE_1 = "                                     Pay/Ini Modified Skills/Aptitudes:"
-_CHARACTERS_CAPTION_LINE_2 = "             Province                        Combat     Magical    Other"
-_CHARACTERS_COLUMN_HEADER = "Character      Loc Align  Temp M/F  Race     TaMaNaArMe WhNeElPsIl DrThExSpSa"
+_CHARACTERS_CAPTION_LINE_1 = "                                         Pay Modified Skills/Aptitudes:"
+_CHARACTERS_CAPTION_LINE_2 = "             Province                     /  Combat     Magical    Other"
+_CHARACTERS_COLUMN_HEADER = "Character      Loc Align  Temp M/F  Race Ini TaMaNaArMe WhNeElPsIl DrThExSpSa"
 
 # Unsourced, documented placeholder (Phase 432) -- real `lalign`/`ltemper`
 # are always populated; this project's own "None = not recorded"
@@ -17361,18 +17358,9 @@ _CHARACTERS_UNKNOWN_ABBREVIATION = "Unkn"
 # added on top of this).
 _CHARACTERS_APTITUDE_ROW_INDENT = " " * 40
 
-# Bug fix (2026-11-14, same user report, second round): the leading
-# move-precedence number itself still rendered one column narrower than
-# line 1's own Ini/pay field (width 3, not 4) -- `_ability_value_row(...,
-# tactical_widens=False)`'s own Tactical column is, correctly per the real
-# `Desc_Apt` formula, one character narrower than the skill row's own
-# Tactical (see that function's own docstring), so this leading field
-# needs to be one character WIDER than `pay`'s own width to compensate --
-# not the same width, as the first round's fix assumed. Getting this one
-# character right re-aligns every single ability column after Tactical
-# too (a uniform 1-column shift propagates through string concatenation),
-# not just Tactical's own.
-_CHARACTERS_APTITUDE_ROW_NUMBER_WIDTH = 4
+# 2026-12-12 (user request, against SE3__T10.K1): the move-precedence/skill number of line 2 ends under the units digit of
+# line 1's pay ("  1" over " 17"), then two spaces and the aptitudes, which stay in the same columns as the skills above.
+
 
 
 def _ability_value_row(values: list[int], *, tactical_widens: bool) -> str:
@@ -18194,7 +18182,7 @@ def describe_characters_report(
         aptitude_row = _ability_value_row(aptitude_values, tactical_widens=False)
         total_skill_and_march = _total_skill(state, leader) + effective_skill_level(state, leader, Ability.MARCH) * 2
         lines.append(
-            f"{_CHARACTERS_APTITUDE_ROW_INDENT}{total_skill_and_march:>{_CHARACTERS_APTITUDE_ROW_NUMBER_WIDTH}} {aptitude_row}"
+            f"{_CHARACTERS_APTITUDE_ROW_INDENT}{total_skill_and_march:>3}  {aptitude_row}"
         )
 
         if pascal_layout:

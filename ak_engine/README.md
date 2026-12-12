@@ -39123,8 +39123,9 @@ supply of any of these doesn't have to be re-derived from scratch:
   il proprietario della provincia e i Regni confinanti. Un eroe indipendente non ha un Regno: il suo volo resta sotto il proprietario
   della provincia.
 
-- **CHARACTERS: Loc a quattro cifre e "Pay/Ini" su una riga (2026-12-12, ritocco grafico richiesto dall'utente)**. La colonna Loc mostra il codice
+- **CHARACTERS: Loc a quattro cifre e Ini sotto la paga (2026-12-12, ritocco grafico richiesto dall'utente)**. La colonna Loc mostra il codice
   della provincia con gli zeri iniziali, come i report reali ("0202", "0801"; prima "4" o "203"), nella tabella dei propri personaggi e in
-  quella degli sconosciuti. L'intestazione "Pay" / "/" / "Ini", che l'originale spezza su tre righe, è ora un solo "Pay/Ini" sulla prima
-  riga, che finisce sopra l'ultima cifra dei valori: le colonne sotto non si spostano. Le due righe di valori restano come prima (paga sopra,
-  precedenza di movimento e punteggio sotto).
+  quella degli sconosciuti. Il numero della seconda riga (precedenza di movimento e punteggio, "Ini") finisce ora **sotto la cifra delle
+  unità della paga**, come in `SE3__T10.K1` ("  1" sopra " 17"; prima era una colonna più a destra); le abilità sotto restano nelle
+  colonne di prima. L'intestazione resta quella originale su tre righe ("Pay" / "/" / "Ini"): un primo tentativo di scriverla su una
+  riga sola ("Pay/Ini") non era quello che l'utente voleva ed è stato tolto.

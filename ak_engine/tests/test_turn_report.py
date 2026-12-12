@@ -13323,9 +13323,9 @@ _CHARACTERS_OPENING = (
 
 # REPORTS.PAS Rep_Leaders (~lines 818-824), verbatim -- see turn_report.py's
 # own module-level constants of the same names.
-_CHARACTERS_CAPTION_LINE_1 = "                                     Pay/Ini Modified Skills/Aptitudes:"
-_CHARACTERS_CAPTION_LINE_2 = "             Province                        Combat     Magical    Other"
-_CHARACTERS_COLUMN_HEADER = "Character      Loc Align  Temp M/F  Race     TaMaNaArMe WhNeElPsIl DrThExSpSa"
+_CHARACTERS_CAPTION_LINE_1 = "                                         Pay Modified Skills/Aptitudes:"
+_CHARACTERS_CAPTION_LINE_2 = "             Province                     /  Combat     Magical    Other"
+_CHARACTERS_COLUMN_HEADER = "Character      Loc Align  Temp M/F  Race Ini TaMaNaArMe WhNeElPsIl DrThExSpSa"
 # Phase 625: `_discovery_skill_modifier_row()`'s own all-blank case (no
 # Kingdom Discoveries known) -- 45-char prefix + 2 chars/ability * 15 +
 # 2 extra group-separator spaces (after Melee, after Illusion) = 77
@@ -13347,7 +13347,7 @@ _CHARACTERS_HEADER_LINES = [
 # `_CHARACTERS_APTITUDE_ROW_INDENT` to line up under line 1's own Ini/pay
 # and ability columns) for 15 all-zero `Ability` values.
 _NO_SKILLS_LINE = "  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0"
-_NO_APTITUDE_LINE = "                                           0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0"
+_NO_APTITUDE_LINE = "                                          0   0 0 0 0 0  0 0 0 0 0  0 0 0 0 0"
 
 
 # -- Phase 625: _discovery_skill_modifier_row() -- the sk_mod `^`/`^^`
@@ -14189,7 +14189,7 @@ def test_describe_characters_report_renders_recorded_skill_levels():
     # aptitude (uncapped) prefixed by Total_Skill(leader) +
     # effective_skill_level(leader, MARCH)*2 == 110 + 2*2 == 114.
     assert lines[7] == "Aldric        0000  Unkn  Unkn     Human  1   0 2 4 6 8  9 9 9 9 9  9 9 9 9 9"
-    assert lines[8] == "                                         114  1 3 5 7 9 1113151719 2123252729"
+    assert lines[8] == "                                        114   1 3 5 7 9 1113151719 2123252729"
 
 
 def test_describe_characters_report_sorts_by_leader_id():
@@ -14758,16 +14758,16 @@ def test_compose_letter_report_stitches_all_four_wired_sections_in_the_real_orde
         "knows them well, I list them here for thy consideration (the first line "
         "shows pay and abilities; line 2 shows move precedence and aptitude.)",
         "",
-        "                                     Pay/Ini Modified Skills/Aptitudes:",
-        "             Province                        Combat     Magical    Other",
-        "Character      Loc Align  Temp M/F  Race     TaMaNaArMe WhNeElPsIl DrThExSpSa",
+        "                                         Pay Modified Skills/Aptitudes:",
+        "             Province                     /  Combat     Magical    Other",
+        "Character      Loc Align  Temp M/F  Race Ini TaMaNaArMe WhNeElPsIl DrThExSpSa",
         " " * 77,
         "Aldric        0000  Unkn  Unkn     Human  0   0 0 0 0 0  0 0 0 0 0  0 0 0 0 0",
-        "                                           0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0",
+        "                                          0   0 0 0 0 0  0 0 0 0 0  0 0 0 0 0",
         "Borin         0000  Unkn  Unkn     Human  2   0 0 0 0 0  0 0 0 0 0  0 0 0 0 0",
-        "                                           0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0",
+        "                                          0   0 0 0 0 0  0 0 0 0 0  0 0 0 0 0",
         "Elena         0000  Unkn  Unkn     Human  2   0 0 0 0 0  0 0 0 0 0  0 0 0 0 0",
-        "                                           0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0",
+        "                                          0   0 0 0 0 0  0 0 0 0 0  0 0 0 0 0",
         "",
         "",
         "ARMIES",
@@ -15022,9 +15022,9 @@ def test_compose_letter_report_all_four_wired_sections_present_even_when_empty()
         "knows them well, I list them here for thy consideration (the first line "
         "shows pay and abilities; line 2 shows move precedence and aptitude.)",
         "",
-        "                                     Pay/Ini Modified Skills/Aptitudes:",
-        "             Province                        Combat     Magical    Other",
-        "Character      Loc Align  Temp M/F  Race     TaMaNaArMe WhNeElPsIl DrThExSpSa",
+        "                                         Pay Modified Skills/Aptitudes:",
+        "             Province                     /  Combat     Magical    Other",
+        "Character      Loc Align  Temp M/F  Race Ini TaMaNaArMe WhNeElPsIl DrThExSpSa",
         " " * 77,
         "None at present",
         "",
