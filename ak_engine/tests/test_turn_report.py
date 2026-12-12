@@ -11820,7 +11820,7 @@ def test_describe_diplomacy_report_tells_a_new_adjacent_king_with_the_players_na
 
 
 def test_describe_diplomacy_report_lists_the_kings_already_met_with_alignment_and_without_email():
-    # "Giovanna is King #7, Alberto Clerici, ,  ,      , a Human , Divine ruler, (>InterNet:...).": the alignment is
+    # "Giovanna is King #7, Alberto Clerici, ,  ,      , a Human, Divine ruler, (>InterNet:...).": the alignment is
     # inserted before "ruler" for Divine and Undead Kings; a player with no e-mail ends "ruler,.".
     state = _contact_state()
     state.kingdoms_met = {frozenset({1, 2}), frozenset({1, 3})}
@@ -11831,7 +11831,7 @@ def test_describe_diplomacy_report_lists_the_kings_already_met_with_alignment_an
     assert lines[-3:] == [
         "",
         "Bradipo I is King #2, Alessio Albertoni, ,  ,      , a Human ruler, (>InterNet:joker@clessidra.it).",
-        "Giovanna is King #3, Alberto Clerici, ,  ,      123, a Human , Divine ruler,.",
+        "Giovanna is King #3, Alberto Clerici, ,  ,      123, a Human, Divine ruler,.",
     ]
 
 
@@ -21731,3 +21731,19 @@ def test_render_elephant_behaviour_picks_the_line_by_the_roll():
     assert render_elephant_behaviour("the 12th Elephants", 4, random.Random(1)).startswith("the 12th Elephants acquitted")
     assert "trampled" in render_elephant_behaviour("the 12th Elephants", 6, random.Random(1)) or "knocked down" in render_elephant_behaviour("the 12th Elephants", 6, random.Random(1))
     assert render_elephant_behaviour("the 12th Elephants", 9, random.Random(1)) == render_elephant_behaviour("the 12th Elephants", 6, random.Random(1))
+
+
+def test_a_new_undead_elven_king_is_announced_with_an_article_and_a_clean_alignment():
+    # The original prints ", a Elven , Undead ruler,"; tidied (user, 2026-12-12) to "an Elven, Undead ruler,".
+    state = _contact_state()
+    state.add_kingdom(KingdomState(4, "Grave", Race.ELVEN, Alignment.UNDEAD, HexCoord(3, 3), player_name="Mario Rossi", player_email="mario@example.com"))
+    state.add_leader(LeaderState(4, 4, "Morgul", HexCoord(3, 3), is_king=True, race=Race.ELVEN, alignment=Alignment.UNDEAD))
+    state.kingdoms_met = {frozenset({1, 4})}
+    state.new_kingdom_contacts = {frozenset({1, 4})}
+
+    lines = describe_diplomacy_report(state, 1)
+
+    assert lines[-1] == (
+        "(As a result of their Kingdoms becoming adjacent, Uga-Buga Makumb and Morgul have established diplomatic "
+        "contact.  Morgul is King #4, Mario Rossi, ,  ,      , an Elven, Undead ruler, (>InterNet:mario@example.com).)"
+    )
