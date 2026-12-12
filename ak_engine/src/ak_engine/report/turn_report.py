@@ -9516,10 +9516,17 @@ def describe_move(
     province = state.provinces.get(result.new_location)
     province_name = _province_label(state, result.new_location)
     is_sea = province is not None and province.terrain_for_report() is Terrain.SEA
-    if result.moved_without_armies:
+    if getattr(result, "moved_without_armies", False):
         return render_travel(character_name, province_name, rng, is_sea=is_sea)
     province_number = f"(#{real_province_number(result.new_location)})"
     return render_march(character_name, province_name, province_number, rng, is_sea=is_sea)
+
+
+def _is_multi_attacker_move(result: object) -> bool:
+    """``turn/turn_processor.py MultiAttackerMoveResult`` (a united invasion), duck-typed like
+    ``_battle_reports_from_results()`` does so this module takes no dependency on the turn processor."""
+
+    return type(result).__name__ == "MultiAttackerMoveResult"
 
 
 def describe_move_exploration(
@@ -12339,16 +12346,19 @@ def describe_turn_results(
                 else:
                     lines.append(render_assassination_failed(caster_name, rng))
             continue
-        elif entry.action is ActionCode.LMOVE and isinstance(entry.result, MoveExecutionResult):
+        elif entry.action is ActionCode.LMOVE and (
+            isinstance(entry.result, MoveExecutionResult) or _is_multi_attacker_move(entry.result)
+        ):
             line = describe_move(entry.result, state, character_name=caster_name, rng=rng)
             if line is not None:
                 lines.append(line)
                 exploration_line = describe_move_exploration(entry.result, state, character_name=caster_name, rng=rng)
                 if exploration_line is not None:
                     lines.append(exploration_line)
-            lines.extend(describe_cargo_boarded(entry.result, state, character_name=caster_name, rng=rng))
-            lines.extend(describe_sensed_magic_items(entry.result, state, character_name=caster_name, rng=rng))
-            lines.extend(describe_uncontested_conquest(entry.result, state, character_name=caster_name, rng=rng))
+            if isinstance(entry.result, MoveExecutionResult):  # (a united invasion has no cargo, sensing or free conquest)
+                lines.extend(describe_cargo_boarded(entry.result, state, character_name=caster_name, rng=rng))
+                lines.extend(describe_sensed_magic_items(entry.result, state, character_name=caster_name, rng=rng))
+                lines.extend(describe_uncontested_conquest(entry.result, state, character_name=caster_name, rng=rng))
             # A Special Place turned up by the partial exploration of the entered province.
             for feature in entry.result.discovered_features:
                 lines.extend(describe_feature_discovery(feature, caster_name, _province_label(state, feature.coord), rng))
