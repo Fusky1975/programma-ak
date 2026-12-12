@@ -263,6 +263,7 @@ import random
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from ak_engine.turn.army_race import record_native_army_races
 from ak_engine.models.advanced_ability import AdvancedAbility
 from ak_engine.models.army_type import ARMY_TABLE, BASE_STRENGTH, GARRISON_DEFENSE_STRENGTH, ArmyType
 from ak_engine.models.enums import Ability, ActionCode
@@ -458,6 +459,7 @@ def run_turn(
     announced in its report but its perk (the Platinum Wand, the Rod, the Golden Abacus, ...) only works from the next one."""
 
     state.office_titles_frozen = True
+    record_native_army_races(state)
     for province in state.provinces.values():
         province.report_terrain = None  # last turn's Part Sea/Flood no longer needs telling
     ledger_token = XP_LEDGER.set(state.experience_ledger)

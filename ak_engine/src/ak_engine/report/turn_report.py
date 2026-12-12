@@ -21663,7 +21663,8 @@ def record_ordinary_move_world_events(
             state.record_world_event(
                 feature.coord,
                 [_feature_discovery_news(feature, leader.name, _province_label(state, feature.coord), rng)],
-                phase=entry.phase_label,
+                phase=entry.phase_label, seasonal=True, leader_id=entry.leader_id,
+                section_kingdom_ids=(leader.kingdom_id,) if leader.kingdom_id is not None else (),
             )
 
 
@@ -21682,7 +21683,8 @@ def _feature_discovery_news(feature: Feature, character_name: str, province_name
         "+": MONSTER_NAMES[feature.guardian_monster],
     }
     variant = pick_variant(_FINDFEAT_TEMPLATES, rng).replace("§", name)
-    return _tidy_sentences(render(variant, values, rng=rng))
+    # (a template whose optional parts were left out may leave two spaces inside the sentence: "Bam Yanga:  an Ancient")
+    return re.sub(r" {2,}", " ", _tidy_sentences(render(variant, values, rng=rng)))
 
 
 def record_exploration_world_events(
@@ -21715,7 +21717,8 @@ def record_exploration_world_events(
             state.record_world_event(
                 feature.coord,
                 [_feature_discovery_news(feature, leader.name, _province_label(state, feature.coord), rng)],
-                phase=entry.phase_label,
+                phase=entry.phase_label, seasonal=True, leader_id=entry.leader_id,
+                section_kingdom_ids=(leader.kingdom_id,) if leader.kingdom_id is not None else (),
             )
 
 

@@ -47,3 +47,13 @@ def levied_army_race(army_type, province_race: Race | None) -> Race | None:
     if army_type in MONSTROUS_ARMY_RACE or province_race not in HUMANOID_RACES:
         return None
     return province_race
+
+
+def record_native_army_races(state: GameState) -> None:
+    """Records, before anything moves, the race of every native garrison that has none (a game generated before the race
+    became a fact of the army): such an army still stands in the province whose people it was raised from, so its race is
+    that province's -- and it keeps it when a battle turns it into a wandering mercenary band."""
+
+    for army in state.armies.values():
+        if army.race is None and army.kingdom_id is None and not army.is_mercenary:
+            freeze_army_race(state, army)
