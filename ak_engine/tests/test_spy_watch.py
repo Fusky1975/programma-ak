@@ -325,6 +325,98 @@ def test_a_tactics_practice_is_recorded_as_s_aa_news_and_read_by_the_owner_and_a
     assert spied[2].startswith("From Agent:  In early winter, Tlazolteotl (#70) ")
 
 
+def test_a_clairvoyant_hears_what_the_watched_character_does_and_the_caster_is_named():
+    state = _state()
+    state.add_kingdom(KingdomState(7, "Watched", Race.HUMAN, Alignment.GOOD, FAR))
+    state.add_leader(LeaderState(70, 7, "Target", HexCoord(20, 5)))
+    state.leaders[70].clairvoyance_watchers.add(4)
+    state.leaders[40].clairvoyance_cast_target = 70
+    state.record_world_event(
+        HexCoord(20, 5), ["Target flew into Nowhere."], phase="P2", seasonal=True, section_kingdom_ids=(7,), leader_id=70,
+        severity=6,
+    )
+
+    lines = _gir(state, 4)
+
+    assert lines[1:] == ["Kingdom of Watched (#7):", "From Agent:  In late summer, Target flew into Nowhere."]
+    state.leaders[70].clairvoyance_watchers.clear()
+    assert _gir(state, 4) == ["GENERAL INTELLIGENCE REPORT", "None at present"]
+
+
+def test_a_hero_who_commanded_in_a_battle_is_named_but_a_commanding_king_is_not():
+    state = _state()
+    state.add_kingdom(KingdomState(7, "Foes", Race.HUMAN, Alignment.GOOD, FAR))
+    state.add_leader(LeaderState(4, 4, "Spyking", FAR, is_king=True))
+    state.record_world_event(
+        TARGET, ["Battle paragraph."], phase="P1", seasonal=True, section_kingdom_ids=(7,), involved_kingdom_ids=(),
+        leader_ids=(40,), present_leader_ids=(),
+    )
+    state.spy_watches.append((4, TARGET, "P1"))
+
+    assert _gir(state, 4)[2] == "From Agent:  In early summer, Battle paragraph."
+    state.world_events.clear()
+    state.record_world_event(
+        TARGET, ["Battle paragraph."], phase="P1", seasonal=True, section_kingdom_ids=(7,), leader_ids=(4,),
+    )
+    assert _gir(state, 4)[2] == "In early summer, Battle paragraph."  # seen through the watch, no hero to name
+    state.world_events.clear()
+    state.record_world_event(
+        TARGET, ["Battle paragraph."], phase="P1", seasonal=True, section_kingdom_ids=(7,), present_leader_ids=(4,),
+    )
+    assert _gir(state, 4)[2] == "From Spyking:  In early summer, Battle paragraph."  # present but leading no armies
+
+
+def test_a_disband_is_s_aa_news_filed_under_the_kingdom_that_did_it():
+    from ak_engine.report.turn_report import record_low_severity_world_events
+    from ak_engine.turn.army_list_decode import ArmyListRequest
+    from ak_engine.turn.plan_dispatch import ArmyListExecutionResult, PhaseDispatchResult
+
+    state = _state()
+    state.add_kingdom(KingdomState(7, "Drillers", Race.HUMAN, Alignment.GOOD, FAR))
+    state.add_leader(LeaderState(70, 7, "Circe", TARGET))
+    state.add_army(ArmyState(26, 7, ArmyType.BOWMEN, Quality.AVERAGE, TARGET))
+    results = [
+        PhaseDispatchResult(
+            leader_id=70, segment_index=0, phase_label="P0", action=ActionCode.DISBAND,
+            result=ArmyListExecutionResult(request=ArmyListRequest(None, [26]), succeeded=[26], skipped=[99],
+                                           skipped_reasons={99: "no such army"}),
+            error=None,
+        )
+    ]
+
+    record_low_severity_world_events(state, results, random.Random(1))
+
+    event = state.world_events[0]
+    assert event.severity == 6 and event.section_kingdom_ids == (7,)
+    assert event.lines == ["Circe (#70) disbanded the 26th Bowmen."]  # no refusal sentence for the one skipped
+    assert _gir(state, 1)[1:3] == ["Kingdom of Drillers (#7):", "In spring, Circe (#70) disbanded the 26th Bowmen."]
+    assert _gir(state, 4) == ["GENERAL INTELLIGENCE REPORT", "None at present"]
+
+
+def test_a_trail_that_caught_up_is_s_adv_news():
+    from ak_engine.report.turn_report import record_low_severity_world_events
+    from ak_engine.turn.plan_dispatch import PhaseDispatchResult
+    from ak_engine.turn.trail_decode import TrailRequest
+    from ak_engine.turn.trail_execution import TrailExecutionResult
+
+    state = _state()
+    state.add_kingdom(KingdomState(7, "Drillers", Race.HUMAN, Alignment.GOOD, FAR))
+    state.add_leader(LeaderState(70, 7, "Charious", TARGET))
+    state.add_leader(LeaderState(71, 1, "Kahn", TARGET))
+    results = [
+        PhaseDispatchResult(
+            leader_id=70, segment_index=0, phase_label="P0", action=ActionCode.TRAIL,
+            result=TrailExecutionResult(spied_on=True, request=TrailRequest(71, 0)), error=None,
+        )
+    ]
+
+    record_low_severity_world_events(state, results, random.Random(1))
+
+    event = state.world_events[0]
+    assert event.severity == 4
+    assert event.lines == ["Charious (#70) caught up with Kahn (#71) in Hotspot."]
+
+
 # -- the military/characters report is made once per turn --
 
 
