@@ -11763,6 +11763,26 @@ def test_describe_challenge_opening_talk_with_a_vassal_says_they_spoke():
     assert lines[-1] == "Bard spoke with Hero."
 
 
+def test_describe_challenge_opening_talk_tells_the_revealed_alignment_and_temper():
+    from ak_engine.models.enums import Maneuver
+    from ak_engine.turn.challenge_execution import ChallengeExecutionResult
+    from ak_engine.turn.challenge_pursue_decode import ChallengeRequest
+    from ak_engine.turn.search_decode import SearchTactic
+
+    request = ChallengeRequest(target_character_id=2, unconfirmed_extra0=0, tactics=[SearchTactic(Maneuver.TALK)])
+    result = ChallengeExecutionResult(
+        accepted=True, request=request, talked=True, talk_hire_price=2,
+        talk_revealed_alignment=Alignment.EVIL, talk_revealed_temper=Temper.BERSERK,
+    )
+
+    lines = describe_challenge(
+        result, challenger_leader_id=1, challenger_name="Bard", target_name="Wanderer", province_name="Numenor",
+        rng=ScriptedRandom([0.1] * 20, choice_indices=[0] * 10),
+    )
+
+    assert lines[-1] == "Wanderer, Bard found, is of Evil alignment and Berserk temper."
+
+
 def _contact_state() -> GameState:
     state = GameState()
     state.add_kingdom(KingdomState(1, "Testland", Race.ORCISH, Alignment.UNDEAD, HexCoord(0, 0)))
@@ -13737,6 +13757,25 @@ def test_render_stranger_row_omits_hire_hint_for_a_double_agent_viewed_by_their_
     )
 
     assert len(lines) == 1
+
+
+def test_render_stranger_row_tells_what_talking_with_the_character_revealed():
+    # A Talk (TA) taught this Kingdom the Hero's Alignment and Temper: they show under his row from then on.
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Testland", Race.HUMAN, Alignment.NEUTRAL, HexCoord(0, 0)))
+    state.kingdoms[1].known_character_traits[9] = (Alignment.EVIL, Temper.BERSERK)
+    hero = LeaderState(9, None, "Kwoth", HexCoord(5, 5), race=Race.HUMAN)
+
+    lines = _render_stranger_row(
+        state, hero, show_location=True, priest=None, tell_align_distance=2, viewer_kingdom_id=1, king=None
+    )
+
+    assert lines[-1] == "  (of Evil alignment and Berserk temper, as we learned in talking with this character)"
+
+    other = _render_stranger_row(
+        state, hero, show_location=True, priest=None, tell_align_distance=2, viewer_kingdom_id=2, king=None
+    )
+    assert not any("learned in talking" in line for line in other)
 
 
 def test_tell_align_basic_arithmetic_and_the_king_vs_hero_shift():

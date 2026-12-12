@@ -10563,7 +10563,22 @@ def describe_encounter_talk(
         lines.append(render(_LINFO_TEMPLATE, {"<": challenger_name, "[": target_name}, rng=rng, is_sea=is_sea))
     else:
         lines.append(render_talk_learned_hire_price(challenger_name, target_name, result.talk_hire_price, rng))
+    traits = _describe_known_traits(result.talk_revealed_alignment, result.talk_revealed_temper)
+    if traits:
+        # Project-original wording (no source sentence exists): the talk also shows what manner of Hero he is.
+        lines.append(f"{target_name}, {challenger_name} found, is of {traits}.")
     return lines
+
+
+def _describe_known_traits(alignment: Alignment | None, temper: Temper | None) -> str:
+    """"Good alignment and Brave temper" -- whichever of the two is known; empty when neither."""
+
+    parts = []
+    if alignment is not None:
+        parts.append(f"{alignment.value} alignment")
+    if temper is not None:
+        parts.append(f"{TEMPER_NAME[temper]} temper")
+    return " and ".join(parts)
 
 
 def describe_challenge(
@@ -18001,6 +18016,13 @@ def _render_stranger_row(
     )
     if show_tell_align:
         lines.append(f'  ...the Rod senses "{_tell_align(leader, priest, board_width=state.board_width).value}"')
+    viewer = state.kingdoms.get(viewer_kingdom_id)
+    learned = viewer.known_character_traits.get(leader.leader_id) if viewer is not None else None
+    if learned is not None and leader.kingdom_id != viewer_kingdom_id:
+        traits = _describe_known_traits(*learned)
+        if traits:
+            # Project-original wording: what talking (TA) with this stranger taught us.
+            lines.append(f"  (of {traits}, as we learned in talking with this character)")
     return lines
 
 

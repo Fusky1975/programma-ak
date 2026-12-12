@@ -650,9 +650,7 @@ def test_execute_challenge_peaceful_plan_bypasses_acceptance_and_combat():
 
     result = execute_challenge(state, 1, _peaceful_request(2), rng=ScriptedRandom([]))
 
-    assert result == ChallengeExecutionResult(
-        accepted=True, combat_occurred=False, talked=True, talk_target_serves_a_king=True
-    )
+    assert (result.accepted, result.combat_occurred, result.talked, result.talk_target_serves_a_king) == (True, False, True, True)
     assert 1 in state.leaders and 2 in state.leaders
 
 
@@ -4161,9 +4159,7 @@ def test_execute_challenge_peaceful_talk_plan_shifts_the_targets_alignment():
 
     result = execute_challenge(state, 1, _peaceful_request(2), rng=ScriptedRandom([]))
 
-    assert result == ChallengeExecutionResult(
-        accepted=True, combat_occurred=False, talked=True, talk_target_serves_a_king=True
-    )
+    assert (result.accepted, result.combat_occurred, result.talked, result.talk_target_serves_a_king) == (True, False, True, True)
     assert state.leaders[2].alignment is Alignment.PAGAN
 
 
@@ -4191,6 +4187,36 @@ def test_execute_challenge_opening_talk_with_a_vassal_only_speaks_with_him():
     result = execute_challenge(state, 1, _peaceful_request(2), rng=ScriptedRandom([]))
 
     assert result.talked is True and result.talk_target_serves_a_king is True and result.talk_hire_price is None
+
+
+def test_execute_challenge_opening_talk_reveals_the_heros_alignment_and_temper_and_earns_druid_experience():
+    # "Il Talk con un Eroe rivela allineamento e temperamento" e, come ogni TA, dà esperienza in Druidismo (user, 2026-12-12).
+    state = _base_state()
+    bard = LeaderState(1, kingdom_id=1, name="Bard", location=FIELD, is_king=True)
+    state.add_leader(bard)
+    state.add_leader(
+        LeaderState(2, kingdom_id=None, name="Wanderer", location=FIELD, alignment=Alignment.EVIL, temper=Temper.BERSERK)
+    )
+    credit_before = bard.experience_credit
+
+    result = execute_challenge(state, 1, _peaceful_request(2), rng=ScriptedRandom([]))
+
+    assert (result.talk_revealed_alignment, result.talk_revealed_temper) == (Alignment.EVIL, Temper.BERSERK)
+    assert state.kingdoms[1].known_character_traits == {2: (Alignment.EVIL, Temper.BERSERK)}
+    assert bard.experience_credit > credit_before
+
+
+def test_execute_challenge_opening_talk_with_a_king_reveals_nothing_of_him():
+    state = _base_state()
+    state.add_leader(LeaderState(1, kingdom_id=1, name="Bard", location=FIELD, is_king=True))
+    state.add_leader(
+        LeaderState(2, kingdom_id=2, name="Rival", location=FIELD, is_king=True, alignment=Alignment.EVIL, temper=Temper.BRAVE)
+    )
+
+    result = execute_challenge(state, 1, _peaceful_request(2), rng=ScriptedRandom([]))
+
+    assert result.talked is True and result.talk_revealed_alignment is None and result.talk_revealed_temper is None
+    assert state.kingdoms[1].known_character_traits == {}
 
 
 def test_a_plan_that_does_not_open_with_talk_records_no_talk():
@@ -4225,9 +4251,7 @@ def test_execute_challenge_peaceful_talk_plan_inspires_the_titleholders_hero_tar
 
     result = execute_challenge(state, 1, _peaceful_request(2), rng=ScriptedRandom([]))
 
-    assert result == ChallengeExecutionResult(
-        accepted=True, combat_occurred=False, talked=True, talk_target_serves_a_king=True
-    )
+    assert (result.accepted, result.combat_occurred, result.talked, result.talk_target_serves_a_king) == (True, False, True, True)
     assert state.leaders[2].temper is Temper.BRAVE
 
 
