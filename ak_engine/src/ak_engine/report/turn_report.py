@@ -16319,10 +16319,12 @@ def _player_contact_description(
     race = king.race if king is not None and king.race is not None else kingdom.race
     alignment = king.alignment if king is not None and king.alignment is not None else kingdom.alignment
     text = f"King #{kingdom_id}, {kingdom.player_name}, ,  ,      {kingdom.player_phone}"
-    adjective = f", a {race.name.capitalize()} ruler,"
-    if alignment in (Alignment.DIVINE, Alignment.UNDEAD):
-        adjective = adjective[:-6] + f", {alignment.value} " + adjective[-6:]
-    text += adjective
+    # Tidied (user, 2026-12-12): the original builds ", a Human , Divine ruler," (`Insert` before "ruler" leaves a stray
+    # " ," and the "a" is fixed); here "a Human, Divine ruler," / "an Elven, Undead ruler,".
+    race_word = race.name.capitalize()
+    article = "an" if race_word[0] in "AEIOU" else "a"
+    qualifier = f", {alignment.value}" if alignment in (Alignment.DIVINE, Alignment.UNDEAD) else ""
+    text += f", {article} {race_word}{qualifier} ruler,"
     if kingdom.player_email:
         text += f" (>InterNet:{kingdom.player_email})"
     return text + (".)" if paren else ".")
