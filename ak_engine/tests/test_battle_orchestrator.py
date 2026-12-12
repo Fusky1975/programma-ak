@@ -6600,3 +6600,75 @@ def test_the_battle_report_keeps_the_numbers_of_the_stay_or_retreat_decision_for
 
     assert report.stay_decision_note
     assert "retreats" in report.stay_decision_note or "stays" in report.stay_decision_note or "no stay" in report.stay_decision_note
+
+
+# -- Trolls: "se muoiono in battaglia possono rigenerarsi ... ridotti di un rango ... si trasformano in mercenari" --
+# (AK.EXE 0x41B89 + SAY.PAS `_TrReg`; SE3__T7.K1: "the dismembered trolls reformed into a disgruntled band of mercenaries")
+
+
+def _battle_destroying_a_defender_of(army_type, quality, *, mercenary=False, skeletal=False):
+    state = build_state()
+    troll = state.armies[201]
+    troll.army_type = army_type
+    troll.quality = quality
+    troll.is_mercenary = mercenary
+    troll.is_skeletal = skeletal
+    report = fight_battle(
+        state, attacker_kingdom_id=1, province_coord=FIELD, attacker_army_ids=[101],
+        loser_retreats=False, rng=no_luck_overwhelming_attacker_rng(),
+    )
+    return state, report
+
+
+def test_a_destroyed_troll_army_above_green_regenerates_as_a_mercenary_band_one_rank_lower():
+    state, report = _battle_destroying_a_defender_of(ArmyType.TROLLS, Quality.VETERAN)
+
+    assert 201 in report.destroyed_army_ids  # the battle narrates it as destroyed
+    assert 201 in state.armies  # ... but it comes back
+    troll = state.armies[201]
+    assert troll.quality is Quality.AVERAGE
+    assert troll.is_mercenary and troll.kingdom_id is None and troll.commanded_by is None
+    assert troll.unhireable_this_turn is True
+    assert [a.army_id for a in report.regenerated_troll_armies] == [201]
+    assert FIELD not in state.battle_graveyard  # no body to raise as a skeleton
+
+
+def test_a_destroyed_green_troll_army_dies_for_good():
+    state, report = _battle_destroying_a_defender_of(ArmyType.TROLLS, Quality.GREEN)
+
+    assert 201 not in state.armies
+    assert report.regenerated_troll_armies == []
+    assert len(state.battle_graveyard[FIELD]) == 1
+
+
+def test_a_skeletal_troll_army_does_not_regenerate():
+    # (An existing mercenary band never fights, so only the skeletal exclusion of AK.EXE 0x41B89 can come up here.)
+    state, report = _battle_destroying_a_defender_of(ArmyType.TROLLS, Quality.VETERAN, skeletal=True)
+
+    assert 201 not in state.armies
+    assert report.regenerated_troll_armies == []
+
+
+def test_other_army_types_never_regenerate():
+    state, report = _battle_destroying_a_defender_of(ArmyType.AXEMEN, Quality.VETERAN)
+
+    assert 201 not in state.armies
+    assert report.regenerated_troll_armies == []
+
+
+def test_a_werebeast_bite_is_recorded_in_the_report_with_the_biting_army():
+    # SAY.PAS `_BBite`: the report names the Werebeasts army that bit and the army it bit.
+    state = GameState()
+    column = BattleColumnResult(
+        attacker_strength=10.0, defender_strength=5.0, bres=3, attacker_won=True, cluck_index=20,
+        attacker_units=[BattleUnit(ArmyType.WEREBEASTS, 10.0, source_id=101)],
+        defender_units=[BattleUnit(ArmyType.LEGION, 5.0, source_id=201, is_humanoid_race=True)],
+    )
+    battle_result = BattleResult(
+        columns=[column], winner="attacker", total_bres=3, attacker_columns_won=1, defender_columns_won=0
+    )
+    bite_log: list[tuple[int, int]] = []
+
+    _apply_werebeast_bites(battle_result, state, ScriptedRandom([0.1]), bite_log)
+
+    assert bite_log == [(101, 201)]

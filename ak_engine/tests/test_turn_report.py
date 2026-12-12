@@ -21698,3 +21698,26 @@ def test_the_settled_officer_column_names_a_hero_with_his_king_and_shortens_the_
     assert _settled_officer_name(state, Office.TREASURER, 1) == "Aldric"
     assert _settled_officer_name(state, Office.TREASURER, 7) == "Bouticca/Aldric"
     assert len(_settled_officer_name(state, Office.EMPEROR, 8)) <= 24
+
+
+def test_render_werebeast_bite_names_the_biter_then_the_bitten_army():
+    # SAY.PAS `_BBite` (AK.OVR 0x672C): "= bit/Rmangled =, and they will become werebeasts at the end of the year!"
+    from ak_engine.report.turn_report import render_werebeast_bite
+
+    texts = {render_werebeast_bite("the 123rd Were-Beasts", "the 334th Bowmen", random.Random(seed)) for seed in range(12)}
+
+    assert texts == {
+        "the 123rd Were-Beasts bit the 334th Bowmen, and they will become werebeasts at the end of the year!",
+        "the 123rd Were-Beasts mangled the 334th Bowmen, and they will become werebeasts at the end of the year!",
+    }
+
+
+def test_the_troll_regeneration_sentence_is_one_of_the_real_variants():
+    # SAY.PAS `_TrReg`; SE3__T7.K1: "After the battle was over, the dismembered trolls reformed into a disgruntled band of
+    # mercenaries."
+    from ak_engine.report.turn_report import _TROLL_ARMY_REFORMED_TEMPLATE, render
+
+    texts = {render(_TROLL_ARMY_REFORMED_TEMPLATE, {}, rng=random.Random(seed)) for seed in range(60)}
+
+    assert "After the battle was over, the dismembered trolls reformed into a disgruntled band of mercenaries." in texts
+    assert all(t.startswith("After the battle") and t.endswith("band of mercenaries.") for t in texts)

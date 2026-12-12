@@ -308,6 +308,14 @@ class BattleReport:
     retreated_army_ids: list[int] = field(default_factory=list)
     disbanded_army_ids: list[int] = field(default_factory=list)
     mercenary_army_ids: list[int] = field(default_factory=list)
+    # Rulebook ([8], Trolls): "If they die in battle they may regenerate...they are reduced one rank and become
+    # mercenaries." The Troll armies this battle destroyed that came back (AK.EXE 0x41B89: the same call that destroys an
+    # army makes a non-mercenary, non-skeletal Troll army above Green a mercenary band one rank lower and raises the flag
+    # of SAY.PAS ``_TrReg``). They are put back into ``state`` when the battle is over.
+    regenerated_troll_armies: list[ArmyState] = field(default_factory=list)
+    # (Werebeast army id, bitten army id), in order: told by SAY.PAS `_BBite` ("... bit the 334th Bowmen, and they will
+    # become werebeasts at the end of the year!").
+    werebeast_bites: list[tuple[int, int]] = field(default_factory=list)
     pursuit_destroyed_army_ids: list[int] = field(default_factory=list)
     # Every pursuit that caught its target, in order: (pursuer army id, pursued army id, whether it was destroyed). The
     # others "were beaten off by" the rearguard (SAY.PAS `_BPFail`).
@@ -1351,6 +1359,40 @@ def _retreat_or_disband(
         army.is_mercenary = True
         army.unhireable_this_turn = True
         report.mercenary_army_ids.append(army.army_id)
+
+
+def _destroy_army_in_battle(
+    army: ArmyState, state: GameState, report: BattleReport, coord: HexCoord
+) -> None:
+    """The one place a battle destroys an army. A Troll army that is not already a mercenary band nor skeletal and is above
+    Green does not really die ("Trolls: se muoiono in battaglia possono rigenerarsi... Vengono però ridotti di un rango e
+    ... si trasformano in mercenari", AK.EXE 0x41B89): it is kept aside and put back as an ownerless band one rank lower
+    when the battle is over (``_restore_regenerated_trolls``), with no body in the graveyard."""
+
+    if (
+        army.army_type is ArmyType.TROLLS
+        and not army.is_mercenary
+        and not army.is_skeletal
+        and army.quality > Quality.GREEN
+    ):
+        army.quality = Quality(army.quality - 1)
+        army.kingdom_id = None
+        army.commanded_by = None
+        army.is_mercenary = True
+        army.unhireable_this_turn = True
+        report.regenerated_troll_armies.append(army)
+        state.remove_army(army.army_id)
+        return
+    state.record_battle_death(
+        coord, army.army_type, army.quality, army.kingdom_id,
+        was_skeletal=army.is_skeletal, army_id=army.army_id, army_race=army.race,
+    )
+    state.remove_army(army.army_id)
+
+
+def _restore_regenerated_trolls(state: GameState, report: BattleReport) -> None:
+    for army in report.regenerated_troll_armies:
+        state.armies[army.army_id] = army
 
 
 def _combat_ability_for_terrain(terrain: Terrain) -> Ability:
@@ -2515,11 +2557,7 @@ def _apply_pursuit(
     for army_id in destroyed_ids:
         report.pursuit_destroyed_army_ids.append(army_id)
         destroyed_army = state.armies[army_id]
-        state.record_battle_death(
-            destroyed_army.location, destroyed_army.army_type, destroyed_army.quality, destroyed_army.kingdom_id,
-            was_skeletal=destroyed_army.is_skeletal, army_id=army_id, army_race=destroyed_army.race,
-        )
-        state.remove_army(army_id)
+        _destroy_army_in_battle(destroyed_army, state, report, destroyed_army.location)
     return destroyed_ids
 
 
@@ -2855,7 +2893,9 @@ def _qual_modfr_score_by_army_id(
 WEREBEAST_BITE_CHANCE = 0.40
 
 
-def _apply_werebeast_bites(battle_result: BattleResult, state: GameState, rng: random.Random) -> None:
+def _apply_werebeast_bites(
+    battle_result: BattleResult, state: GameState, rng: random.Random, bite_log: list[tuple[int, int]] | None = None
+) -> None:
     """AKGEN's own confirmed `battle_engine.special_events` "Werebeasts
     defeat humanoids" row: "bite and end-of-turn transformation; fleets
     excluded" (Phase 392). Checked per column, per losing humanoid unit
@@ -2881,13 +2921,16 @@ def _apply_werebeast_bites(battle_result: BattleResult, state: GameState, rng: r
             continue
         winning_units = column.attacker_units if column.bres > 0 else column.defender_units
         losing_units = column.defender_units if column.bres > 0 else column.attacker_units
-        if not any(unit.army_type is ArmyType.WEREBEASTS for unit in winning_units):
+        biter = next((unit for unit in winning_units if unit.army_type is ArmyType.WEREBEASTS), None)
+        if biter is None:
             continue
         for unit in losing_units:
             if not unit.is_humanoid_race or unit.army_type is ArmyType.FLEET or unit.source_id is None:
                 continue
             if rng.random() < WEREBEAST_BITE_CHANCE:
                 state.werebeast_bitten_army_ids.add(unit.source_id)
+                if biter.source_id is not None and bite_log is not None:
+                    bite_log.append((biter.source_id, unit.source_id))
 
 
 MONSTER_SUMMONING_INVASION_DEFECTION_CHANCE = 0.33
@@ -3259,11 +3302,7 @@ def _destroy_armies_of_lost_columns(
         if rng.random() < probabilities.get(army.army_id, 0.0):
             destroyed.add(army.army_id)
             report.destroyed_army_ids.append(army.army_id)
-            state.record_battle_death(
-                province_coord, army.army_type, army.quality, army.kingdom_id, was_skeletal=army.is_skeletal,
-                army_id=army.army_id, army_race=army.race,
-            )
-            state.remove_army(army.army_id)
+            _destroy_army_in_battle(army, state, report, province_coord)
     return destroyed
 
 
@@ -3771,7 +3810,8 @@ def fight_battle(
         rng=rng,
     )
 
-    _apply_werebeast_bites(battle_result, state, rng)
+    werebeast_bites: list[tuple[int, int]] = []
+    _apply_werebeast_bites(battle_result, state, rng, werebeast_bites)
 
     defender_clean_swept = battle_result.winner == "attacker" and battle_result.defender_columns_won == 0
     attacker_clean_swept = battle_result.winner == "defender" and battle_result.attacker_columns_won == 0
@@ -3804,6 +3844,7 @@ def fight_battle(
         attacker_race_fanatic_units=tuple(attacker_race_fanatic_units),
         defender_race_fanatic_units=tuple(defender_race_fanatic_units),
         monster_defections=monster_defections,
+        werebeast_bites=werebeast_bites,
     )
 
     award_battle_command_experience(
@@ -4035,18 +4076,10 @@ def fight_battle(
             report.quality_changes[army.army_id] = QualityChange(old=old_quality, new=army.quality)
         elif attacker_clean_swept:
             report.destroyed_army_ids.append(army.army_id)
-            state.record_battle_death(
-                province_coord, army.army_type, army.quality, army.kingdom_id, was_skeletal=army.is_skeletal,
-                army_id=army.army_id, army_race=army.race,
-            )
-            state.remove_army(army.army_id)
+            _destroy_army_in_battle(army, state, report, province_coord)
         elif not loser_decided and rng.random() < direct_destruction_probability_by_army_id.get(army.army_id, 0.0):
             report.destroyed_army_ids.append(army.army_id)
-            state.record_battle_death(
-                province_coord, army.army_type, army.quality, army.kingdom_id, was_skeletal=army.is_skeletal,
-                army_id=army.army_id, army_race=army.race,
-            )
-            state.remove_army(army.army_id)
+            _destroy_army_in_battle(army, state, report, province_coord)
         else:
             _roll_army_quality(
                 army, report, rng, is_winner=False, retreated=False,
@@ -4086,18 +4119,10 @@ def fight_battle(
             report.quality_changes[army.army_id] = QualityChange(old=old_quality, new=army.quality)
         elif defender_clean_swept:
             report.destroyed_army_ids.append(army.army_id)
-            state.record_battle_death(
-                province_coord, army.army_type, army.quality, army.kingdom_id, was_skeletal=army.is_skeletal,
-                army_id=army.army_id, army_race=army.race,
-            )
-            state.remove_army(army.army_id)
+            _destroy_army_in_battle(army, state, report, province_coord)
         elif not loser_decided and rng.random() < direct_destruction_probability_by_army_id.get(army.army_id, 0.0):
             report.destroyed_army_ids.append(army.army_id)
-            state.record_battle_death(
-                province_coord, army.army_type, army.quality, army.kingdom_id, was_skeletal=army.is_skeletal,
-                army_id=army.army_id, army_race=army.race,
-            )
-            state.remove_army(army.army_id)
+            _destroy_army_in_battle(army, state, report, province_coord)
         else:
             _roll_army_quality(
                 army, report, rng, is_winner=False, retreated=False,
@@ -4129,6 +4154,7 @@ def fight_battle(
         # see ProvinceState.contested_from_coord's own docstring.
         province.contested_from_coord = attacker_origin
 
+    _restore_regenerated_trolls(state, report)
     return report
 
 
