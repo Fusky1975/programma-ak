@@ -2890,30 +2890,20 @@ def _qual_modfr_score_by_army_id(
     return scores
 
 
-WEREBEAST_BITE_CHANCE = 0.40
-
-
 def _apply_werebeast_bites(
     battle_result: BattleResult, state: GameState, rng: random.Random, bite_log: list[tuple[int, int]] | None = None
 ) -> None:
-    """AKGEN's own confirmed `battle_engine.special_events` "Werebeasts
-    defeat humanoids" row: "bite and end-of-turn transformation; fleets
-    excluded" (Phase 392). Checked per column, per losing humanoid unit
-    (`turn/battle_line.py BattleUnit.is_humanoid_race`): if the column's
-    own winning side includes a Werebeast unit (`ArmyType.WEREBEASTS`)
-    and a losing unit is both humanoid-race and not a Fleet, a confirmed
-    40% chance queues that unit's own army id (`BattleUnit.source_id`)
-    in `GameState.werebeast_bitten_army_ids` for the real end-of-turn
-    transformation (`turn/turn_processor.py _apply_werebeast_
-    transformations`) -- not applied immediately, since "end-of-turn" is
-    explicit in the source and this project's own once-per-`run_turn()`
-    housekeeping point is the one clean, consistent place to apply it
-    regardless of which phase/battle triggered the bite.
+    """The Werebeast bite, as the original's post-battle position loop makes it (``AK.OVR`` 0x66B1-0x6747, SAY.PAS
+    ``_BBite``): for every unit of the side that LOST a column (not a tie), at each formation depth, the opposing unit at
+    the same depth -- or, when there is none, the front unit of the column -- is its "pursuer". If the loser is not a
+    Fleet and is of a humanoid race, ``Random(6) < |bres|`` (the margin of the column, 1..5) makes the roll; when the
+    pursuer is Werebeasts the loser is bitten and its army queued in ``GameState.werebeast_bitten_army_ids`` for the
+    transformation at the end of the turn (``_apply_werebeast_transformations``). The rulebook's "circa 40%" is this
+    margin/6 chance on average. ``bite_log`` collects (biter army id, bitten army id) for the report.
 
-    A genuine per-column tie (`column.bres == 0`) is skipped outright --
-    nobody "defeated" anybody, so `BattleColumnResult.attacker_won`'s own
-    "False for both a defender win and a tie" collapse can't be trusted
-    to pick the real winning side here.
+    The original only reaches this check for units that survived the contest (a destroyed army is never bitten):
+    ``fight_battle`` drops the bites of armies the battle removed. A pair whose pursuer is not Werebeasts makes no roll
+    here (the original rolls first, then looks at the pursuer: the same odds, without wasting random numbers).
     """
 
     for column in battle_result.columns:
@@ -2921,13 +2911,15 @@ def _apply_werebeast_bites(
             continue
         winning_units = column.attacker_units if column.bres > 0 else column.defender_units
         losing_units = column.defender_units if column.bres > 0 else column.attacker_units
-        biter = next((unit for unit in winning_units if unit.army_type is ArmyType.WEREBEASTS), None)
-        if biter is None:
+        if not winning_units:
             continue
-        for unit in losing_units:
+        for depth, unit in enumerate(losing_units):
             if not unit.is_humanoid_race or unit.army_type is ArmyType.FLEET or unit.source_id is None:
                 continue
-            if rng.random() < WEREBEAST_BITE_CHANCE:
+            biter = winning_units[depth] if depth < len(winning_units) else winning_units[0]
+            if biter.army_type is not ArmyType.WEREBEASTS:
+                continue
+            if int(rng.random() * 6) < abs(column.bres):
                 state.werebeast_bitten_army_ids.add(unit.source_id)
                 if biter.source_id is not None and bite_log is not None:
                     bite_log.append((biter.source_id, unit.source_id))
@@ -4154,6 +4146,9 @@ def fight_battle(
         # see ProvinceState.contested_from_coord's own docstring.
         province.contested_from_coord = attacker_origin
 
+    # An army the battle destroyed is never bitten (the original only checks the survivors of the contest).
+    report.werebeast_bites = [(biter, bitten) for biter, bitten in report.werebeast_bites if bitten in state.armies]
+    state.werebeast_bitten_army_ids &= set(state.armies) | {a.army_id for a in report.regenerated_troll_armies}
     _restore_regenerated_trolls(state, report)
     return report
 
