@@ -39087,3 +39087,24 @@ supply of any of these doesn't have to be re-derived from scratch:
   notizia S_AA nel GIR di chi ha la provincia o una spia. **Non fatto, da decidere**: la frase `_ATrain` ("the 343rd Garrison … trained well
   and improved in quality.") del paragrafo finanziario (le armate Reclute/Demoralizzate che salgono di un livello a fine turno, regolamento
   6.1) non è narrata; né altre notizie di bassa gravità per le spie (Illusory Armies formate, `_LCatch` S_Adv, Hire/Leave/Pick Up/Disband S_AA).
+
+- **GIR: `_ATrain`, notizie S_AA/S_Adv per le spie, nome della spia da battaglia e Clairvoyance (2026-12-12, a richiesta dell'utente)**.
+  (1) **Paragrafo finanziario**: l'ordine del codice (`AK.EXE` 0x14646–0x1519a) è: armate non pagate (`_ADesert`, `_ARedu`), costo dei
+  capi (`_LLCosts`), **`_ATrain`**, costo delle armate (`_LACosts`). Il progetto aveva una frase inventata ("gained experience and became
+  Average", richiesta dell'utente del 2026-12-05 quando non c'era fonte): ora c'è `_ATrain` ("The 10th Garrison, the 14th Garrison and the
+  343rd Garrison trained well and improved in quality.", una sola frase per tutte le armate promosse, in ordine di numero, come in
+  `SE3__T10.K1`) tra costo dei capi e costo delle armate; le armate non pagate che disertano o scendono di grado usano `_ADesert`
+  ("= were underpaid and they have deserted > majesty to become mercenaries.", `>` inferito come "his/her") e `_ARedu` ("the underpayment of =
+  resulted in a reduction of their quality level."), prima del costo dei capi. Restano le frasi del progetto per l'esercito sciolto e per
+  l'esercito che si lamenta soltanto, perché l'originale non ha una frase per quei due esiti. (2) **Notizie di bassa gravità**
+  (`record_low_severity_world_events()`, a chi possiede la provincia o ha una spia, filate sotto il Regno che le ha fatte): Disband
+  (`_ADisb`, S_AA), Leave (`_ALeave`), Pick Up (`_APickup`), il Cast di Illusory Armies (`_SIllAr`, "illusory armies were formed for
+  Guerin (#18).") e l'arrivo di un Trail (`_LCatch`, S_Adv). Solo ciò che è stato fatto: i rifiuti e gli scheletri che scavano la propria
+  tomba restano per chi ha dato l'ordine. (3) **"From <nome>:"** da battaglia e da Clairvoyance. Battaglia: `WorldEvent.leader_ids`/
+  `present_leader_ids` portano i comandanti e i capi presenti; il lettore con un suo eroe tra i comandanti (o il Re presente senza
+  armate) è nominato (`SE3__T10.K3`: "From Samantha:", `SE3__T8.K8`/`T6.K8`: "From Circe:"); un Re che ha comandato di persona **non** è nominato
+  (**inferito**: nei 14 scontri di `SE3__T5-T11.K1`, dove il Re combatte, non compare mai). Clairvoyance: chi ha un incantesimo attivo su un
+  personaggio sente tutto ciò che quel personaggio fa, dovunque, e il lanciatore è nominato (`LeaderState.clairvoyance_watchers`/
+  `clairvoyance_cast_target`). **Non fatto, da decidere**: nel codice `_LMove` (viaggio) è `FD('trav', S_Adv)` e `_LMarch` S_Admin, cioè sotto
+  S_Army come le altre notizie qui sopra; il progetto mostra ancora i viaggi ordinari anche ai Regni confinanti e li archivia sotto il
+  proprietario della provincia anziché sotto il Regno che si muove (come fanno i report reali).

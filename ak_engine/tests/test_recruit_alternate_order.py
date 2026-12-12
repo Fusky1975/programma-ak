@@ -175,8 +175,7 @@ def test_paid_green_levies_gain_a_rank_and_the_report_says_so():
     }
 
     assert describe_army_promotions(result, state) == [
-        "The 187th Bowmen and the 188th Garrison gained experience and became Average.",
-        "The 189th Legion recovered from their losses and became Green.",
+        "The 187th Bowmen, the 188th Garrison and the 189th Legion trained well and improved in quality."
     ]
 
 

@@ -65,6 +65,7 @@ from ak_engine.report.turn_report import (
     record_encounter_world_events,
     record_exploration_world_events,
     record_ordinary_move_world_events,
+    record_low_severity_world_events,
     record_practice_drill_world_events,
     record_recruit_world_events,
     record_plague_spread_world_events,
@@ -368,6 +369,7 @@ def process_turn(
     record_encounter_world_events(state, results, rng, gir_announced)
     record_recruit_world_events(state, results, rng, gir_announced)
     record_practice_drill_world_events(state, results, rng, gir_announced)
+    record_low_severity_world_events(state, results, rng, gir_announced)
     record_illusory_fog_foreign_entry_world_events(state, results, rng)
     record_battle_world_events(state, results, rng, gir_announced)
     record_uncontested_conquest_world_events(state, results, rng, gir_announced)

@@ -17612,12 +17612,16 @@ def test_the_battle_narrative_goes_to_the_opponent_section_of_a_kingdom_that_fou
     attacker_view = "\n".join(describe_general_intelligence_report(state, 1))
     assert "Kingdom of Defendia (#2):" in attacker_view
     assert "Marlon (#12)" in attacker_view  # the defender's roster
-    assert "Tlazolteotl" not in attacker_view  # his own commander is for his own ACTION REPORT
+    # his own commander is for his own ACTION REPORT: only the "From <name>:" of a hero who commanded names him (real
+    # SE3__T10.K3: "From Samantha:  In early winter, in Ngara, ...")
+    assert "Tlazolteotl" not in attacker_view.replace("From Tlazolteotl:", "")
+    assert "From Tlazolteotl:  In " in attacker_view
     assert "10th Garrison" in attacker_view and "20th Legion" in attacker_view  # the column clash
 
     defender_view = "\n".join(describe_general_intelligence_report(state, 2))
     assert "Kingdom of Attackia (#1):" in defender_view
-    assert "Tlazolteotl (#11)" in defender_view and "Marlon" not in defender_view
+    assert "Tlazolteotl (#11)" in defender_view and "Marlon" not in defender_view.replace("From Marlon:", "")
+    assert "From Marlon:  In " in defender_view
 
     watcher_view = "\n".join(describe_general_intelligence_report(state, 3))
     assert "10th Garrison" not in watcher_view  # a bystander gets the paragraph, not the narrative
@@ -19703,15 +19707,38 @@ def test_describe_finances_report_narrates_the_unpaid_armies():
 
     lines = describe_finances_report(state, 1, random.Random(0))
 
-    for outcome, name in (("grumbled", "1st"), ("demoted", "2nd"), ("deserted", "3rd"), ("disbanded", "4th")):
+    for outcome, name in (("grumbled", "1st"), ("disbanded", "4th")):
         wordings = {t.format(name=f"{name} Legion") for t in _UNPAID_ARMY_TEMPLATES[outcome]}
         assert wordings & set(lines), outcome
+    # SAY.PAS ``_ARedu`` / ``_ADesert``, one sentence each for all the armies concerned
+    assert "the underpayment of the 2nd Legion resulted in a reduction of their quality level." in lines
+    assert "the 3rd Legion were underpaid and they have deserted his majesty to become mercenaries." in [
+        line[:1].lower() + line[1:] for line in lines
+    ]
+
+
+def test_the_armies_that_trained_are_told_between_the_leader_cost_and_the_army_cost():
+    # SAY.PAS _ATrain, real SE3__T10.K1: "... expended to finance our leaders.  The 10th Garrison, ... trained well and
+    # improved in quality.  198 gold was expended to maintain our armies."
+    state = _finances_state_with_owned_province()
+    state.add_army(ArmyState(10, 1, ArmyType.GARRISON, Quality.AVERAGE, HexCoord(0, 0)))
+    state.add_army(ArmyState(14, 1, ArmyType.GARRISON, Quality.GREEN, HexCoord(0, 0)))
+    result = MaintenanceResult(debited=0)
+    result.promoted_armies = {10: (int(Quality.GREEN), int(Quality.AVERAGE)), 14: (int(Quality.DEPLETED), int(Quality.GREEN))}
+    state.turn_maintenance_by_kingdom[1] = result
+
+    text = " ".join(describe_finances_report(state, 1, random.Random(0)))
+
+    leaders = text.index("gold was expended to finance our leaders.")
+    trained = text.index("The 10th Garrison and the 14th Garrison trained well and improved in quality.")
+    armies = text.index("gold was expended to maintain our armies.")
+    assert leaders < trained < armies
 
 
 def test_every_unpaid_army_outcome_has_several_wordings():
     from ak_engine.report.turn_report import _UNPAID_ARMY_TEMPLATES
 
-    assert set(_UNPAID_ARMY_TEMPLATES) == {"disbanded", "deserted", "demoted", "grumbled"}
+    assert {"disbanded", "grumbled"} <= set(_UNPAID_ARMY_TEMPLATES)
     assert all(len(variants) >= 3 for variants in _UNPAID_ARMY_TEMPLATES.values())
 
 

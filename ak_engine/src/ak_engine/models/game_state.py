@@ -1732,6 +1732,12 @@ class WorldEvent:
     # province or has a spy there hears it, according to the intel level -- ``GameState.intel_threshold()``).
     # Read with ``getattr(event, "severity", 8)``: saved games predate it.
     severity: int = 8
+    # The characters the news is about (RUMORS.PAS ``_attl``/``_defl`` and the battle rosters): the commanders of a
+    # battle and, apart, those present leading no armies. A Kingdom with one of them there reads the news from him
+    # ("From <name>:"), and a Kingdom whose Clairvoyance watches one of them hears everything he does.
+    # Read with ``getattr(event, "leader_ids", ())``: saved games predate it.
+    leader_ids: tuple[int, ...] = ()
+    present_leader_ids: tuple[int, ...] = ()
 
 
 @dataclass(slots=True)
@@ -3034,6 +3040,8 @@ class GameState:
         leader_id: int | None = None,
         after_leader: bool = False,
         severity: int = 8,
+        leader_ids: tuple[int, ...] = (),
+        present_leader_ids: tuple[int, ...] = (),
     ) -> None:
         """Appends one ``WorldEvent`` at ``coord`` -- see that class's own
         docstring for GENERAL INTELLIGENCE REPORT's own real raw material
@@ -3043,7 +3051,7 @@ class GameState:
 
         event = WorldEvent(
             coord, lines, kind, phase, actor_kingdom_id, section_kingdom_ids, involved_kingdom_ids, involved_view,
-            seasonal, leader_id, severity,
+            seasonal, leader_id, severity, leader_ids, present_leader_ids,
         )
         if after_leader and leader_id is not None:
             for index in range(len(self.world_events) - 1, -1, -1):

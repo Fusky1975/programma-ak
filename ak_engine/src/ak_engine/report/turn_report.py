@@ -1317,6 +1317,7 @@ import textwrap
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import replace
 from typing import Callable, NamedTuple, Sequence
 
 from ak_engine.models.enums import (
@@ -13564,49 +13565,56 @@ _UNPAID_ARMY_TEMPLATES: dict[str, list[str]] = {
 }
 
 
-def describe_unpaid_armies(result: MaintenanceResult, rng: random.Random | None = None) -> list[str]:
-    """One project-original line per army whose upkeep the treasury could not cover ([9.2], user ruling
-    2026-11-26): what became of it (desertion, dissolution, a lost rank, or nothing). Several wordings each."""
+# SAY.PAS ``_ADesert`` / ``_ARedu`` (S_AA): the two outcomes of an underpaid army the original tells. (The two other
+# outcomes of the project's own table, dissolving and merely grumbling, have no sentence in the original: they keep the
+# project-original wordings above.)
+_UNDERPAID_DESERTED_TEMPLATE = "= were underpaid and they have deserted > majesty to become mercenaries."
+_UNDERPAID_REDUCED_TEMPLATE = "the underpayment of = resulted in a reduction of their quality level."
+# SAY.PAS ``_ATrain`` (S_AA): "the 10th Garrison, the 14th Garrison and the 343rd Garrison trained well and improved in
+# quality." -- every paid army that went up a rank at the end of the turn, in one sentence.
+_ARMIES_TRAINED_TEMPLATE = "= trained well and improved in quality."
+
+
+def describe_unpaid_armies(
+    result: MaintenanceResult, rng: random.Random | None = None, *, possessive: str = "his"
+) -> list[str]:
+    """What became of the armies whose upkeep the treasury could not cover ([9.2], user ruling 2026-11-26): the
+    deserters in one ``_ADesert`` sentence, the demoted in one ``_ARedu`` sentence (both SAY.PAS, in the order the
+    original tells them), then one project-original line for each army that dissolved or only grumbled."""
 
     rng = rng if rng is not None else random.Random(0)
-    lines: list[str] = []
+    deserted: list[str] = []
+    demoted: list[str] = []
+    other: list[str] = []
     for army_id in result.unpaid_army_ids:
         name = result.army_names.get(army_id, f"Army {army_id}")
         if army_id in result.disbanded_army_ids:
-            outcome = "disbanded"
+            other.append(pick_variant(_UNPAID_ARMY_TEMPLATES["disbanded"], rng).format(name=name))
         elif army_id in result.deserted_army_ids:
-            outcome = "deserted"
+            deserted.append(f"the {name}")
         elif army_id in result.demoted_army_ids:
-            outcome = "demoted"
+            demoted.append(f"the {name}")
         else:
-            outcome = "grumbled"
-        lines.append(pick_variant(_UNPAID_ARMY_TEMPLATES[outcome], rng).format(name=name))
-    return lines
-
-
-_PROMOTION_WORDING = {
-    # (old, new) -> the clause after the list of armies
-    (Quality.GREEN, Quality.AVERAGE): "gained experience and became Average",
-    (Quality.DEPLETED, Quality.GREEN): "recovered from their losses and became Green",
-}
-
-
-def describe_army_promotions(result: MaintenanceResult, state: GameState) -> list[str]:
-    """Project-original (user request 2026-12-05): the paid armies that gained a rank at the end of the turn ([6.1]:
-    "Le unità militari Reclute o Demoralizzate passano sempre al livello successivo alla fine del turno"), e.g. "The
-    187th Bowmen and the 188th Garrison gained experience and became Average." The original has no such sentence (only
-    the ARMIES table shows it); one sentence per kind of promotion, the armies listed."""
-
+            other.append(pick_variant(_UNPAID_ARMY_TEMPLATES["grumbled"], rng).format(name=name))
     lines: list[str] = []
-    for (old, new), clause in _PROMOTION_WORDING.items():
-        ids = sorted(
-            army_id for army_id, (was, now) in result.promoted_armies.items() if (was, now) == (int(old), int(new))
-        )
-        names = _army_labels(state, ids)
-        if names:
-            sentence = f"{_list_of(names)} {clause}."
-            lines.append(sentence[:1].upper() + sentence[1:])
-    return lines
+    if deserted:
+        lines.append(render(_UNDERPAID_DESERTED_TEMPLATE, {"=": _list_of(deserted), ">": possessive}, rng=rng))
+    if demoted:
+        lines.append(render(_UNDERPAID_REDUCED_TEMPLATE, {"=": _list_of(demoted)}, rng=rng))
+    return lines + other
+
+
+def describe_army_promotions(result: MaintenanceResult, state: GameState, rng: random.Random | None = None) -> list[str]:
+    """SAY.PAS ``_ATrain``: the paid armies that gained a rank at the end of the turn ([6.1]: "Le unità militari Reclute
+    o Demoralizzate passano sempre al livello successivo alla fine del turno"), all in one sentence, in army-number
+    order: "The 10th Garrison, the 14th Garrison and the 343rd Garrison trained well and improved in quality." (real
+    SE3__T10.K1). It stands between the cost of the leaders and the cost of the armies."""
+
+    names = _army_labels(state, sorted(result.promoted_armies))
+    if not names:
+        return []
+    sentence = render(_ARMIES_TRAINED_TEMPLATE, {"=": _list_of(names)}, rng=rng if rng is not None else random.Random(0))
+    return [sentence[:1].upper() + sentence[1:]]
 
 
 # HostAK/TP/SAY.PAS _LACosts -- a single, real, hardcoded template (no
@@ -16673,10 +16681,14 @@ def describe_finances_report(
     maintenance = state.turn_maintenance_by_kingdom.get(kingdom_id)
     if maintenance is not None:
         army_cost = maintenance.army_debited
+        # The order of AK.EXE 0x14646-0x1519a: the underpaid armies, the cost of the leaders, the armies that trained, the
+        # cost of the armies.
+        story_sink.extend(describe_unpaid_armies(
+                maintenance, rng, possessive=_possessive_for(state, _king_leader_id(state, kingdom_id))
+            ))
         story_sink.append(render_finance_leader_costs(maintenance.debited - army_cost, rng))
+        story_sink.extend(describe_army_promotions(maintenance, state, rng))
         story_sink.append(render_finance_army_costs(army_cost, rng))
-        story_sink.extend(describe_unpaid_armies(maintenance, rng))
-        story_sink.extend(describe_army_promotions(maintenance, state))
         story_sink.extend(describe_desertions(maintenance, state, king_name=king_name, rng=rng))
     lines.append(f"Expected Expenses: {compute_expected_expenses(state, kingdom_id):>3}")
     lines.append("")
@@ -20440,10 +20452,17 @@ def record_battle_world_events(
         defender_id = battle_report.defender_kingdom_id
         kingdoms = tuple(dict.fromkeys(k for k in (attacker_id, defender_id) if k is not None))
         paragraph = describe_invasion_paragraph(state, battle_report, rng, rebattle=phase_label == "forced-rebattle")
+        commanding = tuple(
+            dict.fromkeys([*battle_report.attacker_commanding_leader_ids, *battle_report.defender_commanding_leader_ids])
+        )
+        present = tuple(
+            dict.fromkeys([*battle_report.attacker_present_leader_ids, *battle_report.defender_present_leader_ids])
+        )
         if paragraph is not None:
             state.record_world_event(
                 coord, [paragraph], phase=phase_label, section_kingdom_ids=kingdoms, involved_kingdom_ids=kingdoms,
                 involved_view="hide", seasonal=True, leader_id=leader_id, after_leader=True,
+                leader_ids=commanding, present_leader_ids=present,
             )
         phase = int(phase_label[1:]) if phase_label.startswith("P") and phase_label[1:].isdigit() else None
         for reader, opponent, side in ((attacker_id, defender_id, "defender"), (defender_id, attacker_id, "attacker")):
@@ -20454,6 +20473,7 @@ def record_battle_world_events(
                 state.record_world_event(
                     coord, narrative, phase=phase_label, section_kingdom_ids=(opponent,),
                     involved_kingdom_ids=(reader,), involved_view="only", seasonal=True,
+                    leader_ids=commanding, present_leader_ids=present,
                 )
 
 
@@ -21799,6 +21819,66 @@ def record_practice_drill_world_events(
         )
 
 
+def record_low_severity_world_events(
+    state: GameState, results: list[PhaseDispatchResult], rng: random.Random, announced: set[int] | None = None
+) -> None:
+    """The small news below ``S_Army`` of SAY.PAS that the real GENERAL INTELLIGENCE REPORTs carry for whoever owns the
+    province or has a spy there (see ``GameState.intel_threshold()``), each filed under the Kingdom that did it: a
+    Disband (``_ADisb``, S_AA: "Circe (#8) disbanded the 26th Were-Beasts."), a Leave (``_ALeave``, S_AA), a Pick Up
+    (``_APickup``, S_AA), the Illusory Armies cast (``_SIllAr``, S_AA: "illusory armies were formed for Guerin (#18).")
+    and the catching up of a Trail (``_LCatch``, S_Adv: "Charious caught up with Kahn (#6) in Quantara Roo.")."""
+
+    announced = announced if announced is not None else set()
+    for entry in results:
+        action = entry.action
+        leader = state.leaders.get(entry.leader_id)
+        coord = _leader_location(state, entry.leader_id)
+        if leader is None or leader.kingdom_id is None or coord is None:
+            continue
+        severity = _SEVERITY_AA
+        lines: list[str] = []
+        if action in (ActionCode.LEAVE, ActionCode.PICK_UP, ActionCode.DISBAND) and isinstance(
+            entry.result, ArmyListExecutionResult
+        ):
+            # only what was done: the refusals and the skeletons that dug their own graves are for the one who ordered it
+            told = replace(entry.result, skipped=[], skeletal_army_lost=[], skipped_reasons={}, nothing_to_do=False)
+            if not told.succeeded:
+                continue
+            name = _gir_name(state, entry.leader_id, announced)
+            province = state.provinces.get(coord)
+            if name is None or province is None:
+                continue
+            if action is ActionCode.LEAVE:
+                lines = describe_leave(told, state, leader_name=name, province=province, rng=rng, leader_id=entry.leader_id)
+            elif action is ActionCode.PICK_UP:
+                lines = describe_pick_up(told, state, leader_name=name, province=province, rng=rng, leader_id=entry.leader_id)
+            else:
+                lines = describe_disband(told, state, leader_name=name, rng=rng, leader_id=entry.leader_id)
+        elif action is ActionCode.CAST and isinstance(entry.result, CastExecutionResult):
+            if entry.result.request.spell is not Spell.ILLUS_ARMIES or not entry.result.applied:
+                continue
+            name = _gir_name(state, entry.leader_id, announced)
+            if name is None:
+                continue
+            lines = [render(SPELL_CAST_ANNOUNCEMENT[Spell.ILLUS_ARMIES], {"[": name}, rng=rng)]
+        elif action is ActionCode.TRAIL and isinstance(entry.result, TrailExecutionResult):
+            if not entry.result.spied_on or entry.result.request is None:
+                continue
+            target = state.leaders.get(entry.result.request.target_character_id)
+            name = _gir_name(state, entry.leader_id, announced)
+            if target is None or name is None:
+                continue
+            severity = _SEVERITY_ADV
+            lines = [render_caught_up(name, _gir_name(state, target.leader_id, announced) or target.name,
+                                      _province_label(state, coord), rng)]
+        if not lines:
+            continue
+        state.record_world_event(
+            coord, lines[:1] + lines[1:], phase=entry.phase_label, seasonal=True,
+            section_kingdom_ids=(leader.kingdom_id,), leader_id=entry.leader_id, severity=severity,
+        )
+
+
 def record_illusory_fog_foreign_entry_world_events(
     state: GameState, results: list[PhaseDispatchResult], rng: random.Random
 ) -> None:
@@ -22097,6 +22177,58 @@ _GENERAL_INTELLIGENCE_REPORT_HEADER = "GENERAL INTELLIGENCE REPORT"
 _GENERAL_INTELLIGENCE_REPORT_NONE = "None at present"
 _GIR_NEIGHBOUR_SEVERITY = 8  # CTBOTH.PAS S_Army: the lowest severity that reaches the neighbouring Kingdoms
 _SEVERITY_AA = 6  # CTBOTH.PAS S_AA
+_SEVERITY_ADV = 4  # CTBOTH.PAS S_Adv
+
+
+def _event_character_ids(event: object) -> set[int]:
+    """Everybody a world event is about: the character whose doing it is and the battle's commanders and leaders present."""
+
+    ids = {*getattr(event, "leader_ids", ()), *getattr(event, "present_leader_ids", ())}
+    leader_id = getattr(event, "leader_id", None)
+    if leader_id is not None:
+        ids.add(leader_id)
+    return ids
+
+
+def _clairvoyant_caster(state: GameState, kingdom_id: int, event: object) -> int | None:
+    """The character of ``kingdom_id`` whose Clairvoyance is on someone the event is about, if any (RUMORS.PAS
+    ``Set_Intel``: ``clobj`` = ``_attl``/``_defl``; the caster then hears what the watched character does, the whole
+    turn through, wherever it is). The highest number wins, as in the original's loop over the leaders."""
+
+    named: int | None = None
+    for target_id in _event_character_ids(event):
+        target = state.leaders.get(target_id)
+        if target is None or kingdom_id not in target.clairvoyance_watchers:
+            continue
+        for leader in state.leaders.values():
+            if leader.kingdom_id == kingdom_id and leader.clairvoyance_cast_target == target_id:
+                named = leader.leader_id if named is None else max(named, leader.leader_id)
+    return named
+
+
+def _news_bringer(state: GameState, kingdom_id: int, event: object) -> int | None:
+    """Who the "From <name>:" of ``kingdom_id`` names for this news: a leader of the Kingdom who took part in the battle
+    (a hero who commanded, or the King when he was only present; ``Set_Intel``'s ``bat2`` test), else the one whose
+    Clairvoyance watches somebody in it, else the spy there (``GameState.spy_watch_leader``). A King who himself
+    commanded is not named: the real reports of the Kingdom whose King fought show no "From" on its battles
+    (inferred from SE3__T5-T11.K1 against T10.K3 and T6/T8.K8)."""
+
+    commanding = set(getattr(event, "leader_ids", ()))
+    present = set(getattr(event, "present_leader_ids", ()))
+    named: int | None = None
+    for leader_id in sorted(commanding | present):
+        leader = state.leaders.get(leader_id)
+        if leader is None or leader.kingdom_id != kingdom_id:
+            continue
+        if leader.is_king and leader_id in commanding:
+            continue
+        named = leader_id
+    if named is not None:
+        return named
+    named = _clairvoyant_caster(state, kingdom_id, event)
+    if named is not None:
+        return named
+    return state.spy_watch_leader(kingdom_id, event.coord, getattr(event, "phase", ""))
 
 
 def describe_general_intelligence_report(
@@ -22227,7 +22359,7 @@ def describe_general_intelligence_report(
             opening = "" if phase and last_phase.get(section) == phase else _season_phrase_for_phase_label(phase)
             if opening:
                 # YAK.PAS Spread: a reader whose own spy brought the news gets "From <spy>:  " before the season.
-                spy = state.spy_watch_leader(kingdom_id, event.coord, phase)
+                spy = _news_bringer(state, kingdom_id, event)
                 spy_name = _leader_name(state, spy) if spy is not None else None
                 if spy_name:
                     opening = f"From {spy_name}:  " + opening
@@ -22253,10 +22385,15 @@ def describe_general_intelligence_report(
         elif getattr(event, "severity", 8) < _GIR_NEIGHBOUR_SEVERITY:
             # News below S_Army (SAY.PAS) is not told to a mere neighbour: only to whoever owns the province or has
             # a spy there, and then by the intel level (RUMORS.PAS Set_Intel).
-            if state.intel_threshold(kingdom_id, event.coord, getattr(event, "phase", "")) > event.severity:
+            if (
+                state.intel_threshold(kingdom_id, event.coord, getattr(event, "phase", "")) > event.severity
+                and _clairvoyant_caster(state, kingdom_id, event) is None
+            ):
                 continue
-        elif not is_visible_to(state, kingdom_id, event.coord, bounds) and not state.spy_watched(
-            kingdom_id, event.coord, getattr(event, "phase", "")
+        elif (
+            not is_visible_to(state, kingdom_id, event.coord, bounds)
+            and not state.spy_watched(kingdom_id, event.coord, getattr(event, "phase", ""))
+            and _clairvoyant_caster(state, kingdom_id, event) is None
         ):
             continue
         sections = getattr(event, "section_kingdom_ids", ())
