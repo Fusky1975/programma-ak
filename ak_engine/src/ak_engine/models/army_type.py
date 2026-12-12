@@ -396,6 +396,7 @@ def is_land_army(army_type: ArmyType) -> bool:
 #   explicit Troll/Werebeast examples).
 FLEET_INFANTRY_ARMY_TYPES = frozenset(
     {
+        ArmyType.GARRISON,  # AK.EXE 0x41CC3: ordinals 0..4 (Garrison..Legion) are all "class 1" cargo
         ArmyType.BOWMEN,
         ArmyType.AXEMEN,
         ArmyType.PHALANX,
@@ -418,7 +419,7 @@ FLEET_MOUNTED_ARMY_TYPES = frozenset(
         ArmyType.CAMEL_CORPS,
     }
 )
-# Every other land-eligible type (Garrison, Ents, Dinosaurs, Marauders,
+# Every other land-eligible type (Ents, Dinosaurs, Marauders,
 # Shamans, Vampires, Spiders, D Turtle, Artillery) needs `Advanced
 # Ability.DRUIDIC_TRANSPORT` to board a Fleet at all -- see `turn/
 # sea_transport.py`'s own `can_board()`.
@@ -435,6 +436,10 @@ WHALE_INFANTRY_CAPACITY = 1
 # above, e.g. Ents/Dinosaurs -- its own separate, 1-unit capacity, not
 # shared with the ordinary infantry/mounted rule).
 DRUIDIC_TRANSPORT_CAPACITY = 1
+# AK.EXE 0x41CC3/0x41D35: each unit has a boarding "class" (infantry 1; mounted 2; Ents/Dinosaurs 2 with the Druidic
+# Transport ability, else they cannot board) and a Fleet holds 2 -- so an Ent aboard fills the whole Fleet, like a mounted
+# unit, and "one such unit" cannot share it with infantry.
+FLEET_CAPACITY_POINTS = 2
 
 # Phase 717 -- `Regolamento AK.txt` (lines 1932-1934): "Le unità aeree
 # (Draghi e Aquile) possono muovere per terra e per mare e possono

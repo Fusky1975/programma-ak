@@ -126,14 +126,31 @@ def test_can_board_fleet_accepts_dinosaurs_with_the_ability():
     assert can_board(state, fleet, ArmyType.DINOSAURS, caster_has_druidic_transport=True) is True
 
 
-def test_can_board_fleet_special_capacity_is_independent_of_infantry_slots():
-    # A special (Ent) unit aboard doesn't block ordinary infantry, and
-    # vice versa -- two genuinely separate capacity pools on the Fleet.
+def test_an_ent_aboard_fills_the_whole_fleet_like_a_mounted_unit():
+    # AK.EXE 0x41CC3/0x41D35: boarding class infantry 1, mounted 2, Ent/Dinosaur (with Druidic Transport) 2; a Fleet holds 2.
     fleet = _army(1, ArmyType.FLEET)
     ent = _army(2, ArmyType.ENTS, transported_by=1)
     state = _state(fleet, ent)
 
-    assert can_board(state, fleet, ArmyType.BOWMEN) is True
+    assert can_board(state, fleet, ArmyType.BOWMEN) is False
+    assert can_board(state, fleet, ArmyType.ELEPHANTS) is False
+    assert can_board(state, fleet, ArmyType.DINOSAURS, caster_has_druidic_transport=True) is False
+
+
+def test_an_ent_cannot_board_a_fleet_that_already_carries_infantry():
+    fleet = _army(1, ArmyType.FLEET)
+    infantry = _army(2, ArmyType.BOWMEN, transported_by=1)
+    state = _state(fleet, infantry)
+
+    assert can_board(state, fleet, ArmyType.ENTS, caster_has_druidic_transport=True) is False
+
+
+def test_a_garrison_is_ordinary_infantry_for_a_fleet():
+    # AK.EXE 0x41CC3: ordinals 0..4 (Garrison, Bowmen, Axemen, Phalanx, Legion) are all boarding class 1.
+    fleet = _army(1, ArmyType.FLEET)
+    state = _state(fleet)
+
+    assert can_board(state, fleet, ArmyType.GARRISON) is True
 
 
 # -- can_board(): Whales, DRUIDIC_WHALE_TRANSPORT ---------------------------
