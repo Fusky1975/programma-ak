@@ -39122,3 +39122,9 @@ supply of any of these doesn't have to be re-derived from scratch:
   Sissoko (#0): In early summer, Tlazolteotl (#88) rode her flying armies into Moongard."). La gravità resta `S_Army`: lo sentono ancora
   il proprietario della provincia e i Regni confinanti. Un eroe indipendente non ha un Regno: il suo volo resta sotto il proprietario
   della provincia.
+
+- **CHARACTERS: Loc a quattro cifre e "Pay/Ini" su una riga (2026-12-12, ritocco grafico richiesto dall'utente)**. La colonna Loc mostra il codice
+  della provincia con gli zeri iniziali, come i report reali ("0202", "0801"; prima "4" o "203"), nella tabella dei propri personaggi e in
+  quella degli sconosciuti. L'intestazione "Pay" / "/" / "Ini", che l'originale spezza su tre righe, è ora un solo "Pay/Ini" sulla prima
+  riga, che finisce sopra l'ultima cifra dei valori: le colonne sotto non si spostano. Le due righe di valori restano come prima (paga sopra,
+  precedenza di movimento e punteggio sotto).
