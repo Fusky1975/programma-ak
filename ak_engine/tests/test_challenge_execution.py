@@ -6414,3 +6414,21 @@ def test_a_victim_of_a_lava_pool_melts_instead_of_being_pierced():
     text = " ".join(describe_encounter_combat(result, a_leader_id=1, a_name="Teleko", b_name="Kwoth", rng=random.Random(2), state=state))
     assert "Kwoth melted into the molten lava and died screaming in immense agony." in text
     assert "mortally pierced" not in text and "fatally pierced" not in text and "unseemly end" not in text
+
+
+def test_execute_challenge_a_give_after_an_opening_talk_is_handed_over_and_nothing_else_is_played():
+    # "Permettiamo anche di usare GIVE dopo un TALK" (user, 2026-12-12): [TA, GI, ME] -> the gift goes, the fight does not.
+    state = _base_state()
+    state.add_leader(LeaderState(1, kingdom_id=1, name="Bard", location=FIELD, is_king=True))
+    state.add_leader(LeaderState(2, kingdom_id=None, name="Wanderer", location=FIELD))
+    item = state.add_item(Treasure.ABILITY_TACTICAL, owner_leader_id=1)
+    request = ChallengeRequest(
+        target_character_id=2,
+        unconfirmed_extra0=0,
+        tactics=[SearchTactic(Maneuver.TALK), SearchTactic(Maneuver.GIVE, item.item_id), SearchTactic(Maneuver.MELEE)],
+    )
+
+    result = execute_challenge(state, 1, request, rng=ScriptedRandom([0.9] * 10))
+
+    assert result.accepted is True and result.combat_occurred is False and result.talked is True
+    assert state.items[item.item_id].owner_leader_id == 2

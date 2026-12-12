@@ -10548,7 +10548,12 @@ _LINFO_TEMPLATE = "< spoke_with/Rtalked_to [."
 
 
 def describe_encounter_talk(
-    result: ChallengeExecutionResult, *, challenger_name: str, target_name: str, rng: random.Random, is_sea: bool = False
+    result: ChallengeExecutionResult | PursueExecutionResult | PatrolExecutionResult,
+    *,
+    challenger_name: str,
+    target_name: str,
+    rng: random.Random,
+    is_sea: bool = False,
 ) -> list[str]:
     """What an Encounter that opens with Talk (TA) tells: the greeting (``_LCTalk`` -> LHAIL.X, "< hailed [ with friendly words"),
     then what the talk found out -- ``_LInfo`` (SAY.PAS): "< spoke with [." for a King or a character who serves one, and
@@ -12157,6 +12162,9 @@ def describe_turn_results(
             province = state.provinces.get(leader_location)
             is_sea = province is not None and province.terrain_for_report() is Terrain.SEA
             lines.extend(
+                describe_encounter_talk(entry.result, challenger_name=caster_name, target_name=target_name, rng=rng, is_sea=is_sea)
+            )
+            lines.extend(
                 describe_encounter_combat(
                     entry.result,
                     a_leader_id=entry.leader_id,
@@ -12186,6 +12194,9 @@ def describe_turn_results(
             # (see that dataclass's own docstring addendum), so this
             # reuses describe_encounter_combat() directly -- the
             # formerly-separate describe_patrol_combat() sibling is gone.
+            lines.extend(
+                describe_encounter_talk(entry.result, challenger_name=caster_name, target_name=target_name, rng=rng, is_sea=is_sea)
+            )
             lines.extend(
                 describe_encounter_combat(
                     entry.result,
