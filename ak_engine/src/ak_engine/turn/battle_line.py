@@ -193,6 +193,9 @@ class BattleUnit:
     # Report-only: the unit fought in a desert with no Camel Corps and no water-finder ("suffered from thirst"), and its
     # commander had cast Phantasmal Armies ("Magical phantasmal armies fought with his soldiers").
     desert_thirst: bool = False
+    # Report-only (SAY.PAS `_BEleph`, ELEPHANT.X): the roll an Elephants army made this battle (2..6), or a Dinosaurs
+    # army's (its strength - 4, 1..6) -- the narrative line is picked by it.
+    elephant_roll: int | None = None
     phantasmal_armies: bool = False
     # Report-only: what the enemy's Discoveries/Talents took away from the unit's magic ("the Illusory Armies fighting for
     # ... had only 33% of their normal effect because they were detected by their enemy's Observation Balloons", "... were

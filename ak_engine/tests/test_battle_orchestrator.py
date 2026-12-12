@@ -6745,3 +6745,40 @@ def test_a_unit_destroyed_in_the_battle_is_not_reported_as_bitten():
     assert 201 in report.destroyed_army_ids and 201 not in state.armies
     assert report.werebeast_bites == []
     assert 201 not in state.werebeast_bitten_army_ids
+
+
+# -- Elephants in battle (RUMORS.PAS `ast:= D4+1+R01`; AK.OVR 0x9F19 compression; SAY.PAS `_BEleph`) --
+
+
+def test_an_elephants_army_in_battle_records_its_roll_and_is_compressed_by_16_over_2_roll_plus_8():
+    from ak_engine.turn.strength import elephants_battle_compression
+
+    state = build_state()
+    state.armies[201].army_type = ArmyType.ELEPHANTS
+    state.armies[201].quality = Quality.AVERAGE
+    report = fight_battle(
+        state, attacker_kingdom_id=1, province_coord=FIELD, attacker_army_ids=[101],
+        loser_retreats=False, rng=random.Random(5),
+    )
+
+    units = [u for column in report.battle_result.columns for u in column.defender_units if u.source_id == 201]
+    assert units and units[0].elephant_roll is not None and 2 <= units[0].elephant_roll <= 6
+    roll = units[0].elephant_roll
+    # The same army's strength without the compression is the rolled strength through the usual pipeline.
+    from ak_engine.turn.strength import compute_effective_strength
+    from ak_engine.models.race import Race
+
+    raw = compute_effective_strength(
+        ArmyType.ELEPHANTS, Race.HUMAN, Quality.AVERAGE, Terrain.PLAINS, is_defender=True, base_strength_override=roll,
+    )
+    assert units[0].effective_strength == pytest.approx(raw * elephants_battle_compression(roll), rel=1e-6)
+
+
+def test_a_non_elephant_unit_has_no_elephant_roll():
+    state = build_state()
+    report = fight_battle(
+        state, attacker_kingdom_id=1, province_coord=FIELD, attacker_army_ids=[101],
+        loser_retreats=False, rng=no_luck_overwhelming_attacker_rng(),
+    )
+
+    assert all(u.elephant_roll is None for column in report.battle_result.columns for u in column.attacker_units + column.defender_units)
