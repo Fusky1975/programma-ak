@@ -13430,7 +13430,7 @@ def test_describe_characters_report_renders_own_leader_with_no_recorded_data():
 
     assert lines == [
         *_CHARACTERS_HEADER_LINES,
-        f"Aldric           0  Unkn  Unkn     Human  0 {_NO_SKILLS_LINE}",
+        f"Aldric        0000  Unkn  Unkn     Human  0 {_NO_SKILLS_LINE}",
         _NO_APTITUDE_LINE,
     ]
 
@@ -14038,7 +14038,7 @@ def test_describe_characters_report_ignores_a_clairvoyance_cast_without_enhanced
 
     assert lines == [
         *_CHARACTERS_HEADER_LINES,
-        f"Aldric           0  Unkn  Unkn     Human  0 {_NO_SKILLS_LINE}",
+        f"Aldric        0000  Unkn  Unkn     Human  0 {_NO_SKILLS_LINE}",
         _NO_APTITUDE_LINE,
     ]
 
@@ -14057,9 +14057,9 @@ def test_describe_characters_report_was_clairved_leader_gets_a_full_row():
 
     assert lines == [
         *_CHARACTERS_HEADER_LINES,
-        f"Aldric           0  Unkn  Unkn     Human  0 {_NO_SKILLS_LINE}",
+        f"Aldric        0000  Unkn  Unkn     Human  0 {_NO_SKILLS_LINE}",
         _NO_APTITUDE_LINE,
-        f"Kwoth          101  Unkn  Unkn       Elf  1 {_NO_SKILLS_LINE}",
+        f"Kwoth         0101  Unkn  Unkn       Elf  1 {_NO_SKILLS_LINE}",
         _NO_APTITUDE_LINE,
     ]
 
@@ -14123,7 +14123,7 @@ def test_describe_characters_report_falls_back_to_province_code_when_unnamed_pro
 
     lines = describe_characters_report(state, 1)
 
-    assert lines[7] == f"Aldric         203  Unkn  Unkn     Human  1 {_NO_SKILLS_LINE}"
+    assert lines[7] == f"Aldric        0203  Unkn  Unkn     Human  1 {_NO_SKILLS_LINE}"
 
 
 def test_describe_characters_report_uses_recorded_alignment_temper_and_race():
@@ -14137,7 +14137,7 @@ def test_describe_characters_report_uses_recorded_alignment_temper_and_race():
 
     lines = describe_characters_report(state, 1)
 
-    assert lines[7] == f"Aldric           0  Good Brave       Elf  1 {_NO_SKILLS_LINE}"
+    assert lines[7] == f"Aldric        0000  Good Brave       Elf  1 {_NO_SKILLS_LINE}"
 
 
 def test_describe_characters_report_uses_recorded_sex():
@@ -14157,7 +14157,7 @@ def test_describe_characters_report_uses_recorded_sex():
 
     lines = describe_characters_report(state, 1)
 
-    assert lines[7] == f"Aldric           0  Good Brave  M    Elf  1 {_NO_SKILLS_LINE}"
+    assert lines[7] == f"Aldric        0000  Good Brave  M    Elf  1 {_NO_SKILLS_LINE}"
 
 
 def test_describe_characters_report_female_sex():
@@ -14172,7 +14172,7 @@ def test_describe_characters_report_female_sex():
 
     lines = describe_characters_report(state, 1)
 
-    assert lines[7] == f"Aldric           0  Good Brave  F    Elf  1 {_NO_SKILLS_LINE}"
+    assert lines[7] == f"Aldric        0000  Good Brave  F    Elf  1 {_NO_SKILLS_LINE}"
 
 
 def test_describe_characters_report_renders_recorded_skill_levels():
@@ -14188,7 +14188,7 @@ def test_describe_characters_report_renders_recorded_skill_levels():
     # capped at MAX_SKILL_LEVEL=9); aptitude row uses the raw stored
     # aptitude (uncapped) prefixed by Total_Skill(leader) +
     # effective_skill_level(leader, MARCH)*2 == 110 + 2*2 == 114.
-    assert lines[7] == "Aldric           0  Unkn  Unkn     Human  1   0 2 4 6 8  9 9 9 9 9  9 9 9 9 9"
+    assert lines[7] == "Aldric        0000  Unkn  Unkn     Human  1   0 2 4 6 8  9 9 9 9 9  9 9 9 9 9"
     assert lines[8] == "                                         114  1 3 5 7 9 1113151719 2123252729"
 
 
@@ -14220,9 +14220,9 @@ def test_describe_characters_report_pay_matches_the_real_lcost_formula():
 
     lines = describe_characters_report(state, 1)
 
-    assert lines[7] == f"Bradipo I        0  Good  Caut     Human  0 {_NO_SKILLS_LINE}"
-    assert lines[9] == f"Adele            0  Good Brave     Human  1 {_NO_SKILLS_LINE}"
-    assert lines[11] == f"Indra            0  Good  Caut     Human  2 {_NO_SKILLS_LINE}"
+    assert lines[7] == f"Bradipo I     0000  Good  Caut     Human  0 {_NO_SKILLS_LINE}"
+    assert lines[9] == f"Adele         0000  Good Brave     Human  1 {_NO_SKILLS_LINE}"
+    assert lines[11] == f"Indra         0000  Good  Caut     Human  2 {_NO_SKILLS_LINE}"
 
 
 def test_describe_characters_report_hero_pay_reflects_alignment_distance():
@@ -14238,7 +14238,7 @@ def test_describe_characters_report_hero_pay_reflects_alignment_distance():
 
     lines = describe_characters_report(state, 1)
 
-    assert lines[9] == f"Hero             0  Good  Caut     Human  1 {_NO_SKILLS_LINE}"
+    assert lines[9] == f"Hero          0000  Good  Caut     Human  1 {_NO_SKILLS_LINE}"
 
 
 def test_describe_characters_report_lists_held_items():
@@ -14311,7 +14311,7 @@ def test_describe_characters_report_skill_row_shows_magic_item_ownership_tick_ma
 
     lines = describe_characters_report(state, 1)
 
-    assert lines[7] == "Aldric           0  Unkn  Unkn     Human  1   0 0 1'0 2\" 0 0 0 0 0  0 0 0 0 0"
+    assert lines[7] == "Aldric        0000  Unkn  Unkn     Human  1   0 0 1'0 2\" 0 0 0 0 0  0 0 0 0 0"
 
 
 def test_describe_characters_report_omits_items_line_when_leader_holds_nothing():
@@ -14762,11 +14762,11 @@ def test_compose_letter_report_stitches_all_four_wired_sections_in_the_real_orde
         "             Province                        Combat     Magical    Other",
         "Character      Loc Align  Temp M/F  Race     TaMaNaArMe WhNeElPsIl DrThExSpSa",
         " " * 77,
-        "Aldric           0  Unkn  Unkn     Human  0   0 0 0 0 0  0 0 0 0 0  0 0 0 0 0",
+        "Aldric        0000  Unkn  Unkn     Human  0   0 0 0 0 0  0 0 0 0 0  0 0 0 0 0",
         "                                           0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0",
-        "Borin            0  Unkn  Unkn     Human  2   0 0 0 0 0  0 0 0 0 0  0 0 0 0 0",
+        "Borin         0000  Unkn  Unkn     Human  2   0 0 0 0 0  0 0 0 0 0  0 0 0 0 0",
         "                                           0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0",
-        "Elena            0  Unkn  Unkn     Human  2   0 0 0 0 0  0 0 0 0 0  0 0 0 0 0",
+        "Elena         0000  Unkn  Unkn     Human  2   0 0 0 0 0  0 0 0 0 0  0 0 0 0 0",
         "                                           0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0",
         "",
         "",
