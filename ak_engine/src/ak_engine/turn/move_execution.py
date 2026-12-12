@@ -1053,7 +1053,12 @@ def apply_pending_mercenary_follows(state: GameState) -> list[tuple[int, HexCoor
 # Phase 717: Dragon Wing/Eagle Wing join as carriers too -- `Regolamento
 # AK.txt`'s own "Possono trasportare un'unità di fanteria ciascuna,"
 # an unconditional base rule (no Advanced Ability gate).
-_CARRIER_ARMY_TYPES = (ArmyType.FLEET, ArmyType.WHALES, ArmyType.DRAGON_WING, ArmyType.EAGLE_WING)
+_CARRIER_ARMY_TYPES = (
+    ArmyType.FLEET, ArmyType.WHALES, ArmyType.DRAGON_WING, ArmyType.EAGLE_WING, ArmyType.DINOSAURS,
+)
+# A Dinosaur carries one infantry unit (``DRUIDIC_DINOSAURS``) but, unlike the others, can itself be carried (by a Fleet with
+# Druidic Transport): it stays a candidate for boarding too.
+_CARRIERS_THAT_CANNOT_BOARD = tuple(t for t in _CARRIER_ARMY_TYPES if t is not ArmyType.DINOSAURS)
 
 
 def _boarding_priority_tier(army_type: ArmyType) -> int:
@@ -1094,12 +1099,15 @@ def _plan_auto_board_transport_group(
     # Under Mystic Winds "no fleet transport or air transport takes place": each
     # unit moves on its own movement points, so nothing boards anything.
     armies = [army for army in armies if not mystic_winds_active_for(army, state)]
-    carriers = sorted((army for army in armies if army.army_type in _CARRIER_ARMY_TYPES), key=lambda army: army.army_id)
+    carriers = sorted(
+        (army for army in armies if army.army_type in _CARRIER_ARMY_TYPES and army.transported_by is None),
+        key=lambda army: army.army_id,
+    )
     if not carriers:
         return []
 
     candidates = sorted(
-        (army for army in armies if army.army_type not in _CARRIER_ARMY_TYPES and army.transported_by is None),
+        (army for army in armies if army.army_type not in _CARRIERS_THAT_CANNOT_BOARD and army.transported_by is None),
         key=lambda army: (_boarding_priority_tier(army.army_type), army.army_id),
     )
 
@@ -1107,8 +1115,11 @@ def _plan_auto_board_transport_group(
         carrier.army_id: [cargo.army_type for cargo in cargo_aboard(state, carrier.army_id)] for carrier in carriers
     }
     plan: list[tuple[int, int]] = []
+    boarded_so_far: set[int] = set()  # a Dinosaur seated on a Fleet carries nobody itself
     for candidate in candidates:
         for carrier in carriers:
+            if carrier.army_id in boarded_so_far or carrier.army_id == candidate.army_id:
+                continue
             if can_board(
                 state,
                 carrier,
@@ -1119,6 +1130,7 @@ def _plan_auto_board_transport_group(
             ):
                 simulated_cargo_types[carrier.army_id].append(candidate.army_type)
                 plan.append((candidate.army_id, carrier.army_id))
+                boarded_so_far.add(candidate.army_id)
                 break
     return plan
 
@@ -1785,7 +1797,7 @@ def execute_move(
     documented, unsourced, user-confirmed heuristic --
     `report/turn_report.py`'s own module-level comment above
     `_FLY_MOVE_TEMPLATE` -- "every army the mover brought is an
-    overflight type," `all(is_overflight_unit(...))`, not a majority
+    air overflight type" (Dragon/Eagle Wings -- Whales and Mermen swim, they do not fly), not a majority
     test at all) -- this citation was simply wrong; `2 * air_count <
     len(armies)` below is a real, independent formula used only here,
     confirmed genuinely ambiguous and kept as originally shipped (Phase

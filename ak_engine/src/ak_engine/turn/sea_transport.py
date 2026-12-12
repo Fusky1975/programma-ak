@@ -200,6 +200,13 @@ def can_board(
             return False
         return len(current_cargo_types) < AIR_INFANTRY_CAPACITY
 
+    if carrier.army_type is ArmyType.DINOSAURS:
+        # AdvancedAbility.DRUIDIC_DINOSAURS: "each can transport one infantry unit" -- the same base slot an air wing has,
+        # for ordinary infantry only (no Mermen); a Dinosaur that is itself aboard a Fleet carries nothing.
+        if carrier.transported_by is not None or cargo_type not in FLEET_INFANTRY_ARMY_TYPES:
+            return False
+        return len(current_cargo_types) < AIR_INFANTRY_CAPACITY
+
     # Every other army type (Mermen included -- confirmed by the
     # rulebook as never able to carry anything) can never carry cargo.
     return False
