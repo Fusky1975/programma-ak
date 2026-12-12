@@ -156,7 +156,10 @@ def test_a_garrison_is_ordinary_infantry_for_a_fleet():
 
 
 @pytest.mark.parametrize(
-    "cargo", [ArmyType.VAMPIRES, ArmyType.MARAUDERS, ArmyType.SHAMANS, ArmyType.SPIDERS, ArmyType.D_TURTLE, ArmyType.ARTILLERY]
+    "cargo", [
+        ArmyType.VAMPIRES, ArmyType.MARAUDERS, ArmyType.SHAMANS, ArmyType.SPIDERS, ArmyType.D_TURTLE, ArmyType.ARTILLERY,
+        ArmyType.CROSSBOW, ArmyType.JAVELINS,
+    ]
 )
 def test_the_extension_types_never_board_a_fleet_even_with_druidic_transport(cargo):
     # AK.EXE 0x41CC3: boarding class 0 for every ordinal above 0x14 -- only Ents and Dinosaurs get class 2, with the ability.

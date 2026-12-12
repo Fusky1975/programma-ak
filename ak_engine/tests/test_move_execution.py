@@ -2278,13 +2278,14 @@ def test_execute_move_auto_board_mounted_and_infantry_are_mutually_exclusive():
 def test_execute_move_auto_board_missing_army_table_entry_does_not_crash():
     # Crossbow has no ARMY_TABLE entry at all (a real, pre-existing gap)
     # -- the priority sort must fall back safely, not raise KeyError.
+    # (Since the 2026-12-12 alignment with AK.EXE 0x41CC3 it is also never boardable.)
     state = _transport_state()
     state.add_army(ArmyState(101, 1, ArmyType.FLEET, Quality.AVERAGE, ORIGIN, movement_points=3))
     state.add_army(ArmyState(102, 1, ArmyType.CROSSBOW, Quality.AVERAGE, ORIGIN, movement_points=3))
 
     result = execute_move(state, kingdom_id=1, army_ids=[101, 102], target=TARGET, auto_board=True)
 
-    assert result.boarded_army_ids == [102]
+    assert result.boarded_army_ids == []
 
 
 def test_execute_move_auto_board_ent_refuses_without_druidic_transport():
