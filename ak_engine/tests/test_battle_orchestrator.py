@@ -6672,3 +6672,62 @@ def test_a_werebeast_bite_is_recorded_in_the_report_with_the_biting_army():
     _apply_werebeast_bites(battle_result, state, ScriptedRandom([0.1]), bite_log)
 
     assert bite_log == [(101, 201)]
+
+
+# -- Werebeast bite: the original's roll (AK.OVR 0x66B1: Random(6) < column margin, pursuer paired by depth) --
+
+
+def _bite_column(bres, winners, losers):
+    return BattleColumnResult(
+        attacker_strength=10.0, defender_strength=5.0, bres=bres, attacker_won=bres > 0, cluck_index=20,
+        attacker_units=winners if bres > 0 else losers, defender_units=losers if bres > 0 else winners,
+    )
+
+
+def _bite_result(column):
+    return BattleResult(columns=[column], winner="attacker" if column.bres > 0 else "defender", total_bres=column.bres)
+
+
+@pytest.mark.parametrize("margin, roll, bitten", [(1, 0.0, True), (1, 0.17, False), (3, 0.49, True), (3, 0.5, False), (5, 0.83, True)])
+def test_the_bite_roll_is_random_6_below_the_column_margin(margin, roll, bitten):
+    state = GameState()
+    column = _bite_column(
+        margin, [BattleUnit(ArmyType.WEREBEASTS, 10.0, source_id=101)],
+        [BattleUnit(ArmyType.LEGION, 5.0, source_id=201, is_humanoid_race=True)],
+    )
+
+    _apply_werebeast_bites(_bite_result(column), state, ScriptedRandom([roll]))
+
+    assert (201 in state.werebeast_bitten_army_ids) is bitten
+
+
+def test_the_bite_pursuer_is_the_opposing_unit_at_the_same_depth_else_the_front_unit():
+    state = GameState()
+    column = _bite_column(
+        5,
+        [BattleUnit(ArmyType.LEGION, 10.0, source_id=101), BattleUnit(ArmyType.WEREBEASTS, 10.0, source_id=102)],
+        [
+            BattleUnit(ArmyType.AXEMEN, 5.0, source_id=201, is_humanoid_race=True),  # depth 0: faces a Legion -> no bite
+            BattleUnit(ArmyType.AXEMEN, 5.0, source_id=202, is_humanoid_race=True),  # depth 1: faces the Werebeasts
+            BattleUnit(ArmyType.AXEMEN, 5.0, source_id=203, is_humanoid_race=True),  # depth 2: no one -> the front Legion
+        ],
+    )
+    log: list[tuple[int, int]] = []
+
+    _apply_werebeast_bites(_bite_result(column), state, ScriptedRandom([0.0]), log)
+
+    assert log == [(102, 202)]
+
+
+def test_a_unit_destroyed_in_the_battle_is_not_reported_as_bitten():
+    state = build_state()
+    state.armies[101].army_type = ArmyType.WEREBEASTS
+    state.armies[201].army_type = ArmyType.LEGION
+    report = fight_battle(
+        state, attacker_kingdom_id=1, province_coord=FIELD, attacker_army_ids=[101],
+        loser_retreats=False, rng=no_luck_overwhelming_attacker_rng(),
+    )
+
+    assert 201 in report.destroyed_army_ids and 201 not in state.armies
+    assert report.werebeast_bites == []
+    assert 201 not in state.werebeast_bitten_army_ids
