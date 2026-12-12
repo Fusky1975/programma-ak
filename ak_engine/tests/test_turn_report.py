@@ -141,6 +141,7 @@ from ak_engine.report.turn_report import (
     describe_disband,
     describe_leave,
     describe_move,
+    describe_move_exploration,
     describe_naval_hug_coastline_stragglers,
     describe_transport_illegal_move,
     describe_pick_up,
@@ -2783,6 +2784,27 @@ def test_describe_move_returns_none_without_new_location():
     state = _leave_state()
     line = describe_move(_move_result(new_location=None), state, character_name="Arthur", rng=ScriptedRandom([]))
     assert line is None
+
+
+def test_describe_move_exploration_is_told_only_once_the_kingdoms_exploration_reaches_100():
+    # AK.EXE 0xAAC4 (`cmp [bp-6],100; jl`): a Move's COEXP.X sentence only appears at 100%; below that the Move
+    # explores silently (a dedicated Explore, EXPMOVE.X, tells any percentage).
+    state = _leave_state(terrain=Terrain.PLAINS)
+    below = _move_result()
+    below.kingdom_explored_percent = 99
+    assert describe_move_exploration(below, state, character_name="Arthur", rng=ScriptedRandom([0.1] * 6, choice_indices=[0])) is None
+    full = _move_result()
+    full.kingdom_explored_percent = 100
+    line = describe_move_exploration(full, state, character_name="Arthur", rng=ScriptedRandom([0.1] * 6, choice_indices=[0]))
+    assert line is not None and "100%" in line and "Numenor" in line and "^" not in line
+
+
+def test_describe_move_exploration_is_silent_without_a_move_or_exploration_data():
+    state = _leave_state()
+    result = _move_result(moved=False)
+    result.kingdom_explored_percent = 100
+    assert describe_move_exploration(result, state, character_name="Arthur", rng=ScriptedRandom([])) is None
+    assert describe_move_exploration(_move_result(), state, character_name="Arthur", rng=ScriptedRandom([])) is None
 
 
 # -- Phase 766: Naval Hug Coastline stragglers' own arrival narration --

@@ -1468,7 +1468,7 @@ from ak_engine.turn.encounter import (
     FireArrowShot,
     MonsterTalkReply,
 )
-from ak_engine.turn.exploration import ExploreResult, feature_hidden_from
+from ak_engine.turn.exploration import EXPLORATION_CAP, ExploreResult, feature_hidden_from
 from ak_engine.turn.move_execution import MoveExecutionResult, MovementExhaustedError, TransportIllegalMoveError
 from ak_engine.turn.hex_numbering import decode_hex_number, encode_hex_number
 from ak_engine.turn.imperial_intelligence import known_bordering_kingdom_tax_bases, known_bordering_kingdom_treasuries
@@ -9522,6 +9522,26 @@ def describe_move(
     return render_march(character_name, province_name, province_number, rng, is_sea=is_sea)
 
 
+def describe_move_exploration(
+    result: MoveExecutionResult, state: GameState, *, character_name: str, rng: random.Random
+) -> str | None:
+    """COEXP.X (`_LExpCo`): the exploration a Move brings along. The Move explores the entered province for half
+    of what an Explore order would (rulebook [3.1]), but the original only *tells* it when the Kingdom's own
+    exploration of the province has reached 100% -- AK.EXE 0xAAC4 (`cmp word [bp-6],100; jl`) skips the sentence
+    below that, while a dedicated Explore (EXPMOVE.X) tells any percentage; in the real reports every one of the 28
+    COEXP sentences reads 100%. Returns ``None`` otherwise (and for a Move that did not enter the province)."""
+
+    if not result.moved or result.new_location is None or result.kingdom_explored_percent is None:
+        return None
+    if result.kingdom_explored_percent < EXPLORATION_CAP:
+        return None
+    province = state.provinces.get(result.new_location)
+    is_sea = province is not None and province.terrain_for_report() is Terrain.SEA
+    return render_explore_continued(
+        character_name, _province_label(state, result.new_location), result.kingdom_explored_percent, rng, is_sea=is_sea
+    )
+
+
 # Phase 766 -- **project-original text, explicitly authorized by the
 # user.** No Pascal source describes this scenario at all: Naval Hug
 # Coastline's own "unboarded stragglers travel separately" split
@@ -12323,6 +12343,9 @@ def describe_turn_results(
             line = describe_move(entry.result, state, character_name=caster_name, rng=rng)
             if line is not None:
                 lines.append(line)
+                exploration_line = describe_move_exploration(entry.result, state, character_name=caster_name, rng=rng)
+                if exploration_line is not None:
+                    lines.append(exploration_line)
             lines.extend(describe_cargo_boarded(entry.result, state, character_name=caster_name, rng=rng))
             lines.extend(describe_sensed_magic_items(entry.result, state, character_name=caster_name, rng=rng))
             lines.extend(describe_uncontested_conquest(entry.result, state, character_name=caster_name, rng=rng))

@@ -39144,3 +39144,10 @@ supply of any of these doesn't have to be re-derived from scratch:
   titoli di razza, colonna Race di ARMIES. Le partite già salvate non cambiano finché le armate non vengono ricreate. **Differenza nota non toccata**:
   il regolamento dice che il bonus di esplorazione va alla fazione che ha esplorato di più (confronto tra le due), mentre il progetto usa la formula
   reale ricostruita dal codice originale (`1 + 0,0025 × % esplorata`, per ogni parte da sola, Phase 507).
+
+### 2026-12-12 — Esplorazione parziale del Move e suo racconto
+
+- **Certo (letto)**: un Move esplora la provincia di destinazione per **metà** di un Explore ([3.1]); il motore lo fa già (`resolve_move`/`record_kingdom_exploration(partial=True)`): per ogni terreno e livello Esploratore il Move aggiunge `numero × (skill+1) // 2` (es. pianura, livello 0: Explore 50, Move 25), e rivela le province adiacenti al 1%. Il tetto a 100 si applica dopo la metà, non prima (pianura livello 2: Explore 100 [tetto], Move 75).
+- **Certo (codice compilato, AK.EXE 0xAAC4)**: l'originale **racconta** l'esplorazione di un Move (COEXP.X, `_LExpCo`) solo quando la percentuale del Regno raggiunge 100 (`cmp [bp-6],100; jl`); un Explore vero (EXPMOVE.X) racconta qualunque percentuale. Nei report reali tutte le 28 frasi COEXP dicono "100%" e solo ~19 Move su ~700 le hanno.
+- **Corretto**: `render_explore_continued` esisteva ma non era mai chiamata. Ora `MoveExecutionResult.kingdom_explored_percent` porta la percentuale del Regno e `describe_move_exploration` aggiunge la frase subito dopo la frase di marcia (solo nella lettera, non nel GIR: `^B…^E` esclude la clausola dai rapporti altrui).
+- **Non fatto (inferito/aperto)**: i Move di più attaccanti uniti (`MultiAttackerMoveResult`) non producono né la frase di marcia né i luoghi speciali scoperti dall'esplorazione parziale (il risultato di `record_kingdom_exploration` viene scartato in `turn_processor`). Dove avvenga la dimezzatura nell'originale (nel chiamante, non nella routine 0xA780) non è stato verificato.
