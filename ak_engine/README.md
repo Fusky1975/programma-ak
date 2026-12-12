@@ -39204,3 +39204,15 @@ supply of any of these doesn't have to be re-derived from scratch:
   - il rifiuto di movimento è `ILLMOVE.X2`: "dinosaurs refused to cross the shoreline" (come gli Ent), e la descrizione dell'abilità dice "They can't be transported by sea or air";
   - la classificazione di imbarco su Flotta (AK.EXE 0x41CC3) mette Ent e Dinosauri insieme, ammessi solo con `DRUIDIC_TRANSPORT`.
 - **Conclusione**: nel gioco originale i Dinosauri **non volano**; il progetto resta com'è. Se l'utente li vuole volanti (pterodattili) è una regola nuova del progetto da decidere esplicitamente.
+
+### 2026-12-12 — Controllo unità di mare (Flotte, Balene, Mermen)
+
+Controllo regola per regola del regolamento ([6.2], [7.2], [11.1], tabella unità, tabella Druidismo) contro il codice del progetto e, dove disponibile, contro l'originale compilato. **Nessuna discrepanza trovata, nessun cambio di codice.**
+
+- **Tabella unità** (`ARMY_TABLE`, `BASE_STRENGTH`, `NEMESIS`): Balene forza 5/velocità 4/paga 3/favorevole Mare/avverso tutti gli altri/nemesi Tritoni; Flotte 3/2/3/Mare/tutti gli altri/nessuna; Tritoni 2/3/2/Mare e Giungla/Deserto e Montagne/nemesi Arcieri. Tabella Druidismo: Balene 2, Tritoni 1.
+- **Movimento** (`find_transport_illegality`): Flotte e Balene entrano/escono dalla terra ma non muovono terra→terra (eccetto il salto di Naval Hug Coastline); non entrano né escono da una provincia Part Sea; i Tritoni muovono come le Flotte e in più entrano/escono dalle province Part Sea, o sono trasportati da unità aeree.
+- **Trasporto** (`can_board`): Flotta 2 fanterie oppure 1 montata; Balena 0 (1 fanteria con Druidic Whale Transport); Tritoni non trasportano nulla ma salgono su Draghi/Aquile; l'unità trasportata affonda con la Flotta distrutta (decisione dell'utente).
+- **Punto di movimento supplementare**: Flotte (e Tritoni, che "muovono come le Flotte") lo pagano solo se combattono una battaglia nella provincia ([11.1]); non per occupare una provincia libera.
+- **Talento Navale**: +1 punto di movimento per livello (nessun tetto) a Balene/Flotte/Tritoni, una volta per turno; Naval al posto di Tactical nelle battaglie in province di mare.
+- **Battaglia**: Balene a forza 0 fuori dal mare (anche in una provincia Part Sea, dove il terreno effettivo è Pianura) e ritirata automatica verso il mare; Flotte che perdono in terra diventano Depleted invece di sparire (salvo ritirata senza destinazione, decisione utente 24/11); sovrapposizione "overflight" di Balene/Tritoni distinta dal gruppo aereo.
+- **Certo**: confronto con regolamento e con la funzione compilata dei trasportatori (AK.EXE 0x41D35). **Dedotto** (non verificato nel binario): l'estensione dello stesso costo "solo in battaglia" ai Tritoni.
