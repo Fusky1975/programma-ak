@@ -261,7 +261,7 @@ from __future__ import annotations
 
 import random
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from ak_engine.turn.army_race import record_native_army_races
 from ak_engine.models.advanced_ability import AdvancedAbility
@@ -429,6 +429,10 @@ class MultiAttackerMoveResult:
     battle: MultiAttackerBattle
     movement_points_spent: int
     new_location: HexCoord | None
+    # The mover's own partial exploration of the invaded province ([3.1]: half an Explore), exactly as a lone Move
+    # records it: the Special Places it turned up and the Kingdom's resulting percentage (told only at 100%).
+    discovered_features: list = field(default_factory=list)
+    kingdom_explored_percent: int | None = None
 
 
 def _idle_searches_in(entries) -> dict[int, int]:
@@ -2987,6 +2991,10 @@ def _dispatch_single(
     )
 
 
+def _has_ability(leader: LeaderState | None, ability: AdvancedAbility) -> bool:
+    return leader is not None and ability in leader.advanced_abilities
+
+
 def _leader_explorer_skill(state: GameState, leader_id: int, base: int) -> int:
     """The Explorer level a mover explores with: their own effective level
     (Discoveries and items included), raised never lowered by ``base``."""
@@ -3124,6 +3132,8 @@ def _dispatch_multi_attacker_lmove(
                 target_explored_percent=target_province.explored_percent,
                 explorer_skill=_leader_explorer_skill(state, tl.leader.leader_id, explorer_skill),
                 occupied_by_enemy=True,
+                has_military_maps=_has_ability(mover_leader, AdvancedAbility.EXPLORER_MILITARY_MAPS),
+                has_difficult_terrain=_has_ability(mover_leader, AdvancedAbility.EXPLORING_DIFFICULT_TERRAIN),
             )
             exploration_new_percent = move_result.exploration.new_percent
         except Exception as exc:  # noqa: BLE001 -- same broad-catch convention as run_leader_plan
@@ -3156,21 +3166,27 @@ def _dispatch_multi_attacker_lmove(
     # battle, apply each surviving mover's own exploration-discovery side
     # effects -- see this function's own Bug fix note above for why this
     # can't run inside the validation loop above.
+    explorations: dict[int, object] = {}
     for tl, segment_index, phase, _army_ids, _origin, exploration_new_percent in valid:
         if target_province is not None and exploration_new_percent is not None:
             # Phase 69: each mover's own kingdom gets its own tracked
             # percentage via record_kingdom_exploration() below, unlike this
             # single shared scalar (which only the last mover in this loop wins).
             target_province.explored_percent = exploration_new_percent
-        record_kingdom_exploration(
+        mover = state.leaders.get(tl.leader.leader_id)
+        exploration = record_kingdom_exploration(
             target_province,
             tl.kingdom_id,
             _leader_explorer_skill(state, tl.leader.leader_id, explorer_skill),
             partial=True,
             state=state,
             rng=rng,
+            has_military_maps=_has_ability(mover, AdvancedAbility.EXPLORER_MILITARY_MAPS),
+            has_difficult_terrain=_has_ability(mover, AdvancedAbility.EXPLORING_DIFFICULT_TERRAIN),
+            has_find_mines=_has_ability(mover, AdvancedAbility.EXPLORER_FIND_MINES),
             leader_id=tl.leader.leader_id,
         )
+        explorations[tl.leader.leader_id] = exploration
         reveal_adjacent_provinces(state, target_province, tl.kingdom_id, bounds)
 
     battles = fight_multi_attacker_battle(state, target, parties, apply_fanaticism=True, use_real_duel_combat=True, rng=rng)
@@ -3212,8 +3228,11 @@ def _dispatch_multi_attacker_lmove(
         if moved and not battle.stationed and leader_state is not None and leader_state.location == origin:
             leader_state.location = target
 
+        exploration = explorations.get(tl.leader.leader_id)
         result = MultiAttackerMoveResult(
-            moved=moved, battle=battle, movement_points_spent=cost, new_location=target if moved else None
+            moved=moved, battle=battle, movement_points_spent=cost, new_location=target if moved else None,
+            discovered_features=list(exploration.discovered_features) if exploration is not None else [],
+            kingdom_explored_percent=exploration.new_percent if exploration is not None else None,
         )
         results.append(PhaseDispatchResult(tl.leader.leader_id, segment_index, phase.label, phase.action, result, None))
 

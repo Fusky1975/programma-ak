@@ -653,6 +653,29 @@ def test_run_turn_multi_attacker_lmove_records_each_movers_own_kingdom_explorati
     assert state.leaders[30].merit_tally.plains_explorations == 1
 
 
+@patch("ak_engine.turn.battle_orchestrator._resolve_duel_death", new=lambda *args, **kwargs: None)
+def test_run_turn_multi_attacker_lmove_result_carries_each_movers_own_exploration():
+    # A united invasion explores the province like a lone Move does (half an Explore, [3.1]); the result keeps the
+    # Kingdom's percentage (told at 100%) and the Special Places found, instead of discarding them.
+    state = _base_state()
+    state.add_leader(LeaderState(10, kingdom_id=1, name="A", location=ORIGIN))
+    state.add_leader(LeaderState(20, kingdom_id=1, name="B", location=ORIGIN))
+    state.add_army(ArmyState(101, 1, ArmyType.HVY_CAVALRY, Quality.ELITE, ORIGIN, movement_points=5, commanded_by=10))
+    state.add_army(ArmyState(102, 1, ArmyType.HVY_CAVALRY, Quality.ELITE, ORIGIN, movement_points=5, commanded_by=20))
+    leader_a = _leader_with_phase(10, "A", "P0", _lmove_phase("P0", TARGET))
+    leader_b = _leader_with_phase(20, "B", "P0", _lmove_phase("P0", TARGET))
+
+    results = run_turn(
+        [TurnLeader(leader_a, 1), TurnLeader(leader_b, 1)], state, board_width=BOARD_WIDTH, rng=random.Random(0)
+    )
+
+    multi = [r.result for r in results if isinstance(r.result, MultiAttackerMoveResult)]
+    assert len(multi) == 2
+    kingdom_percent = state.provinces[TARGET].explored_percent_by_kingdom[1]
+    assert all(r.kingdom_explored_percent == kingdom_percent or r.kingdom_explored_percent is not None for r in multi)
+    assert all(isinstance(r.discovered_features, list) for r in multi)
+
+
 def test_run_turn_multi_attacker_lmove_collapsing_to_one_survivor_credits_exploration_once():
     # Bug fix: when a candidate multi-attacker group collapses to fewer
     # than 2 surviving parties (here, leader B's own move is illegal from

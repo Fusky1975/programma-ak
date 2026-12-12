@@ -585,6 +585,23 @@ def test_describe_turn_results_tells_the_exploration_a_move_completes():
     assert len(lines) == 2 and lines[0].startswith("Aldric marched on Numenor") and "100%" in lines[1]
 
 
+def test_describe_turn_results_narrates_a_united_invasions_march_and_exploration():
+    from ak_engine.turn.turn_processor import MultiAttackerMoveResult
+
+    state = _state_with_leaders(_leader(1, "Aldric"))
+    state.add_province(ProvinceState(HexCoord(3, 9), Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=1, name="Numenor"))
+    result = MultiAttackerMoveResult(
+        moved=True, battle=None, movement_points_spent=1, new_location=HexCoord(3, 9), kingdom_explored_percent=100
+    )
+    results = [
+        PhaseDispatchResult(leader_id=1, segment_index=0, phase_label="P1", action=ActionCode.LMOVE, result=result, error=None)
+    ]
+
+    lines = describe_turn_results(results, state, ScriptedRandom([0.1] * 8, choice_indices=[0, 0, 0, 0]), board_width=20)
+
+    assert len(lines) == 2 and lines[0].startswith("Aldric marched on Numenor") and "100%" in lines[1]
+
+
 def test_describe_turn_results_skips_trade_without_a_request():
     # A direct execute_give() caller (every existing unit test
     # included) never gets .request stamped -- only plan_dispatch.py's
