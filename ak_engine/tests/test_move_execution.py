@@ -183,6 +183,25 @@ def test_uncontested_move_applies_partial_exploration():
     assert state.provinces[TARGET].explored_percent == 50
 
 
+def test_move_explores_exactly_half_of_an_explore_order_and_reports_the_kingdoms_percentage():
+    # [3.1]: "Muovere in una provincia vale anche come parziale esplorazione e ha la metà dell'effetto di un
+    # ordine Esplorare" -- for every terrain and Explorer level (below the 100% cap) a Move adds half an Explore.
+    from ak_engine.turn.exploration import TERRAIN_EXPLORATION_NUMBER, resolve_explore
+
+    for terrain, number in TERRAIN_EXPLORATION_NUMBER.items():
+        for skill in (0, 1, 2):
+            full = resolve_explore(0, terrain, skill).delta_applied
+            half = resolve_explore(0, terrain, skill, partial=True).delta_applied
+            if number * (skill + 1) <= 100:
+                assert half == full // 2, (terrain, skill)
+
+    state = base_state()
+    result = execute_move(state, kingdom_id=1, army_ids=[101], explorer_skill=0, target=TARGET)
+    # Plains: Explore at level 0 gives 50, so the Move gives 25.
+    assert result.kingdom_explored_percent == 25
+    assert state.provinces[TARGET].explored_percent_by_kingdom[1] == 25
+
+
 def test_uncontested_move_also_records_the_movers_own_kingdom_exploration():
     # Phase 69: alongside the pre-existing shared explored_percent scalar,
     # the mover's own kingdom_id gets its own independent entry.

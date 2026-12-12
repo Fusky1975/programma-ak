@@ -561,6 +561,30 @@ def test_describe_turn_results_renders_move_without_board_width():
     assert lines == ["Aldric marched on Numenor (#0000) with Aldric's command."]
 
 
+def test_describe_turn_results_tells_the_exploration_a_move_completes():
+    # COEXP.X (`_LExpCo`) follows the march sentence once the Move brings the Kingdom's exploration to 100%.
+    state = _state_with_leaders(_leader(1, "Aldric"))
+    state.add_province(ProvinceState(HexCoord(3, 9), Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=1, name="Numenor"))
+    quiet = MoveExecutionResult(
+        moved=True, battle_report=None, exploration=None, movement_points_spent=1, new_location=HexCoord(3, 9),
+        kingdom_explored_percent=50,
+    )
+    complete = MoveExecutionResult(
+        moved=True, battle_report=None, exploration=None, movement_points_spent=1, new_location=HexCoord(3, 9),
+        kingdom_explored_percent=100,
+    )
+
+    def run(result):
+        results = [
+            PhaseDispatchResult(leader_id=1, segment_index=0, phase_label="P1", action=ActionCode.LMOVE, result=result, error=None)
+        ]
+        return describe_turn_results(results, state, ScriptedRandom([0.1] * 8, choice_indices=[0, 0, 0, 0]), board_width=20)
+
+    assert len(run(quiet)) == 1
+    lines = run(complete)
+    assert len(lines) == 2 and lines[0].startswith("Aldric marched on Numenor") and "100%" in lines[1]
+
+
 def test_describe_turn_results_skips_trade_without_a_request():
     # A direct execute_give() caller (every existing unit test
     # included) never gets .request stamped -- only plan_dispatch.py's

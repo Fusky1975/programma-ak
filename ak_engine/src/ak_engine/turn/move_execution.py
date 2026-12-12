@@ -660,6 +660,10 @@ class MoveExecutionResult:
     # turned up ([3.1]: "Moving into a province also counts as a partial exploration"); they used to
     # be marked known to the Kingdom silently, never told to the player.
     discovered_features: list[Feature] = field(default_factory=list)
+    # The entering Kingdom's own cumulative exploration of the entered province after this Move's partial
+    # exploration (half an Explore). The original (AK.EXE 0xAAC4: `cmp [bp-6],100; jl`) tells a Move's
+    # exploration (COEXP.X, `_LExpCo`) only once that percentage has reached 100.
+    kingdom_explored_percent: int | None = None
     # Phase 715 -- Fleet/Whale cargo-capacity subsystem's own Phase B:
     # every army id `_auto_board_transport_group()` actually boarded
     # this call (empty when `auto_board` is `False`, the default).
@@ -2480,6 +2484,7 @@ def execute_move(
         conquering_kingdom_id=kingdom_id if conquered else None,
         wind_walking=wind_walking,
         discovered_features=entry_exploration.discovered_features,
+        kingdom_explored_percent=entry_exploration.new_percent,
         boarded_army_ids=boarded_army_ids,
         followed_mercenary_army_ids=followed_mercenary_army_ids,
         entered_foreign_illusory_fog=entered_foreign_illusory_fog,
