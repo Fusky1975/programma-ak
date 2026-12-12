@@ -2179,6 +2179,16 @@ def render_pursuit_and_destroy(pursuer_army_name: str, destroyed_army_name: str,
     return f"{pursuit_clause}{kill_clause}"
 
 
+# SAY.PAS ``_BBite`` (AK.OVR 0x672C, right after ``_BDestr`` has named the biting army).
+_WEREBEAST_BITE_TEMPLATE = " bit/Rmangled =, and they will become werebeasts at the end of the year!"
+
+
+def render_werebeast_bite(biter_army_name: str, bitten_army_name: str, rng: random.Random) -> str:
+    """"The 123rd Were-Beasts bit the 334th Bowmen, and they will become werebeasts at the end of the year!"."""
+
+    return biter_army_name + render(_WEREBEAST_BITE_TEMPLATE, {"=": bitten_army_name}, rng=rng)
+
+
 def render_retreat(retreating_name: str, destination_name: str, rng: random.Random, *, is_sea: bool = False) -> str:
     """Renders a retreat sentence (RETREAT.X). ``>`` (possessive) is rendered
     as a literal ``"<name>'s"`` -- see module docstring: the real
@@ -3563,6 +3573,11 @@ def _battle_retreat_sentences(
 # SAY.PAS ``_BMercs`` / ``_BQuit``: the beaten armies that had nowhere to retreat -- the middle-quality ones turn into
 # mercenaries, the Green and Depleted ones are paroled into the population (and leave the game).
 _BMERCS_TEMPLATE = "= were_unable_to/Rhad_no_path_of retreat and became/Rdisbanded_into mercenaries."
+# SAY.PAS ``_TrReg`` (flag set by AK.EXE 0x41CA9): the end of the battle's paragraph when a Troll army that was destroyed
+# regenerated into a mercenary band ("dismembered trolls reformed into a disgruntled band of mercenaries", SE3__T7.K1).
+_TROLL_ARMY_REFORMED_TEMPLATE = (
+    "After the battle{ was over}, the {dismembered }trolls regenerated/Rreformed into a disgruntled/Rhorrid band of mercenaries."
+)
 _BQUIT_TEMPLATE = "= were_unable_to/Rcould_not retreat/Rescape and were paroled/Rdisbanded into the {general }population."
 
 
@@ -4157,6 +4172,10 @@ def describe_battle(
             pursuer = names[candidates[0].source_id] if candidates else slayer_of(army_id)
             outcome.append(render_pursuit_and_destroy(pursuer, name, rng))
 
+    for biter_id, bitten_id in battle_report.werebeast_bites:
+        if biter_id in names and bitten_id in names:
+            outcome.append(render_werebeast_bite(names[biter_id], names[bitten_id], rng))
+
     if province is not None and battle_report.attacker_kingdom_id is not None and winner_side != "tie":
         commander = _side_commander(
             state, _commander_leader_id(battle_report, "attacker"), battle_report.attacker_kingdom_id, province, viewer_kingdom_id
@@ -4186,6 +4205,8 @@ def describe_battle(
         _battle_retreat_sentences(state, battle_report, names, viewer_kingdom_id, rng, is_sea=is_sea)
     )
     outcome.extend(_battle_disbandment_sentences(battle_report, names, rng))
+    if battle_report.regenerated_troll_armies:
+        outcome.append(render(_TROLL_ARMY_REFORMED_TEMPLATE, {}, rng=rng))  # SAY.PAS `_TrReg`, once per battle
     if outcome:
         lines.append(_BATTLE_PARAGRAPH + _battle_paragraph(outcome))
 
