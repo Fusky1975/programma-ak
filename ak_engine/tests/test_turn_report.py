@@ -11725,6 +11725,44 @@ def test_describe_diplomacy_report_unallied_kingdom_is_neutral():
     ]
 
 
+def test_describe_challenge_opening_talk_tells_the_greeting_and_the_hire_price():
+    # An Encounter that opens with Talk (TA) used to say only "searched for X": now the greeting (LHAIL.X) and what the
+    # independent Hero answered (LTALKOK.X) follow.
+    from ak_engine.turn.challenge_execution import ChallengeExecutionResult
+    from ak_engine.turn.challenge_pursue_decode import ChallengeRequest
+    from ak_engine.models.enums import Maneuver
+    from ak_engine.turn.search_decode import SearchTactic
+
+    request = ChallengeRequest(target_character_id=2, unconfirmed_extra0=0, tactics=[SearchTactic(Maneuver.TALK)])
+    result = ChallengeExecutionResult(accepted=True, request=request, talked=True, talk_hire_price=4)
+
+    lines = describe_challenge(
+        result, challenger_leader_id=1, challenger_name="Bard", target_name="Wanderer", province_name="Numenor",
+        rng=ScriptedRandom([0.1] * 20, choice_indices=[0] * 10),
+    )
+
+    assert len(lines) == 3
+    assert "hailed Wanderer" in lines[1]
+    assert "Wanderer" in lines[2] and "4 gold" in lines[2]
+
+
+def test_describe_challenge_opening_talk_with_a_vassal_says_they_spoke():
+    from ak_engine.turn.challenge_execution import ChallengeExecutionResult
+    from ak_engine.turn.challenge_pursue_decode import ChallengeRequest
+    from ak_engine.models.enums import Maneuver
+    from ak_engine.turn.search_decode import SearchTactic
+
+    request = ChallengeRequest(target_character_id=2, unconfirmed_extra0=0, tactics=[SearchTactic(Maneuver.TALK)])
+    result = ChallengeExecutionResult(accepted=True, request=request, talked=True, talk_target_serves_a_king=True)
+
+    lines = describe_challenge(
+        result, challenger_leader_id=1, challenger_name="Bard", target_name="Hero", province_name="Numenor",
+        rng=ScriptedRandom([0.1] * 20, choice_indices=[0] * 10),
+    )
+
+    assert lines[-1] == "Bard spoke with Hero."
+
+
 def _contact_state() -> GameState:
     state = GameState()
     state.add_kingdom(KingdomState(1, "Testland", Race.ORCISH, Alignment.UNDEAD, HexCoord(0, 0)))

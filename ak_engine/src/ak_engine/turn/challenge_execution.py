@@ -412,6 +412,7 @@ from ak_engine.turn.office_holder import cached_office_holder_leader_id, resolve
 from ak_engine.turn.search_decode import SearchTactic
 from ak_engine.turn.sickness import make_sick
 from ak_engine.turn.sep_decode import plan_intent, sep_accepts_challenge, target_uses_special_encounter_plan
+from ak_engine.turn.hire_pay import required_pay
 
 _COMBAT_MANEUVERS = frozenset({Maneuver.MELEE, Maneuver.SHOOT})
 
@@ -3443,6 +3444,13 @@ class ChallengeExecutionResult:
     refused_by_temper: "Temper | None" = None
     # True when it is the challenger himself who turned his own meeting down (the original's check runs for both).
     refused_by_challenger: bool = False
+    # The plan opened with Talk (TA) and the meeting took place: what the talk told, fixed when it happened -- before a later
+    # tactic, or another phase, can kill or hire the target. ``talk_target_serves_a_king``: the character talked to is a King
+    # or serves one ("X spoke with Y", the original's ``_LInfo``); otherwise he is an independent Hero, who tells the price
+    # of hiring him (``talk_hire_price``, ``LTALKOK.X``; ``None`` when the challenger has no Kingdom to hire him for).
+    talked: bool = False
+    talk_target_serves_a_king: bool = False
+    talk_hire_price: int | None = None
     combat_occurred: bool = False
     winner_leader_id: int | None = None
     loser_leader_id: int | None = None
@@ -3653,7 +3661,44 @@ def _apply_duel_encounter_merit(
         winner_leader.merit_tally.bravery_merit += bravery_gain
 
 
+def _talk_snapshot(state: GameState, challenger_leader_id: int, request: ChallengeRequest) -> tuple[bool, int | None] | None:
+    """What a Talk (TA) at the head of the plan finds out about the target, read before anything else happens in the
+    encounter: ``(target serves a King, price to hire him)``; ``None`` when the plan does not open with Talk or the two
+    are not together. An independent Hero names the gold per turn he asks of the challenger's King (``required_pay``)."""
+
+    if not request.tactics or request.tactics[0].maneuver is not Maneuver.TALK:
+        return None
+    challenger = state.leaders.get(challenger_leader_id)
+    target = state.leaders.get(request.target_character_id)
+    if challenger is None or target is None or challenger.location != target.location:
+        return None
+    if target.is_king or target.kingdom_id is not None:
+        return True, None
+    king = state.leaders.get(challenger.kingdom_id) if challenger.kingdom_id is not None else None
+    if king is None or not king.is_king:
+        return False, None
+    return False, required_pay(state, target, king)
+
+
 def execute_challenge(
+    state: GameState,
+    challenger_leader_id: int,
+    request: ChallengeRequest,
+    rng: random.Random | None = None,
+    *,
+    mutual_encounter: bool = False,
+) -> ChallengeExecutionResult:
+    """``_execute_challenge()`` plus the record of what an opening Talk told (``ChallengeExecutionResult.talked``)."""
+
+    talk = _talk_snapshot(state, challenger_leader_id, request)
+    result = _execute_challenge(state, challenger_leader_id, request, rng, mutual_encounter=mutual_encounter)
+    if talk is not None and result.accepted and result.reason is None:
+        result.talked = True
+        result.talk_target_serves_a_king, result.talk_hire_price = talk
+    return result
+
+
+def _execute_challenge(
     state: GameState,
     challenger_leader_id: int,
     request: ChallengeRequest,
