@@ -401,8 +401,6 @@ FLEET_INFANTRY_ARMY_TYPES = frozenset(
         ArmyType.AXEMEN,
         ArmyType.PHALANX,
         ArmyType.LEGION,
-        ArmyType.CROSSBOW,
-        ArmyType.JAVELINS,
         ArmyType.TROLLS,
         ArmyType.WEREBEASTS,
     }
@@ -419,8 +417,9 @@ FLEET_MOUNTED_ARMY_TYPES = frozenset(
         ArmyType.CAMEL_CORPS,
     }
 )
-# Every other land-eligible type (Ents, Dinosaurs, Marauders,
-# Shamans, Vampires, Spiders, D Turtle, Artillery) needs `Advanced
+# Every other land-eligible type (Ents and Dinosaurs only, with
+# the Druidic Transport ability; Crossbow, Javelins, Marauders, Shamans,
+# Vampires, Spiders, D Turtle and Artillery never board a Fleet) needs `Advanced
 # Ability.DRUIDIC_TRANSPORT` to board a Fleet at all -- see `turn/
 # sea_transport.py`'s own `can_board()`.
 
