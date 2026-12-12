@@ -39108,3 +39108,11 @@ supply of any of these doesn't have to be re-derived from scratch:
   `clairvoyance_cast_target`). **Non fatto, da decidere**: nel codice `_LMove` (viaggio) è `FD('trav', S_Adv)` e `_LMarch` S_Admin, cioè sotto
   S_Army come le altre notizie qui sopra; il progetto mostra ancora i viaggi ordinari anche ai Regni confinanti e li archivia sotto il
   proprietario della provincia anziché sotto il Regno che si muove (come fanno i report reali).
+
+- **GIR: i viaggi ordinari sotto S_Army e archiviati sotto chi viaggia (2026-12-12, decisione dell'utente)**. `SAY.PAS`: `_LMove` è
+  `FD('trav', S_Adv)` (un personaggio che viaggia da solo, gravità 4) e `FD('march', S_Admin)` (con armate, 7): sotto `S_Army`, quindi non
+  arrivano ai Regni solo confinanti ma al proprietario della provincia e a chi ha una spia, secondo la soglia di intelligence (il
+  proprietario ha livello 4: sente S_Admin sempre e S_Adv con il 67%; il tiro dipende dalla provincia, dal turno e dal Regno, uguale per
+  tutte le notizie di quella provincia in quel turno). Sono archiviati sotto il Regno di chi si muove, come nei report reali ("Kingdom of
+  Babba Sissoko (#0): In spring, Hope (#94) journeyed to Kerry."); un eroe indipendente non ha un Regno e non produce notizia. I voli
+  (`S_Army`) e le altre notizie restano come prima. Test in `tests/test_spy_watch.py`.

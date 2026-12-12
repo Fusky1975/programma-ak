@@ -417,6 +417,32 @@ def test_a_trail_that_caught_up_is_s_adv_news():
     assert event.lines == ["Charious (#70) caught up with Kahn (#71) in Hotspot."]
 
 
+def test_an_ordinary_travel_is_s_adv_news_filed_under_the_traveller_and_not_told_to_a_neighbour():
+    from ak_engine.report.turn_report import record_ordinary_move_world_events
+
+    from types import SimpleNamespace
+
+    state = _state()
+    state.turn_number = 2  # the owner's draw for TARGET is 0: it hears down to S_PCom, S_Adv included
+    state.add_kingdom(KingdomState(7, "Walkers", Race.HUMAN, Alignment.GOOD, FAR))
+    state.add_kingdom(KingdomState(5, "Neighbour", Race.HUMAN, Alignment.GOOD, HexCoord(26, 12)))
+    state.add_province(ProvinceState(HexCoord(4, 4), Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=5))  # next to TARGET
+    state.add_leader(LeaderState(70, 7, "Samantha", HexCoord(4, 5)))
+    from ak_engine.turn.plan_dispatch import PhaseDispatchResult
+
+    move = SimpleNamespace(moved=True, new_location=TARGET, moved_without_armies=True, conquered=False)
+    results = [PhaseDispatchResult(leader_id=70, segment_index=0, phase_label="P2", action=ActionCode.LMOVE, result=move, error=None)]
+
+    record_ordinary_move_world_events(state, results, random.Random(1))
+
+    event = state.world_events[0]
+    assert event.severity == 4 and event.section_kingdom_ids == (7,)
+    # the owner of the province hears it, under the Kingdom of the traveller; a neighbour does not
+    owner = _gir(state, 1)
+    assert owner[1] == "Kingdom of Walkers (#7):" and owner[2].startswith("In late summer, Samantha (#70) ")
+    assert _gir(state, 5) == ["GENERAL INTELLIGENCE REPORT", "None at present"]
+
+
 # -- the military/characters report is made once per turn --
 
 
