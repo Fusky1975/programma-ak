@@ -220,6 +220,41 @@ def test_add_king_via_form_persists_it(tmp_path):
     assert b"1 of 2-12 Kings added" in response.data
 
 
+def test_add_king_keeps_the_players_name_email_and_phone_through_world_creation(tmp_path):
+    meta = create_game(tmp_path, "Third Campaign")
+    client = _client(tmp_path)
+    for king, player in (("Bram Ironhand", "Mario Rossi"), ("Aldric", "Luigi Verdi")):
+        data = _king_form_data(king)
+        data.update(
+            {
+                "player_name": f"  {player}  ",
+                "player_email": f"{player.split()[0].lower()}@example.it",
+                "player_phone": "333 1234567",
+            }
+        )
+        assert client.post(f"/games/{meta.slug}/players", data=data).status_code == 302
+
+    from ak_engine.webapp.world_creation import create_world
+
+    _, state = create_world(tmp_path, meta.slug, seed=3)
+
+    first = state.kingdoms[1]
+    assert (first.player_name, first.player_email, first.player_phone) == ("Mario Rossi", "mario@example.it", "333 1234567")
+    assert state.kingdoms[2].player_email == "luigi@example.it"
+
+
+def test_add_king_with_an_invalid_player_email_shows_an_error(tmp_path):
+    meta = create_game(tmp_path, "Third Campaign")
+    client = _client(tmp_path)
+    data = _king_form_data("Bram Ironhand")
+    data["player_email"] = "not-an-email"
+
+    response = client.post(f"/games/{meta.slug}/players", data=data, follow_redirects=True)
+
+    assert b"e-mail address does not look valid" in response.data
+    assert b"0 of 2-12 Kings added" in response.data
+
+
 def test_add_king_with_blank_name_shows_an_error_not_a_crash(tmp_path):
     meta = create_game(tmp_path, "Third Campaign")
     client = _client(tmp_path)

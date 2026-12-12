@@ -88,6 +88,11 @@ class PlayerEntry:
     temper: str | None = None  # Temper.name
     sex: str | None = None  # Sex.name (MALE / FEMALE / NON_BINARY); None for a players.json predating this field
     talent_allocation: dict[str, int] = field(default_factory=dict)  # Ability.name -> points (0..2)
+    # The real person behind the King: told to the neighbouring Kings in the DIPLOMACY section. Optional; a
+    # players.json predating these fields reads them as empty.
+    player_name: str = ""
+    player_email: str = ""
+    player_phone: str = ""
 
     @property
     def race_enum(self) -> Race:
@@ -136,6 +141,9 @@ def add_player(
     temper: Temper | None = None,
     talent_allocation: dict[Ability, int] | None = None,
     sex: Sex | None = None,
+    player_name: str = "",
+    player_email: str = "",
+    player_phone: str = "",
 ) -> PlayerEntry:
     players = list_players(game_dir)
     if len(players) >= MAX_PLAYERS:
@@ -150,6 +158,9 @@ def add_player(
         temper=temper.name if temper is not None else None,
         sex=sex.name if sex is not None else None,
         talent_allocation={ability.name: points for ability, points in (talent_allocation or {}).items()},
+        player_name=player_name,
+        player_email=player_email,
+        player_phone=player_phone,
     )
     players.append(entry)
     _save(game_dir, players)

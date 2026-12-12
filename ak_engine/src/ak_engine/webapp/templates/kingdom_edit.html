@@ -15,6 +15,21 @@
     </p>
 
     <p>
+      <label for="player_name">Player's Name</label><br>
+      <input type="text" id="player_name" name="player_name" value="{{ kingdom.player_name }}">
+    </p>
+
+    <p>
+      <label for="player_email">Player's E-mail</label><br>
+      <input type="email" id="player_email" name="player_email" value="{{ kingdom.player_email }}">
+    </p>
+
+    <p>
+      <label for="player_phone">Player's Phone</label><br>
+      <input type="text" id="player_phone" name="player_phone" value="{{ kingdom.player_phone }}">
+    </p>
+
+    <p>
       <label for="race">Race</label><br>
       <select id="race" name="race">
         {% for race in races %}

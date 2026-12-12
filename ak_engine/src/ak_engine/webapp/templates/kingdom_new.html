@@ -14,6 +14,15 @@
       <label for="name">King's Name</label>
       <input type="text" id="name" name="name" required>
 
+      <label for="player_name">Player's Name</label>
+      <input type="text" id="player_name" name="player_name" placeholder="real name of the player">
+
+      <label for="player_email">Player's E-mail</label>
+      <input type="email" id="player_email" name="player_email" placeholder="name@example.com">
+
+      <label for="player_phone">Player's Phone</label>
+      <input type="text" id="player_phone" name="player_phone" placeholder="optional">
+
       <label for="race">Race</label>
       <select id="race" name="race" required>
         {% for race in races %}

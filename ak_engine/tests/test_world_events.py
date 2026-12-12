@@ -76,6 +76,21 @@ def test_record_kingdom_contacts_marks_adjacent_owners_as_met():
     assert state.has_met(1, 2) is True
 
 
+def test_record_kingdom_contacts_flags_only_the_pairs_first_met_this_turn():
+    # `Check_KKSugg`'s `mknext1`: the DIPLOMACY section announces a contact once, the turn the Kingdoms become adjacent.
+    state = make_state()
+    neighbor_coord = neighbors(HOME, BOUNDS)[0]
+    state.add_province(ProvinceState(HOME, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=1))
+    state.add_province(ProvinceState(neighbor_coord, Terrain.FOREST, Race.HUMAN, owner_kingdom_id=2))
+
+    record_kingdom_contacts(state, BOUNDS)
+    assert state.new_kingdom_contacts == {frozenset({1, 2})}
+
+    record_kingdom_contacts(state, BOUNDS)  # next turn: still bordering, no longer new
+    assert state.new_kingdom_contacts == set()
+    assert state.has_met(1, 2) is True
+
+
 def test_record_kingdom_contacts_ignores_far_apart_owners():
     state = make_state()
     far_coord = HexCoord(0, 0)

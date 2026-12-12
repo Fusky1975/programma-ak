@@ -170,6 +170,8 @@ def record_kingdom_contacts(state: GameState, bounds: MapBounds) -> None:
     -- see that module's own Phase 872 addendum.
     """
 
+    # ``Check_KKSugg``'s ``mknext1``: the pairs found bordering for the first time this turn.
+    state.new_kingdom_contacts = set()
     for coord, province in state.provinces.items():
         owner = province.owner_kingdom_id
         if owner is None:
@@ -179,5 +181,7 @@ def record_kingdom_contacts(state: GameState, bounds: MapBounds) -> None:
             if neighbor is None or neighbor.owner_kingdom_id is None or neighbor.owner_kingdom_id == owner:
                 continue
             pair = frozenset((owner, neighbor.owner_kingdom_id))
+            if pair not in state.kingdoms_met:
+                state.new_kingdom_contacts.add(pair)
             state.kingdoms_met.add(pair)
             state.kingdoms_met_since.setdefault(pair, state.turn_number)

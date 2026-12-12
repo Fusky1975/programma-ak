@@ -354,6 +354,9 @@ def assign_new_player(
     sex: Sex,
     alignment: Alignment,
     talent_allocation: dict[Ability, int],
+    player_name: str = "",
+    player_email: str = "",
+    player_phone: str = "",
 ) -> KingCreationResult:
     """A new player takes over a Kingdom that is out of the game (``KingdomState.out_of_game``: its King died with his soul
     sold). The original offered such a realm to a new player, who "may start your King character from scratch, choosing 4
@@ -402,6 +405,9 @@ def assign_new_player(
         race=kingdom.race,
     )
     kingdom.alignment = alignment
+    # The new player's own name and addresses replace the dead King's player's (left as they were when none are given).
+    if player_name or player_email or player_phone:
+        kingdom.player_name, kingdom.player_email, kingdom.player_phone = player_name, player_email, player_phone
     kingdom.out_of_game = False
     kingdom.final_report_sent = False
     return KingCreationResult(applied=True)

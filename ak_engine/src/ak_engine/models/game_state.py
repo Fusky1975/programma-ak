@@ -502,6 +502,13 @@ class KingdomState:
     # as valid, never absent.
     king_title_prefix: str = ""
     king_title_suffix: str = ""
+    # The real person playing this Kingdom (the original's ``player`` record: ``name``/``cis``-``genie`` e-mail/``phone``).
+    # Told, in the DIPLOMACY section, to the Kings whose Kingdoms border this one ("King #2, Alessio Albertoni, ... a Human
+    # ruler, (>InterNet:joker@clessidra.it)") so that players can write to each other. All three are optional; a Kingdom
+    # with none of them reads as "not currently a player-controlled position".
+    player_name: str = ""
+    player_email: str = ""
+    player_phone: str = ""
     # Phase 1038 (`report/ascii_map.py select_layout_tier()`'s own
     # documented 82%-accuracy gap): which known-province columns belong
     # to this Kingdom's own historically-primary ("main") exploration
@@ -2371,6 +2378,11 @@ class GameState:
     # also present in ``kingdoms_met`` (written together, same call),
     # but never removed once set, same one-way-ratchet convention.
     kingdoms_met_since: dict[frozenset[int], int] = field(default_factory=dict)
+    # The pairs of Kingdoms that became adjacent *this turn* (the original's ``mknext1``, set by ``Check_KKSugg`` the first
+    # time a pair is found bordering): the DIPLOMACY section tells each of the two Kings "As a result of their Kingdoms
+    # becoming adjacent, ... have established diplomatic contact" together with the other player's name and address.
+    # Rewritten (not accumulated) by every ``record_kingdom_contacts()`` call.
+    new_kingdom_contacts: set[frozenset[int]] = field(default_factory=set)
     # Phase 643 -- ``RUMORS.PAS``'s own ``kexch[giver,receiver]``: which
     # Discovery was most recently exchanged in this *directed* pair via
     # a Scientific Treaty ([8.4], ``turn/scientific_treaty.py execute_
