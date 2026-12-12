@@ -39263,3 +39263,7 @@ Confronto con regolamento, tabelle compilate in `AK.EXE` (0x4F1AD…), `RUMORS.P
 - **Frase `_BEleph` (`ELEPHANT.X`):** una riga per ogni armata di Elefanti (e di Dinosauri, che nell'originale usa lo stesso file con tiro = forza − 4) prima delle colonne, scelta dal tiro 1..6.
 
 **Non cambiato (decisione dell'utente): terreno favorevole.** Il progetto segue il regolamento (Giungla); la tabella compilata dell'originale ha Foresta, che è anche tra i terreni ostili (verosimilmente un refuso del gioco).
+
+### 2026-12-12 — Cammelli: la sete nel rapporto ARMIES resta com'è (decisione dell'utente)
+
+Controllo dei Cammelli: statistiche (forza 2, velocità 3, paga 3, favorevoli Deserto, ostili Foresta/Giungla/Mare, Montagne escluse come per la Falange), trasporto come unità montata, paura dei cavalli e malus del deserto per lato in battaglia (anche con Find Water) coincidono con regolamento e codice. Nel rapporto ARMIES l'originale (`REPORTS.PAS` `Prov_Armies`: `IF atype[an] = Camels THEN IF A_Led(an,kng) THEN thirsty:= false`) toglie la sete solo se i Cammelli sono "guidati"; il progetto conta invece qualunque armata di Cammelli del Regno nella stessa provincia. **Decisione dell'utente:** il progetto è giusto così: un'unità di Cammelli senza comandante partecipa alle battaglie con il comandante della guarnigione, cioè è come se fosse aggregata all'esercito dello stesso Regno che combatte, quindi conta per il convoglio di rifornimento. Nessun cambio di codice.
