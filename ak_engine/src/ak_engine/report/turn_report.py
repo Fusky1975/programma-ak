@@ -17336,9 +17336,12 @@ _CHARACTERS_NONE_AT_PRESENT = "None at present"
 # printer underline (`UL`/`NUL`, a terminal escape code with no plain-
 # text equivalent) highlighted the column header beneath it -- kept for
 # fidelity regardless.
-_CHARACTERS_CAPTION_LINE_1 = "                                         Pay Modified Skills/Aptitudes:"
-_CHARACTERS_CAPTION_LINE_2 = "             Province                     /  Combat     Magical    Other"
-_CHARACTERS_COLUMN_HEADER = "Character      Loc Align  Temp M/F  Race Ini TaMaNaArMe WhNeElPsIl DrThExSpSa"
+# 2026-12-12, user request (graphic tweak): the "Pay / Ini" caption of the original is stacked over three lines ("Pay",
+# "/", "Ini"); here it is one "Pay/Ini" on the first line, ending over the last column of the figures, so the columns
+# below it do not move.
+_CHARACTERS_CAPTION_LINE_1 = "                                     Pay/Ini Modified Skills/Aptitudes:"
+_CHARACTERS_CAPTION_LINE_2 = "             Province                        Combat     Magical    Other"
+_CHARACTERS_COLUMN_HEADER = "Character      Loc Align  Temp M/F  Race     TaMaNaArMe WhNeElPsIl DrThExSpSa"
 
 # Unsourced, documented placeholder (Phase 432) -- real `lalign`/`ltemper`
 # are always populated; this project's own "None = not recorded"
@@ -17839,7 +17842,7 @@ def _render_stranger_row(
     """
 
     name = _characters_report_display_name(state, leader, with_id=pascal_layout)
-    loc = province_code(leader.location) if show_location else ""
+    loc = f"{province_code(leader.location):04d}" if show_location else ""
     descriptor = f"{_stranger_descriptor(state, leader, viewer_kingdom_id=viewer_kingdom_id):<26}"
     is_masquerading_double_agent = (
         leader.kingdom_id is not None
@@ -18183,7 +18186,7 @@ def describe_characters_report(
             state, leader, with_id=pascal_layout or numbered_with_hash, hash_sign=numbered_with_hash and not pascal_layout
         )
         lines.append(
-            f"{display_name:<14}{loc:>4}{alignment_label:>6}{temper_label:>6}{sex_label:>3}{race_label:>7}{pay:>3} {skill_row}"
+            f"{display_name:<14}{loc:04d}{alignment_label:>6}{temper_label:>6}{sex_label:>3}{race_label:>7}{pay:>3} {skill_row}"
         )
 
         skills = leader.skills

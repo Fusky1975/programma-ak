@@ -13323,9 +13323,9 @@ _CHARACTERS_OPENING = (
 
 # REPORTS.PAS Rep_Leaders (~lines 818-824), verbatim -- see turn_report.py's
 # own module-level constants of the same names.
-_CHARACTERS_CAPTION_LINE_1 = "                                         Pay Modified Skills/Aptitudes:"
-_CHARACTERS_CAPTION_LINE_2 = "             Province                     /  Combat     Magical    Other"
-_CHARACTERS_COLUMN_HEADER = "Character      Loc Align  Temp M/F  Race Ini TaMaNaArMe WhNeElPsIl DrThExSpSa"
+_CHARACTERS_CAPTION_LINE_1 = "                                     Pay/Ini Modified Skills/Aptitudes:"
+_CHARACTERS_CAPTION_LINE_2 = "             Province                        Combat     Magical    Other"
+_CHARACTERS_COLUMN_HEADER = "Character      Loc Align  Temp M/F  Race     TaMaNaArMe WhNeElPsIl DrThExSpSa"
 # Phase 625: `_discovery_skill_modifier_row()`'s own all-blank case (no
 # Kingdom Discoveries known) -- 45-char prefix + 2 chars/ability * 15 +
 # 2 extra group-separator spaces (after Melee, after Illusion) = 77
@@ -14758,9 +14758,9 @@ def test_compose_letter_report_stitches_all_four_wired_sections_in_the_real_orde
         "knows them well, I list them here for thy consideration (the first line "
         "shows pay and abilities; line 2 shows move precedence and aptitude.)",
         "",
-        "                                         Pay Modified Skills/Aptitudes:",
-        "             Province                     /  Combat     Magical    Other",
-        "Character      Loc Align  Temp M/F  Race Ini TaMaNaArMe WhNeElPsIl DrThExSpSa",
+        "                                     Pay/Ini Modified Skills/Aptitudes:",
+        "             Province                        Combat     Magical    Other",
+        "Character      Loc Align  Temp M/F  Race     TaMaNaArMe WhNeElPsIl DrThExSpSa",
         " " * 77,
         "Aldric           0  Unkn  Unkn     Human  0   0 0 0 0 0  0 0 0 0 0  0 0 0 0 0",
         "                                           0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0",
@@ -15022,9 +15022,9 @@ def test_compose_letter_report_all_four_wired_sections_present_even_when_empty()
         "knows them well, I list them here for thy consideration (the first line "
         "shows pay and abilities; line 2 shows move precedence and aptitude.)",
         "",
-        "                                         Pay Modified Skills/Aptitudes:",
-        "             Province                     /  Combat     Magical    Other",
-        "Character      Loc Align  Temp M/F  Race Ini TaMaNaArMe WhNeElPsIl DrThExSpSa",
+        "                                     Pay/Ini Modified Skills/Aptitudes:",
+        "             Province                        Combat     Magical    Other",
+        "Character      Loc Align  Temp M/F  Race     TaMaNaArMe WhNeElPsIl DrThExSpSa",
         " " * 77,
         "None at present",
         "",
