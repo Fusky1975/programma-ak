@@ -122,7 +122,7 @@ from collections.abc import Sequence
 
 from ak_engine.models.army_type import (
     AIR_INFANTRY_CAPACITY,
-    DRUIDIC_TRANSPORT_CAPACITY,
+    FLEET_CAPACITY_POINTS,
     FLEET_INFANTRY_ARMY_TYPES,
     FLEET_INFANTRY_CAPACITY,
     FLEET_MOUNTED_ARMY_TYPES,
@@ -165,21 +165,16 @@ def can_board(
         current_cargo_types = [army.army_type for army in cargo_aboard(state, carrier.army_id)]
 
     if carrier.army_type is ArmyType.FLEET:
-        if any(t in FLEET_MOUNTED_ARMY_TYPES for t in current_cargo_types):
-            # "due unità di fanteria... o un'unità montata" -- exclusive-or:
-            # a mounted unit already aboard fills the Fleet outright.
-            return False
-        if cargo_type in FLEET_MOUNTED_ARMY_TYPES:
-            return not current_cargo_types
-        if cargo_type in FLEET_INFANTRY_ARMY_TYPES:
-            infantry_aboard = sum(1 for t in current_cargo_types if t in FLEET_INFANTRY_ARMY_TYPES)
-            return infantry_aboard < FLEET_INFANTRY_CAPACITY
-        # Otherwise-ineligible type (Ents, Dinosaurs, ...) -- needs
-        # DRUIDIC_TRANSPORT's own separate, smaller capacity.
-        if not caster_has_druidic_transport:
-            return False
-        special_aboard = sum(1 for t in current_cargo_types if t not in FLEET_MOUNTED_ARMY_TYPES and t not in FLEET_INFANTRY_ARMY_TYPES)
-        return special_aboard < DRUIDIC_TRANSPORT_CAPACITY
+        # AK.EXE 0x41CC3/0x41D35: every cargo has a class (infantry 1, mounted 2, an Ent/Dinosaur with Druidic Transport
+        # 2) and the Fleet holds 2 in all -- "two infantry, or one mounted unit", and the "one such unit" of Druidic
+        # Transport fills the Fleet like a mounted one: no infantry beside it.
+        def points(t: ArmyType) -> int:
+            return 1 if t in FLEET_INFANTRY_ARMY_TYPES else 2
+
+        if cargo_type not in FLEET_INFANTRY_ARMY_TYPES and cargo_type not in FLEET_MOUNTED_ARMY_TYPES:
+            if not caster_has_druidic_transport:
+                return False
+        return sum(points(t) for t in current_cargo_types) + points(cargo_type) <= FLEET_CAPACITY_POINTS
 
     if carrier.army_type is ArmyType.WHALES:
         if not caster_has_druidic_whale_transport or cargo_type not in FLEET_INFANTRY_ARMY_TYPES:
