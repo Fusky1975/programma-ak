@@ -3879,6 +3879,10 @@ def _execute_challenge(
         # The Talk's own effects (an inspired alignment, a brainwashed one) are part of what a Combatant is built from.
         challenger_combatant = _leader_combatant(challenger, state, office_cache=office_cache)
         target_combatant = _leader_combatant(target, state, office_cache=office_cache)
+        # An Encounter whose plan opens with Talk (TA) ends with the talk: no fight follows, whatever tactics come after
+        # (user ruling, 2026-12-12). The meeting itself was still checked above (acceptance, refusal by temper).
+        if request.tactics[0].maneuver is Maneuver.TALK:
+            return ChallengeExecutionResult(accepted=True, combat_occurred=False, used_spy_assassinate=used_spy_assassinate)
 
     combat_result = resolve_challenge_combat(
         request.tactics,

@@ -4219,6 +4219,19 @@ def test_execute_challenge_opening_talk_with_a_king_reveals_nothing_of_him():
     assert state.kingdoms[1].known_character_traits == {}
 
 
+def test_execute_challenge_a_plan_opening_with_talk_never_fights_afterwards():
+    # User ruling 2026-12-12: after an Encounter that starts with TA no combat follows ([TA, ME] included). An empty
+    # ScriptedRandom would raise on the first combat roll.
+    state = _base_state()
+    state.add_leader(LeaderState(1, kingdom_id=1, name="Bard", location=FIELD, is_king=True))
+    state.add_leader(LeaderState(2, kingdom_id=None, name="Wanderer", location=FIELD))
+
+    result = execute_challenge(state, 1, _talk_then_melee_request(2), rng=ScriptedRandom([]))
+
+    assert result.accepted is True and result.combat_occurred is False and result.talked is True
+    assert result.winner_leader_id is None and result.melee_swings == ()
+
+
 def test_a_plan_that_does_not_open_with_talk_records_no_talk():
     from ak_engine.turn.challenge_execution import _talk_snapshot
 
