@@ -39116,3 +39116,9 @@ supply of any of these doesn't have to be re-derived from scratch:
   tutte le notizie di quella provincia in quel turno). Sono archiviati sotto il Regno di chi si muove, come nei report reali ("Kingdom of
   Babba Sissoko (#0): In spring, Hope (#94) journeyed to Kerry."); un eroe indipendente non ha un Regno e non produce notizia. I voli
   (`S_Army`) e le altre notizie restano come prima. Test in `tests/test_spy_watch.py`.
+
+- **GIR: anche i voli sotto chi vola (2026-12-12, decisione dell'utente)**. `record_move_world_events()` archivia ora il volo (e il
+  cammino sul vento di Mystic Winds) sotto il Regno di chi si muove, come i viaggi ordinari e come i report reali ("Kingdom of Babba
+  Sissoko (#0): In early summer, Tlazolteotl (#88) rode her flying armies into Moongard."). La gravità resta `S_Army`: lo sentono ancora
+  il proprietario della provincia e i Regni confinanti. Un eroe indipendente non ha un Regno: il suo volo resta sotto il proprietario
+  della provincia.
