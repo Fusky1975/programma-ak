@@ -39129,3 +39129,18 @@ supply of any of these doesn't have to be re-derived from scratch:
   unità della paga**, come in `SE3__T10.K1` ("  1" sopra " 17"; prima era una colonna più a destra); le abilità sotto restano nelle
   colonne di prima. L'intestazione resta quella originale su tre righe ("Pay" / "/" / "Ini"): un primo tentativo di scriverla su una
   riga sola ("Pay/Ini") non era quello che l'utente voleva ed è stato tolto.
+
+- **Razza per armata e controllo della tabella delle unità militari (2026-12-12)**. Partendo dal log di una battaglia a Sheridan (0905) dove l'88th
+  Axemen di una provincia indipendente aveva forza 7,5 invece di 12,5, ho confrontato **tutta la tabella delle unità militari** del regolamento
+  con `models/army_type.py` e `turn/strength.py`: forza, velocità, costo, terreni favorevoli e sfavorevoli, nemesi, bonus di razza, guarnigione 3/1,
+  qualità, difesa, fanatismo, provincia natale, deserto senza cammelli, Talento Tattico, Balene fuori dal mare. **Tutto coincide** (13 casi calcolati a
+  mano e confrontati col motore). **Trovato e corretto**: la razza era sempre quella del Regno proprietario; il regolamento [3.4] dice che un'unità
+  reclutata "sarà della stessa razza della popolazione che vive nella provincia" e i report reali mostrano armate di razze diverse nello stesso
+  Regno ("24th Garrison Elf" accanto a "18th Garrison Human", `SE3__T10.K1`). Le armate native di una provincia indipendente non avevano alcuna razza,
+  quindi nessun bonus dei Nani (+1 Axemen, +1 montagna). Ora `ArmyState.race` si registra quando si crea l'armata: reclutamento (razza della
+  provincia), armate native e di partenza del mondo generato, e si **conserva** quando un'armata diventa mercenaria (Disband, diserzione per paga,
+  scioglimento in battaglia) e quando viene assoldata (`turn/army_race.py`). Un'armata senza razza registrata e senza Regno prende quella della
+  popolazione della provincia in cui sta. Effetti: bonus di razza in battaglia, Talento Druidico di chi comanda un'armata di un'altra razza,
+  titoli di razza, colonna Race di ARMIES. Le partite già salvate non cambiano finché le armate non vengono ricreate. **Differenza nota non toccata**:
+  il regolamento dice che il bonus di esplorazione va alla fazione che ha esplorato di più (confronto tra le due), mentre il progetto usa la formula
+  reale ricostruita dal codice originale (`1 + 0,0025 × % esplorata`, per ogni parte da sola, Phase 507).

@@ -270,6 +270,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from ak_engine.turn.army_race import freeze_army_race, levied_army_race
 from ak_engine.models.advanced_ability import AdvancedAbility
 from ak_engine.models.army_type import ARMY_TABLE, OVERFLIGHT_AIR, SEA_ARMY_TYPES, ArmyType, is_land_army
 from ak_engine.models.enums import Ability
@@ -716,6 +717,7 @@ def execute_recruit(state: GameState, kingdom_id: int, leader_id: int, request: 
                 # The people could not have fielded them: the real reports first say "could find no soldiers in X for the
                 # requested Y troops", then tell the mercenaries being hired.
                 result.levy_refused_then_hired.append(army_type)
+            freeze_army_race(state, mercenary)  # a hired band stays the race it is
             mercenary.kingdom_id = kingdom_id
             mercenary.commanded_by = commanded_by
             # Bug fix (2026-10-25): a hired mercenary transitions out of
@@ -748,6 +750,8 @@ def execute_recruit(state: GameState, kingdom_id: int, leader_id: int, request: 
                     commanded_by=commanded_by,
                     movement_points=ARMY_TABLE[army_type].speed,
                     recruited_this_turn=True,
+                    # [3.4]: "sarà della stessa razza della popolazione che vive nella provincia"
+                    race=levied_army_race(army_type, province.race),
                 )
             )
             hired = False

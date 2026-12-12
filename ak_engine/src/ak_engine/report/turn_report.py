@@ -1421,6 +1421,7 @@ from ak_engine.report.layout import (
     normalize_sentences,
 )
 from ak_engine.report.prose import render
+from ak_engine.turn.army_race import derive_army_race
 from ak_engine.turn.assassin_guild import GuildAssassinationOutcome
 from ak_engine.turn.army_quality import compute_army_modified_quality
 from ak_engine.turn.aspy_defend_decode import DefendRequest
@@ -18323,7 +18324,7 @@ def _render_army_row(
         designation = f"{ordinal} Skel {ARMY_TYPE_DESIGNATION[army.army_type]}"
     else:
         designation = f"{ordinal} {ARMY_TYPE_NAME[army.army_type]}"
-    race = army.race if army.race is not None else MONSTROUS_ARMY_RACE.get(army.army_type, default_race)
+    race = derive_army_race(state, army) or default_race
     race_name = RACE_NAME[race]
     quality_name = QUALITY_NAME[army.quality]
     row = f"{province_field}{leader_label[:15]:<15}{designation[:20]:<20}{race_name:>7}{quality_name:>9}"

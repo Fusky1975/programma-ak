@@ -6216,8 +6216,10 @@ def test_build_battle_units_gives_a_kingdomless_mercenary_no_race_bonus():
     # one to prove no bonus leaked in.
     state = GameState()
     state.add_kingdom(KingdomState(1, "Attackia", Race.HUMAN, Alignment.GOOD, HexCoord(0, 0)))
-    state.add_province(ProvinceState(FIELD, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=1))
-    owned_army = ArmyState(101, 1, ArmyType.LEGION, Quality.AVERAGE, FIELD)
+    # (the province has no humanoid population: nothing says what race the kingdomless band is, whereas a band standing among
+    # a humanoid population fights as that race -- see ``turn/army_race.py``)
+    state.add_province(ProvinceState(FIELD, Terrain.PLAINS, Race.NO_RACE, owner_kingdom_id=1))
+    owned_army = ArmyState(101, 1, ArmyType.LEGION, Quality.AVERAGE, FIELD, race=Race.HUMAN)
     mercenary_army = ArmyState(102, None, ArmyType.LEGION, Quality.AVERAGE, FIELD)
 
     owned_units = _build_battle_units(
@@ -6229,6 +6231,21 @@ def test_build_battle_units_gives_a_kingdomless_mercenary_no_race_bonus():
     )
 
     assert mercenary_units[0].effective_strength < owned_units[0].effective_strength
+
+
+def test_an_independent_provinces_native_axemen_fight_with_the_dwarf_bonuses_of_their_population():
+    # Real case (debug of a battle at 0905): an independent province's Axemen came out at 7.5 = (2 + 1 mountains) x 2 x 1.25,
+    # without the two Dwarf +1s. With the race of the province's people: (2 + 1 + 1 + 1) x 2 x 1.25 = 12.5.
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Attackia", Race.HUMAN, Alignment.GOOD, HexCoord(0, 0)))
+    state.add_province(ProvinceState(FIELD, Terrain.MTNS, Race.DWARVEN, owner_kingdom_id=None))
+    native = ArmyState(103, None, ArmyType.AXEMEN, Quality.AVERAGE, FIELD)
+
+    units = _build_battle_units(
+        [native], state, is_defender=True, terrain=Terrain.MTNS, province_coord=FIELD, rng=random.Random(0),
+    )
+
+    assert units[0].effective_strength == 12.5
 
 
 def test_build_battle_units_gives_a_kingdomless_monstrous_mercenary_its_intrinsic_race():
