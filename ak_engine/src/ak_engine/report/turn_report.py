@@ -1341,7 +1341,6 @@ from ak_engine.models.army_type import (
     BEASTS,
     MONSTROUS_ARMY_RACE,
     ArmyType,
-    is_overflight_unit,
     overflight_group,
 )
 from ak_engine.models.item import ItemInstance
@@ -21495,9 +21494,9 @@ def record_plague_spread_world_events(state: GameState, results: list[PhaseDispa
 # generation. **Confirmed directly with the user (project author)**: this
 # module instead uses a documented, unsourced-but-reasonable heuristic --
 # a move renders as "flew" when every army the mover brought to the
-# destination is an overflight type (`models/army_type.py
-# is_overflight_unit()`, the same table already used for rear-targeting
-# eligibility in battle), matching the real fixtures' own pattern of the
+# destination is an *air* overflight type (Dragon/Eagle Wings --
+# `models/army_type.py overflight_group() == "air"`; Whales and Mermen are
+# overflight units in battle too, but they swim, they do not fly), matching the real fixtures' own pattern of the
 # same character consistently "flying" turn after turn (a persistent
 # army-composition property, not a one-off random roll). A mover with no
 # overflight-only army at the destination (including one traveling with
@@ -21763,7 +21762,7 @@ def record_move_world_events(state: GameState, results: list[PhaseDispatchResult
             # without_armies`, Phase 769) still gets this notice. Checked
             # before the armies-empty guard below, not after it.
             line = render_wind_walk_move_world_event(leader.name, province_name, rng)
-        elif armies and all(is_overflight_unit(army.army_type) for army in armies):
+        elif armies and all(overflight_group(army.army_type) == "air" for army in armies):
             line = render_fly_move_world_event(leader.name, province_name, rng)
         else:
             continue
@@ -21815,7 +21814,7 @@ def record_ordinary_move_world_events(
         if new_location is None or leader is None or leader.kingdom_id is None:
             continue  # (an independent hero has no Kingdom to file the news under)
         armies = [army for army in state.armies_commanded_by(entry.leader_id) if army.location == new_location]
-        if armies and all(is_overflight_unit(army.army_type) for army in armies):
+        if armies and all(overflight_group(army.army_type) == "air" for army in armies):
             continue  # told by record_move_world_events()
         name = leader.name if entry.leader_id in announced else f"{leader.name} (#{leader.leader_id})"
         sentence = describe_move(result, state, character_name=name, rng=rng)

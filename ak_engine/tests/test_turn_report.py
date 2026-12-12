@@ -18966,6 +18966,41 @@ def test_record_move_world_events_records_a_fly_event_for_an_all_overflight_army
     assert event.lines == ["In late summer, Tlazolteotl flew into Border Fort."]
 
 
+def test_record_move_world_events_whales_and_mermen_swim_they_are_not_told_as_flying():
+    # Whales and Mermen are overflight units in battle, but only Dragon/Eagle Wings fly: "flew into ..." is for them alone.
+    for army_type, kind in ((ArmyType.WHALES, "whales"), (ArmyType.MERMEN, "mermen")):
+        state, battle_coord, _watcher_coord = _gir_state()
+        state.add_leader(LeaderState(1, 1, "Tlazolteotl", battle_coord))
+        state.add_army(ArmyState(10, 1, army_type, Quality.AVERAGE, battle_coord, commanded_by=1))
+        results = [
+            PhaseDispatchResult(
+                leader_id=1, segment_index=0, phase_label="P2", action=ActionCode.LMOVE,
+                result=_fake_move_result(True, battle_coord), error=None,
+            )
+        ]
+
+        record_move_world_events(state, results, ScriptedRandom([0.1, 0.1]))
+
+        assert not any("flew" in line or "flying" in line for event in state.world_events for line in event.lines), kind
+
+
+def test_record_move_world_events_dragons_and_eagles_together_still_fly():
+    state, battle_coord, _watcher_coord = _gir_state()
+    state.add_leader(LeaderState(1, 1, "Tlazolteotl", battle_coord))
+    state.add_army(ArmyState(10, 1, ArmyType.DRAGON_WING, Quality.AVERAGE, battle_coord, commanded_by=1))
+    state.add_army(ArmyState(11, 1, ArmyType.EAGLE_WING, Quality.AVERAGE, battle_coord, commanded_by=1))
+    results = [
+        PhaseDispatchResult(
+            leader_id=1, segment_index=0, phase_label="P2", action=ActionCode.LMOVE,
+            result=_fake_move_result(True, battle_coord), error=None,
+        )
+    ]
+
+    record_move_world_events(state, results, ScriptedRandom([0.1, 0.1]))
+
+    assert len(state.world_events) == 1 and "flew" in state.world_events[0].lines[0]
+
+
 def test_ordinary_moves_are_news_too_the_first_with_the_id_and_the_next_without():
     # SE3 reports: "Samantha (#95) rode into Tabora." ... "Samantha travelled to Ngara."
     state, battle_coord, _watcher_coord = _gir_state()

@@ -499,3 +499,20 @@ def test_apply_battle_carrier_destruction_skips_recording_without_a_snapshot():
 
     assert sunk == [2]
     assert state.sunk_cargo_events == []
+
+
+def test_can_board_dinosaur_accepts_one_infantry_unit_and_no_more():
+    # AdvancedAbility.DRUIDIC_DINOSAURS: "each can transport one infantry unit" (no Advanced Ability needed to carry it).
+    state = GameState()
+    dinosaur = ArmyState(1, 1, ArmyType.DINOSAURS, Quality.AVERAGE, HexCoord(0, 0))
+    assert can_board(state, dinosaur, ArmyType.BOWMEN) is True
+    assert can_board(state, dinosaur, ArmyType.BOWMEN, current_cargo_types=[ArmyType.AXEMEN]) is False
+
+
+def test_can_board_dinosaur_refuses_a_mounted_unit_mermen_or_when_itself_aboard():
+    state = GameState()
+    dinosaur = ArmyState(1, 1, ArmyType.DINOSAURS, Quality.AVERAGE, HexCoord(0, 0))
+    assert can_board(state, dinosaur, ArmyType.HVY_CAVALRY) is False
+    assert can_board(state, dinosaur, ArmyType.MERMEN) is False
+    dinosaur.transported_by = 9
+    assert can_board(state, dinosaur, ArmyType.BOWMEN) is False
