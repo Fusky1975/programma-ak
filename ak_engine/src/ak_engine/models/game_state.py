@@ -509,6 +509,9 @@ class KingdomState:
     player_name: str = ""
     player_email: str = ""
     player_phone: str = ""
+    # What this Kingdom's characters learned by talking (TA) with a Hero in an Encounter: the Hero's Alignment and Temper as
+    # they were then, ``hero id -> (alignment, temper)``. Told again in the CHARACTERS table while he is a stranger.
+    known_character_traits: dict = field(default_factory=dict)
     # Phase 1038 (`report/ascii_map.py select_layout_tier()`'s own
     # documented 82%-accuracy gap): which known-province columns belong
     # to this Kingdom's own historically-primary ("main") exploration

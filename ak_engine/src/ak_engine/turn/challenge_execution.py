@@ -413,6 +413,7 @@ from ak_engine.turn.search_decode import SearchTactic
 from ak_engine.turn.sickness import make_sick
 from ak_engine.turn.sep_decode import plan_intent, sep_accepts_challenge, target_uses_special_encounter_plan
 from ak_engine.turn.hire_pay import required_pay
+from ak_engine.turn.command_experience import award_talk_experience
 
 _COMBAT_MANEUVERS = frozenset({Maneuver.MELEE, Maneuver.SHOOT})
 
@@ -3451,6 +3452,9 @@ class ChallengeExecutionResult:
     talked: bool = False
     talk_target_serves_a_king: bool = False
     talk_hire_price: int | None = None
+    # What the talk revealed of a Hero (not of a King): his Alignment and Temper, as they were when he spoke.
+    talk_revealed_alignment: "Alignment | None" = None
+    talk_revealed_temper: "Temper | None" = None
     combat_occurred: bool = False
     winner_leader_id: int | None = None
     loser_leader_id: int | None = None
@@ -3661,10 +3665,13 @@ def _apply_duel_encounter_merit(
         winner_leader.merit_tally.bravery_merit += bravery_gain
 
 
-def _talk_snapshot(state: GameState, challenger_leader_id: int, request: ChallengeRequest) -> tuple[bool, int | None] | None:
+def _talk_snapshot(
+    state: GameState, challenger_leader_id: int, request: ChallengeRequest
+) -> tuple[bool, int | None, Alignment | None, Temper | None] | None:
     """What a Talk (TA) at the head of the plan finds out about the target, read before anything else happens in the
-    encounter: ``(target serves a King, price to hire him)``; ``None`` when the plan does not open with Talk or the two
-    are not together. An independent Hero names the gold per turn he asks of the challenger's King (``required_pay``)."""
+    encounter: ``(target serves a King, price to hire him, his Alignment, his Temper)``; ``None`` when the plan does not
+    open with Talk or the two are not together. An independent Hero names the gold per turn he asks of the challenger's
+    King (``required_pay``); a Hero (not a King) also lets his Alignment and Temper be known."""
 
     if not request.tactics or request.tactics[0].maneuver is not Maneuver.TALK:
         return None
@@ -3672,12 +3679,13 @@ def _talk_snapshot(state: GameState, challenger_leader_id: int, request: Challen
     target = state.leaders.get(request.target_character_id)
     if challenger is None or target is None or challenger.location != target.location:
         return None
+    alignment, temper = (None, None) if target.is_king else (target.alignment, target.temper)
     if target.is_king or target.kingdom_id is not None:
-        return True, None
+        return True, None, alignment, temper
     king = state.leaders.get(challenger.kingdom_id) if challenger.kingdom_id is not None else None
     if king is None or not king.is_king:
-        return False, None
-    return False, required_pay(state, target, king)
+        return False, None, alignment, temper
+    return False, required_pay(state, target, king), alignment, temper
 
 
 def execute_challenge(
@@ -3694,7 +3702,16 @@ def execute_challenge(
     result = _execute_challenge(state, challenger_leader_id, request, rng, mutual_encounter=mutual_encounter)
     if talk is not None and result.accepted and result.reason is None:
         result.talked = True
-        result.talk_target_serves_a_king, result.talk_hire_price = talk
+        result.talk_target_serves_a_king, result.talk_hire_price = talk[0], talk[1]
+        result.talk_revealed_alignment, result.talk_revealed_temper = talk[2], talk[3]
+        challenger = state.leaders.get(challenger_leader_id)
+        if talk[2] is not None or talk[3] is not None:
+            kingdom = state.kingdoms.get(challenger.kingdom_id) if challenger is not None and challenger.kingdom_id is not None else None
+            if kingdom is not None:
+                kingdom.known_character_traits[request.target_character_id] = (talk[2], talk[3])
+        if challenger is not None:
+            # Like every Talk (TA): Druidism experience for the one who spoke.
+            award_talk_experience(state, challenger, request.target_character_id)
     return result
 
 
