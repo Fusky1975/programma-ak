@@ -6701,22 +6701,36 @@ def test_the_bite_roll_is_random_6_below_the_column_margin(margin, roll, bitten)
     assert (201 in state.werebeast_bitten_army_ids) is bitten
 
 
-def test_the_bite_pursuer_is_the_opposing_unit_at_the_same_depth_else_the_front_unit():
+def test_only_the_front_line_units_that_fight_directly_bite_and_are_bitten():
+    # User ruling 2026-12-12: contact only -- the front unit of the winning column bites the front unit of the losing one.
     state = GameState()
     column = _bite_column(
         5,
-        [BattleUnit(ArmyType.LEGION, 10.0, source_id=101), BattleUnit(ArmyType.WEREBEASTS, 10.0, source_id=102)],
+        [BattleUnit(ArmyType.WEREBEASTS, 10.0, source_id=101), BattleUnit(ArmyType.WEREBEASTS, 10.0, source_id=102)],
         [
-            BattleUnit(ArmyType.AXEMEN, 5.0, source_id=201, is_humanoid_race=True),  # depth 0: faces a Legion -> no bite
-            BattleUnit(ArmyType.AXEMEN, 5.0, source_id=202, is_humanoid_race=True),  # depth 1: faces the Werebeasts
-            BattleUnit(ArmyType.AXEMEN, 5.0, source_id=203, is_humanoid_race=True),  # depth 2: no one -> the front Legion
+            BattleUnit(ArmyType.AXEMEN, 5.0, source_id=201, is_humanoid_race=True),
+            BattleUnit(ArmyType.AXEMEN, 5.0, source_id=202, is_humanoid_race=True),
         ],
     )
     log: list[tuple[int, int]] = []
 
-    _apply_werebeast_bites(_bite_result(column), state, ScriptedRandom([0.0]), log)
+    _apply_werebeast_bites(_bite_result(column), state, ScriptedRandom([0.0, 0.0]), log)
 
-    assert log == [(102, 202)]
+    assert log == [(101, 201)]
+    assert state.werebeast_bitten_army_ids == {201}
+
+
+def test_a_werebeast_in_the_second_line_does_not_bite():
+    state = GameState()
+    column = _bite_column(
+        5,
+        [BattleUnit(ArmyType.LEGION, 10.0, source_id=101), BattleUnit(ArmyType.WEREBEASTS, 10.0, source_id=102)],
+        [BattleUnit(ArmyType.AXEMEN, 5.0, source_id=201, is_humanoid_race=True)],
+    )
+
+    _apply_werebeast_bites(_bite_result(column), state, ScriptedRandom([]))
+
+    assert state.werebeast_bitten_army_ids == set()
 
 
 def test_a_unit_destroyed_in_the_battle_is_not_reported_as_bitten():
