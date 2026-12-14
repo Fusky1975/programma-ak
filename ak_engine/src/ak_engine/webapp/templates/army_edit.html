@@ -37,6 +37,17 @@
     </p>
 
     <p>
+      <label for="race">Race</label><br>
+      <select id="race" name="race">
+        <option value="" {% if army.race is none %}selected{% endif %}>-- Automatic ({{ derived_race|display_name if derived_race else 'none' }}: from its type, Kingdom or province) --</option>
+        {% for race in races %}
+          <option value="{{ race.name }}" {% if army.race == race %}selected{% endif %}>{{ race|display_name }}</option>
+        {% endfor %}
+      </select>
+      <br><small>The race the unit is composed of: it decides race bonuses in battle and what the ARMIES report shows. A unit follows its race when it changes Kingdom.</small>
+    </p>
+
+    <p>
       <label for="location_x">Location (x, y)</label><br>
       <input type="number" id="location_x" name="location_x" value="{{ army.location.x }}" required style="width: 6em;">
       <input type="number" id="location_y" name="location_y" value="{{ army.location.y }}" required style="width: 6em;">

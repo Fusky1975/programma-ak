@@ -35,6 +35,7 @@ from ak_engine.models.monster import MONSTER_NAMES, Monster, MonsterEngagementSt
 from ak_engine.models.office import OFFICE_NAME, Office
 from ak_engine.models.power import POWER_NAME, Power
 from ak_engine.models.race import RACE_NAME, Race
+from ak_engine.turn.army_race import derive_army_race
 from ak_engine.models.sex import Sex
 from ak_engine.models.temper import TEMPER_NAME, Temper
 from ak_engine.models.treasure import GOLD_HOARD_DISPLAY_NAME, TREASURE_NAME, Treasure
@@ -2793,6 +2794,8 @@ def create_app(games_root: Path | None = None) -> Flask:
             army=army,
             army_types=list(ArmyType),
             qualities=list(Quality),
+            races=list(Race),
+            derived_race=derive_army_race(state, army),
             commanders=commanders,
             carrier_candidates=carrier_candidates,
             current_carrier=current_carrier,
@@ -2834,6 +2837,20 @@ def create_app(games_root: Path | None = None) -> Flask:
         else:
             kingdom_id = None
 
+        # The race the army is composed of ("" = not recorded: derived from its type, Kingdom or province as before).
+        # A form that does not send the field at all leaves the recorded race as it is.
+        race_raw = request.form.get("race", "").strip()
+        army_race: Race | None
+        if "race" not in request.form:
+            army_race = army.race
+        elif race_raw:
+            try:
+                army_race = Race[race_raw]
+            except KeyError:
+                return _edit_error("Please choose a valid race.")
+        else:
+            army_race = None
+
         try:
             x = int(request.form.get("location_x", ""))
             y = int(request.form.get("location_y", ""))
@@ -2865,6 +2882,7 @@ def create_app(games_root: Path | None = None) -> Flask:
         army.army_type = army_type
         army.quality = quality
         army.kingdom_id = kingdom_id
+        army.race = army_race
         army.location = HexCoord(x, y)
         army.commanded_by = commanded_by
         army.is_skeletal = request.form.get("is_skeletal") == "on"
