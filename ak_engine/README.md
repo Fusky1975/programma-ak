@@ -39271,3 +39271,7 @@ Controllo dei Cammelli: statistiche (forza 2, velocità 3, paga 3, favorevoli De
 ### 2026-12-12 — DIPLOMACY: Re confinante Divino o Non-Morto
 
 Controllo: nel messaggio del contatto diplomatico (e nelle righe dei Re già incontrati) l'allineamento del Re confinante compare già quando è Divino o Non-Morto (`Enc_Say`, `RUMORS.PAS`: inserimento di `outname[lalign]` prima di "ruler"). **Ripulita (decisione dell'utente):** l'originale produce `a Human , Divine ruler,` (virgola e spazio di troppo, "a" fisso, "a Elven"); ora esce `a Human, Divine ruler,` e `an Elven, Undead ruler,` (articolo `an` davanti a vocale). Per gli altri allineamenti resta `a Human ruler,`; il resto della riga (numero del Re, dati del giocatore, e-mail, "ruler,.)" senza e-mail) è invariato.
+
+### 2026-12-14 — Interfaccia GM: razza delle armate in Edit Armies
+
+La pagina di modifica di un'armata (`/games/<slug>/armies/<id>`) ha ora un menu **Race** accanto a tipo, qualità e Regno: "-- Automatic (…) --" lascia la razza non registrata (`ArmyState.race = None`, derivata come prima dal tipo, dal Regno o dalla provincia, con la razza derivata mostrata nell'etichetta) oppure si sceglie una delle razze, che l'armata mantiene anche se cambia Regno (come da `turn/army_race.py`). Una richiesta senza il campo `race` lascia la razza com'è; un valore non valido dà "Please choose a valid race.". Il form per creare una nuova armata non è stato toccato.

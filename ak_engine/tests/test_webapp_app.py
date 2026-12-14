@@ -10406,3 +10406,64 @@ def test_once_an_emperor_reigns_the_compose_page_and_the_engine_refuse_another_c
     header = KingdomMoveHeader(raw_fields=[27, 1, 0, 101, 1, VOTE_TURN_SENTINEL, 1])
     process_election_turn(state, {1: header}, state.turn_number + 1)
     assert state.election_pending_turn is None and state.emperor_kingdom_id == 1
+
+
+def _army_form(army, home, **extra):
+    data = {
+        "army_type": army.army_type.name,
+        "quality": army.quality.name,
+        "kingdom_id": str(army.kingdom_id) if army.kingdom_id is not None else "",
+        "location_x": str(home.x),
+        "location_y": str(home.y),
+    }
+    data.update(extra)
+    return data
+
+
+def test_army_edit_page_offers_a_race_selector_with_the_current_race(tmp_path):
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+    _, state = open_game(tmp_path, meta.slug)
+    home = state.kingdoms[1].home_province
+    army = state.armies_at(home)[0]
+
+    html = client.get(f"/games/{meta.slug}/armies/{army.army_id}").get_data(as_text=True)
+
+    assert 'name="race"' in html and "Automatic" in html and 'value="ELVEN"' in html
+
+
+def test_save_army_sets_and_clears_the_race(tmp_path):
+    from ak_engine.models.race import Race
+
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+    _, state = open_game(tmp_path, meta.slug)
+    home = state.kingdoms[1].home_province
+    army = state.armies_at(home)[0]
+    url = f"/games/{meta.slug}/armies/{army.army_id}"
+
+    client.post(url, data=_army_form(army, home, race="DWARVEN"))
+    _, state = open_game(tmp_path, meta.slug)
+    assert state.armies[army.army_id].race is Race.DWARVEN
+
+    client.post(url, data=_army_form(army, home))  # a form without the field leaves the race as it is
+    _, state = open_game(tmp_path, meta.slug)
+    assert state.armies[army.army_id].race is Race.DWARVEN
+
+    client.post(url, data=_army_form(army, home, race=""))  # "Automatic" clears it
+    _, state = open_game(tmp_path, meta.slug)
+    assert state.armies[army.army_id].race is None
+
+
+def test_save_army_with_an_invalid_race_shows_an_error(tmp_path):
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+    _, state = open_game(tmp_path, meta.slug)
+    home = state.kingdoms[1].home_province
+    army = state.armies_at(home)[0]
+
+    response = client.post(
+        f"/games/{meta.slug}/armies/{army.army_id}", data=_army_form(army, home, race="NOPE"), follow_redirects=True
+    )
+
+    assert b"valid race" in response.data
