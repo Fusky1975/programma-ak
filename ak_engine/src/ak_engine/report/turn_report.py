@@ -6272,6 +6272,7 @@ def _describe_kill_enemy_berserk_lines(
         item_names = _item_display_names(state, result.looted_item_ids)
         if len(item_names) == 1:
             lines.append(render_treasure_spoils_from_corpse(winner_name, loser_name, rng))
+            lines.extend(_examined_lines_for_single_item(state, result.looted_item_ids, winner_name))
         elif len(item_names) >= 2:
             lines.append(render_group_spoils_from_corpse(winner_name, loser_name, item_names, rng, is_sea=is_sea))
     else:
@@ -7527,6 +7528,19 @@ def describe_treasure_examined(character_name: str, treasure: Treasure) -> list[
         NEW_PARAGRAPH + description,
         NEW_PARAGRAPH,
     ]
+
+
+def _examined_lines_for_single_item(state: GameState | None, item_ids: Sequence[int], character_name: str) -> list[str]:
+    """``Desc_Treas`` works on one current treasure (``_treas``): when a theft or a corpse's spoils yields exactly one
+    item (the ``T_`` "the treasure" sentences, which never name it), the item's properties follow, as after a hoard's
+    "secured the X". A list of several items (the ``G_`` sentences name them all) has no single ``_treas``: nothing."""
+
+    if state is None or len(item_ids) != 1:
+        return []
+    item = state.items.get(item_ids[0])
+    if item is None:
+        return []
+    return describe_treasure_examined(character_name, item.treasure)
 
 
 def render_group_spoils_from_corpse(
@@ -10204,6 +10218,8 @@ def _describe_encounter_combat_lines(
     steal_line = describe_steal(result, thief_name=a_name, victim_name=b_name, rng=rng, state=state)
     if steal_line is not None:
         lines.append(steal_line)
+        if getattr(result, "steal_outcome", None) == "success":
+            lines.extend(_examined_lines_for_single_item(state, list(getattr(result, "stolen_item_ids", ())), a_name))
 
     # Phase 858: SBUNGLE.X's own real "personal-combat Cast that just
     # fizzles" text -- see `ChallengeCombatOutcome.fizzled_spells`'s own
@@ -10341,6 +10357,7 @@ def _describe_encounter_combat_lines(
                 item_names = _item_display_names(state, result.looted_item_ids)
                 if len(item_names) == 1:
                     lines.append(render_treasure_spoils_from_corpse(winner_name, loser_name, rng))
+                    lines.extend(_examined_lines_for_single_item(state, result.looted_item_ids, winner_name))
                 elif len(item_names) >= 2:
                     lines.append(
                         render_group_spoils_from_corpse(winner_name, loser_name, item_names, rng, is_sea=is_sea)
@@ -18451,7 +18468,8 @@ def describe_characters_report(
             # REPORTS.PAS List_Treas: the aptitude row rides on the first item's line, each item is
             # "/Name (#n): short description", the description going on a line of its own when the first item's
             # line would pass 39 characters.
-            lines.extend(_character_item_lines(state, held_items, aptitude_text))
+            describe_as = leader.name if (turn_zero or leader.leader_id == VALHALLA_VISITOR_LEADER_ID) else None
+            lines.extend(_character_item_lines(state, held_items, aptitude_text, describe_as))
         else:
             lines.append(f"{_CHARACTERS_APTITUDE_ROW_INDENT}{aptitude_text}")
             if held_items:
@@ -18489,7 +18507,9 @@ _QUEST_ITEMS_TIED_TO_MONSTER = frozenset(
 )
 
 
-def _character_item_lines(state: GameState, items: list[ItemInstance], aptitude_text: str) -> list[str]:
+def _character_item_lines(
+    state: GameState, items: list[ItemInstance], aptitude_text: str, describe_as: str | None = None
+) -> list[str]:
     """The CHARACTERS lines of a leader's items, as ``REPORTS.PAS List_Treas`` writes them (real SE3 reports):
 
         /Sword Excalibur (#130):                 44   4 5 2 3 3  3 4 2 2 2  3 4 2 2 3
@@ -18498,7 +18518,9 @@ def _character_item_lines(state: GameState, items: list[ItemInstance], aptitude_
     ``/Name (#n): `` and the item's short description (``TREASAB.X2``); on the first item the description stays on the
     line only if the two together do not pass 39 characters (else it goes below, indented by two), and the aptitude row
     follows at column 41. A wand or crystal puts its aptitude row first and then " (n charges)" and its description
-    on the next lines; later items always keep their description on their own line."""
+    on the next lines; later items always keep their description on their own line. ``describe_as`` (the Valhalla
+    visitor, and every leader of the Turn-0 report: ``List_Treas``' ``tro = valhero`` / standby Start test) is the
+    name the "examined the X and discovered the following properties" paragraph is told for, after each item."""
 
     lines: list[str] = []
     for index, item in enumerate(items):
@@ -18527,6 +18549,8 @@ def _character_item_lines(state: GameState, items: list[ItemInstance], aptitude_
         lines.append(line)
         if description:
             lines.append(description)
+        if describe_as is not None:
+            lines.extend(describe_treasure_examined(describe_as, item.treasure))
     return lines
 
 
