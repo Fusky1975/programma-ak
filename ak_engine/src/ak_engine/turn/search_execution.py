@@ -4014,6 +4014,10 @@ def _resolve_search_encounter_body(
 
     combat_attempted = False
     theft_succeeded = False
+    # Set when a Steal came off, or failed without anyone noticing: the thief walks away, so the rest of the plan (a Flee,
+    # a Melee ...) is not played -- only a Scout still is (user ruling 2026-12-14; [11.3] "CA-IN,ST,FL,ME: ... if caught,
+    # attempt flight, and Melee if necessary").
+    steal_ended_unnoticed = False
     # A thief creeping up on a guardian (a plan of Invisibility casts, then a Steal) has not been noticed yet: the guardian
     # does not close in, cast or fight until it has caught him -- a failed Steal the thief did not evade. While he is
     # still unnoticed (the Steal worked or went unseen) his Flee is automatic (user rule 2026-12-08, [5.5]).
@@ -4466,7 +4470,7 @@ def _resolve_search_encounter_body(
         stays scoped to a real combat win, unchanged.
         """
 
-        nonlocal combat_attempted, theft_succeeded, monster_unaware
+        nonlocal combat_attempted, theft_succeeded, monster_unaware, steal_ended_unnoticed
         level = effective_skill_level(state, leader, Ability.THIEF)
         has_thief_mastery = bool(leader.advanced_abilities & STEAL_THIEF_MASTERY_ABILITIES)
         has_enhanced_invisibility = AdvancedAbility.ENHANCED_INVISIBILITY in leader.advanced_abilities
@@ -4508,6 +4512,7 @@ def _resolve_search_encounter_body(
             # below passes or fails (see this function's own docstring).
             leader.merit_tally.successful_thefts += 1
             theft_succeeded = True
+            steal_ended_unnoticed = True
             _log_steal("success", None)
             # Phase 457: the same real Add_Experience credit (base 15,
             # AKGEN_reverse_engineering_report (2).md SS3.3's own Thief
@@ -4541,6 +4546,7 @@ def _resolve_search_encounter_body(
             + ("not noticed" if evaded else "noticed")
         )
         if evaded:
+            steal_ended_unnoticed = True
             _log_steal("evaded", None)
             return None  # failed, but not caught -- plan continues, the guardian still unaware
         # Caught. Spell range has no resolvable outcome (no spell-effect
@@ -5155,6 +5161,8 @@ def _resolve_search_encounter_body(
     for tactic_index, tactic in enumerate(request.tactics):
         if tactic_index in consumed_leader_tactics:
             continue  # dissolved together with the guardian's own summon
+        if steal_ended_unnoticed and tactic.maneuver is not Maneuver.SCOUT:
+            continue  # the thief has already walked away: only the Scout is still done
         leader_tactic_cursor = tactic_index + 1
         round_number += 1
         _mark("round")

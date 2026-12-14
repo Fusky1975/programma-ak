@@ -16079,14 +16079,18 @@ def _describe_search_lines(
     if result.monster_fled:
         lines.append(render_monster_fled(foe, character_name, rng))
     elif result.fled and not result.combat_resolved and not any(m[0] == "beg_mercy" for m in markers):
+        # Flee tactic (or Charm, Augur Combat) that worked: the character left, nothing was settled.
         _tell_steals()  # the theft (or the capture) comes before the departure
-        if result.theft_succeeded and not any(kind == "caught" for kind, _ in steal_attempts):
-            # The theft came off and nobody noticed: the thief does not run from danger, he just leaves (user ruling
-            # 2026-12-14; "fled unceremoniously from the dangerous combat" is for a thief who was caught).
-            lines.append(render_left_unnoticed_after_theft(character_name, feature_name, foe, rng))
-        else:
-            # Flee tactic (or Charm, Augur Combat) that worked: the character left, nothing was settled.
+        if not (result.theft_succeeded and not any(kind == "caught" for kind, _ in steal_attempts)):
             lines.append(render_character_fled(character_name, rng))
+    if (
+        result.theft_succeeded and not result.combat_resolved and not result.monster_fled
+        and not any(kind == "caught" for kind, _ in steal_attempts)
+    ):
+        # The theft came off and nobody noticed: the thief does not run from danger, he just leaves (user ruling
+        # 2026-12-14; "fled unceremoniously from the dangerous combat" is for a thief who was caught).
+        _tell_steals()
+        lines.append(render_left_unnoticed_after_theft(character_name, feature_name, foe, rng))
 
     # The victory over a guardian, as the real reports tell it (SE3__T10: "The Chimera dropped to the ground, fatally
     # pierced.  I sacked the treasure room of the Chimera.  I walked over to a mound of treasure and secured the Huge
