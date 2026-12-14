@@ -1396,6 +1396,7 @@ from ak_engine.models.treasure import (
     GOLD_HOARD_DISPLAY_NAME,
     TREASURE_CATEGORY,
     TREASURE_LABEL,
+    TREASURE_DESCRIPTION,
     TREASURE_NAME,
     TREASURE_WAND_SPELL,
     Treasure,
@@ -7513,6 +7514,21 @@ def render_treasure_secured(
     )
 
 
+def describe_treasure_examined(character_name: str, treasure: Treasure) -> list[str]:
+    """``SAY.PAS Desc_Treas`` (``_TrDesc``): right after a character secures a magic item, "Garin examined the Flaming
+    Scimitar and discovered the following properties:" and the item's own paragraph of ``TREASURE.X2`` (real SE3 reports).
+    Nothing for a hoard of gold, which is not carried."""
+
+    description = TREASURE_DESCRIPTION.get(treasure)
+    if description is None or treasure in GOLD_HOARD_DISPLAY_NAME:
+        return []
+    return [
+        f"{character_name} examined the {TREASURE_NAME[treasure]} and discovered the following properties:",
+        NEW_PARAGRAPH + description,
+        NEW_PARAGRAPH,
+    ]
+
+
 def render_group_spoils_from_corpse(
     looter_name: str, victim_name: str, looted_items: Sequence[str], rng: random.Random, *, is_sea: bool = False
 ) -> str:
@@ -12308,7 +12324,8 @@ def describe_turn_results(
                         )
                     )
                 continue
-            feature_name = _province_label(state, feature.coord)
+            # `&` of the Search prose is the place searched ("entered the Crypt", "scouting out the Tomb"), not its province.
+            feature_name = FEATURE_TYPE_NAMES[feature.kind]
             province = state.provinces.get(feature.coord)
             is_sea = province is not None and province.terrain_for_report() is Terrain.SEA
             lines.extend(
@@ -13124,8 +13141,10 @@ _SNEAKUP_TEMPLATES: list[str] = [
     "despite > {great/Rremarkable }caution/Rstealth, < was "
     "detected/Rperceived by [ {before anything/Rany_treasure could be "
     "stolen/Rtaken }and engaged at",
-    "< stole quietly/Rsilently up to the treasure of [, but "
-    "unfortunately < was noticed/Rseen.< had to encounter [ at",
+    # User ruling 2026-12-14: the original's "< stole quietly up to the treasure of [, but unfortunately < was noticed"
+    # reads as if the theft had worked; a failed theft is told as an attempt.
+    "< tried to steal/Rtake the treasure of [, but unfortunately < was "
+    "seen/Rnoticed.< had to encounter [ at",
     "< hoped/Rtried to steal/Rtake the {great/Rvaluable }treasures of [ "
     "{without being noticed/Rseen, }but [1 spotted/Rnoticed < at",
 ]
@@ -13151,6 +13170,21 @@ def render_sneak_detected(
         ">": _own(character_name),
     }
     return render(variant, values, rng=rng) + range_suffix
+
+
+_LEFT_UNNOTICED_TEMPLATES: list[str] = [
+    "Once the theft had succeeded, < left the & without being noticed by [.",
+    "With the theft accomplished, < slipped out of the & without [ ever noticing.",
+]
+
+
+def render_left_unnoticed_after_theft(character_name: str, feature_name: str, guardian_name: str, rng: random.Random) -> str:
+    """Project-original (user ruling 2026-12-14): a thief whose Steal came off leaves the place without the guardian
+    noticing, instead of "fleeing from the dangerous combat"."""
+
+    return render(
+        pick_variant(_LEFT_UNNOTICED_TEMPLATES, rng), {"<": character_name, "&": feature_name, "[": guardian_name}, rng=rng
+    )
 
 
 _STEAL_CAPTURE_RANGE_SUFFIX: dict[CombatRange, str] = {
@@ -15858,6 +15892,7 @@ def _describe_search_lines(
                             is_sea=is_sea,
                         )
                     )
+                    lines.extend(describe_treasure_examined(character_name, treasure))
             elif kind == "evaded":
                 lines.append(render_steal_treasure_inaccessible(character_name, foe, rng))
             elif kind == "caught" and caught_range in _STEAL_CAPTURE_RANGE_SUFFIX:
@@ -16044,8 +16079,14 @@ def _describe_search_lines(
     if result.monster_fled:
         lines.append(render_monster_fled(foe, character_name, rng))
     elif result.fled and not result.combat_resolved and not any(m[0] == "beg_mercy" for m in markers):
-        # Flee tactic (or Charm, Augur Combat) that worked: the character left, nothing was settled.
-        lines.append(render_character_fled(character_name, rng))
+        _tell_steals()  # the theft (or the capture) comes before the departure
+        if result.theft_succeeded and not any(kind == "caught" for kind, _ in steal_attempts):
+            # The theft came off and nobody noticed: the thief does not run from danger, he just leaves (user ruling
+            # 2026-12-14; "fled unceremoniously from the dangerous combat" is for a thief who was caught).
+            lines.append(render_left_unnoticed_after_theft(character_name, feature_name, foe, rng))
+        else:
+            # Flee tactic (or Charm, Augur Combat) that worked: the character left, nothing was settled.
+            lines.append(render_character_fled(character_name, rng))
 
     # The victory over a guardian, as the real reports tell it (SE3__T10: "The Chimera dropped to the ground, fatally
     # pierced.  I sacked the treasure room of the Chimera.  I walked over to a mound of treasure and secured the Huge
@@ -16076,6 +16117,7 @@ def _describe_search_lines(
                         is_sea=is_sea,
                     )
                 )
+                lines.extend(describe_treasure_examined(character_name, treasure))
 
     if result.gold_found > 0:
         lines.append(render_gold_spoils(character_name, foe, result.gold_found, rng))
@@ -18398,17 +18440,22 @@ def describe_characters_report(
         aptitude_values = [skills.pair_for_ability(ability)[1] if skills is not None else 0 for ability in Ability]
         aptitude_row = _ability_value_row(aptitude_values, tactical_widens=False)
         total_skill_and_march = _total_skill(state, leader) + effective_skill_level(state, leader, Ability.MARCH) * 2
-        lines.append(
-            f"{_CHARACTERS_APTITUDE_ROW_INDENT}{total_skill_and_march:>3}  {aptitude_row}"
-        )
+        aptitude_text = f"{total_skill_and_march:>3}  {aptitude_row}"
+        held_items = sorted(state.items_held_by(leader.leader_id), key=lambda item: item.item_id)
+
+        if pascal_layout and held_items:
+            # REPORTS.PAS List_Treas: the aptitude row rides on the first item's line, each item is
+            # "/Name (#n): short description", the description going on a line of its own when the first item's
+            # line would pass 39 characters.
+            lines.extend(_character_item_lines(state, held_items, aptitude_text))
+        else:
+            lines.append(f"{_CHARACTERS_APTITUDE_ROW_INDENT}{aptitude_text}")
+            if held_items:
+                item_names = ", ".join(_character_item_label(state, item) for item in held_items)
+                lines.append(f"Items: {item_names}")
 
         if pascal_layout:
             lines.extend(_special_abilities_lines(leader, offices_by_leader.get(leader.leader_id, [])))
-
-        held_items = state.items_held_by(leader.leader_id)
-        if held_items:
-            item_names = ", ".join(_character_item_label(state, item) for item in held_items)
-            lines.append(f"Items: {item_names}")
 
     for leader in impulse2:
         lines.extend(
@@ -18436,6 +18483,47 @@ _QUEST_ITEMS = frozenset(
 _QUEST_ITEMS_TIED_TO_MONSTER = frozenset(
     treasure for treasure in Treasure if Treasure.QUEST_SNOW_QUEST.value <= treasure.value <= Treasure.QUEST_CONTRACT.value
 )
+
+
+def _character_item_lines(state: GameState, items: list[ItemInstance], aptitude_text: str) -> list[str]:
+    """The CHARACTERS lines of a leader's items, as ``REPORTS.PAS List_Treas`` writes them (real SE3 reports):
+
+        /Sword Excalibur (#130):                 44   4 5 2 3 3  3 4 2 2 2  3 4 2 2 3
+          +25% to hit, +4 damage; Human Leadership
+
+    ``/Name (#n): `` and the item's short description (``TREASAB.X2``); on the first item the description stays on the
+    line only if the two together do not pass 39 characters (else it goes below, indented by two), and the aptitude row
+    follows at column 41. A wand or crystal puts its aptitude row first and then " (n charges)" and its description
+    on the next lines; later items always keep their description on their own line."""
+
+    lines: list[str] = []
+    for index, item in enumerate(items):
+        head = f"{TREASURE_NAME[item.treasure]} (#{item.item_id}): "
+        description = TREASURE_LABEL.get(item.treasure, "")
+        if index > 0 or len(description) + len(head) <= 39:
+            head += description
+            description = ""
+        else:
+            description = "  " + description
+        is_charged = item.treasure in TREASURE_WAND_SPELL or item.treasure in _QUEST_ITEMS
+        line = "/" + head
+        if index == 0:
+            line = line.ljust(41) + aptitude_text
+        suffix = ""
+        quest = _character_item_label(state, item)
+        if item.treasure in _QUEST_ITEMS and quest != TREASURE_NAME[item.treasure]:
+            suffix += quest[len(TREASURE_NAME[item.treasure]):]  # " (from the Dragon in the Cave (#12))"
+        elif item.treasure in TREASURE_WAND_SPELL:
+            suffix += f" ({item.charges} charges)"
+        if index == 0 and is_charged:
+            lines.append(line)
+            line = suffix  # the charges (or the quest's origin) start the next line
+        else:
+            line += suffix
+        lines.append(line)
+        if description:
+            lines.append(description)
+    return lines
 
 
 def _character_item_label(state: GameState, item: ItemInstance) -> str:
@@ -21969,7 +22057,7 @@ def record_encounter_world_events(
             province = state.provinces.get(coord)
             is_sea = province is not None and province.terrain_for_report() is Terrain.SEA
             lines = describe_search(
-                result, state=state, character_name=name, feature_name=_province_label(state, coord), rng=rng,
+                result, state=state, character_name=name, feature_name=FEATURE_TYPE_NAMES[feature.kind], rng=rng,
                 is_sea=is_sea, leader_id=entry.leader_id,
             )
         else:

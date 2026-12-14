@@ -3061,8 +3061,8 @@ def test_render_sneak_detected_third_variant_spell_range():
     rng = ScriptedRandom([0.1] * 4, choice_indices=[2])
     result = render_sneak_detected("Arthur", "Grendel", SNEAKUP_RANGE_SPELL, rng)
     assert result == (
-        "Arthur stole quietly up to the treasure of Grendel, but "
-        "unfortunately Arthur was noticed.Arthur had to encounter Grendel "
+        "Arthur tried to steal the treasure of Grendel, but "
+        "unfortunately Arthur was seen.Arthur had to encounter Grendel "
         "at spell range."
     )
 
@@ -21747,3 +21747,92 @@ def test_a_new_undead_elven_king_is_announced_with_an_article_and_a_clean_alignm
         "(As a result of their Kingdoms becoming adjacent, Uga-Buga Makumb and Morgul have established diplomatic "
         "contact.  Morgul is King #4, Mario Rossi, ,  ,      , an Elven, Undead ruler, (>InterNet:mario@example.com).)"
     )
+
+
+def test_a_successful_theft_ends_with_the_thief_leaving_unnoticed_not_fleeing_and_describes_the_item():
+    # 0__ turn 1, King #6 in the Monastery: "CA-IN, ST, FL, ...": the theft came off, so he leaves "without being noticed
+    # by the Golem" instead of "fled unceremoniously from the dangerous combat", and learns what the item does.
+    from ak_engine.models.treasure import Treasure
+
+    result = SearchExecutionResult(
+        accepted=True, combat_resolved=False, theft_succeeded=True, fled=True, guardian_monster=Monster.GOLEM,
+        stolen_treasures=(Treasure.WEAPON_5,), treasures_taken=(Treasure.WEAPON_5,),
+        steal_attempts=(("success", None),),
+    )
+
+    lines = describe_search(
+        result, character_name="Fusky", feature_name="Monastery", rng=ScriptedRandom([0.9] * 60, choice_indices=[0] * 60)
+    )
+    text = " ".join(lines)
+
+    assert "Invisible Sword" in text
+    assert "Fusky examined the Invisible Sword and discovered the following properties:" in text
+    assert "has a +10% chance to hit and does +2 damage" in text
+    assert "left the Monastery without being noticed by the Golem" in text
+    assert "fled" not in text
+
+
+def test_a_thief_who_was_caught_still_flees_from_the_combat():
+    result = SearchExecutionResult(
+        accepted=True, combat_resolved=False, fled=True, guardian_monster=Monster.GHOST,
+        steal_attempts=(("caught", CombatRange.BOW_RANGE),),
+    )
+
+    text = " ".join(
+        describe_search(
+            result, character_name="Fusky", feature_name="Crypt", rng=ScriptedRandom([0.9] * 60, choice_indices=[0] * 60)
+        )
+    )
+
+    assert "Crypt" in text
+    assert "fled" in text or "ran" in text
+    assert "without being noticed" not in text
+
+
+def test_the_search_report_names_the_place_searched_not_the_province():
+    from ak_engine.models.feature import Feature, FeatureType
+
+    state = GameState()
+    state.add_leader(LeaderState(1, None, "Fusky", HexCoord(2, 2)))
+    state.add_province(ProvinceState(HexCoord(2, 2), Terrain.PLAINS, Race.HUMAN, name="Khalturin"))
+    state.add_feature(Feature(feature_id=7, coord=HexCoord(2, 2), kind=FeatureType.CRYPT, guardian_monster=Monster.GHOST))
+    result = SearchExecutionResult(accepted=True, request=SearchRequest(feature_id=7, unconfirmed_extra0=0))
+    results = [PhaseDispatchResult(leader_id=1, segment_index=0, phase_label="P0", action=ActionCode.SEARCH, result=result, error=None)]
+
+    lines = describe_turn_results(results, state, ScriptedRandom([0.1] * 20, choice_indices=[0] * 20))
+
+    assert "Crypt" in lines[0] and "Khalturin" not in lines[0]
+
+
+def test_characters_lists_a_leaders_items_like_the_real_reports_with_the_aptitude_row_on_the_first_item():
+    # Real SE3__T5.K1: "/Sword Excalibur (#130):    44   4 5 2 3 3 ..." then "  +25% to hit, +4 damage; Human Leadership".
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Testland", Race.HUMAN, Alignment.NEUTRAL, HexCoord(0, 0)))
+    state.add_leader(LeaderState(1, 1, "King", HexCoord(0, 0), is_king=True))
+    state.add_leader(LeaderState(99, 1, "Roderoch", HexCoord(0, 0)))
+    excalibur = state.add_item(Treasure.LEADERSHIP_HUMAN, owner_leader_id=99)
+
+    lines = describe_characters_report(state, 1, pascal_layout=True)
+    index = next(i for i, line in enumerate(lines) if line.startswith("/"))
+
+    first, description = lines[index], lines[index + 1]
+    assert first.startswith(f"/{TREASURE_NAME[Treasure.LEADERSHIP_HUMAN]} (#{excalibur.item_id}):")
+    assert first[41:].strip().split()[0].isdigit()  # the aptitude row starts at column 42, on this very line
+    assert description == "  +25% to hit, +4 damage; Human Leadership"
+    assert not any(line.startswith("Items:") for line in lines)
+
+
+def test_characters_puts_a_short_first_item_description_on_the_same_line_and_a_wands_charges_below():
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Testland", Race.HUMAN, Alignment.NEUTRAL, HexCoord(0, 0)))
+    state.add_leader(LeaderState(1, 1, "King", HexCoord(0, 0), is_king=True))
+    state.add_leader(LeaderState(2, 1, "Hero", HexCoord(0, 0)))
+    state.add_item(Treasure.WAND_FIREBALL, owner_leader_id=2, charges=9)
+    state.add_item(Treasure.ABILITY_SPY, owner_leader_id=2)
+
+    lines = describe_characters_report(state, 1, pascal_layout=True)
+    index = next(i for i, line in enumerate(lines) if line.startswith("/"))
+
+    assert lines[index + 1] == " (9 charges)"
+    assert lines[index + 2] == '  Cast "Fireball" at skill-2'
+    assert lines[index + 3].startswith("/") and lines[index + 3].endswith("+1 Spy")
