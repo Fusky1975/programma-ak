@@ -2658,6 +2658,7 @@ def create_app(games_root: Path | None = None) -> Flask:
             armies=armies,
             army_types=list(ArmyType),
             qualities=list(Quality),
+            races=list(Race),
             army_ranked_offices=ARMY_RANKED_OFFICES,
             army_office_name=OFFICE_NAME,
             army_office_current_holders=army_office_current_holders,
@@ -2702,6 +2703,15 @@ def create_app(games_root: Path | None = None) -> Flask:
         else:
             kingdom_id = None
 
+        # Optional: "" (or no field, as in the Provinces table's inline form) = not recorded, derived as before.
+        race_raw = request.form.get("race", "").strip()
+        army_race: Race | None = None
+        if race_raw:
+            try:
+                army_race = Race[race_raw]
+            except KeyError:
+                return _create_error("Please choose a valid race.")
+
         try:
             x = int(request.form.get("location_x", ""))
             y = int(request.form.get("location_y", ""))
@@ -2724,6 +2734,7 @@ def create_app(games_root: Path | None = None) -> Flask:
                 quality=quality,
                 location=HexCoord(x, y),
                 movement_points=ARMY_TABLE[army_type].speed,
+                race=army_race,
             )
         )
         save_game(root, slug, state)

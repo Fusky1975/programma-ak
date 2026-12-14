@@ -909,7 +909,7 @@ def test_describe_turn_results_renders_search():
 
     assert len(lines) == 1
     assert "Aldric" in lines[0]
-    assert "(3, 4)" in lines[0]
+    assert "the Dungeon" in lines[0]  # the place searched (a Dungeon), not its province
 
 
 def test_describe_turn_results_renders_aspy():

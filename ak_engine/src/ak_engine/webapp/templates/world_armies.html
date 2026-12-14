@@ -107,6 +107,14 @@
         {% endfor %}
       </select>
 
+      <label for="race">Race</label>
+      <select id="race" name="race">
+        <option value="">-- Automatic (from its type, Kingdom or province) --</option>
+        {% for race in races %}
+          <option value="{{ race.name }}">{{ race|display_name }}</option>
+        {% endfor %}
+      </select>
+
       <label for="location_x">Location (x, y)</label>
       <input type="number" id="location_x" name="location_x" required style="width: 6em;">
       <input type="number" id="location_y" name="location_y" required style="width: 6em;">

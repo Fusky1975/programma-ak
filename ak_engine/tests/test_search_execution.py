@@ -4623,8 +4623,9 @@ def test_execute_search_steal_success_but_monster_hides_the_hoard_falls_through(
     # intelligence-blind) passes here, but the second, intelligence-based
     # item-transfer roll fails -- the thief got past the guardian but
     # (Phase 731) walks away with real, sourced gold instead of an item,
-    # not a no-effect; the plan still continues (Melee still runs), and
-    # the feature itself is never marked as fully looted.
+    # not a no-effect; the theft still succeeded, so the plan ends there
+    # (Melee is skipped), and the feature itself is never marked as fully
+    # looted.
     state = _state_with_leader()
     state.add_kingdom(KingdomState(1, "Searchia", Race.HUMAN, Alignment.GOOD, LOCATION))
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
@@ -4640,8 +4641,8 @@ def test_execute_search_steal_success_but_monster_hides_the_hoard_falls_through(
         result = execute_search(state, LEADER_ID, request, random.Random(0))
 
     assert mock_transfer.called
-    assert mock_melee.called  # nothing found to loot as an item -- the plan's own Melee still runs
-    assert result.winner == "leader"
+    assert not mock_melee.called  # the theft succeeded -- the plan ends there
+    assert result.theft_succeeded is True
     # Phase 731: a real, sourced gold consolation, not a no-effect.
     assert state.kingdoms[1].treasury == MONSTER_STEAL_GOLD_IF_NO_ITEM[Monster.ARCHER]
     assert state.leaders[LEADER_ID].merit_tally.successful_thefts == 1
@@ -4787,7 +4788,7 @@ def test_execute_search_steal_success_awards_real_add_experience_credit():
     assert state.leaders[LEADER_ID].experience_credit > 0
 
 
-def test_execute_search_steal_failure_evades_falls_through():
+def test_execute_search_steal_failure_evades_and_the_plan_ends():
     state = _state_with_leader()
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
     request = _steal_request(1, Maneuver.MELEE)
@@ -4802,8 +4803,25 @@ def test_execute_search_steal_failure_evades_falls_through():
         result = execute_search(state, LEADER_ID, request, random.Random(0))
 
     assert mock_evasion.called
-    assert mock_melee.called  # evaded capture -- the plan's own Melee still runs
-    assert result.winner == "leader"
+    assert not mock_melee.called  # evaded capture -- unnoticed, the plan ends there
+    assert result.theft_succeeded is False
+
+
+def test_execute_search_steal_success_skips_the_following_tactics_but_not_scout():
+    state = _state_with_leader()
+    state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
+    request = _steal_request(1, Maneuver.MELEE, Maneuver.FLEE, Maneuver.SCOUT)
+
+    with patch("ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=()), patch(
+        "ak_engine.turn.search_execution.resolve_steal_attempt", return_value=True
+    ), patch("ak_engine.turn.search_execution.resolve_steal_monster_item_transfer", return_value=True), patch(
+        "ak_engine.turn.search_execution.resolve_melee_duel", return_value=EncounterCombatResult(winner="a", rounds=1)
+    ) as mock_melee:
+        result = execute_search(state, LEADER_ID, request, random.Random(0))
+
+    assert not mock_melee.called
+    assert result.theft_succeeded is True
+    assert result.fled is False
 
 
 def test_execute_search_steal_caught_spell_range_no_effect_falls_through():
