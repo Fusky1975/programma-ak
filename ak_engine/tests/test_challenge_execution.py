@@ -6447,3 +6447,24 @@ def test_a_challenge_fight_records_the_weapon_each_side_held():
     )
 
     assert outcome.wielded_weapons == (Treasure.WEAPON_5, None)
+
+
+def test_execute_challenge_cast_invisibility_with_the_invisible_sword_does_not_halve_twice_and_says_why():
+    state = _base_state()
+    state.add_leader(LeaderState(1, kingdom_id=1, name="A", location=FIELD))
+    state.add_leader(LeaderState(2, kingdom_id=2, name="B", location=FIELD))
+    state.add_item(Treasure.WEAPON_5, owner_leader_id=1)
+    request = _cast_request(2, Spell.INVISIBILITY, Maneuver.MELEE)
+
+    with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
+        "ak_engine.turn.challenge_execution.resolve_melee_duel"
+    ) as mock_melee:
+        mock_melee.return_value = EncounterCombatResult(winner="a", rounds=1)
+        result = execute_challenge(state, 1, request, rng=ScriptedRandom([]))
+
+    caster_combatant = mock_melee.call_args[0][0]
+    assert caster_combatant.defensive_hit_multiplier == 0.5  # the sword's halving only, not 0.25
+    assert caster_combatant.is_invisible is True
+    events = [event for event in result.cast_events if event.spell is Spell.INVISIBILITY]
+    assert events and events[0].detail == "sword_invisible"
+    assert result.wielded_weapons[0] is Treasure.WEAPON_5

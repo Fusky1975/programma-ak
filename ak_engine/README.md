@@ -39311,3 +39311,7 @@ Controllo dell'Invisible Sword (`Treasure.WEAPON_5`):
 - **Correzione collaterale:** `TREASURE_NAME[LEADERSHIP_HUMAN]` era «Excalibur», mentre tutti i report reali dicono «Sword Excalibur» (solo il testo della descrizione comincia con «Excalibur has…»): ora è «Sword Excalibur».
 - **Danno:** l'Invisible Sword dà +10% a colpire e +2 al danno in mischia (`WEAPON_HIT_BONUS`/`WEAPON_DAMAGE_BONUS`), applicati alla costruzione del combattente.
 - **Non ancora fatto:** il messaggio dell'Invisibility già attiva in Challenge/Pursue (il motore non raddoppia più, ma la frase è scritta solo per Search).
+
+### 2026-12-14 — Invisibility con l'Invisible Sword anche in Challenge/Pursue/Patrol
+
+Verifica: il messaggio «..., but the spell had no effect, for the Invisible Sword already kept X invisible.» funzionava già anche fuori da Search, perché Challenge, Pursue, Patrol e i duelli dei comandanti condividono `resolve_challenge_combat` e il compositore dei lanci (`CombatCastEvent.detail`). L'engine di Challenge non raddoppia più il dimezzamento (0.5, non 0.25). Aggiunti i test che lo provano (`test_execute_challenge_cast_invisibility_with_the_invisible_sword_...`, `test_a_challenge_tells_that_invisibility_failed_...`); la nota "non ancora fatto" del paragrafo precedente è quindi superata.
