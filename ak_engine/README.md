@@ -39275,3 +39275,5 @@ Controllo: nel messaggio del contatto diplomatico (e nelle righe dei Re già inc
 ### 2026-12-14 — Interfaccia GM: razza delle armate in Edit Armies
 
 La pagina di modifica di un'armata (`/games/<slug>/armies/<id>`) ha ora un menu **Race** accanto a tipo, qualità e Regno: "-- Automatic (…) --" lascia la razza non registrata (`ArmyState.race = None`, derivata come prima dal tipo, dal Regno o dalla provincia, con la razza derivata mostrata nell'etichetta) oppure si sceglie una delle razze, che l'armata mantiene anche se cambia Regno (come da `turn/army_race.py`). Una richiesta senza il campo `race` lascia la razza com'è; un valore non valido dà "Please choose a valid race.". Il form per creare una nuova armata non è stato toccato.
+
+**Anche nella creazione (2026-12-14, richiesta dell'utente):** il form "Add Army" della pagina Armies ha lo stesso menu **Race** ("-- Automatic --" = non registrata, oppure una razza); un valore non valido dà "Please choose a valid race."; il form in linea della tabella Province, che non invia il campo, continua a creare armate con razza non registrata.

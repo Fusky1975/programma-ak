@@ -10467,3 +10467,42 @@ def test_save_army_with_an_invalid_race_shows_an_error(tmp_path):
     )
 
     assert b"valid race" in response.data
+
+
+def test_add_army_form_has_a_race_selector_and_saves_the_chosen_race(tmp_path):
+    from ak_engine.models.race import Race
+
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+    _, state = open_game(tmp_path, meta.slug)
+    home = state.kingdoms[1].home_province
+
+    html = client.get(f"/games/{meta.slug}/armies").get_data(as_text=True)
+    assert 'name="race"' in html and "Automatic" in html
+
+    before = set(state.armies)
+    client.post(
+        f"/games/{meta.slug}/armies/new",
+        data={"army_type": "LEGION", "quality": "AVERAGE", "kingdom_id": "1", "location_x": str(home.x),
+              "location_y": str(home.y), "race": "ORCISH"},
+    )
+    _, state = open_game(tmp_path, meta.slug)
+    new_ids = set(state.armies) - before
+    assert len(new_ids) == 1 and state.armies[new_ids.pop()].race is Race.ORCISH
+
+
+def test_add_army_without_a_race_leaves_it_to_be_derived_and_rejects_a_bad_one(tmp_path):
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+    _, state = open_game(tmp_path, meta.slug)
+    home = state.kingdoms[1].home_province
+    before = set(state.armies)
+    base = {"army_type": "LEGION", "quality": "AVERAGE", "kingdom_id": "1", "location_x": str(home.x),
+            "location_y": str(home.y)}
+
+    client.post(f"/games/{meta.slug}/armies/new", data=base)
+    _, state = open_game(tmp_path, meta.slug)
+    assert [state.armies[i].race for i in set(state.armies) - before] == [None]
+
+    response = client.post(f"/games/{meta.slug}/armies/new", data={**base, "race": "NOPE"}, follow_redirects=True)
+    assert b"valid race" in response.data
