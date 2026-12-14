@@ -290,6 +290,7 @@ from dataclasses import dataclass, field, replace
 from ak_engine.models.advanced_ability import AdvancedAbility
 from ak_engine.models.alignment import ALIGNMENT_BY_ORDINAL, ALIGNMENT_ORDINAL, Alignment
 from ak_engine.models.discovery import Discovery
+from ak_engine.models.treasure import Treasure
 from ak_engine.models.enums import Ability, Maneuver, Spell
 from ak_engine.models.game_state import GameState, LeaderState
 from ak_engine.models.monster import (
@@ -1566,6 +1567,10 @@ def _resolve_personal_combat_cast_inner(
         return None
 
     if spell is Spell.INVISIBILITY:
+        if caster.is_invisible:
+            # Already invisible (the Invisible Sword, or an earlier Invisibility cast): no second halving of the hit chance.
+            COMBAT_CAST_DETAIL.set("sword_invisible" if caster.equipped_weapon is Treasure.WEAPON_5 else "already_invisible")
+            return None
         # Phase 496: AdvancedAbility.WITCHSIGHT_TALENT -- "whenever an
         # opponent turns Invisible in combat, the Necromancer can still
         # see his opponent and is unaffected by the spell." The
@@ -2184,6 +2189,7 @@ class ChallengeCombatOutcome:
     # Where the range changed / a shot was refused, with how many casts, shots, swings and channels came before (the report
     # tells them in order): ``(kind, side, range, casts, shots, swings, channels)``.
     round_markers: tuple[tuple, ...] = ()
+    wielded_weapons: tuple[Treasure | None, Treasure | None] = (None, None)  # (a, b): what each side held when the fight began (_LWield)
 
 
 def award_combat_cast_experience(
@@ -2724,6 +2730,7 @@ def resolve_challenge_combat(
             cast_successes=tuple(cast_successes),
             cast_events=tuple(cast_events),
             round_markers=tuple(round_markers),
+            wielded_weapons=(caster.equipped_weapon, target.equipped_weapon),
         )
 
     def _round_outcome(round_result: str | None) -> ChallengeCombatOutcome:
@@ -3502,6 +3509,7 @@ class ChallengeExecutionResult:
     # Where the range changed / a shot was refused, with how many casts, shots, swings and channels came before (the report
     # tells them in order): ``(kind, side, range, casts, shots, swings, channels)``.
     round_markers: tuple[tuple, ...] = ()
+    wielded_weapons: tuple[Treasure | None, Treasure | None] = (None, None)  # (a, b): what each side held when the fight began (_LWield)
     # 2026-11-21: every Hand of Death channel this encounter ran, one
     # ``(caster_name, target_name, squeeze_hits, interrupt_damage, ending)``
     # entry each; ``ending`` is "won" / "interrupted" / "caster_killed" /
@@ -3955,6 +3963,7 @@ def _execute_challenge(
             fizzled_spells=combat_result.fizzled_spells,
             cast_events=combat_result.cast_events,
             round_markers=combat_result.round_markers,
+            wielded_weapons=combat_result.wielded_weapons,
             hand_of_death_channels=combat_result.hand_of_death_channels,
             used_spy_assassinate=used_spy_assassinate,
         )
@@ -3971,6 +3980,7 @@ def _execute_challenge(
             fizzled_spells=combat_result.fizzled_spells,
             cast_events=combat_result.cast_events,
             round_markers=combat_result.round_markers,
+            wielded_weapons=combat_result.wielded_weapons,
             hand_of_death_channels=combat_result.hand_of_death_channels,
             used_spy_assassinate=used_spy_assassinate,
         )
@@ -4009,6 +4019,7 @@ def _execute_challenge(
         fizzled_spells=combat_result.fizzled_spells,
             cast_events=combat_result.cast_events,
             round_markers=combat_result.round_markers,
+            wielded_weapons=combat_result.wielded_weapons,
         hand_of_death_channels=combat_result.hand_of_death_channels,
         used_spy_assassinate=used_spy_assassinate,
     )

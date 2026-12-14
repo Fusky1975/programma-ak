@@ -1034,6 +1034,10 @@ class SearchExecutionResult:
     winner: str | None = None
     feature_looted: bool = False
     gold_found: int = 0  # gold a captured Hoard paid into the Kingdom treasury (GOLD_HOARD_PAYOUT)
+    # The weapon the leader had in hand when the encounter began (``equipped_combat_weapon``, taken *before* anything the
+    # Search itself yields): the report's ``_LWield`` ("Giovanna drew out her Sword Excalibur.") and, for the Invisible
+    # Sword, the invisibility that goes with it from the first round.
+    wielded_weapon: Treasure | None = None
     # Every treasure the Search took from the feature (a magic item or a Hoard of Gold), for the report's "secured the
     # Flaming Scimitar" (real SE3 reports).
     treasures_taken: tuple[Treasure, ...] = ()
@@ -2358,6 +2362,7 @@ def _resolve_search_encounter(
     steal_token = _STEAL_LOG.set(steals)
     steal_notes: list[str] = []
     steal_notes_token = _STEAL_NOTES.set(steal_notes)
+    wielded_weapon = equipped_combat_weapon(state, leader_id)
     try:
         result = _resolve_search_encounter_body(state, leader_id, request, rng, gold_log, quest_log)
     finally:
@@ -2365,6 +2370,7 @@ def _resolve_search_encounter(
         _TREASURES_STOLEN.reset(stolen_token)
         _STEAL_LOG.reset(steal_token)
         _STEAL_NOTES.reset(steal_notes_token)
+    result.wielded_weapon = wielded_weapon
     result.steal_notes = tuple(steal_notes)
     result.gold_found = sum(gold_log)
     result.treasures_taken = tuple(taken)
@@ -3223,6 +3229,13 @@ def _resolve_search_encounter_body(
             return None
 
         if spell is Spell.INVISIBILITY:
+            if caster.is_invisible:
+                # Already invisible (the Invisible Sword, or an Invisibility cast earlier in this fight): the spell does
+                # not stack its halving of the hit chance a second time.
+                COMBAT_CAST_DETAIL.set(
+                    "sword_invisible" if caster.equipped_weapon is Treasure.WEAPON_5 else "already_invisible"
+                )
+                return None
             # Phase 496: same AdvancedAbility.WITCHSIGHT_TALENT wiring as
             # turn/challenge_execution.py's own Invisibility branch --
             # the Necromancer fighting the invisible caster needs

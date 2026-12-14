@@ -176,6 +176,7 @@ import random
 from dataclasses import dataclass, field
 
 from ak_engine.models.advanced_ability import AdvancedAbility
+from ak_engine.models.treasure import Treasure
 from ak_engine.models.alignment import Alignment
 from ak_engine.models.enums import Ability, Spell
 from ak_engine.models.game_state import GameState, LeaderState
@@ -390,6 +391,7 @@ class PursueExecutionResult:
     # Where the range changed / a shot was refused, with how many casts, shots, swings and channels came before (the report
     # tells them in order): ``(kind, side, range, casts, shots, swings, channels)``.
     round_markers: tuple[tuple, ...] = ()
+    wielded_weapons: tuple[Treasure | None, Treasure | None] = (None, None)  # (a, b): what each side held when the fight began (_LWield)
     # 2026-11-21: every Hand of Death channel this encounter ran, one
     # ``(caster_name, target_name, squeeze_hits, interrupt_damage, ending)``
     # entry each; ``ending`` is "won" / "interrupted" / "caster_killed" /
@@ -649,6 +651,7 @@ def execute_pursue(
             fizzled_spells=combat_result.fizzled_spells,
             cast_events=combat_result.cast_events,
             round_markers=combat_result.round_markers,
+            wielded_weapons=combat_result.wielded_weapons,
             hand_of_death_channels=combat_result.hand_of_death_channels,
             guessed_distance=guessed_distance,
         )
@@ -665,6 +668,7 @@ def execute_pursue(
             fizzled_spells=combat_result.fizzled_spells,
             cast_events=combat_result.cast_events,
             round_markers=combat_result.round_markers,
+            wielded_weapons=combat_result.wielded_weapons,
             hand_of_death_channels=combat_result.hand_of_death_channels,
             guessed_distance=guessed_distance,
         )
@@ -693,6 +697,7 @@ def execute_pursue(
         fizzled_spells=combat_result.fizzled_spells,
             cast_events=combat_result.cast_events,
             round_markers=combat_result.round_markers,
+            wielded_weapons=combat_result.wielded_weapons,
         hand_of_death_channels=combat_result.hand_of_death_channels,
         guessed_distance=guessed_distance,
     )

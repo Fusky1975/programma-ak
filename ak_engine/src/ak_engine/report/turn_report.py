@@ -1477,6 +1477,7 @@ from ak_engine.parser.gw_world import DiplomaticRelation
 from ak_engine.turn.movement import Direction, MapBounds, hex_distance_wrapped, neighbor_in_direction_wrapped
 from ak_engine.worldgen.place_map import DEFAULT_WIDTH
 from ak_engine.turn.discovery_effects import (
+    equipped_combat_weapon,
     effective_skill_level,
     emperor_holds_arcanes_valor_unification,
     kingdom_sees_through_illusory_terrain,
@@ -7150,6 +7151,10 @@ def render_combat_spell_cast(
     if detail == "nullified":
         # AK.OVR 0x8F86/0x90BB/0x9248, _LM2Diss: a summons cast against one already fighting dissolves both.
         return opening + _SUMMONS_DISSIPATED
+    if spell is Spell.INVISIBILITY and detail == "sword_invisible":
+        return opening + f", but the spell had no effect, for the Invisible Sword already kept {caster_name} invisible."
+    if spell is Spell.INVISIBILITY and detail == "already_invisible":
+        return opening + f", but the spell had no effect, for {caster_name} was already invisible."
     secret = _secret_combat_spell_outcome(spell, caster_name, target_name, outcome, healed, detail)
     if secret is not None:
         return opening + secret
@@ -10104,6 +10109,7 @@ def describe_encounter_combat(
     state: GameState | None = None,
     b_leader_id: int | None = None,
     narrate_loot: bool = True,
+    tell_wielding: bool = True,
 ) -> list[str]:
     """The duel narration of ``_describe_encounter_combat_lines`` with each fighter's own pronoun ("his sword",
     "her aim"): ``b_leader_id`` is the opponent, read from the result when it names one."""
@@ -10117,7 +10123,7 @@ def describe_encounter_combat(
     with combat_pronouns(table):
         return _describe_encounter_combat_lines(
             result, a_leader_id=a_leader_id, a_name=a_name, b_name=b_name, rng=rng, is_sea=is_sea, state=state,
-            narrate_loot=narrate_loot,
+            narrate_loot=narrate_loot, tell_wielding=tell_wielding,
         )
 
 
@@ -10131,6 +10137,7 @@ def _describe_encounter_combat_lines(
     is_sea: bool = False,
     state: GameState | None = None,
     narrate_loot: bool = True,
+    tell_wielding: bool = True,
 ) -> list[str]:
     """Phase 417: the personal-combat narration Challenge's and Pursue's
     own armyless-duel case have had zero narration for since either was
@@ -10215,6 +10222,11 @@ def _describe_encounter_combat_lines(
         return []
 
     lines: list[str] = []
+    if tell_wielding:
+        # _LWield: each hero takes up his weapon as the fight begins.
+        for fighter, weapon in zip((a_name, b_name), getattr(result, "wielded_weapons", (None, None))):
+            if weapon is not None:
+                lines.append(render_weapon_wielded(fighter, weapon, rng))
     steal_line = describe_steal(result, thief_name=a_name, victim_name=b_name, rng=rng, state=state)
     if steal_line is not None:
         lines.append(steal_line)
@@ -10532,6 +10544,12 @@ def describe_random_encounter(
     intro = render_random_encounter_intro(character_name, rng, is_sea=is_sea)
 
     lines: list[str] = []
+    # _LWield sits between the "During my travels, " prefix and the meeting itself (real report: "During my travels, I
+    # wielded my Sword Excalibur.  I was stopped by a local patrol.").
+    wielded = result.wielded_weapons[0]
+    if wielded is not None:
+        lines.append(intro + render_weapon_wielded(character_name, wielded, rng))
+        intro = ""
     if result.is_patrol:
         king_name = _random_encounter_king_name(state, result.coord)
         lines.append(intro + render_patrol_encounter(character_name, king_name, rng))
@@ -13012,8 +13030,21 @@ def _battle_duel_sentences(
 
     if battle_report.duel_bluff == "succeeded":
         return []  # BLUFF.X tells the challenge and the excuse in one go
-    lines = [render_duel_challenge(challenger_name, responder_name, rng)]
     combat = battle_report.duel_combat
+    # _LWield comes before the challenge ("Giovanna wielded her Sword Excalibur.  Teleko strode forward and challenged
+    # Giovanna to honorable combat."): what each Supreme Commander held when the fight began, or -- when it never
+    # came to a fight -- what he holds now.
+    weapons = (
+        combat.wielded_weapons
+        if combat is not None
+        else (equipped_combat_weapon(state, attacker_id), equipped_combat_weapon(state, defender_id))
+    )
+    lines = [
+        render_weapon_wielded(fighter, weapon, rng)
+        for fighter, weapon in zip((attacker_name, defender_name), weapons)
+        if weapon is not None
+    ]
+    lines.append(render_duel_challenge(challenger_name, responder_name, rng))
     if combat is None:
         if battle_report.duel_loser_fled and battle_report.duel_bluff is None:
             lines.append(render_duel_refused(responder_name, rng))
@@ -13047,7 +13078,7 @@ def _battle_duel_sentences(
             state=state, b_leader_id=defender_id,
             # A duel before a battle ends with the death and the demoralized men: the real reports never have the
             # winner search the dead general's treasure as if he were a guardian in a Special Place.
-            narrate_loot=False,
+            narrate_loot=False, tell_wielding=False,
         )
     )
     # What the fight taught the reader's own fighter(s) is private to his Kingdom (``S_Priv``).
@@ -15259,6 +15290,21 @@ _FSEARCH_TEMPLATES: list[str] = [
 ]
 
 
+# HostAK/TP/SAY.PAS `_LWield: Say('< wielded/Rdrew_out > \\.',S_PCom)` -- the character takes up the weapon he fights with
+# when an encounter begins ("I drew out my Holy Sword.  I encountered the Troll.", the real reports).
+_WIELD_TEMPLATE = "< wielded/Rdrew_out > ^L\\."
+
+
+def render_weapon_wielded(character_name: str, weapon: Treasure, rng: random.Random) -> str:
+    """``_LWield``: "Giovanna drew out her Sword Excalibur."  The Invisible Sword adds the effect it has from that moment
+    (project-original line, asked for by the user 2026-12-14): its wielder is invisible as if the spell had been cast."""
+
+    text = render(_WIELD_TEMPLATE, {"<": character_name, ">": _own(character_name)}, rng=rng, lists={"\\": [TREASURE_NAME[weapon]]})
+    if weapon is Treasure.WEAPON_5:
+        text += f"  {character_name} faded from sight."
+    return text
+
+
 def render_search_attempt(character_name: str, feature_name: str, rng: random.Random, *, is_sea: bool = False) -> str:
     """Renders FSEARCH.X's sentence for the Search-attempt opening moment
     (``SAY.PAS`` ``_LSearch: FD('fsearch',S_Adv,10)``). ``feature_name``
@@ -15770,6 +15816,19 @@ def _describe_search_lines(
     else:
         opening = render_search_attempt(character_name, feature_name, rng, is_sea=is_sea)
     lines = [opening]
+    if not result.scouted_dead_guardian_feature and result.guardian_monster is not None:
+        # After the opening the real reports say what the hero drew ("I drew out my Holy Sword.") and that he met the
+        # guardian (ENCO.X, "I encountered the Troll.").
+        if result.wielded_weapon is not None:
+            lines.append(render_weapon_wielded(character_name, result.wielded_weapon, rng))
+        # ENCO.X has a single, fixed sentence: no variant is drawn for it.
+        lines.append(
+            render(
+                _ENCO_TEMPLATES[0],
+                {"<": character_name, "[": f"the {MONSTER_NAMES.get(result.guardian_monster, 'guardian')}"},
+                rng=rng,
+            )
+        )
     if result.quest_fulfilled is not None:
         lines.extend(
             render_guardian_quest_fulfilled(

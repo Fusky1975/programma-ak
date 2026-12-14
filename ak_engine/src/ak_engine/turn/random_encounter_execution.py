@@ -74,6 +74,7 @@ import random
 from dataclasses import dataclass
 
 from ak_engine.models.advanced_ability import AdvancedAbility
+from ak_engine.models.treasure import Treasure
 from ak_engine.models.alignment import Alignment
 from ak_engine.models.enums import Ability, ActionCode
 from ak_engine.models.game_state import GameState, LeaderState
@@ -327,6 +328,7 @@ class RandomEncounterResult:
     cast_events: tuple[CombatCastEvent, ...] = ()
     # Where the range changed / a shot was refused (see ``turn/challenge_execution.py``'s ``round_markers``).
     round_markers: tuple[tuple, ...] = ()
+    wielded_weapons: tuple[Treasure | None, Treasure | None] = (None, None)  # (a, b): what each side held when the fight began (_LWield)
 
 
 def resolve_random_encounter(
@@ -466,6 +468,7 @@ def resolve_random_encounter(
         fire_arrow_shots=outcome.fire_arrow_shots,
         cast_events=outcome.cast_events,
         round_markers=outcome.round_markers,
+        wielded_weapons=outcome.wielded_weapons,
     )
 
 
