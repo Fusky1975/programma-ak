@@ -49,6 +49,7 @@ from ak_engine.turn.contested_province import IllegalMoveFromContestedError
 from ak_engine.turn.random_encounter_execution import RandomEncounterResult
 from ak_engine.report.layout import NEW_PARAGRAPH
 from ak_engine.report.turn_report import (
+    _examined_lines_for_single_item,
     _province_label,
     ALREADY_ALLIED_TEMPLATE,
     ATTACK_DEVASTATING_HIT_TEMPLATE,
@@ -4504,6 +4505,9 @@ def test_describe_encounter_combat_narrates_the_spoils_line_with_one_looted_item
         "and so it was that Borin met Borin's unseemly end.",
         "Aldric crept up on Borin's treasure, hoping to steal a great treasure.",
         "Aldric looked with satisfaction at the remains of Borin.",
+        "Aldric examined the Standard of Command and discovered the following properties:",
+        NEW_PARAGRAPH + "The Standard of Command raises your Tactical ability by one level while it is in your possession.  A skill level of 0 would rise to skill level 1.",
+        NEW_PARAGRAPH,
     ]
 
 
@@ -4708,6 +4712,9 @@ def test_describe_encounter_combat_for_patrol_narrates_the_spoils_line_with_one_
         "and so it was that Borin met his unseemly end.",
         "Aldric crept up on Borin's treasure, hoping to steal a great treasure.",
         "Aldric looked with satisfaction at the remains of Borin.",
+        "Aldric examined the Standard of Command and discovered the following properties:",
+        NEW_PARAGRAPH + "The Standard of Command raises your Tactical ability by one level while it is in your possession.  A skill level of 0 would rise to skill level 1.",
+        NEW_PARAGRAPH,
     ]
 
 
@@ -4735,6 +4742,9 @@ def test_describe_encounter_combat_for_patrol_narrates_the_spoils_line_when_the_
         "and so it was that Aldric met his unseemly end.",
         "Borin crept up on Aldric's treasure, hoping to steal a great treasure.",
         "Borin looked with satisfaction at the remains of Aldric.",
+        "Borin examined the Standard of Command and discovered the following properties:",
+        NEW_PARAGRAPH + "The Standard of Command raises your Tactical ability by one level while it is in your possession.  A skill level of 0 would rise to skill level 1.",
+        NEW_PARAGRAPH,
     ]
 
 
@@ -6255,6 +6265,9 @@ def test_describe_challenge_threads_state_through_to_the_steal_and_spoils_narrat
     assert steal_lines == [
         "Aldric searched throughout Capital City for Borin.",
         "Aldric caressed the treasure fondly.",
+        "Aldric examined the Standard of Command and discovered the following properties:",
+        NEW_PARAGRAPH + "The Standard of Command raises your Tactical ability by one level while it is in your possession.  A skill level of 0 would rise to skill level 1.",
+        NEW_PARAGRAPH,
     ]
 
     spoils_state, looted_ids = _state_with_items(Treasure.ABILITY_MELEE)
@@ -6278,7 +6291,8 @@ def test_describe_challenge_threads_state_through_to_the_steal_and_spoils_narrat
         state=spoils_state,
     )
     assert spoils_lines[0] == "Aldric searched throughout Capital City for Borin."
-    assert spoils_lines[-1] == "Aldric looked with satisfaction at the remains of Borin."
+    assert spoils_lines[-4] == "Aldric looked with satisfaction at the remains of Borin."
+    assert spoils_lines[-3] == "Aldric examined the Bracelets of Swordsmanship and discovered the following properties:"
 
 
 # -- ASpy report body (Phase 115) --------------------------------------------
@@ -8845,7 +8859,8 @@ def test_describe_kill_enemy_berserk_retaliation_narrates_the_spoils_line_with_o
         result, caster_name="Aldric", target_name="Borin", rng=rng, state=state
     )
 
-    assert lines[-1] == "Aldric looked with satisfaction at the remains of Borin."
+    assert lines[-4] == "Aldric looked with satisfaction at the remains of Borin."
+    assert lines[-3] == "Aldric examined the Standard of Command and discovered the following properties:"
 
 
 def test_describe_kill_enemy_berserk_retaliation_omits_the_spoils_line_when_nothing_was_looted():
@@ -21836,3 +21851,42 @@ def test_characters_puts_a_short_first_item_description_on_the_same_line_and_a_w
     assert lines[index + 1] == " (9 charges)"
     assert lines[index + 2] == '  Cast "Fireball" at skill-2'
     assert lines[index + 3].startswith("/") and lines[index + 3].endswith("+1 Spy")
+
+
+# -- Properties of an item acquired outside a hoard (SAY.PAS Desc_Treas) ------
+
+
+def test_a_corpses_single_spoils_item_is_examined_with_its_properties_but_a_list_is_not():
+    state, item_ids = _state_with_items(Treasure.ABILITY_TACTICAL)
+    lines = _examined_lines_for_single_item(state, item_ids, "Aldric")
+    assert lines[0] == "Aldric examined the Standard of Command and discovered the following properties:"
+    assert lines[-1] == NEW_PARAGRAPH
+
+    state2, two_ids = _state_with_items(Treasure.ABILITY_TACTICAL, Treasure.ABILITY_MELEE)
+    assert _examined_lines_for_single_item(state2, two_ids, "Aldric") == []
+    assert _examined_lines_for_single_item(None, item_ids, "Aldric") == []
+
+
+def test_characters_describes_the_items_of_the_valhalla_visitor_and_of_turn_zero_heroes_only():
+    # Real SE3__T9.K6 (Sredna, the Valhalla visitor) and SE3__T0.K3: REPORTS.PAS List_Treas writes the Desc_Treas
+    # paragraph after the item rows only when "tro = valhero" or the King's standby is Start/Waiting.
+    from ak_engine.models.valhalla import VALHALLA_VISITOR_LEADER_ID
+
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Testland", Race.HUMAN, Alignment.NEUTRAL, HexCoord(0, 0)))
+    state.add_leader(LeaderState(1, 1, "King", HexCoord(0, 0), is_king=True))
+    state.add_leader(LeaderState(VALHALLA_VISITOR_LEADER_ID, 1, "Sredna", HexCoord(0, 0)))
+    state.add_leader(LeaderState(2, 1, "Hero", HexCoord(0, 0)))
+    state.add_item(Treasure.ABILITY_SPY, owner_leader_id=VALHALLA_VISITOR_LEADER_ID)
+    state.add_item(Treasure.ABILITY_MELEE, owner_leader_id=2)
+
+    lines = describe_characters_report(state, 1, pascal_layout=True)
+
+    examined = [line for line in lines if "examined the" in line]
+    assert examined == ["Sredna examined the " + TREASURE_NAME[Treasure.ABILITY_SPY] + " and discovered the following properties:"]
+    index = lines.index(examined[0])
+    assert lines[index + 1].startswith(NEW_PARAGRAPH + "The ")
+    assert lines[index + 2] == NEW_PARAGRAPH
+
+    turn_zero_lines = describe_characters_report(state, 1, pascal_layout=True, turn_zero=True)
+    assert len([line for line in turn_zero_lines if "examined the" in line]) == 2

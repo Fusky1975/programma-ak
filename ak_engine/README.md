@@ -39292,3 +39292,10 @@ Dal turno 1 del Re #6 (partita di playtest 0__), fase 4 e 5 (`CA-IN, ST, FL, CA-
 ### 2026-12-14 — Search/Steal: dopo un furto riuscito o non scoperto il piano finisce
 
 Per decisione dell'utente, quando un `ST` (Steal) riesce, oppure fallisce senza che il ladro venga notato (evasione), le tattiche successive del piano non vengono più eseguite, **tranne `SC` (Scout)**. In `search_execution.py` un flag `steal_ended_unnoticed` fa saltare ogni altra tattica; nel report il ladro «lascia il luogo senza essere notato» anche se il piano prevedeva `FL`/`ME`. Se invece il ladro viene scoperto (caught) il piano prosegue come prima. Il dimezzamento di [3.12] (incontro limitato) **non** viene applicato al Challenge: l'eroe incontrato è solo e quindi più facile da derubare.
+
+### 2026-12-14 — Proprietà dell'oggetto anche fuori da Search
+
+`SAY.PAS Desc_Treas` ("X examined the Y and discovered the following properties:" + paragrafo di `TREASURE.X2`) ora compare, oltre che dopo "secured/bagged" in Search:
+- nell'elenco **CHARACTERS**, dopo le righe degli oggetti, per il visitatore di Valhalla e per tutti i personaggi del report del turno 0 (`REPORTS.PAS List_Treas`: `tro = valhero` o re in standby Start/Waiting; verificato su `SE3__T0.K3`, `T9.K6`, `T10.K7`, `SE6__T2.K14`);
+- **inferito, non verificato su report reali** (nessun esempio nei report disponibili): dopo un furto riuscito o il bottino dal cadavere di **un solo** oggetto (frasi `T_`, che non lo nominano). Con più oggetti (frasi `G_`, che li elencano) non c'è un unico `_treas`: nessun paragrafo.
+Il caso "re in standby Waiting" (la frase "examined" omessa, solo il paragrafo) non è modellato.
