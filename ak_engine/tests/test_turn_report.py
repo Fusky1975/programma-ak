@@ -22024,3 +22024,20 @@ def test_a_random_encounter_tells_the_weapon_between_the_prefix_and_the_meeting(
 
     assert lines[0].startswith("during Arthur's travels") and lines[0].endswith("Sword Excalibur.")
     assert "Giant" in lines[1]
+
+
+def test_a_challenge_tells_that_invisibility_failed_because_of_the_invisible_sword():
+    from ak_engine.turn.challenge_execution import CombatCastEvent
+
+    result = ChallengeExecutionResult(
+        accepted=True, combat_occurred=True, winner_leader_id=1, loser_leader_id=2, loser_killed=True,
+        wielded_weapons=(Treasure.WEAPON_5, None),
+        cast_events=(CombatCastEvent("Aldric", "Borin", Spell.INVISIBILITY, True, detail="sword_invisible"),),
+    )
+    state = _state_with_items()[0]
+
+    lines = describe_encounter_combat(
+        result, a_leader_id=1, a_name="Aldric", b_name="Borin", rng=random.Random(1), state=state
+    )
+
+    assert any("for the Invisible Sword already kept Aldric invisible." in line for line in lines)
