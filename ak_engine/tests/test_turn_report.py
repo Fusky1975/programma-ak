@@ -21961,3 +21961,66 @@ def test_invisibility_cast_while_already_invisible_says_so():
     assert render_combat_spell_cast(
         "Aldric", "the Troll", Spell.INVISIBILITY, 0, random.Random(1), detail="already_invisible"
     ).endswith(", but the spell had no effect, for Aldric was already invisible.")
+
+
+# -- _LWield outside Search ---------------------------------------------------------------------------------------
+
+
+def test_a_duel_before_a_battle_tells_each_commanders_weapon_before_the_challenge():
+    # Real report: "Giovanna wielded her Sword Excalibur.  Teleko strode forward and challenged Giovanna to honorable combat."
+    from ak_engine.turn.challenge_execution import ChallengeCombatOutcome
+
+    state = _duel_state()
+    state.remove_leader(2)
+    report = _duel_report(
+        duel_combat=ChallengeCombatOutcome(
+            winner="a",
+            melee_swings=(MeleeSwing(attacker="a", hit=True, damage=5),),
+            wielded_weapons=(Treasure.LEADERSHIP_HUMAN, None),
+        )
+    )
+
+    text = " ".join(_duel_lines(report, state))
+
+    assert "Sword Excalibur" in text
+    assert text.index("Sword Excalibur") < text.index("challenged")
+    assert text.count("Sword Excalibur") == 1  # told once, not again with the fight
+
+
+def test_a_refused_duel_still_tells_the_weapon_the_commander_holds():
+    state = _duel_state()
+    state.add_item(Treasure.WEAPON_1, owner_leader_id=1)
+    report = _duel_report(duel_combat=None, duel_loser_fled=True)
+
+    text = " ".join(_duel_lines(report, state))
+
+    assert "Holy Sword" in text and text.index("Holy Sword") < text.index("challenged")
+
+
+def test_a_challenge_fight_tells_each_sides_weapon_when_it_begins():
+    result = ChallengeExecutionResult(
+        accepted=True, combat_occurred=True, winner_leader_id=1, loser_leader_id=2, loser_killed=True,
+        wielded_weapons=(Treasure.WEAPON_5, Treasure.WEAPON_1),
+    )
+    state = _state_with_items()[0]
+
+    lines = describe_encounter_combat(
+        result, a_leader_id=1, a_name="Aldric", b_name="Borin", rng=random.Random(1), state=state
+    )
+
+    assert lines[0].endswith("Invisible Sword.  Aldric faded from sight.")
+    assert lines[1].startswith("Borin ") and lines[1].endswith("Holy Sword.")
+
+
+def test_a_random_encounter_tells_the_weapon_between_the_prefix_and_the_meeting():
+    # Real report: "During my travels, I wielded my Sword Excalibur.  I was stopped by a local patrol."
+    state = _random_encounter_state()
+    result = RandomEncounterResult(
+        1, _RANDOM_ENCOUNTER_HOME, terrain_roll_succeeded=True, monster=Monster.GIANT, is_patrol=False,
+        evaded_via_sense_danger=True, wielded_weapons=(Treasure.LEADERSHIP_HUMAN, None),
+    )
+
+    lines = describe_random_encounter(result, state, "Arthur", random.Random(2))
+
+    assert lines[0].startswith("during Arthur's travels") and lines[0].endswith("Sword Excalibur.")
+    assert "Giant" in lines[1]

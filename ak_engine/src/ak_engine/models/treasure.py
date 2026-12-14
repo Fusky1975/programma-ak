@@ -725,7 +725,7 @@ TREASURE_NAME: dict[Treasure, str] = _CuratedNameTable({
     Treasure.WEAPON_3: "Flaming Scimitar",
     Treasure.WEAPON_4: "Psychic Flail",
     Treasure.WEAPON_5: "Invisible Sword",
-    Treasure.LEADERSHIP_HUMAN: "Excalibur",
+    Treasure.LEADERSHIP_HUMAN: "Sword Excalibur",
     Treasure.LEADERSHIP_ELVEN: "Bow of the Elven Kings",
     Treasure.LEADERSHIP_DWARVEN: "Axe of the Dwarven Lords",
     Treasure.LEADERSHIP_ORCISH: "Scimitar of Orc Mastery",

@@ -6432,3 +6432,18 @@ def test_execute_challenge_a_give_after_an_opening_talk_is_handed_over_and_nothi
 
     assert result.accepted is True and result.combat_occurred is False and result.talked is True
     assert state.items[item.item_id].owner_leader_id == 2
+
+
+def test_a_challenge_fight_records_the_weapon_each_side_held():
+    import random as _random
+    from ak_engine.models.game_state import GameState
+    from ak_engine.models.treasure import Treasure
+    from ak_engine.turn.challenge_execution import resolve_challenge_combat
+    from ak_engine.turn.encounter import Combatant
+
+    outcome = resolve_challenge_combat(
+        [], None, Combatant(name="a", hit_points=1, equipped_weapon=Treasure.WEAPON_5),
+        None, Combatant(name="b", hit_points=1), GameState(), _random.Random(0),
+    )
+
+    assert outcome.wielded_weapons == (Treasure.WEAPON_5, None)

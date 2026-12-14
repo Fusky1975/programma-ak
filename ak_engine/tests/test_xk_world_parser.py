@@ -1428,9 +1428,10 @@ def test_unique_artifact_treasure_names_mostly_match_treasure_name_table():
     assert names_by_type[Treasure.WAND_FLOOD] == TREASURE_NAME[Treasure.WAND_FLOOD] == "Feathers of Rain-Dancing"
     assert names_by_type[Treasure.BOOK_PSYCHIC] == TREASURE_NAME[Treasure.BOOK_PSYCHIC] == "Codex of Mental Prowess"
 
-    assert TREASURE_NAME[Treasure.LEADERSHIP_HUMAN] == "Excalibur"
-    assert names_by_type[Treasure.LEADERSHIP_HUMAN] == "Sword Excalibur"
-    assert names_by_type[Treasure.LEADERSHIP_HUMAN] != TREASURE_NAME[Treasure.LEADERSHIP_HUMAN]
+    # 2026-12-14: the real reports all say "Sword Excalibur" (only its description text starts "Excalibur has ..."), so
+    # the table now carries it too.
+    assert TREASURE_NAME[Treasure.LEADERSHIP_HUMAN] == "Sword Excalibur"
+    assert names_by_type[Treasure.LEADERSHIP_HUMAN] == TREASURE_NAME[Treasure.LEADERSHIP_HUMAN]
 
 
 def test_treasure_name_is_not_truncated_at_the_king_title_tables_own_fifteen_chars():

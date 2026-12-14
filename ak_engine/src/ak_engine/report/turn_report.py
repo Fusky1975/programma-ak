@@ -1477,6 +1477,7 @@ from ak_engine.parser.gw_world import DiplomaticRelation
 from ak_engine.turn.movement import Direction, MapBounds, hex_distance_wrapped, neighbor_in_direction_wrapped
 from ak_engine.worldgen.place_map import DEFAULT_WIDTH
 from ak_engine.turn.discovery_effects import (
+    equipped_combat_weapon,
     effective_skill_level,
     emperor_holds_arcanes_valor_unification,
     kingdom_sees_through_illusory_terrain,
@@ -10108,6 +10109,7 @@ def describe_encounter_combat(
     state: GameState | None = None,
     b_leader_id: int | None = None,
     narrate_loot: bool = True,
+    tell_wielding: bool = True,
 ) -> list[str]:
     """The duel narration of ``_describe_encounter_combat_lines`` with each fighter's own pronoun ("his sword",
     "her aim"): ``b_leader_id`` is the opponent, read from the result when it names one."""
@@ -10121,7 +10123,7 @@ def describe_encounter_combat(
     with combat_pronouns(table):
         return _describe_encounter_combat_lines(
             result, a_leader_id=a_leader_id, a_name=a_name, b_name=b_name, rng=rng, is_sea=is_sea, state=state,
-            narrate_loot=narrate_loot,
+            narrate_loot=narrate_loot, tell_wielding=tell_wielding,
         )
 
 
@@ -10135,6 +10137,7 @@ def _describe_encounter_combat_lines(
     is_sea: bool = False,
     state: GameState | None = None,
     narrate_loot: bool = True,
+    tell_wielding: bool = True,
 ) -> list[str]:
     """Phase 417: the personal-combat narration Challenge's and Pursue's
     own armyless-duel case have had zero narration for since either was
@@ -10219,6 +10222,11 @@ def _describe_encounter_combat_lines(
         return []
 
     lines: list[str] = []
+    if tell_wielding:
+        # _LWield: each hero takes up his weapon as the fight begins.
+        for fighter, weapon in zip((a_name, b_name), getattr(result, "wielded_weapons", (None, None))):
+            if weapon is not None:
+                lines.append(render_weapon_wielded(fighter, weapon, rng))
     steal_line = describe_steal(result, thief_name=a_name, victim_name=b_name, rng=rng, state=state)
     if steal_line is not None:
         lines.append(steal_line)
@@ -10536,6 +10544,12 @@ def describe_random_encounter(
     intro = render_random_encounter_intro(character_name, rng, is_sea=is_sea)
 
     lines: list[str] = []
+    # _LWield sits between the "During my travels, " prefix and the meeting itself (real report: "During my travels, I
+    # wielded my Sword Excalibur.  I was stopped by a local patrol.").
+    wielded = result.wielded_weapons[0]
+    if wielded is not None:
+        lines.append(intro + render_weapon_wielded(character_name, wielded, rng))
+        intro = ""
     if result.is_patrol:
         king_name = _random_encounter_king_name(state, result.coord)
         lines.append(intro + render_patrol_encounter(character_name, king_name, rng))
@@ -13016,8 +13030,21 @@ def _battle_duel_sentences(
 
     if battle_report.duel_bluff == "succeeded":
         return []  # BLUFF.X tells the challenge and the excuse in one go
-    lines = [render_duel_challenge(challenger_name, responder_name, rng)]
     combat = battle_report.duel_combat
+    # _LWield comes before the challenge ("Giovanna wielded her Sword Excalibur.  Teleko strode forward and challenged
+    # Giovanna to honorable combat."): what each Supreme Commander held when the fight began, or -- when it never
+    # came to a fight -- what he holds now.
+    weapons = (
+        combat.wielded_weapons
+        if combat is not None
+        else (equipped_combat_weapon(state, attacker_id), equipped_combat_weapon(state, defender_id))
+    )
+    lines = [
+        render_weapon_wielded(fighter, weapon, rng)
+        for fighter, weapon in zip((attacker_name, defender_name), weapons)
+        if weapon is not None
+    ]
+    lines.append(render_duel_challenge(challenger_name, responder_name, rng))
     if combat is None:
         if battle_report.duel_loser_fled and battle_report.duel_bluff is None:
             lines.append(render_duel_refused(responder_name, rng))
@@ -13051,7 +13078,7 @@ def _battle_duel_sentences(
             state=state, b_leader_id=defender_id,
             # A duel before a battle ends with the death and the demoralized men: the real reports never have the
             # winner search the dead general's treasure as if he were a guardian in a Special Place.
-            narrate_loot=False,
+            narrate_loot=False, tell_wielding=False,
         )
     )
     # What the fight taught the reader's own fighter(s) is private to his Kingdom (``S_Priv``).

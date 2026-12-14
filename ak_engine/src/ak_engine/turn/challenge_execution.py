@@ -2189,6 +2189,7 @@ class ChallengeCombatOutcome:
     # Where the range changed / a shot was refused, with how many casts, shots, swings and channels came before (the report
     # tells them in order): ``(kind, side, range, casts, shots, swings, channels)``.
     round_markers: tuple[tuple, ...] = ()
+    wielded_weapons: tuple[Treasure | None, Treasure | None] = (None, None)  # (a, b): what each side held when the fight began (_LWield)
 
 
 def award_combat_cast_experience(
@@ -2729,6 +2730,7 @@ def resolve_challenge_combat(
             cast_successes=tuple(cast_successes),
             cast_events=tuple(cast_events),
             round_markers=tuple(round_markers),
+            wielded_weapons=(caster.equipped_weapon, target.equipped_weapon),
         )
 
     def _round_outcome(round_result: str | None) -> ChallengeCombatOutcome:
@@ -3507,6 +3509,7 @@ class ChallengeExecutionResult:
     # Where the range changed / a shot was refused, with how many casts, shots, swings and channels came before (the report
     # tells them in order): ``(kind, side, range, casts, shots, swings, channels)``.
     round_markers: tuple[tuple, ...] = ()
+    wielded_weapons: tuple[Treasure | None, Treasure | None] = (None, None)  # (a, b): what each side held when the fight began (_LWield)
     # 2026-11-21: every Hand of Death channel this encounter ran, one
     # ``(caster_name, target_name, squeeze_hits, interrupt_damage, ending)``
     # entry each; ``ending`` is "won" / "interrupted" / "caster_killed" /
@@ -3960,6 +3963,7 @@ def _execute_challenge(
             fizzled_spells=combat_result.fizzled_spells,
             cast_events=combat_result.cast_events,
             round_markers=combat_result.round_markers,
+            wielded_weapons=combat_result.wielded_weapons,
             hand_of_death_channels=combat_result.hand_of_death_channels,
             used_spy_assassinate=used_spy_assassinate,
         )
@@ -3976,6 +3980,7 @@ def _execute_challenge(
             fizzled_spells=combat_result.fizzled_spells,
             cast_events=combat_result.cast_events,
             round_markers=combat_result.round_markers,
+            wielded_weapons=combat_result.wielded_weapons,
             hand_of_death_channels=combat_result.hand_of_death_channels,
             used_spy_assassinate=used_spy_assassinate,
         )
@@ -4014,6 +4019,7 @@ def _execute_challenge(
         fizzled_spells=combat_result.fizzled_spells,
             cast_events=combat_result.cast_events,
             round_markers=combat_result.round_markers,
+            wielded_weapons=combat_result.wielded_weapons,
         hand_of_death_channels=combat_result.hand_of_death_channels,
         used_spy_assassinate=used_spy_assassinate,
     )
