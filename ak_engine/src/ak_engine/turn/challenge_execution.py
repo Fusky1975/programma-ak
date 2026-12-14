@@ -290,6 +290,7 @@ from dataclasses import dataclass, field, replace
 from ak_engine.models.advanced_ability import AdvancedAbility
 from ak_engine.models.alignment import ALIGNMENT_BY_ORDINAL, ALIGNMENT_ORDINAL, Alignment
 from ak_engine.models.discovery import Discovery
+from ak_engine.models.treasure import Treasure
 from ak_engine.models.enums import Ability, Maneuver, Spell
 from ak_engine.models.game_state import GameState, LeaderState
 from ak_engine.models.monster import (
@@ -1566,6 +1567,10 @@ def _resolve_personal_combat_cast_inner(
         return None
 
     if spell is Spell.INVISIBILITY:
+        if caster.is_invisible:
+            # Already invisible (the Invisible Sword, or an earlier Invisibility cast): no second halving of the hit chance.
+            COMBAT_CAST_DETAIL.set("sword_invisible" if caster.equipped_weapon is Treasure.WEAPON_5 else "already_invisible")
+            return None
         # Phase 496: AdvancedAbility.WITCHSIGHT_TALENT -- "whenever an
         # opponent turns Invisible in combat, the Necromancer can still
         # see his opponent and is unaffected by the spell." The

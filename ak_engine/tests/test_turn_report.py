@@ -9445,6 +9445,7 @@ def test_describe_search_guardian_riddle_appends_the_riddle_line():
     rng = ScriptedRandom([0.1] * 60, choice_indices=[0] * 60)
 
     lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
+    lines = _without_the_encounter_line(lines)
 
     assert lines[0] == "Aldric approached the Ancient Ruins, intending to root out its mysteries."
     assert lines[1].startswith("Aldric ") and "hailed the Sphinx with" in lines[1]
@@ -9464,6 +9465,7 @@ def test_describe_search_non_riddle_quest_reply_appends_no_extra_line():
     rng = ScriptedRandom([0.1] * 10, choice_indices=[0])
 
     lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
+    lines = _without_the_encounter_line(lines)
 
     assert lines == ["Aldric approached the Ancient Ruins, intending to root out its mysteries."]
 
@@ -9482,6 +9484,7 @@ def test_describe_search_sensed_fulfill_honor_true_appends_the_honor_line():
     rng = ScriptedRandom([0.1] * 10, choice_indices=[0])
 
     lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
+    lines = _without_the_encounter_line(lines)
 
     assert lines == [
         "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
@@ -9500,6 +9503,7 @@ def test_describe_search_sensed_fulfill_honor_false_appends_the_break_line():
     rng = ScriptedRandom([0.1] * 10, choice_indices=[0])
 
     lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
+    lines = _without_the_encounter_line(lines)
 
     assert lines == [
         "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
@@ -9518,6 +9522,7 @@ def test_describe_search_no_sensed_fulfill_honor_appends_no_extra_line():
     rng = ScriptedRandom([0.1] * 10, choice_indices=[0])
 
     lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
+    lines = _without_the_encounter_line(lines)
 
     assert lines == ["Aldric approached the Ancient Ruins, intending to root out its mysteries."]
 
@@ -9531,6 +9536,7 @@ def test_describe_search_talk_language_failure_appends_the_language_failure_line
     rng = ScriptedRandom([0.1] * 20, choice_indices=[0] * 20)
 
     lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
+    lines = _without_the_encounter_line(lines)
 
     assert lines == [
         "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
@@ -9547,6 +9553,7 @@ def test_describe_search_talk_ignored_appends_the_ignored_line():
     rng = ScriptedRandom([0.1] * 20, choice_indices=[0] * 20)
 
     lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
+    lines = _without_the_encounter_line(lines)
 
     assert lines == [
         "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
@@ -9568,6 +9575,7 @@ def test_describe_search_talk_language_failure_takes_precedence_over_ignored():
     rng = ScriptedRandom([0.1] * 20, choice_indices=[0] * 20)
 
     lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
+    lines = _without_the_encounter_line(lines)
 
     assert lines == [
         "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
@@ -9586,6 +9594,7 @@ def test_describe_search_guardian_quest_location_appends_the_quest_line():
     rng = ScriptedRandom([0.1] * 60, choice_indices=[0] * 60)
 
     lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
+    lines = _without_the_encounter_line(lines)
 
     assert lines[0] == "Aldric approached the Ancient Ruins, intending to root out its mysteries."
     assert "hailed the Sphinx with" in lines[1]
@@ -9606,6 +9615,7 @@ def test_describe_search_non_visit_quest_reply_appends_no_extra_line():
     rng = ScriptedRandom([0.1] * 10, choice_indices=[0])
 
     lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
+    lines = _without_the_encounter_line(lines)
 
     assert lines == ["Aldric approached the Ancient Ruins, intending to root out its mysteries."]
 
@@ -9671,6 +9681,7 @@ def test_describe_search_renders_a_fizzled_monster_cast_using_the_guardians_own_
     rng = ScriptedRandom([0.1] * 10, choice_indices=[0, 0])
 
     lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
+    lines = _without_the_encounter_line(lines)
 
     assert lines == [
         "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
@@ -9756,6 +9767,7 @@ def test_describe_search_renders_fulfill_pacification_line():
     rng = ScriptedRandom([0.1] * 10, choice_indices=[0])
 
     lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
+    lines = _without_the_encounter_line(lines)
 
     assert lines == [
         "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
@@ -9771,6 +9783,7 @@ def test_describe_search_renders_intimidation_line():
     rng = ScriptedRandom([0.1] * 10, choice_indices=[0, 0, 0])
 
     lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
+    lines = _without_the_encounter_line(lines)
 
     assert lines == [
         "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
@@ -9788,6 +9801,7 @@ def test_describe_search_renders_undeterred_line():
     rng = ScriptedRandom([0.1] * 10, choice_indices=[0, 0, 0])
 
     lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
+    lines = _without_the_encounter_line(lines)
 
     assert lines == [
         "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
@@ -10812,6 +10826,7 @@ def test_describe_search_monster_breath_weapon_hit_uses_flavored_renderer():
     rng = ScriptedRandom([0.1] * 10, choice_indices=[0])
 
     lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
+    lines = _without_the_encounter_line(lines)
 
     assert lines == [
         "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
@@ -10830,6 +10845,7 @@ def test_describe_search_monster_breath_weapon_miss_uses_flavored_renderer():
     rng = ScriptedRandom([0.1] * 10, choice_indices=[0])
 
     lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
+    lines = _without_the_encounter_line(lines)
 
     assert lines == [
         "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
@@ -10848,6 +10864,7 @@ def test_describe_search_giant_boulder_throw_hit_uses_flavored_renderer():
     rng = ScriptedRandom([0.1] * 10, choice_indices=[0])
 
     lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
+    lines = _without_the_encounter_line(lines)
 
     assert lines == [
         "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
@@ -10866,6 +10883,7 @@ def test_describe_search_basilisk_petrifying_gaze_miss_uses_flavored_renderer():
     rng = ScriptedRandom([0.1] * 10, choice_indices=[0])
 
     lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
+    lines = _without_the_encounter_line(lines)
 
     assert lines == [
         "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
@@ -10887,6 +10905,7 @@ def test_describe_search_leader_shot_always_uses_the_generic_renderer_even_vs_a_
     rng = ScriptedRandom([0.1] * 40, choice_indices=[0, 0, 0])
 
     lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
+    lines = _without_the_encounter_line(lines)
 
     assert len(lines) == 2
     assert "breathes" not in lines[1]
@@ -10907,6 +10926,7 @@ def test_describe_search_titan_has_no_flavor_mapping_falls_back_to_generic():
     rng = ScriptedRandom([0.1] * 40, choice_indices=[0, 0, 0])
 
     lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
+    lines = _without_the_encounter_line(lines)
 
     assert len(lines) == 2
     assert "hurls a huge boulder" not in lines[1]
@@ -10926,6 +10946,7 @@ def test_describe_search_shot_narration_appears_before_the_mortal_wound_line():
     rng = ScriptedRandom([0.1] * 10, choice_indices=[0, 0, 0])
 
     lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
+    lines = _without_the_encounter_line(lines)
 
     assert lines == [
         "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
@@ -21853,6 +21874,11 @@ def test_characters_puts_a_short_first_item_description_on_the_same_line_and_a_w
     assert lines[index + 3].startswith("/") and lines[index + 3].endswith("+1 Spy")
 
 
+def _without_the_encounter_line(lines: list[str]) -> list[str]:
+    """Search narrations open with ENCO.X's "X encountered the Y." (real reports); the tests below are about what follows."""
+    return [line for line in lines if " encountered the " not in line]
+
+
 # -- Properties of an item acquired outside a hoard (SAY.PAS Desc_Treas) ------
 
 
@@ -21890,3 +21916,48 @@ def test_characters_describes_the_items_of_the_valhalla_visitor_and_of_turn_zero
 
     turn_zero_lines = describe_characters_report(state, 1, pascal_layout=True, turn_zero=True)
     assert len([line for line in turn_zero_lines if "examined the" in line]) == 2
+
+
+# -- Invisible Sword / _LWield ---------------------------------------------------------------------------------------
+
+
+def test_a_search_tells_the_weapon_drawn_and_the_meeting_before_the_fight():
+    # Real reports: "... entered the Catacombs.  I drew out my Holy Sword.  I encountered the Troll."
+    result = SearchExecutionResult(
+        accepted=True, guardian_monster=Monster.TROLL, combat_resolved=True, winner="leader", wielded_weapon=Treasure.WEAPON_1
+    )
+
+    lines = describe_search(result, character_name="Aldric", feature_name="Crypt", rng=random.Random(1))
+
+    assert lines[1] in ("Aldric wielded Aldric's Holy Sword.", "Aldric drew out Aldric's Holy Sword.")
+    assert lines[2] == "Aldric encountered the Troll."
+
+
+def test_the_invisible_sword_also_makes_its_wielder_vanish():
+    result = SearchExecutionResult(
+        accepted=True, guardian_monster=Monster.TROLL, combat_resolved=True, winner="leader", wielded_weapon=Treasure.WEAPON_5
+    )
+
+    lines = describe_search(result, character_name="Aldric", feature_name="Crypt", rng=random.Random(1))
+
+    assert lines[1].endswith("Invisible Sword.  Aldric faded from sight.")
+
+
+def test_an_unarmed_search_still_tells_the_meeting_but_no_weapon():
+    result = SearchExecutionResult(accepted=True, guardian_monster=Monster.TROLL, combat_resolved=True, winner="leader")
+
+    lines = describe_search(result, character_name="Aldric", feature_name="Crypt", rng=random.Random(1))
+
+    assert lines[1] == "Aldric encountered the Troll."
+    assert not any("wielded" in line or "drew out" in line for line in lines)
+
+
+def test_invisibility_cast_while_already_invisible_says_so():
+    from ak_engine.report.turn_report import render_combat_spell_cast
+
+    assert render_combat_spell_cast(
+        "Aldric", "the Troll", Spell.INVISIBILITY, 0, random.Random(1), detail="sword_invisible"
+    ).endswith(", but the spell had no effect, for the Invisible Sword already kept Aldric invisible.")
+    assert render_combat_spell_cast(
+        "Aldric", "the Troll", Spell.INVISIBILITY, 0, random.Random(1), detail="already_invisible"
+    ).endswith(", but the spell had no effect, for Aldric was already invisible.")

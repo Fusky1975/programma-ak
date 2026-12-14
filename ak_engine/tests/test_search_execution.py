@@ -9104,3 +9104,43 @@ def test_execute_search_a_character_who_is_not_berserk_runs_by_the_characters_ru
     assert seen[Temper.CAUTIOUS] == (True, False)
     assert seen[Temper.BRAVE] == (True, False)
     assert seen[Temper.BERSERK] == (False, False)
+
+
+# -- Invisible Sword (WEAPON_5): invisible from the first round, wielded at the start of the encounter -------------
+
+
+def _invisible_sword_search(request: SearchRequest, *, with_sword: bool = True):
+    state = _state_with_leader()
+    state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
+    if with_sword:
+        state.add_item(Treasure.WEAPON_5, owner_leader_id=LEADER_ID)
+    with patch("ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=()), patch(
+        "ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True
+    ):
+        return execute_search(state, LEADER_ID, request, random.Random(0))
+
+
+def test_the_search_result_records_the_weapon_wielded_when_the_encounter_began():
+    request = SearchRequest(feature_id=1, unconfirmed_extra0=0, tactics=[SearchTactic(maneuver=Maneuver.MELEE)])
+
+    assert _invisible_sword_search(request).wielded_weapon is Treasure.WEAPON_5
+    assert _invisible_sword_search(request, with_sword=False).wielded_weapon is None
+
+
+def test_casting_invisibility_with_the_invisible_sword_does_not_stack_and_says_why():
+    request = _cast_request(1, Spell.INVISIBILITY, Maneuver.MELEE)
+
+    result = _invisible_sword_search(request)
+
+    events = [event for event in result.cast_events if event.spell is Spell.INVISIBILITY]
+    assert events and all(event.detail == "sword_invisible" for event in events)
+
+
+def test_casting_invisibility_without_the_sword_still_works_the_first_time():
+    request = _cast_request(1, Spell.INVISIBILITY, Maneuver.MELEE)
+
+    result = _invisible_sword_search(request, with_sword=False)
+
+    events = [event for event in result.cast_events if event.spell is Spell.INVISIBILITY]
+    assert events and all(event.detail == "" for event in events)
+

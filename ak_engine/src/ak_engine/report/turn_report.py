@@ -7150,6 +7150,10 @@ def render_combat_spell_cast(
     if detail == "nullified":
         # AK.OVR 0x8F86/0x90BB/0x9248, _LM2Diss: a summons cast against one already fighting dissolves both.
         return opening + _SUMMONS_DISSIPATED
+    if spell is Spell.INVISIBILITY and detail == "sword_invisible":
+        return opening + f", but the spell had no effect, for the Invisible Sword already kept {caster_name} invisible."
+    if spell is Spell.INVISIBILITY and detail == "already_invisible":
+        return opening + f", but the spell had no effect, for {caster_name} was already invisible."
     secret = _secret_combat_spell_outcome(spell, caster_name, target_name, outcome, healed, detail)
     if secret is not None:
         return opening + secret
@@ -15259,6 +15263,21 @@ _FSEARCH_TEMPLATES: list[str] = [
 ]
 
 
+# HostAK/TP/SAY.PAS `_LWield: Say('< wielded/Rdrew_out > \\.',S_PCom)` -- the character takes up the weapon he fights with
+# when an encounter begins ("I drew out my Holy Sword.  I encountered the Troll.", the real reports).
+_WIELD_TEMPLATE = "< wielded/Rdrew_out > ^L\\."
+
+
+def render_weapon_wielded(character_name: str, weapon: Treasure, rng: random.Random) -> str:
+    """``_LWield``: "Giovanna drew out her Sword Excalibur."  The Invisible Sword adds the effect it has from that moment
+    (project-original line, asked for by the user 2026-12-14): its wielder is invisible as if the spell had been cast."""
+
+    text = render(_WIELD_TEMPLATE, {"<": character_name, ">": _own(character_name)}, rng=rng, lists={"\\": [TREASURE_NAME[weapon]]})
+    if weapon is Treasure.WEAPON_5:
+        text += f"  {character_name} faded from sight."
+    return text
+
+
 def render_search_attempt(character_name: str, feature_name: str, rng: random.Random, *, is_sea: bool = False) -> str:
     """Renders FSEARCH.X's sentence for the Search-attempt opening moment
     (``SAY.PAS`` ``_LSearch: FD('fsearch',S_Adv,10)``). ``feature_name``
@@ -15770,6 +15789,19 @@ def _describe_search_lines(
     else:
         opening = render_search_attempt(character_name, feature_name, rng, is_sea=is_sea)
     lines = [opening]
+    if not result.scouted_dead_guardian_feature and result.guardian_monster is not None:
+        # After the opening the real reports say what the hero drew ("I drew out my Holy Sword.") and that he met the
+        # guardian (ENCO.X, "I encountered the Troll.").
+        if result.wielded_weapon is not None:
+            lines.append(render_weapon_wielded(character_name, result.wielded_weapon, rng))
+        # ENCO.X has a single, fixed sentence: no variant is drawn for it.
+        lines.append(
+            render(
+                _ENCO_TEMPLATES[0],
+                {"<": character_name, "[": f"the {MONSTER_NAMES.get(result.guardian_monster, 'guardian')}"},
+                rng=rng,
+            )
+        )
     if result.quest_fulfilled is not None:
         lines.extend(
             render_guardian_quest_fulfilled(
