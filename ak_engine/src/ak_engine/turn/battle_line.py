@@ -99,6 +99,8 @@ class BattleUnit:
     # The quality the unit actually fought as when led with a Druidic
     # shortfall (all modifiers applied); None when there was no shortfall.
     druid_fought_as: Quality | None = None
+    # The same, had the random fanaticism roll not counted (it is void outside the front line).
+    druid_fought_as_unfanatic: Quality | None = None
     # The size of that shortfall (rulebook [4.32] Druid Table level minus the commander's Druidic skill), the race
     # the army belongs to and the leader who commanded it -- what NODRU.X's report sentence ("The Elves commanded by X
     # were not impressed by his lack of leadership ability") is written from: the variant is the shortfall itself.
@@ -189,6 +191,11 @@ class BattleUnit:
     # the front-line unit an alignment King's title made fanatic ("who were blessed by a band of priests sent by the
     # League of Pagan Clerics"). Report-only: the strength already carries both bonuses.
     fanatic_alignment: Alignment | None = None
+    # Strength that only the random fanaticism roll added (0 when not fanatical); the initial line-up sorts without it.
+    fanatic_strength_bonus: float = 0.0
+    # The unit fights as fanatical (alignment roll, title-race roll or an always-fanatical Skeletal army). Two
+    # fanaticisms never add up, so the Duellist / alignment-King "one front-line unit becomes fanatic" grants skip it.
+    is_fanatical: bool = False
     alignment_king_selected: bool = False
     # Report-only: the unit fought in a desert with no Camel Corps and no water-finder ("suffered from thirst"), and its
     # commander had cast Phantasmal Armies ("Magical phantasmal armies fought with his soldiers").

@@ -635,6 +635,10 @@ class MoveExecutionResult:
     # separate "stuck" mechanic, it falls out of reapplying this same
     # rule phase after phase.
     blocked_by_neutral_relations: bool = False
+    # [3.1] "Quando un personaggio muove in una provincia per la prima volta, tutte le province adiacenti ancora
+    # inesplorate vengono descritte in termini generali (terreno, razza e governante)": the neighbors this entry
+    # revealed to the mover's Kingdom -- the report describes each one (BINOCPR.X + _PFiteAs).
+    revealed_provinces: tuple[HexCoord, ...] = ()
     # Phase 410 -- True for *either* a battle-won conquest
     # (``battle_report.conquered``, mirrored here for a single flag
     # callers can check regardless of path) or a real, uncontested one
@@ -915,7 +919,9 @@ def record_kingdom_exploration(
     return KingdomExplorationResult(result.new_percent, discovered)
 
 
-def reveal_adjacent_provinces(state: GameState, province: ProvinceState, kingdom_id: int, bounds: MapBounds) -> None:
+def reveal_adjacent_provinces(
+    state: GameState, province: ProvinceState, kingdom_id: int, bounds: MapBounds
+) -> list[HexCoord]:
     """"Known provinces" (Phase 623, `models/game_state.py`'s own
     module docstring addendum): entering `province` also reveals each
     of its own real neighbors to `kingdom_id` at the flat `KNOWN_
@@ -928,13 +934,16 @@ def reveal_adjacent_provinces(state: GameState, province: ProvinceState, kingdom
     entry -- see this module's own Phase 623 addendum in each caller.
     """
 
+    revealed: list[HexCoord] = []
     for neighbor in neighbors(province.coord, bounds):
         neighbor_province = state.provinces.get(neighbor)
         if neighbor_province is not None and not neighbor_province.known_to_kingdom(kingdom_id):
             neighbor_province.explored_percent_by_kingdom[kingdom_id] = KNOWN_PROVINCE_MIN_PERCENT
+            revealed.append(neighbor)
             kingdom = state.kingdoms.get(kingdom_id)
             if kingdom is not None:
                 record_newly_known_column(kingdom, neighbor.x, state.board_width)
+    return revealed  # the ones the report describes ("[3.1] ... vengono descritte in termini generali")
 
 
 def reveal_east_west_seam_neighbors(state: GameState) -> None:
@@ -2223,7 +2232,7 @@ def execute_move(
         has_find_mines=has_find_mines,
         leader_id=leader_id,
     )
-    reveal_adjacent_provinces(state, target_province, kingdom_id, bounds)
+    revealed_neighbors = reveal_adjacent_provinces(state, target_province, kingdom_id, bounds)
 
     # Phase 541 -- Map of the Marauders "+1 hex to sea vision during
     # movement" (AKGEN_reverse_engineering_report (4).md SS11), a
@@ -2496,6 +2505,7 @@ def execute_move(
         conquering_kingdom_id=kingdom_id if conquered else None,
         wind_walking=wind_walking,
         discovered_features=entry_exploration.discovered_features,
+        revealed_provinces=tuple(revealed_neighbors),
         kingdom_explored_percent=entry_exploration.new_percent,
         boarded_army_ids=boarded_army_ids,
         followed_mercenary_army_ids=followed_mercenary_army_ids,

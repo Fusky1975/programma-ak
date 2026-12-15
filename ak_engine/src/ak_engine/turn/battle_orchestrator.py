@@ -997,32 +997,43 @@ def _build_battle_units(
                 commanding_leader is not None
                 and AdvancedAbility.DRUIDIC_HORSE_CONTROL in commanding_leader.advanced_abilities
             )
-        strength = compute_effective_strength(
-            army.army_type,
-            army_race,
-            battle_quality,
-            terrain,
-            is_defender=is_defender,
-            is_home_province=is_home,
-            is_fanatical=is_fanatical,
-            desert_without_camels=desert_without_camels,
-            druidic_shortfall=druidic_shortfall,
-            race_item_bonus=race_item_bonus,
-            base_strength_override=override,
-            combat_ability_level=combat_ability_level,
-            combat_ability_mastery_bonus=combat_ability_mastery_bonus,
-            phantasmal_armies_level=phantasmal_armies_level,
-            phantasmal_armies_bonus_per_level=phantasmal_armies_bonus_per_level,
-            own_explored_percent=own_explored_percent,
-            illusory_fog_affected=illusory_fog_affected,
-            is_island=is_island,
-            illusory_terrain=effective_illusory_terrain,
-            illusory_terrain_enhanced=illusory_terrain_enhanced,
-            adapt_tactics_to_terrain=adapt_tactics_to_terrain,
-        )
+        def _strength_as(fanatical: bool) -> float:
+            return compute_effective_strength(
+                army.army_type,
+                army_race,
+                battle_quality,
+                terrain,
+                is_defender=is_defender,
+                is_home_province=is_home,
+                is_fanatical=fanatical,
+                desert_without_camels=desert_without_camels,
+                druidic_shortfall=druidic_shortfall,
+                race_item_bonus=race_item_bonus,
+                base_strength_override=override,
+                combat_ability_level=combat_ability_level,
+                combat_ability_mastery_bonus=combat_ability_mastery_bonus,
+                phantasmal_armies_level=phantasmal_armies_level,
+                phantasmal_armies_bonus_per_level=phantasmal_armies_bonus_per_level,
+                own_explored_percent=own_explored_percent,
+                illusory_fog_affected=illusory_fog_affected,
+                is_island=is_island,
+                illusory_terrain=effective_illusory_terrain,
+                illusory_terrain_enhanced=illusory_terrain_enhanced,
+                adapt_tactics_to_terrain=adapt_tactics_to_terrain,
+            )
+        strength = _strength_as(is_fanatical)
         # AK.OVR 0x9F19: an Elephants army's strength is compressed by 16 / (2 * roll + 8) in battle.
         compression = elephants_battle_compression(override) if army.army_type is ArmyType.ELEPHANTS else 1.0
         strength *= compression
+        # The fanaticism roll comes AFTER the battle lines are drawn up: the units are first placed by what they are
+        # worth without it (the user's ruling), so a fanatic army isn't pushed to the front *because* it rolled
+        # fanatical. ``fanatic_strength_bonus`` is what only that random roll added (alignment or title race; a
+        # Skeletal army under an Undead king is always fanatical, known up front, so it isn't counted here).
+        fanatic_strength_bonus = (
+            strength - _strength_as(False) * compression
+            if is_fanatical and not skeletal_always_fanatical
+            else 0.0
+        )
         duellist_bonus_if_selected = None
         alignment_king_bonus_if_selected = None
         alignment_king_eligible = alignment_king_office is not None and not (
@@ -1058,18 +1069,21 @@ def _build_battle_units(
             if alignment_king_eligible:
                 alignment_king_bonus_if_selected = bonus
         rear_targeting_blocked = is_overflight_unit(army.army_type) and druidic_shortfall > 0
-        druid_fought_as = (
-            modified_quality(
+        def _druid_fought_as(fanatical: bool) -> Quality | None:
+            if druidic_shortfall <= 0:
+                return None
+            return modified_quality(
                 battle_quality,
                 desert_without_camels=desert_without_camels,
                 is_home_province=is_home,
-                is_fanatical=is_fanatical,
+                is_fanatical=fanatical,
                 druidic_shortfall=druidic_shortfall,
                 race_item_bonus=race_item_bonus,
             )
-            if druidic_shortfall > 0
-            else None
-        )
+
+        druid_fought_as = _druid_fought_as(is_fanatical)
+        # What it would have fought as had the fanaticism roll come to nothing (the roll is void outside the front line).
+        druid_fought_as_unfanatic = _druid_fought_as(False) if fanatic_strength_bonus else druid_fought_as
         units.append(
             BattleUnit(
                 army.army_type,
@@ -1078,6 +1092,7 @@ def _build_battle_units(
                 druidic_rear_targeting_blocked=rear_targeting_blocked,
                 led_by_insufficient_druid=druidic_shortfall > 0,
                 druid_fought_as=druid_fought_as,
+                druid_fought_as_unfanatic=druid_fought_as_unfanatic,
                 druidic_shortfall=druidic_shortfall,
                 army_race=army_race,
                 commander_leader_id=army.commanded_by,
@@ -1088,6 +1103,8 @@ def _build_battle_units(
                 quality=army.quality,
                 is_skeletal=army.is_skeletal,
                 fanatic_alignment=fanatic_alignment,
+                fanatic_strength_bonus=fanatic_strength_bonus,
+                is_fanatical=bool(is_fanatical),
                 desert_thirst=desert_without_camels,
                 elephant_roll=(
                     override if army.army_type is ArmyType.ELEPHANTS
@@ -3810,6 +3827,10 @@ def fight_battle(
         defender_combined_arms=defender_combined_arms,
         rng=rng,
     )
+    # The title-race fanaticism of an army that did not stand in the front line was void: the report must not tell it.
+    for fanatic_list, units in ((attacker_race_fanatic_units, attacker_units), (defender_race_fanatic_units, defender_units)):
+        still_fanatic = {u.source_id for u in units if u.is_fanatical}
+        fanatic_list[:] = [entry for entry in fanatic_list if entry[0] in still_fanatic]
 
     werebeast_bites: list[tuple[int, int]] = []
     _apply_werebeast_bites(battle_result, state, rng, werebeast_bites)

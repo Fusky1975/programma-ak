@@ -160,6 +160,34 @@ class BattleResult:
     defender_outflanked: bool = False
 
 
+def _set_fanaticism_aside(units: list[BattleUnit]) -> None:
+    """The fanaticism roll counts only AFTER the battle lines are drawn up and the tactical switches are made (the
+    user's ruling: best units to the front, then the switches, finally the fanaticism). Until then every unit stands at
+    the strength it has without the random fanaticism bonus (``fanatic_strength_bonus`` keeps what the roll added)."""
+
+    for unit in units:
+        unit.effective_strength -= unit.fanatic_strength_bonus
+
+
+def _apply_fanaticism_in_front_line(columns: list[Column]) -> None:
+    """Only a front-line unit can become fanatic (the user's ruling), judged on the final positions: the front unit of
+    each column gets back the strength its roll added; the units in the second line, the third line or the reserve
+    lose the roll altogether (no longer reported as fanatic). A Skeletal army under an Undead king is always fanatical by
+    rulebook and has no random bonus here, so it keeps its fanaticism wherever it stands."""
+
+    for column in columns:
+        for depth, unit in enumerate(column):
+            if not unit.fanatic_strength_bonus:
+                continue
+            if depth == 0:
+                unit.effective_strength += unit.fanatic_strength_bonus
+            else:
+                unit.fanatic_strength_bonus = 0.0
+                unit.fanatic_alignment = None
+                unit.is_fanatical = False
+                unit.druid_fought_as = unit.druid_fought_as_unfanatic
+
+
 def _apply_duellist_bonus(columns: list[Column], strengths: list[float], rng: random.Random) -> None:
     """Duellist / "Captain of the Musketeers" (Phase 471, AKGEN_reverse_
     engineering_report (2).md SS17.7): "una sua unità casuale della
@@ -192,7 +220,7 @@ def _apply_duellist_bonus(columns: list[Column], strengths: list[float], rng: ra
     """
 
     eligible_indices = [
-        index for index, column in enumerate(columns) if column and column[0].duellist_bonus_if_selected is not None
+        index for index, column in enumerate(columns) if column and column[0].duellist_bonus_if_selected is not None and not column[0].is_fanatical
     ]
     if not eligible_indices:
         return
@@ -217,7 +245,7 @@ def _apply_alignment_king_bonus(columns: list[Column], strengths: list[float], r
     eligible_indices = [
         index
         for index, column in enumerate(columns)
-        if column and column[0].alignment_king_bonus_if_selected is not None
+        if column and column[0].alignment_king_bonus_if_selected is not None and not column[0].is_fanatical
     ]
     if not eligible_indices:
         return
@@ -297,6 +325,8 @@ def resolve_battle(
     if line_length <= 0:
         raise ValueError("cannot resolve a battle when either side has no units")
 
+    _set_fanaticism_aside(attacker_units)
+    _set_fanaticism_aside(defender_units)
     attacker_columns = assign_battle_lines(
         sorted(attacker_units, key=lambda u: u.effective_strength, reverse=True), line_length
     )
@@ -307,6 +337,10 @@ def resolve_battle(
     attacker_switched, defender_switched = apply_tactical_switches(
         attacker_columns, defender_columns, line_length, attacker_tactical_ability, defender_tactical_ability, rng
     )
+
+    # Finally the fanaticism: it only counts for the units that really stand in the front line after the switches.
+    _apply_fanaticism_in_front_line(attacker_columns)
+    _apply_fanaticism_in_front_line(defender_columns)
 
     # Numeric-superiority outflanking (Phase 64, RULES.AK ~line 1362): see
     # this module's own pre-Phase-370 docstring history for the

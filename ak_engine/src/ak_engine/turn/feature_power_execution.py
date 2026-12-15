@@ -564,6 +564,13 @@ class FeaturePowerAttemptResult:
     # TERRAIN`, regardless of whether the cast itself succeeded (same
     # "attempt was made" convention as `cast_spell` above).
     cast_illusory_terrain: Terrain | None = None
+    # 2026-12-15: what the place's own description (FPDESC.X2/SPDESC.X2, "The Pentagram will try to increase your skill
+    # in Element Magic ...") names -- the event's parameters, stamped on every outcome (a refusal too: a Scout whose
+    # single order is not enough to accept the terms is still told what the place does).
+    described_ability: Ability | None = None
+    described_race: Race | None = None
+    described_temper: Temper | None = None
+    described_spell: Spell | None = None
 
 
 _SCOUT_CONSENT_CONDITIONS = (PowerCondition.PAY_UP, PowerCondition.DRAIN_SKILL, PowerCondition.DRAIN_COURAGE)
@@ -697,6 +704,10 @@ def resolve_feature_power_attempt(
         condition_cost=condition_cost,
         condition_satisfied=condition_satisfied,
         required_alignment=event.required_alignment,
+        described_ability=event.ability_parameter,
+        described_race=event.race_parameter,
+        described_temper=event.temper_parameter,
+        described_spell=event.spell_parameter,
     )
 
 

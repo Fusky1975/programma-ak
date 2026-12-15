@@ -1360,6 +1360,7 @@ from ak_engine.models.office import (
     Office,
 )
 from ak_engine.models.power import (
+    CAST_SPELL_FEATURE_DESCRIPTION,
     MCOND_TEMPLATE,
     PCOND_TEMPLATE,
     POWER_CONDITION_REJECTION_INTRO,
@@ -4919,6 +4920,46 @@ def _feature_power_values(
 _PCOND_TERMS_CONDITIONS = (PowerCondition.NEED_KING, PowerCondition.SAME_ALIGN, PowerCondition.G_TURN)
 
 
+# SAY.PAS `Runic_Intro`: every description or message of a Special Place is told as a quotation of the runes that form
+# on it ("Magic runes formed on the Book, saying "The Book gives you the magic power to cast a Part Sea spell. ...
+# (to show that you accept these terms, a character must give two Scout orders when he Searches this feature.)"").
+_RUNES_INTRO_TEMPLATE = 'Magic runes formed on the $\\, saying "'
+
+
+def _feature_power_description_parts(
+    outcome: FeaturePowerAttemptResult, rng: random.Random, *, character_name: str | None = None
+) -> list[str]:
+    """``_EDesc``: what the place does -- FPDESC.X2's sentence for the power, plus SPDESC.X2's for the spell a Cast Spell
+    or Answered Prayer place gives. Empty for a place with no power."""
+
+    description = POWER_DESCRIPTION.get(outcome.power)
+    if description is None or outcome.power is Power.PNONE:
+        return []
+    values = _feature_power_values(outcome, character_name)
+    if outcome.described_ability is not None:
+        values["^"] = ABILITY_NAME[outcome.described_ability]
+    if outcome.described_race is not None:
+        values["$R"] = RACE_NAME[outcome.described_race]
+    if outcome.described_temper is not None:
+        values["$T"] = TEMPER_NAME[outcome.described_temper]
+    spell = outcome.described_spell or outcome.cast_spell
+    if spell is not None:
+        values["~"] = SPELL_NAME[spell]
+    parts = [render(description, values, rng=rng)]
+    if outcome.power in (Power.CAST_SPELL, Power.ANS_PRAYER) and spell is not None:
+        spell_text = CAST_SPELL_FEATURE_DESCRIPTION.get(spell)
+        if spell_text is not None and "Illegal" not in spell_text:
+            parts.append(render(spell_text, values, rng=rng))
+    return parts
+
+
+def render_feature_runes(outcome: FeaturePowerAttemptResult, parts: list[str], rng: random.Random) -> str:
+    """The quotation of the runes: the intro naming the place, the parts, the closing quotation mark."""
+
+    values = _feature_power_values(outcome)
+    return render(_RUNES_INTRO_TEMPLATE, values, rng=rng) + " ".join(part for part in parts if part) + '"'
+
+
 def describe_feature_power_condition_terms(
     outcome: FeaturePowerAttemptResult, rng: random.Random, *, feature_name: str | None = None
 ) -> list[str]:
@@ -4951,8 +4992,13 @@ def describe_feature_power_condition_terms(
         return []
     values = _feature_power_values(outcome, feature_name=feature_name)
     if outcome.reason == "needs two Scout orders to accept these terms":
-        template = PCOND_TEMPLATE[outcome.condition_refused]
-        return [render(template, values, rng=rng)]
+        # One Scout order only describes (the real "mode 2": ``_EIntro``/``_EDesc``/``_ECond``): the runes say what the
+        # place does and then what it costs, in a single quotation (real reports: "The Book gives you the magic power to
+        # cast a Part Sea spell. ... You must pay 2 gold each time the Book is used (... two Scout orders ...)").
+        terms = render(PCOND_TEMPLATE[outcome.condition_refused], values, rng=rng)
+        if outcome.magic_feature is None:
+            return [terms]
+        return [render_feature_runes(outcome, [*_feature_power_description_parts(outcome, rng), terms], rng)]
     if outcome.condition_refused in _PCOND_TERMS_CONDITIONS:
         terms_line = render(PCOND_TEMPLATE[outcome.condition_refused], values, rng=rng)
         rejection_line = render(POWER_CONDITION_REJECTION_MESSAGE[outcome.condition_refused], values, rng=rng)
@@ -9606,6 +9652,91 @@ def _is_multi_attacker_move(result: object) -> bool:
     return type(result).__name__ == "MultiAttackerMoveResult"
 
 
+_BINOCULARS_DIRECTION_NAMES: dict[Direction, str] = {
+    Direction.NE: "northeast", Direction.E: "east", Direction.SE: "southeast",
+    Direction.SW: "southwest", Direction.W: "west", Direction.NW: "northwest",
+}
+_NO_WEALTH_TERRAINS = (Terrain.SEA, Terrain.DESERT)  # (the original also lists Lava and Swamp, terrains this game has none of)
+# SAY.PAS `_PFiteAs`: what the people of the described province do to defend it -- after BINOCPR.X's sentence.
+_PFITEAS_WARRIORS_TEMPLATE = "their $R warriors/Rfighters {traditionally/Rprefer_to }fight/Rarray_themselves as/Rin_the_style_of |."
+_PFITEAS_MUSTER_TEMPLATE = "{if need be, }they can muster/Rcall_on ^A host/Rarmy of | to defend their territory/Rprovince."
+
+
+def _province_wealth_word(province: ProvinceState) -> str:
+    """RUMORS.PAS ``$W``: the word for a province's tax base -- "poor" (0-2) except on Sea/Lava/Swamp/Desert, which say
+    nothing; "prosperous" (3-6) only on those four terrains; "rich" (7-10) everywhere."""
+
+    tax = province.tax if province.tax is not None else 0
+    terrain = province.terrain_for_report()
+    if tax <= 2:
+        return "" if terrain in _NO_WEALTH_TERRAINS else "poor"
+    if tax <= 6:
+        return "prosperous" if terrain in _NO_WEALTH_TERRAINS else ""
+    return "rich"
+
+
+def describe_revealed_neighbors(
+    result: MoveExecutionResult, state: GameState, *, rng: random.Random
+) -> list[str]:
+    """Rulebook [3.1]: "Quando un personaggio muove in una provincia per la prima volta, tutte le province adiacenti
+    ancora inesplorate vengono descritte in termini generali (terreno, razza e governante)." Each neighbor the entry
+    revealed to the mover's Kingdom is told by BINOCPR.X ("Northeast of here is the Stonegard Sea (#1407), a prosperous
+    Sea area ruled by no one, where Mermen dwell.") followed by ``_PFiteAs`` for a province of a real race ("If need be,
+    they can call on an army of Mermen to defend their territory.")."""
+
+    revealed = tuple(getattr(result, "revealed_provinces", ()))
+    origin = getattr(result, "new_location", None)
+    if not revealed or origin is None:
+        return []
+    lines: list[str] = []
+    for direction in (Direction.NE, Direction.E, Direction.SE, Direction.SW, Direction.W, Direction.NW):
+        coord = neighbor_in_direction_wrapped(origin, direction, state.board_width, state.board_height)
+        if coord is None or coord not in revealed:
+            continue
+        province = state.provinces.get(coord)
+        if province is None:
+            continue
+        owner = state.kingdoms.get(province.owner_kingdom_id) if province.owner_kingdom_id is not None else None
+        ruler = _leader_name(state, _king_leader_id(state, owner.kingdom_id)) if owner is not None else None
+        if ruler is None:
+            ruler = _independent_lord_ruler_name(state, coord)
+        is_sea = province.terrain_for_report() is Terrain.SEA
+        race_plural = RACE_PLURAL_NAME[province.race] if province.race is not Race.NO_RACE else "no races"
+        sentence = render_binoculars_preview(
+            _BINOCULARS_DIRECTION_NAMES[direction],
+            _province_wealth_word(province),
+            TERRAIN_NAME[province.terrain_for_report()],
+            _province_label(state, coord),
+            f"(#{real_province_number(coord)})",
+            race_plural,
+            ruler if ruler else "no one",
+            rng,
+            is_sea=is_sea,
+        )
+        sentence = re.sub(r"\.(?=[A-Z])", ".  ", " ".join(sentence.split()))  # BINOCPR.X's ".It is" is two sentences
+        sentence = sentence[:1].upper() + sentence[1:]
+        if province.race is not Race.NO_RACE:
+            sentence += "  " + _neighbor_defence_sentence(province, rng)
+        lines.append(sentence)
+    return lines
+
+
+def _neighbor_defence_sentence(province: ProvinceState, rng: random.Random) -> str:
+    """``_PFiteAs``: a civilized (humanoid) race "fights as" the army types the province recruits; any other race
+    musters an army of its own kind."""
+
+    race = province.race
+    if race in HUMANOID_RACES:
+        type1 = ARMY_TYPE_NAME[province.recruit_type_1] if province.recruit_type_1 is not None else None
+        type2 = ARMY_TYPE_NAME[province.recruit_type_2] if province.recruit_type_2 is not None else None
+        types = " and ".join(t for t in (type1, type2) if t)
+        if types:
+            text = render(_PFITEAS_WARRIORS_TEMPLATE, {"$R": RACE_ADJECTIVE[race], "|": types}, rng=rng)
+            return text[:1].upper() + text[1:]
+    text = render(_PFITEAS_MUSTER_TEMPLATE, {"|": RACE_PLURAL_NAME[race]}, rng=rng)
+    return text[:1].upper() + text[1:]
+
+
 def describe_move_exploration(
     result: MoveExecutionResult, state: GameState, *, character_name: str, rng: random.Random
 ) -> str | None:
@@ -12495,6 +12626,7 @@ def describe_turn_results(
             line = describe_move(entry.result, state, character_name=caster_name, rng=rng)
             if line is not None:
                 lines.append(line)
+                lines.extend(describe_revealed_neighbors(entry.result, state, rng=rng))
                 exploration_line = describe_move_exploration(entry.result, state, character_name=caster_name, rng=rng)
                 if exploration_line is not None:
                     lines.append(exploration_line)
@@ -16252,7 +16384,18 @@ def _describe_search_lines(
             result.feature_power_outcome, rng, state=state, character_name=character_name
         )
         if power_line is not None:
-            lines.append(power_line)
+            outcome = result.feature_power_outcome
+            if outcome.magic_feature is not None and outcome.condition_refused is None and outcome.condition_satisfied is None:
+                # What the place says is told as the runes that formed on it; the first time the Kingdom fully
+                # discovers it, what it does comes first ("The Pool changes your sex ... By the power of the Pool, ...").
+                intro_parts = (
+                    _feature_power_description_parts(outcome, rng, character_name=character_name)
+                    if result.feature_described
+                    else []
+                )
+                lines.append(render_feature_runes(outcome, [*intro_parts, power_line], rng))
+            else:
+                lines.append(power_line)
         # Phase 804: ORAC_POWER's own real "has armies" narration (one
         # `_ArmSay` line per commanded army) -- only ever non-empty when
         # `power_line` above was `None` for a real ORAC_POWER has-armies
@@ -23920,6 +24063,25 @@ def _pascal_armies_lines(lines: list[str]) -> list[str]:
     return out
 
 
+def _ascii_map_lines(lines: list[str]) -> set[str]:
+    """The lines of the ASCII map ("Sire, our royal scribe has drawn up a map..." down to "Key: ..."). A row of the map
+    that happens to have no run of spaces (a row of Desert cells: ". Migfox(65). Calabrimbor(3 ...") looks like running
+    text to ``looks_like_prose()`` and would be reflowed -- two spaces after each "." and a paragraph indent -- which
+    shifted the rows of provinces 1301..1701 in a real report."""
+
+    inside = False
+    found: set[str] = set()
+    for line in lines:
+        if "royal scribe has drawn up a map" in line:
+            inside = True
+            continue
+        if inside and line.startswith("Key:"):
+            inside = False
+        if inside:
+            found.add(line)
+    return found
+
+
 def _polish_state_sections(lines: list[str], units: set[str], possessives: dict[str, str] | None = None) -> list[str]:
     """STATE OF THE NATION onward, as the original lays it out: prose
     introductions flowed, list entries and figures indented two spaces, two
@@ -23930,6 +24092,7 @@ def _polish_state_sections(lines: list[str], units: set[str], possessives: dict[
     out: list[str] = []
     exempt = frozenset(_ARMIES_QUALITY_NOTE) | {line for lines_ in _FIXED_PARAGRAPHS for line in lines_}
     exempt |= {line for line in lines if line.startswith("Items:")}
+    exempt |= _ascii_map_lines(lines)
     for line in flow_prose_in_lines(_apply_fixed_paragraphs(_pascal_office_table(lines)), units=units, exempt=exempt):
         if line.startswith("Gold in treasury:"):
             line = "  " + line.replace("Gold in treasury: ", "Gold in treasury:  ", 1)

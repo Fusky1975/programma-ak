@@ -641,3 +641,82 @@ def test_battle_result_says_which_side_outflanked():
 
     assert roomy.attacker_outflanked is True and roomy.defender_outflanked is False
     assert tight.attacker_outflanked is False  # the line already fills what the terrain allows
+
+
+def test_the_fanaticism_bonus_is_set_aside_until_the_lines_and_switches_are_done():
+    from ak_engine.turn.battle_resolution import _set_fanaticism_aside
+
+    a = BattleUnit(ArmyType.BOWMEN, 6.0)
+    b = BattleUnit(ArmyType.BOWMEN, 7.0, fanatic_strength_bonus=2.0, is_fanatical=True)
+    _set_fanaticism_aside([a, b])
+    assert (a.effective_strength, b.effective_strength) == (6.0, 5.0)
+    assert b.fanatic_strength_bonus == 2.0  # remembered for the final step
+
+
+def test_resolve_battle_hands_the_fanaticism_back_only_to_the_front_line_units():
+    # The fanatic unit is not the best one, so it stands behind the stronger one and its roll is void.
+    strong = BattleUnit(ArmyType.BOWMEN, 8.0)
+    fanatic = BattleUnit(ArmyType.AXEMEN, 8.5, fanatic_strength_bonus=2.0, is_fanatical=True)  # 6.5 without it
+    enemy = [BattleUnit(ArmyType.LEGION, 8.0)]  # one column: the second unit stands behind the first
+    resolve_battle([strong, fanatic], enemy, rng=random.Random(3))
+    assert fanatic.effective_strength == 6.5 and fanatic.is_fanatical is False
+    assert strong.effective_strength == 8.0
+
+
+def test_a_fanatic_unit_in_front_gets_its_bonus_back_after_the_set_aside():
+    from ak_engine.turn.battle_resolution import _apply_fanaticism_in_front_line, _set_fanaticism_aside
+
+    front = BattleUnit(ArmyType.BOWMEN, 9.0, fanatic_strength_bonus=2.0, is_fanatical=True)
+    second = BattleUnit(ArmyType.AXEMEN, 9.0, fanatic_strength_bonus=2.0, is_fanatical=True)
+    reserve = BattleUnit(ArmyType.AXEMEN, 8.0, fanatic_strength_bonus=2.0, is_fanatical=True)
+    _set_fanaticism_aside([front, second, reserve])
+
+    _apply_fanaticism_in_front_line([[front, second, reserve]])
+
+    assert (front.effective_strength, front.is_fanatical) == (9.0, True)
+    assert (second.effective_strength, second.is_fanatical) == (7.0, False)
+    assert (reserve.effective_strength, reserve.is_fanatical) == (6.0, False)
+
+
+def test_a_skeletal_army_always_fanatical_keeps_it_in_the_second_line():
+    from ak_engine.turn.battle_resolution import _apply_fanaticism_in_front_line
+
+    skeletons = BattleUnit(ArmyType.LEGION, 9.0, is_fanatical=True, is_skeletal=True)  # no random bonus to give back
+    _apply_fanaticism_in_front_line([[BattleUnit(ArmyType.BOWMEN, 9.0), skeletons]])
+    assert (skeletons.effective_strength, skeletons.is_fanatical) == (9.0, True)
+
+
+def test_the_kings_title_does_not_add_a_second_fanaticism_to_a_unit_already_fanatic():
+    already = BattleUnit(ArmyType.BOWMEN, 10, alignment_king_bonus_if_selected=4.0, is_fanatical=True)
+    free = BattleUnit(ArmyType.AXEMEN, 10, alignment_king_bonus_if_selected=7.0)
+    columns = [[already], [free]]
+    strengths = [10.0, 10.0]
+
+    _apply_alignment_king_bonus(columns, strengths, ScriptedRandom([], choice_indices=[0]))
+
+    assert strengths == [10.0, 17.0]
+    assert (already.alignment_king_selected, free.alignment_king_selected) == (False, True)
+
+
+def test_the_duellist_does_not_add_a_second_fanaticism_either():
+    columns = [[BattleUnit(ArmyType.BOWMEN, 10, duellist_bonus_if_selected=4.0, is_fanatical=True)]]
+    strengths = [10.0]
+    _apply_duellist_bonus(columns, strengths, ScriptedRandom([]))  # no choice() call: nobody is eligible
+    assert strengths == [10.0]
+
+
+def test_the_druidic_fought_as_follows_the_fanaticism_that_really_counts():
+    from ak_engine.turn.battle_resolution import _apply_fanaticism_in_front_line, _set_fanaticism_aside
+    from ak_engine.turn.combat import Quality
+
+    def druid_unit() -> BattleUnit:
+        return BattleUnit(
+            ArmyType.BOWMEN, 9.0, fanatic_strength_bonus=2.0, is_fanatical=True,
+            druid_fought_as=Quality.AVERAGE, druid_fought_as_unfanatic=Quality.GREEN,
+        )
+
+    front, second = druid_unit(), druid_unit()
+    _set_fanaticism_aside([front, second])
+    _apply_fanaticism_in_front_line([[front, second]])
+    assert front.druid_fought_as is Quality.AVERAGE  # the fanatic front unit fights a rank higher
+    assert second.druid_fought_as is Quality.GREEN  # the void roll no longer lifts the quality it fought as

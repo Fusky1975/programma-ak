@@ -3705,8 +3705,10 @@ def _melee_landed_damage(raw_damage: int, attacker: "Combatant", defender: "Comb
 
     if raw_damage <= 0:
         return 0
+    # 2026-12-15 (user ruling; the real reports never show "0 damage points"): a blow that lands does at least 1 point
+    # of damage, whatever Spiritwrack or the Defender's armor take off it.
     return max(
-        0, raw_damage + attacker.melee_damage_dealt_bonus - attacker.melee_damage_dealt_reduction - defender.damage_reduction
+        1, raw_damage + attacker.melee_damage_dealt_bonus - attacker.melee_damage_dealt_reduction - defender.damage_reduction
     )
 
 
@@ -3720,7 +3722,7 @@ def _fire_arrow_landed_damage(raw_damage: int, attacker: "Combatant", defender: 
 
     if raw_damage <= 0:
         return 0
-    return max(0, raw_damage + attacker.missile_damage_dealt_bonus - defender.damage_reduction)
+    return max(1, raw_damage + attacker.missile_damage_dealt_bonus - defender.damage_reduction)  # a landed shot does 1 at least
 
 
 def apply_temper_melee_setup(a: "Combatant", b: "Combatant", rng: random.Random) -> None:

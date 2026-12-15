@@ -1038,6 +1038,8 @@ class SearchExecutionResult:
     # Search itself yields): the report's ``_LWield`` ("Giovanna drew out her Sword Excalibur.") and, for the Invisible
     # Sword, the invisibility that goes with it from the first round.
     wielded_weapon: Treasure | None = None
+    # This Search was the Kingdom's first full discovery of the Special Place's function: the report tells what it does.
+    feature_described: bool = False
     # Every treasure the Search took from the feature (a magic item or a Hoard of Gold), for the report's "secured the
     # Flaming Scimitar" (real SE3 reports).
     treasures_taken: tuple[Treasure, ...] = ()
@@ -1699,6 +1701,11 @@ def _apply_scout(
         result.magic_feature_discovered = resolve_visible_location(feature.kind, feature.feature_id, feature.coord.x)
         if province is not None:
             credit_terrain_king_title(leader, province.effective_terrain())
+
+    # The first full discovery of a place by this Kingdom is also when the original tells what the place does
+    # (``SAY.PAS`` ``_EIntro``/``_EDesc``/``_ECond``, run when ``fdisc`` goes from 2 to 3): the report shows the
+    # description once, whether the monster was beaten, befriended by Talk or by a Fulfill.
+    result.feature_described = outcome == SCOUT_OUTCOME_FULL and current_level < SCOUT_FULL_DISCOVERY_LEVEL
 
     # Phase 616: a full discovery is real "special function or event"
     # knowledge per the rulebook quote above -- resolve and apply the
@@ -2470,8 +2477,10 @@ def _resolve_search_encounter_body(
         # The monster's own Temper (the disassembled `mtemper`) gives it the Temper Table's melee effects too:
         # Furia/Intimidazione, Slancio, Schivare.
         temper=MONSTER_RUNTIME_PROFILE[feature.guardian_monster].temper,
-        # ...and decides when it runs by itself (monster_wants_to_flee_by_temper()).
-        flees_by_temper=MONSTER_RUNTIME_PROFILE[feature.guardian_monster].temper in MONSTER_TEMPERS_THAT_FLEE_BY_THEMSELVES,
+        # 2026-12-15, user ruling: a guardian in a Special Place (a Search) never runs away -- it fights to the death. A
+        # fleeing guardian left the feature "sacked & looted" with nothing defeated (no Defender points for the hero);
+        # only the wandering monsters of a random encounter may still run by themselves (monster_wants_to_flee_by_temper()).
+        flees_by_temper=False,
         flight_base_chance=monster_flight_base_chance_from(
             stats.speed, AdvancedAbility.MELEE_EVASION in leader.advanced_abilities
         ),

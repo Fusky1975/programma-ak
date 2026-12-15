@@ -10564,10 +10564,11 @@ def test_describe_search_grant_wish_invalid_argument_renders_the_tutorial_then_a
 
     assert lines == [
         "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
-        "The Pool will grant a wish to a character.SA-y an ability number (not the skill name itself), "
+        'Magic runes formed on the Pool, saying "The Pool will grant a wish to a character.SA-y an ability number '
+        "(not the skill name itself), "
         "and your skill shall be raised by one: 0-Tac, 1-Mar, 2-Nav, 3-Arc, 4-Mel, 5-Whi, 6-Nec, 7-Ele, 8-Psy, "
         "9-Ill, 10-Dru, 11-Thi, 12-Exp, 13-Spy, 14-Sage. "
-        "The Pool cannot grant the wish if the character's skill has already reached his aptitude level.",
+        'The Pool cannot grant the wish if the character\'s skill has already reached his aptitude level."',
     ]
 
 
@@ -10608,9 +10609,15 @@ def test_describe_feature_power_condition_terms_renders_pcond_text(condition, co
         condition_refused=condition,
         condition_cost=cost,
         magic_feature=MagicFeature.POOL,
+        described_temper=Temper.BRAVE,
     )
     lines = describe_feature_power_condition_terms(outcome, ScriptedRandom([0.1] * 4))
-    assert lines == [expected]
+    # One Scout order only describes: the runes say what the place does, then what it costs (real reports).
+    assert lines == [
+        'Magic runes formed on the Pool, saying "The Pool changes your temper to Brave, if you are not already Brave. '
+        + expected
+        + '"'
+    ]
 
 
 def test_describe_feature_power_condition_terms_non_matching_reason_returns_nothing():
@@ -10746,13 +10753,14 @@ def test_describe_search_scout_consent_refusal_renders_the_real_pcond_terms():
 
     lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
 
-    # describe_feature_power_attempt() itself renders nothing for this
-    # refusal -- the PCOND terms line is the entire added content.
+    # describe_feature_power_attempt() itself renders nothing for this refusal -- the runes (what the place does, then
+    # PCOND's terms) are the entire added content.
     assert lines == [
         "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
+        'Magic runes formed on the Pool, saying "The Pool changes your sex from male to female (or vice versa.) '
         "2 skill level(s), chosen at random, will be drained from the character if the Pool is "
         "scouted.You MUST have enough skill levels to meet the Pool's demand (to accept these "
-        "terms, a character must give two Scout orders when Searching this feature.",
+        'terms, a character must give two Scout orders when Searching this feature."',
     ]
 
 
@@ -21545,7 +21553,11 @@ def test_a_gate_demon_in_a_search_is_told_cast_then_blows_then_victim_dead_then_
         if "disappeared to whence" in text:
             portal = text.index("a flaming portal appeared")
             demon_blow = text.index(" at the Medusa", portal)
-            dead = text.index("The Medusa dropped to the ground", portal)
+            import re
+
+            death = re.search(r"The Medusa (dropped to the ground|fell|staggered|was )", text[portal:])
+            assert death is not None, text
+            dead = portal + death.start()
             gone = text.index("disappeared to whence")
             assert portal < demon_blow < dead < gone
             return
@@ -22041,3 +22053,66 @@ def test_a_challenge_tells_that_invisibility_failed_because_of_the_invisible_swo
     )
 
     assert any("for the Invisible Sword already kept Aldric invisible." in line for line in lines)
+
+
+# -- [3.1] the neighbors a first entry reveals (BINOCPR.X + _PFiteAs) -----------------------------------------------
+
+
+def test_province_wealth_word_follows_the_original_tax_table():
+    from ak_engine.report.turn_report import _province_wealth_word
+
+    def word(tax, terrain):
+        return _province_wealth_word(ProvinceState(HexCoord(1, 1), terrain, Race.HUMAN, tax=tax))
+
+    assert word(1, Terrain.PLAINS) == "poor" and word(1, Terrain.SEA) == "" and word(1, Terrain.DESERT) == ""
+    assert word(4, Terrain.SEA) == "prosperous" and word(4, Terrain.MTNS) == ""
+    assert word(9, Terrain.PLAINS) == "rich" and word(9, Terrain.SEA) == "rich"
+
+
+def test_a_move_describes_the_neighbors_it_revealed_like_the_original():
+    # Real old report: "Northeast of here is the Stonegard Sea (#1407), a prosperous Sea area ruled by no one, where
+    # Mermen dwell.  If need be, they can call on an army of Mermen to defend their territory."
+    from ak_engine.report.turn_report import describe_revealed_neighbors
+    from ak_engine.turn.move_execution import MoveExecutionResult
+    from ak_engine.turn.movement import Direction, neighbor_in_direction_wrapped
+
+    state = GameState(board_width=18, board_height=9)
+    here = HexCoord(13, 4)
+    state.add_province(ProvinceState(here, Terrain.PLAINS, Race.HUMAN, name="Silvania"))
+    ne = neighbor_in_direction_wrapped(here, Direction.NE, 18, 9)
+    east = neighbor_in_direction_wrapped(here, Direction.E, 18, 9)
+    state.add_province(ProvinceState(ne, Terrain.SEA, Race.MERMISH, name="Stonegard Sea", tax=4))
+    state.add_province(ProvinceState(east, Terrain.SEA, Race.NO_RACE, name="Orca Sea", tax=1))
+    result = MoveExecutionResult(
+        moved=True, battle_report=None, exploration=None, movement_points_spent=1, new_location=here,
+        revealed_provinces=(east, ne),
+    )
+
+    lines = describe_revealed_neighbors(result, state, rng=random.Random(2))
+
+    assert len(lines) == 2
+    assert "northeast" in lines[0].lower() and "Stonegard Sea" in lines[0] and "prosperous" in lines[0]
+    assert "no one" in lines[0] and "Mermen" in lines[0]
+    assert "army of Mermen" in lines[0]  # _PFiteAs, a non-humanoid race
+    assert "east" in lines[1].lower() and "Orca Sea" in lines[1] and "no races" in lines[1]
+    assert "warriors" not in lines[1] and "army of" not in lines[1]  # a province of no race has nobody to defend it
+
+
+def test_a_row_of_desert_cells_in_the_ascii_map_is_not_reflowed_as_prose():
+    # Real report (Kingdom 3, SE0__T1.K3): the row of provinces 1301..1701 came out shifted -- "  .  Migfox(65).  Calabrimbor"
+    # -- because the line has no run of spaces and so looked like running text.
+    from ak_engine.report.turn_report import _polish_state_sections
+
+    rows = [
+        "Sire, our royal scribe has drawn up a map of all neighboring lands: ",
+        "",
+        "Erg.Nafud(130 Goldleaf(1401 Moongard(1501 Damnonia(1601 Mare~Chr(1701",
+        ". Migfox(65). Calabrimbor(3 Calabrimbor(3 Calabrimbor(3 ~ ~Unowned~ ~",
+        ".   Humans  . +   Elves   + ^   Humans  ^ _   Humans  _ ~  no races ~",
+        "Key:   _ Plains   + Forest   & Jungle   ^ Mountain   . Desert     Sea",
+    ]
+
+    out = _polish_state_sections(list(rows), set())
+
+    assert ". Migfox(65). Calabrimbor(3 Calabrimbor(3 Calabrimbor(3 ~ ~Unowned~ ~" in out
+    assert not any(line.startswith("  .") for line in out)

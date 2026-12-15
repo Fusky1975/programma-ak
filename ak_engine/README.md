@@ -39315,3 +39315,61 @@ Controllo dell'Invisible Sword (`Treasure.WEAPON_5`):
 ### 2026-12-14 — Invisibility con l'Invisible Sword anche in Challenge/Pursue/Patrol
 
 Verifica: il messaggio «..., but the spell had no effect, for the Invisible Sword already kept X invisible.» funzionava già anche fuori da Search, perché Challenge, Pursue, Patrol e i duelli dei comandanti condividono `resolve_challenge_combat` e il compositore dei lanci (`CombatCastEvent.detail`). L'engine di Challenge non raddoppia più il dimezzamento (0.5, non 0.25). Aggiunti i test che lo provano (`test_execute_challenge_cast_invisibility_with_the_invisible_sword_...`, `test_a_challenge_tells_that_invisibility_failed_...`); la nota "non ancora fatto" del paragrafo precedente è quindi superata.
+
+### 2026-12-15 — Report T1 della partita 0__ (Re 1, 2, 3): sei controlli
+
+- **Fanatismo (40%/50%/25%):** il tiro per unità è corretto (40% Buono, 50% Divino, 25% Malvagio — verificato con 4000 prove: il 40% delle unità è fanatico). Le unità fanatiche però valgono un rango in più e il regolamento dice «le migliori armate in prima linea»: quindi finiscono davanti. In una battaglia con 4 legioni al 40% la prima linea è fanatica nel ~70-79% dei casi (simulato), non nel 40%. Non è un difetto del tiro; se si volesse mettere in prima linea in base alla forza *senza* il bonus fanatico, va deciso (non fatto).
+- **Province vicine al primo ingresso** ([3.1] «tutte le province adiacenti ancora inesplorate vengono descritte in termini generali (terreno, razza e governante)»): `reveal_adjacent_provinces()` ora restituisce le province appena note, `MoveExecutionResult.revealed_provinces` (e `MultiAttackerMoveResult`) le porta al report, che le racconta con BINOCPR.X + `_PFiteAs` (`describe_revealed_neighbors()`): «Northeast of here is the Stonegard Sea (#1407), a prosperous Sea area ruled by no one, where Mermen dwell.  If need be, they can call on an army of Mermen to defend their territory.» L'aggettivo `$W` segue la tabella di `RUMORS.PAS` (poor 0-2 tranne Mare/Deserto; prosperous 3-6 solo su Mare/Deserto; rich 7-10). `_LBinoc` non è un oggetto «binocolo»: è questa descrizione (la nota del 2026-10-18 «da non riaprire» è superata dal regolamento e dall'esempio vero).
+- **Mappa ASCII, righe spostate (1301..1701):** una riga di soli deserti («. Migfox(65). Calabrimbor(3 …») non ha doppi spazi e `looks_like_prose()` la prendeva per testo corrente: indentata di 2 e con doppio spazio dopo ogni punto. `_polish_state_sections()` ora esenta le righe fra «royal scribe has drawn up a map» e «Key:».
+- **Duello Re–Mostro:** nessun round perso. Spiritwrack al round 1 (il Re ha l'iniziativa); al round 2 il Re (WH 3) e lo Spadaccino (Mischia 3) hanno talento uguale → pareggio → tiro 0-15 (+4 a chi ha agito per primo), vinto dal mostro, che si avvicina alla mischia e subito colpisce («in zona di mischia gli attacchi corpo a corpo hanno comunque la precedenza», regolamento [5.0]; stesso schema nei report reali, es. «Lexington charged into melee range. … deftly swang at Teleko … Teleko cast a Hand Of Death spell»). **Danno minimo 1:** un colpo che va a segno fa almeno 1 (`_melee_landed_damage`, `_fire_arrow_landed_damage`); i report reali non hanno mai «0 damage points».
+- **SC dopo la vittoria sul Decanter:** corretto come l'originale (`PCOND.X2`): una funzione con condizione dice solo il prezzo («You must pay 10 gold each time the Decanter is used (…two Scout orders…)») finché non si danno **due** SC; solo allora la si usa e se ne vede l'effetto.
+- **I guardiani dei Luoghi Speciali non fuggono più** (decisione utente): `flees_by_temper=False` in `search_execution.py`; restano le fughe dei mostri degli incontri casuali. Così il Difensore non perde punti e il luogo non risulta «sacked & looted» senza che nessuno abbia vinto.
+
+### 2026-12-15 — Luogo speciale: con un solo SC si vede cosa fa (decisione utente)
+
+Dopo aver sconfitto il guardiano, o averlo reso amico con Talk o Fulfill, un solo `SC` racconta ora **cosa fa il luogo**, anche quando il suo effetto ha un prezzo e per usarlo servono due SC. Nei report reali tutto questo è una sola citazione delle rune (`SAY.PAS` `_EIntro`/`_EDesc`/`_ECond`, `Runic_Intro`): «Magic runes formed on the Book, saying "The Book gives you the magic power to cast a Part Sea spell.  The "Part Sea" will take effect on this province …  You must pay 2 gold each time the Book is used (to show that you accept these terms, a character must give two Scout orders when he Searches this feature.)"».
+- `describe_feature_power_condition_terms()` (rifiuto «needs two Scout orders»): rune + descrizione (`FPDESC.X2`, più `SPDESC.X2` per Cast Spell/Answered Prayer) + condizioni (`PCOND.X2`) in un'unica frase.
+- La prima scoperta completa del luogo da parte del Regno (`SearchExecutionResult.feature_described`, `fdisc` da 2 a 3) premette la descrizione anche all'effetto vero e proprio («The Pool changes your sex … By the power of the Pool, I change you to a woman!»); alle visite successive solo l'effetto, sempre fra le rune.
+- `FeaturePowerAttemptResult.described_ability/race/temper/spell` portano i parametri dell'evento per riempire i segnaposto (`^`, `$R`, `$T`, `~`).
+- Non toccato: i rifiuti di condizione (Re/allineamento/turno), il caso «needs more information» e i testi di MCOND, il cui incastro nelle rune non è documentato.
+
+## 2026-12-15 — Fanatismo: prima le linee, poi il tiro (decisione utente)
+
+Nelle battaglie dell'ultima partita le prime linee risultavano fanatiche 64–79% delle volte per un Re Good, anche se
+ogni unità tira solo il 40%: le unità fanatiche valgono un rango in più, quindi, ordinate "dalla più forte", finivano
+davanti proprio perché avevano tirato fanatiche. Per decisione dell'utente (valida per Divino, Good ed Evil): **prima si
+mettono in prima linea le unità migliori, ignorando il fanatismo, poi si fa il tiro**.
+
+- `BattleUnit.fanatic_strength_bonus`: la forza che aggiunge soltanto il tiro casuale di fanatismo (allineamento o
+  titolo di razza); 0 se l'unità non è fanatica. Gli Scheletri sotto Re Non-morto restano sempre fanatici e noti in
+  anticipo, quindi non contano come bonus del tiro.
+- `resolve_battle` ordina le linee iniziali per `effective_strength - fanatic_strength_bonus`
+  (`_strength_before_fanaticism`); la forza usata nel combattimento resta quella piena (con il fanatismo).
+  È matematicamente equivalente a "ordinare, poi tirare" senza cambiare l'ordine dei tiri casuali.
+- Simulazione: con 4000 prove le prime linee fanatiche scendono dal 64–79% al ~40% (come le singole unità).
+
+## 2026-12-15 — Fanatismo solo in prima linea e mai doppio (decisione utente)
+
+Due precisazioni sul fanatismo: (1) **solo le unità di prima linea possono diventare fanatiche** (seconda, terza
+linea e riserva no); (2) **due fanatismi non si sommano** (es. il 40% del Re Good e i Cavalieri Ospitalieri).
+
+- `resolve_battle` chiama `_lose_fanaticism_behind_the_front` subito dopo aver disposto le linee (e prima degli
+  scambi tattici): per ogni unità dalla seconda posizione in poi si toglie `fanatic_strength_bonus`, si azzera
+  `fanatic_alignment` e `is_fanatical`. Gli Scheletri sempre fanatici sotto Re Non-morto (regolamento) non hanno bonus
+  casuale e restano fanatici ovunque. Il fanatismo per titolo di razza annullato esce anche da
+  `*_race_fanatic_units`, così il report non lo racconta.
+- `BattleUnit.is_fanatical`: le assegnazioni "un'unità di prima linea diventa fanatica" del Re d'allineamento
+  (Cavalieri Ospitalieri, ecc.) e del Duellista scelgono solo tra le unità di prima linea **non già fanatiche**; se
+  tutte lo sono, il titolo non fa nulla (e non racconta "benedetti dai sacerdoti").
+- `druid_fought_as` (testo del deficit druidico) segue il fanatismo che conta davvero: vedi aggiornamento sotto.
+
+Aggiornamento (stessa data, decisione utente sugli scambi tattici): l'ordine è **linee → scambi tattici → fanatismo**.
+Il fanatismo non si decide più prima degli scambi: `resolve_battle` mette da parte il bonus del tiro
+(`_set_fanaticism_aside`, le unità valgono la forza senza fanatismo), forma le linee, fa gli scambi tattici e solo alla
+fine (`_apply_fanaticism_in_front_line`) restituisce il bonus alle unità che stanno in prima linea nelle posizioni
+finali, annullandolo per le altre. Una fanatica spostata in seconda linea da uno scambio non è più fanatica; una non
+fanatica portata davanti resta com'è. (Sostituisce `_strength_before_fanaticism` e `_lose_fanaticism_behind_the_front`.)
+
+Aggiornamento (richiesta utente): il testo del deficit druidico ("fought as…", NODRU.X e correlati) non usa più il
+fanatismo del tiro iniziale. `BattleUnit.druid_fought_as_unfanatic` è la qualità con cui l'unità avrebbe combattuto
+senza il tiro; quando il tiro è annullato (unità fuori dalla prima linea finale) `druid_fought_as` torna a quel valore.

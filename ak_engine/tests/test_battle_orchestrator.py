@@ -1682,6 +1682,42 @@ def test_build_battle_units_fanaticism_enabled_rolls_the_kingdoms_real_chance():
     assert fanatical_strength > baseline
 
 
+def test_build_battle_units_records_what_only_the_fanaticism_roll_added():
+    # The line-up is drawn BEFORE the roll counts: the unit carries the strength the roll added (0 when it failed).
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Attackia", Race.HUMAN, Alignment.GOOD, home_province=HexCoord(9, 9)))
+    army = ArmyState(101, 1, ArmyType.BOWMEN, Quality.AVERAGE, location=FIELD)
+    state.add_army(army)
+    kw = dict(is_defender=False, terrain=Terrain.PLAINS, province_coord=FIELD, apply_fanaticism=True)
+    fanatic = _build_battle_units([army], state, rng=ScriptedRandom([0.1]), **kw)[0]
+    plain = _build_battle_units([army], state, rng=ScriptedRandom([0.9]), **kw)[0]
+    assert plain.fanatic_strength_bonus == 0.0
+    assert fanatic.fanatic_strength_bonus > 0
+    assert fanatic.effective_strength - fanatic.fanatic_strength_bonus == pytest.approx(plain.effective_strength)
+
+
+def test_fanatic_good_armies_are_not_pushed_to_the_front_line_by_their_roll():
+    # 40% (Good): drawing up the lines first and rolling afterwards, the front line is fanatic 40% of the time, not
+    # the 64-79% it showed when the units were sorted by their already-fanatical strength.
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Attackia", Race.HUMAN, Alignment.GOOD, home_province=HexCoord(9, 9)))
+    armies = [ArmyState(100 + i, 1, ArmyType.BOWMEN, Quality.AVERAGE, location=FIELD) for i in range(3)]
+    for a in armies:
+        state.add_army(a)
+    rng = random.Random(7)
+    front = fanatic_front = 0
+    for _ in range(1500):
+        units = _build_battle_units(
+            armies, state, is_defender=False, terrain=Terrain.PLAINS, province_coord=FIELD, rng=rng,
+            apply_fanaticism=True,
+        )
+        first = max(units, key=lambda u: u.effective_strength - u.fanatic_strength_bonus)
+        front += 1
+        fanatic_front += first.fanatic_alignment is not None
+    # Without the bonus all three are tied, so whichever comes first is simply a random draw: ~40%.
+    assert 0.34 < fanatic_front / front < 0.46
+
+
 # -- Title-based fanaticism (Phase 390) -----------------------------------
 
 

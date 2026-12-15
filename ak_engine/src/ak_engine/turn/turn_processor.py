@@ -433,6 +433,8 @@ class MultiAttackerMoveResult:
     # records it: the Special Places it turned up and the Kingdom's resulting percentage (told only at 100%).
     discovered_features: list = field(default_factory=list)
     kingdom_explored_percent: int | None = None
+    # The neighbors of the invaded province this mover's Kingdom had never seen (see ``MoveExecutionResult``'s field).
+    revealed_provinces: tuple = ()
 
 
 def _idle_searches_in(entries) -> dict[int, int]:
@@ -3167,6 +3169,7 @@ def _dispatch_multi_attacker_lmove(
     # effects -- see this function's own Bug fix note above for why this
     # can't run inside the validation loop above.
     explorations: dict[int, object] = {}
+    revealed_by_leader: dict[int, tuple] = {}
     for tl, segment_index, phase, _army_ids, _origin, exploration_new_percent in valid:
         if target_province is not None and exploration_new_percent is not None:
             # Phase 69: each mover's own kingdom gets its own tracked
@@ -3187,7 +3190,7 @@ def _dispatch_multi_attacker_lmove(
             leader_id=tl.leader.leader_id,
         )
         explorations[tl.leader.leader_id] = exploration
-        reveal_adjacent_provinces(state, target_province, tl.kingdom_id, bounds)
+        revealed_by_leader[tl.leader.leader_id] = tuple(reveal_adjacent_provinces(state, target_province, tl.kingdom_id, bounds))
 
     battles = fight_multi_attacker_battle(state, target, parties, apply_fanaticism=True, use_real_duel_combat=True, rng=rng)
     battle_by_leader = {leader_id: battle for battle in battles for leader_id in battle.leader_ids}
@@ -3233,6 +3236,7 @@ def _dispatch_multi_attacker_lmove(
             moved=moved, battle=battle, movement_points_spent=cost, new_location=target if moved else None,
             discovered_features=list(exploration.discovered_features) if exploration is not None else [],
             kingdom_explored_percent=exploration.new_percent if exploration is not None else None,
+            revealed_provinces=revealed_by_leader.get(tl.leader.leader_id, ()),
         )
         results.append(PhaseDispatchResult(tl.leader.leader_id, segment_index, phase.label, phase.action, result, None))
 
