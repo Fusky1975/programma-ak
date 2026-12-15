@@ -9126,7 +9126,7 @@ def test_render_trail_alignment():
 def test_render_trail_race():
     rng = ScriptedRandom([0.1] * 4)
     result = render_trail_race("Aldric", "Borin", "Human", rng)
-    assert result == "Aldric learned that Borin is Human."
+    assert result == "Aldric learned that Borin is a Human."
 
 
 def test_render_trail_treasures():
@@ -9220,7 +9220,7 @@ def test_describe_trail_intelligence_renders_temper_alignment_race():
     assert lines[:3] == [
         "Aldric learned that Borin has temper Brave.",
         "Aldric learned that Borin is Good in alignment.",
-        "Aldric learned that Borin is Elf.",
+        "Aldric learned that Borin is an Elf.",
     ]
 
 

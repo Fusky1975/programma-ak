@@ -39484,3 +39484,7 @@ Il testo dell'abilità dice: "at the end of the Spy's last action, you will gain
 ## 2026-12-15 — Trail con Expanded Spying: stima delle abilità
 
 L'abilità dice che con Trail "estimates are gained for skills". Nei sorgenti non c'è nessuna routine `Skill_Est`, quindi la stima è **testo e regola del progetto** (su richiesta dell'utente): per ogni abilità che il bersaglio ha (livello modificato > 0) il livello viene perturbato con il margine d'errore della Tabella Spy dello Spy che pedina (70% a Spy 0, 15% a Spy 4: `estimate_reported_value()`), e il report scrive "Raiden estimated that Odysseus has the skills Marches 1." subito prima degli uffici. Vuota (nessuna riga) per chi non ha l'abilità o per un bersaglio senza abilità. I tiri casuali di stima sono uno per abilità posseduta, dopo quelli del Trail.
+
+## 2026-12-15 — Trail: "is an Elf"
+
+La frase di Trail sulla razza diceva "Odysseus is Elf" / "is Human"; ora usa l'articolo indefinito ("is an Elf", "is a Human") con il simbolo `^A` del linguaggio di prosa. Frase del progetto (nessun testo originale), quindi corretta la grammatica.
