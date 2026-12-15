@@ -39474,3 +39474,9 @@ Dopo ogni Hire riuscito il report racconta, come i report reali (SAY.PAS `_LTaBa
 
 - **Certo**: forma della frase e stima (valore vero spostato di un gradino dalla parità degli id; esatto per Psychic Mage o Know Alignment; per il temperamento solo il Psychic Mage), che `_dispatch_hire()` calcola al momento dell'assunzione (`HireExecutionResult.judged_alignment/judged_temper`) e il report scrive subito dopo la frase di accettazione. Nella frase l'eroe è descritto come nella tabella CHARACTERS (razza e abilità migliore).
 - **Inferito**: la frase compare anche per l'eccezione rara di allineamento e per il Double Agent (nei report reali compare dopo ogni assunzione riuscita); non compare nei rifiuti e nelle controfferte (nessun esempio reale). Un eroe senza allineamento o temperamento registrato non genera la frase.
+
+## 2026-12-15 — Double Agent: rapporti anche sulle province vicine del Re assuntore
+
+Il testo dell'abilità dice: "at the end of the Spy's last action, you will gain spy reports on the province he occupies and the surrounding provinces, if they belong to the hiring king". Prima il motore faceva un solo rapporto, e solo se la provincia della spia era del Re assuntore. Ora, a fine turno, il vero Re riceve un rapporto Spy per ciascuna fra la provincia della spia e le sue province confinanti che appartiene al Re assuntore (anche se la spia sta in una provincia straniera ma ne confina una del Re assuntore). Il primo rapporto dà esperienza Spy e il tiro di scoperta delle invenzioni; i successivi no (`execute_aspy(at=…, extra_report=True)`).
+
+**Inferito**: leggere "if they belong to the hiring king" come condizione di ciascuna provincia (e non dell'insieme) è una lettura del testo; l'originale non si può verificare. Verificato end-to-end con Elara che "assume" Raiden: tre rapporti nella lettera di Raiden (Connemara, Devonia, Wukari).

@@ -415,9 +415,16 @@ def execute_aspy(
     caster_has_druidic_animal_spies: bool = False,
     caster_has_spy_expanded_spying: bool = False,
     once_per_turn: bool = True,
+    at: HexCoord | None = None,
+    extra_report: bool = False,
     rng: random.Random | None = None,
 ) -> SpyReport | None:
     """Builds the intelligence report for the caster's own current province.
+
+    ``at`` / ``extra_report`` are for the Double Agent's end-of-turn reports on the provinces around the spy
+    (``turn/turn_processor.py``): ``at`` is the province the report is about (default: where the caster stands),
+    ``extra_report`` marks every report after the first of the turn, which earns no experience and rolls no
+    invention (the first one already did).
 
     Returns ``None`` if the caster's location isn't a known province (no
     ``GameState`` in this project's tests populates every hex -- the same
@@ -467,7 +474,8 @@ def execute_aspy(
     leader = state.leaders.get(leader_id)
     if leader is None:
         return None
-    province = state.provinces.get(leader.location)
+    site = at if at is not None else leader.location
+    province = state.provinces.get(site)
     if province is None:
         return None
 
@@ -476,7 +484,7 @@ def execute_aspy(
     bounds = MapBounds(board_width, board_height)
     adjacent_owners: dict[HexCoord, int | None] = {}
     adjacent_military_forces: dict[HexCoord, tuple[str, ...]] = {}
-    for neighbor_coord in neighbors(leader.location, bounds):
+    for neighbor_coord in neighbors(site, bounds):
         neighbor_province = state.provinces.get(neighbor_coord)
         if neighbor_province is not None:
             adjacent_owners[neighbor_coord] = neighbor_province.owner_kingdom_id
@@ -504,18 +512,18 @@ def execute_aspy(
     is_capital = False
     if province.owner_kingdom_id is not None:
         kingdom = state.kingdoms.get(province.owner_kingdom_id)
-        is_capital = kingdom is not None and kingdom.home_province == leader.location
+        is_capital = kingdom is not None and kingdom.home_province == site
 
     spy_skill = _spy_skill_of(state, leader)
     perfect_alignment = caster_holds_psychic_mage_office or caster_has_detect_align
     # [3.14]: "Una volta per turno di gioco, la spia farà anche un rapporto concernente le forze
     # militari e i personaggi che si trovano nella provincia" -- once per spy and province.
-    forces_key = (leader_id, leader.location)
+    forces_key = (leader_id, site)
     forces_reported = not once_per_turn or forces_key not in state.spy_force_reports
     if once_per_turn:
         state.spy_force_reports.add(forces_key)
     spotted_characters: list[SpottedCharacter] = []
-    for spotted in state.leaders_at(leader.location) if forces_reported else ():
+    for spotted in state.leaders_at(site) if forces_reported else ():
         if spotted.leader_id == leader_id:
             continue
 
@@ -554,7 +562,7 @@ def execute_aspy(
         )
 
     unled_armies = (
-        [army for army in state.armies_at(leader.location) if army.commanded_by is None] if forces_reported else []
+        [army for army in state.armies_at(site) if army.commanded_by is None] if forces_reported else []
     )
     garrison_army_names = tuple(_army_display_name(state, army) for army in unled_armies)
     garrison_estimate = _estimate_forces(unled_armies, spy_skill, state, leader, "garrison")
@@ -567,8 +575,12 @@ def execute_aspy(
     )
 
     missed_discoveries: list[Discovery] = []
-    discoveries_obtained = _roll_espionage_discoveries(
-        state, leader.kingdom_id, province.owner_kingdom_id, spy_skill, sage_skill, rng, missed_discoveries
+    discoveries_obtained = (
+        ()
+        if extra_report
+        else _roll_espionage_discoveries(
+            state, leader.kingdom_id, province.owner_kingdom_id, spy_skill, sage_skill, rng, missed_discoveries
+        )
     )
     discovery_missed = next(
         (d for d in missed_discoveries if DISCOVERY_SPREAD_CATEGORY[d] != 2), None
@@ -581,11 +593,12 @@ def execute_aspy(
     # why every real report this function produces (there's no success/
     # failure roll gating ASpy itself) counts as the "evento informativo
     # qualificante" (qualifying informational event) that row names.
-    add_experience(leader, Ability.SPY, 10, rng)
+    if not extra_report:
+        add_experience(leader, Ability.SPY, 10, rng)
 
     features_known_to_owner: dict[int, int] = {}
     if caster_has_spy_expanded_spying and province.owner_kingdom_id is not None:
-        for feature in state.features_at(leader.location):
+        for feature in state.features_at(site):
             level = feature.discovered_by_kingdom.get(province.owner_kingdom_id, 0)
             if level > 0 and not feature_hidden_from(state, feature, leader.kingdom_id):
                 features_known_to_owner[feature.feature_id] = level
@@ -593,11 +606,11 @@ def execute_aspy(
     ordered_province: HexCoord | None = None
     if request.target_province > 0:
         ordered = decode_hex_number(request.target_province, board_width)
-        if ordered != leader.location and ordered in state.provinces:
+        if ordered != site and ordered in state.provinces:
             ordered_province = ordered
 
     return SpyReport(
-        province=leader.location,
+        province=site,
         owner_kingdom_id=province.owner_kingdom_id,
         adjacent_owners=adjacent_owners,
         recruitable_army_types=recruitable,
