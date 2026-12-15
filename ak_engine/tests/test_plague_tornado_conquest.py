@@ -78,4 +78,4 @@ def test_the_province_whose_defenders_a_spell_destroyed_is_taken_without_a_battl
     assert state.provinces[TARGET].owner_kingdom_id == 1
     assert not any(getattr(r.result, "battle_report", None) is not None for r in results)
     assert sentence in letter
-    assert "conquered Ironvale without any major battles" in letter
+    assert "Ironvale without any major battles" in letter  # (conquered/took/...: the variant is drawn)
