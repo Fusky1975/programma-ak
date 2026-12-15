@@ -39467,3 +39467,10 @@ Provate end-to-end con la vera pipeline web (compose → turno → report):
 - **Animal Spies**: "Animal scouts report … near X" per le province adiacenti, solo forze militari. Funziona.
 - **Bug corretto (Trail)**: la razza del bersaglio veniva presa dal Regno (un Elfo al servizio di un Re umano risultava "Human"); ora vale la razza del personaggio, con il Regno solo come ripiego.
 - **Bug corretto (Hire)**: la frase di accettazione diceva "convinced Borin to pledge Borin's allegiance"; i report reali dicono "convinced him to pledge his allegiance" (nome ripetuto solo se c'è "of the greatness of … realm" in mezzo). Ora il testo usa i pronomi dell'eroe assunto. Non ancora riportata: la frase seguente dei report reali "After talking to X, I judged him (a … ) to have an Evil, Berserk character."
+
+## 2026-12-15 — Hire: "After talking to X, … judged him (…) to have an Evil, Brave character."
+
+Dopo ogni Hire riuscito il report racconta, come i report reali (SAY.PAS `_LTaBase` + `_LChEst`, REPORTS.PAS `Align_Est`/`Temper_Est`), che cosa il Re o l'eroe che assume ha capito parlando con l'eroe: "After talking to Marlboro, I judged him (a Human well known for Tactics) to have an Evil, Brave nature." (`character` o `nature` a caso, come negli esempi).
+
+- **Certo**: forma della frase e stima (valore vero spostato di un gradino dalla parità degli id; esatto per Psychic Mage o Know Alignment; per il temperamento solo il Psychic Mage), che `_dispatch_hire()` calcola al momento dell'assunzione (`HireExecutionResult.judged_alignment/judged_temper`) e il report scrive subito dopo la frase di accettazione. Nella frase l'eroe è descritto come nella tabella CHARACTERS (razza e abilità migliore).
+- **Inferito**: la frase compare anche per l'eccezione rara di allineamento e per il Double Agent (nei report reali compare dopo ogni assunzione riuscita); non compare nei rifiuti e nelle controfferte (nessun esempio reale). Un eroe senza allineamento o temperamento registrato non genera la frase.

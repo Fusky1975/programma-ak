@@ -8652,6 +8652,34 @@ _ACCHIRE_TEMPLATES: list[str] = [
 ]
 
 
+# SAY.PAS ``_LTaBase`` ("After talking to [, ") + ``_LChEst`` ("< judged [ $ to have ."): what the hirer made of the Hero, as
+# the real reports tell it after every successful Hire ("After talking to Marlboro, I judged him (a Human well known for
+# Tactics) to have an Evil, Brave nature."). The ``Align_Est``/``Temper_Est`` estimate is made by ``_dispatch_hire()``.
+def render_hire_judgment(
+    character_name: str,
+    hireling_name: str,
+    hireling_objective: str,
+    ability_description: str,
+    alignment: Alignment | None,
+    temper: Temper | None,
+    rng: random.Random,
+) -> str | None:
+    """``_LTaBase`` + ``_LChEst``. ``None`` when neither the alignment nor the temper is known."""
+
+    if alignment is None and temper is None:
+        return None
+    if alignment is not None and temper is not None:
+        traits = f"{{article}} {alignment.value}, {TEMPER_NAME[temper]}"
+    elif alignment is not None:
+        traits = f"{{article}} {alignment.value}"
+    else:
+        traits = f"{TEMPER_NAME[temper]}"  # type: ignore[index]
+    template = "After talking to [, < judged [2 " + ability_description + " to have " + traits + " character/Rnature."
+    article = "an" if alignment is not None and alignment.value[:1] in "AEIOU" else "a"
+    template = template.replace("{article}", article)
+    return render(template, {"[": hireling_name, "<": character_name, "[2": hireling_objective}, rng=rng)
+
+
 def render_hire_accepted(
     character_name: str,
     hireling_name: str,
@@ -11883,6 +11911,14 @@ def describe_turn_results(
                 entry.result, character_name=caster_name, hireling_name=hireling_name, king_name=king_name, rng=rng,
                 hireling_objective=hireling_objective, hireling_possessive=hireling_possessive,
             )
+            hireling = state.leaders.get(entry.result.request.hero_id)
+            if line is not None and entry.result.hired and hireling is not None:
+                judgment = render_hire_judgment(
+                    caster_name, hireling_name, hireling_objective, _leader_ability_description(state, hireling),
+                    entry.result.judged_alignment, entry.result.judged_temper, rng,
+                )
+                if judgment is not None:
+                    line = f"{line}  {judgment}"
         elif entry.action is ActionCode.FIRE and isinstance(entry.result, FireExecutionResult):
             hireling_name = _leader_name(state, entry.result.request.hero_id)
             if hireling_name is None:

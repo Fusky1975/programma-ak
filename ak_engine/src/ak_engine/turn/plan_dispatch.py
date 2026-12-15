@@ -390,6 +390,8 @@ from typing import Any
 
 from ak_engine.models.advanced_ability import AdvancedAbility
 from ak_engine.models.alignment import Alignment
+from ak_engine.models.temper import Temper
+from ak_engine.turn.intelligence_estimate import estimate_alignment, estimate_temper
 from ak_engine.models.army_type import ArmyType
 from ak_engine.turn.alternate_order import alternate_practice_phase, alternate_word, move_could_not_be_carried_out
 from ak_engine.turn.sickness import apply_sickness
@@ -521,6 +523,11 @@ class HireExecutionResult:
     # succeeded for an otherwise-refused alignment gap. Always False
     # otherwise, including every ordinary hire and every outright refusal.
     rare_alignment_exception: bool = False
+    # What the hirer made of the Hero while talking to him (REPORTS.PAS ``Align_Est``/``Temper_Est``: the true value
+    # nudged by one step by the parity of the two ids, exact for a Psychic Mage / Detect Align). ``None`` when the
+    # Hero has no recorded alignment/temper. Set only for a Hire that went through.
+    judged_alignment: Alignment | None = None
+    judged_temper: Temper | None = None
 
 
 @dataclass(slots=True)
@@ -1802,7 +1809,29 @@ def _dispatch_hire(
         hero.kingdom_id = kingdom_id
         hero.hire_turn = state.turn_number
 
-    return HireExecutionResult(request, hired=True, minimum_gold=pay, rare_alignment_exception=rare_exception)
+    psychic_mage_holder = resolve_office_holder(state, Office.PSYCHIC_MAGE)
+    hirer_is_psychic_mage = psychic_mage_holder is not None and psychic_mage_holder.leader_id == leader_id
+    hirer_detects_alignment = AdvancedAbility.KNOW_ALIGNMENT_TALENT in acting_leader.advanced_abilities
+    judged_alignment = (
+        estimate_alignment(
+            hero.alignment, hero.leader_id, leader_id, perfect=hirer_is_psychic_mage or hirer_detects_alignment
+        )
+        if hero.alignment is not None
+        else None
+    )
+    judged_temper = (
+        estimate_temper(hero.temper, hero.leader_id, acting_leader.birth_x or 0, perfect=hirer_is_psychic_mage)
+        if hero.temper is not None
+        else None
+    )
+    return HireExecutionResult(
+        request,
+        hired=True,
+        minimum_gold=pay,
+        rare_alignment_exception=rare_exception,
+        judged_alignment=judged_alignment,
+        judged_temper=judged_temper,
+    )
 
 
 def _dispatch_fire(phase: PlanPhase, state: GameState, leader_id: int) -> FireExecutionResult:
