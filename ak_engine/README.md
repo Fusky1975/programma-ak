@@ -39436,3 +39436,16 @@ Search, armi, amuleti, oggetti passivi). Tutto funzionava e compariva nel report
   ... already had the highest possible level") e il libro resta.
 - Confermato: i libri alzano il Talento anche sopra il 4 (fino a 9, con "Congratulations" e abilità avanzata dal 5).
 - Non toccati: Challenge/Pursue/Patrol (non usano bacchette nel Piano d'Incontro), né il testo `_LPUse` (non decifrabile: `$\`).
+
+## 2026-12-15 — Editor GM, ordine Recruit: Draghi, Aquile, Troll, Ent, Mermen e Balene sempre nel menu
+
+Il menu dei tipi di un Recruit (`recruit_type_options()`) mostrava solo i tipi reclutabili nella provincia in cui il personaggio
+si trova **all'inizio del turno**: un Re che si sposta in una provincia di Aquile in una fase e vuole reclutarne nella fase
+dopo non le trovava. Per richiesta dell'utente `Dragons, Eagles, Trolls, Ents, Mermen, Whales` (`ALWAYS_OFFERED_RECRUIT_TYPES`)
+sono ora **sempre** nel menu; quando la provincia di partenza non è della loro razza l'etichetta dice "(only in a Eagles
+province, 3 gold)". Werebeasts e Vampiri non sono tra questi (non erano nell'elenco) e restano offerti solo dove si possono
+reclutare o con un mercenario presente.
+
+La validazione al salvataggio accetta gli stessi sei tipi. Se alla fine il tipo non si può reclutare dove il personaggio si
+trova in quella fase (e non ci sono mercenari), il motore rifiuta l'ordine come sempre ("X could find no soldiers in Y for the
+requested Eagles troops.") e il Recruit fallisce.
