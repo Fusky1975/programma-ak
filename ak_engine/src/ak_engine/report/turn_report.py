@@ -11041,6 +11041,8 @@ TRAIL_NO_ARMIES_LED_TEMPLATE = "< learned that [ leads no armies."
 # alongside the other leader-scoped facts (before the King-only cluster
 # below).
 TRAIL_OFFICES_HELD_TEMPLATE = "< learned that [ holds the office of ^L^V."
+# `AdvancedAbility.SPY_EXPANDED_SPYING`'s "estimates are gained for skills" (project-original text, no source sentence).
+TRAIL_SKILLS_TEMPLATE = "< estimated that [ has the skills ^L^V."
 TRAIL_KING_FINANCES_TEMPLATE = "< learned that [ commands a treasury of # gold."
 TRAIL_KING_ALLIES_TEMPLATE = "< learned that [ is allied with ^L^V."
 TRAIL_KING_NO_ALLIES_TEMPLATE = "< learned that [ has no allies."
@@ -11090,6 +11092,13 @@ def render_trail_armies_led(trailer_name: str, target_name: str, army_names: lis
 def render_trail_no_armies_led(trailer_name: str, target_name: str, rng: random.Random) -> str:
     values = {"<": trailer_name, "[": target_name}
     return render(TRAIL_NO_ARMIES_LED_TEMPLATE, values, rng=rng)
+
+
+def render_trail_skills(trailer_name: str, target_name: str, skills: list[str], rng: random.Random) -> str:
+    """`SPY_EXPANDED_SPYING`'s skill estimates ("Marches 3, Archery 1 and Tactics 2"); only called with a non-empty list."""
+
+    values = {"<": trailer_name, "[": target_name}
+    return render(TRAIL_SKILLS_TEMPLATE, values, rng=rng, lists={"^V": skills})
 
 
 def render_trail_offices_held(trailer_name: str, target_name: str, office_names: list[str], rng: random.Random) -> str:
@@ -11294,6 +11303,9 @@ def describe_trail_intelligence(
     else:
         lines.append(render_trail_no_armies_led(trailer_name, target_name, rng))
 
+    if result.skill_estimates:
+        skills = [f"{ABILITY_NAME[ability]} {level}" for ability, level in result.skill_estimates]
+        lines.append(render_trail_skills(trailer_name, target_name, skills, rng))
     if result.offices_held:
         office_names = [OFFICE_NAME[office] for office in result.offices_held]
         lines.append(render_trail_offices_held(trailer_name, target_name, office_names, rng))

@@ -1217,3 +1217,22 @@ def test_a_hire_report_adds_the_after_talking_judgment():
     assert len(lines) == 1
     assert lines[0].startswith("Aldric spoke to Borin and convinced him to pledge his allegiance to Aldric.  After talking to Borin, Aldric judged him (a ")
     assert lines[0].endswith(" to have a Neutral, Berserk character.")
+
+
+def test_describe_turn_results_renders_the_skill_estimates_of_expanded_spying():
+    from ak_engine.models.enums import Ability
+
+    state = _state_with_leaders(_leader(1, "Aldric"), _leader(2, "Borin"))
+    state.provinces[HexCoord(0, 0)] = ProvinceState(HexCoord(0, 0), Terrain.PLAINS, Race.HUMAN, name="Eldoria")
+    result = TrailExecutionResult(
+        spied_on=True,
+        request=TrailRequest(target_character_id=2, unconfirmed_extra0=0),
+        skill_estimates=((Ability.MARCH, 3), (Ability.ARCHERY, 1)),
+    )
+    results = [
+        PhaseDispatchResult(leader_id=1, segment_index=0, phase_label="P0", action=ActionCode.TRAIL, result=result, error=None)
+    ]
+
+    lines = describe_turn_results(results, state, ScriptedRandom([0.1] * 20))
+
+    assert "Aldric estimated that Borin has the skills Marches 3 and Archery 1." in lines
