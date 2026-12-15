@@ -39402,3 +39402,16 @@ Al turno il Hire è rifiutato dal motore (`hero already in service`), le mosse d
 "X could not hire Z because he was already employed by King Y." (il nome del Re compare quando si conosce).
 
 Prova nel browser (Playwright): X→Y→Z→(4° livello) si aprono, nessun errore JS.
+
+## 2026-12-15 — Practice: l'insegnante guadagna meno credito (decisione utente)
+
+Nel log di una partita di prova tre insegnanti (Tlazolteotl e Mazinga in prima fase, Fusky in seconda) sono saliti di un
+livello con il credito di Practice: partivano con un accumulatore già alto (92, 95, 88: ogni personaggio parte con 1..99, come
+nelle partite storiche) e ricevevano +10 a fase. Il +10 è il comportamento certo del compilato originale (AKGEN 2, sez. 2.2 e 6),
+ma per scelta di gioco l'insegnante ora prende **5**:
+
+- `PRACTICE_CREDIT_TEACHER_GAIN = 5` (lo stesso valore di chi pratica da solo) per il praticante in cima che ha almeno uno
+  studente sotto di sé (anche due pari in cima con uno studente sotto: entrambi 5).
+- Invariati: +10 per praticanti tutti di pari livello (`PRACTICE_CREDIT_TIED_GAIN`), salita immediata degli studenti, accumulatore
+  iniziale casuale 1..99.
+- Test: `tests/test_practice_execution.py` (insegnante 5, pari 10, due in cima con studente sotto, registro dell'esperienza).
