@@ -1272,3 +1272,47 @@ def test_describe_turn_results_tells_that_a_patrol_learned_of_an_intrusion():
     lines = describe_turn_results(results, state, ScriptedRandom([0.1] * 10, choice_indices=[0]))
 
     assert lines == ["Aldric, patrolling Eldoria, learned of a nearby intrusion by Borin."]
+
+
+def test_the_character_a_patrol_intercepts_tells_the_meeting_in_his_own_story():
+    from ak_engine.report.turn_report import IncomingEncounter
+    from ak_engine.turn.encounter import MeleeSwing
+    from ak_engine.turn.patrol_execution import PatrolExecutionResult
+
+    state = _state_with_leaders(_leader(1, "Aldric"), _leader(2, "Borin"))
+    patrol = PatrolExecutionResult(
+        intercepted=True,
+        target_leader_id=2,
+        combat_occurred=True,
+        melee_swings=(MeleeSwing(attacker="a", hit=True, damage=5), MeleeSwing(attacker="b", hit=False, damage=0)),
+    )
+    results = [
+        PhaseDispatchResult(
+            leader_id=2, segment_index=-1, phase_label="P0", action=ActionCode.PURSUE,
+            result=IncomingEncounter(patrol, initiator_id=1), error=None,
+        )
+    ]
+
+    lines = describe_turn_results(results, state, ScriptedRandom([0.1] * 40, choice_indices=[0] * 10))
+
+    # Borin's letter names the patroller and the blows; never the patroller's own "learned of an intrusion".
+    assert lines == ["Aldric assailed Borin and inflicted 5 damage points.", "Borin assailed Aldric and missed."]
+
+
+def test_incoming_encounters_are_rekeyed_to_the_target_and_a_shared_result_is_not_told_twice():
+    from ak_engine.report.turn_report import IncomingEncounter, _incoming_encounter_entries
+    from ak_engine.turn.patrol_execution import PatrolExecutionResult
+
+    patrol = PatrolExecutionResult(intercepted=True, target_leader_id=2)
+    other = PatrolExecutionResult(intercepted=True, target_leader_id=3)
+    results = [
+        PhaseDispatchResult(leader_id=1, segment_index=-1, phase_label="P0", action=ActionCode.PURSUE, result=patrol, error=None),
+        PhaseDispatchResult(leader_id=1, segment_index=-1, phase_label="P1", action=ActionCode.PURSUE, result=other, error=None),
+        # a mutual encounter: the target's own entry carries the very same result object
+        PhaseDispatchResult(leader_id=3, segment_index=0, phase_label="P1", action=ActionCode.PURSUE, result=other, error=None),
+    ]
+
+    incoming = _incoming_encounter_entries(results, {2, 3})
+
+    assert [(e.leader_id, e.phase_label, e.result.initiator_id) for e in incoming] == [(2, "P0", 1)]
+    assert all(isinstance(e.result, IncomingEncounter) for e in incoming)

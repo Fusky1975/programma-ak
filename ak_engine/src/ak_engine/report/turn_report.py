@@ -1317,7 +1317,7 @@ import textwrap
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import Callable, NamedTuple, Sequence
 
 from ak_engine.models.enums import (
@@ -11680,6 +11680,94 @@ def _cast_of_a_dead_leader(entry: PhaseDispatchResult) -> bool:
     )
 
 
+@dataclass(slots=True)
+class IncomingEncounter:
+    """A Challenge/Pursue/Patrol another character made on the one whose story this entry is part of (the entry's ``leader_id``):
+    the encounter as the character who was sought tells it. ``result`` is the initiator's own result."""
+
+    result: object
+    initiator_id: int
+
+
+def _incoming_encounter_entries(
+    results: list[PhaseDispatchResult], target_ids: set[int]
+) -> list[PhaseDispatchResult]:
+    """The encounters others started on the characters in ``target_ids``, re-keyed to the target so that his own letter (or the
+    King's report) tells them too -- until now only the initiator's letter did. A shared result of a mutual encounter,
+    already among the target's own entries, is not told twice."""
+
+    own_result_ids = {id(entry.result) for entry in results if entry.leader_id in target_ids}
+    incoming: list[PhaseDispatchResult] = []
+    for entry in results:
+        if entry.error is not None:
+            continue
+        result = entry.result
+        if isinstance(result, (ChallengeExecutionResult, PursueExecutionResult)):
+            request = result.request
+            target_id = request.target_character_id if request is not None else None
+        elif isinstance(result, PatrolExecutionResult):
+            target_id = result.target_leader_id
+        else:
+            continue
+        if target_id is None or target_id not in target_ids or target_id == entry.leader_id:
+            continue
+        if id(result) in own_result_ids:
+            continue
+        incoming.append(
+            PhaseDispatchResult(
+                target_id, entry.segment_index, entry.phase_label, entry.action, IncomingEncounter(result, entry.leader_id), None
+            )
+        )
+    return incoming
+
+
+def _describe_incoming_encounter(entry: PhaseDispatchResult, state: GameState, rng: random.Random) -> list[str]:
+    """What the sought character's own letter says of an encounter started on him: the meeting and the fight as the initiator's
+    report tells them, without what only the initiator knew (the search, the catch-up, the patrol's warning)."""
+
+    incoming = entry.result
+    result = incoming.result
+    initiator_name = _leader_name(state, incoming.initiator_id)
+    target_name = _leader_name(state, entry.leader_id)
+    if initiator_name is None or target_name is None:
+        return []
+    location = _leader_location(state, incoming.initiator_id)
+    province = state.provinces.get(location)
+    is_sea = province is not None and province.terrain_for_report() is Terrain.SEA
+    if isinstance(result, ChallengeExecutionResult):
+        lines = describe_challenge(
+            result,
+            challenger_leader_id=incoming.initiator_id,
+            challenger_name=initiator_name,
+            target_name=target_name,
+            province_name=_province_label(state, location),
+            rng=rng,
+            is_sea=is_sea,
+            state=state,
+        )
+        return lines[1:]  # the first line is the challenger's own search for him (ENCATT.X)
+    if isinstance(result, PursueExecutionResult):
+        if describe_pursue(
+            result, pursuer_name=initiator_name, target_name=target_name,
+            province_name=_province_label(state, location), rng=rng,
+        ) is None:
+            return []  # he never caught up with him: nothing happened to the target
+    elif not result.intercepted:
+        return []
+    return [
+        *describe_encounter_talk(result, challenger_name=initiator_name, target_name=target_name, rng=rng, is_sea=is_sea),
+        *describe_encounter_combat(
+            result,
+            a_leader_id=incoming.initiator_id,
+            a_name=initiator_name,
+            b_name=target_name,
+            rng=rng,
+            is_sea=is_sea,
+            state=state,
+        ),
+    ]
+
+
 def describe_turn_results(
     results: list[PhaseDispatchResult],
     state: GameState,
@@ -11910,6 +11998,10 @@ def describe_turn_results(
 
         if _cast_of_a_dead_leader(entry):
             continue  # he died earlier in the turn: the order is simply not carried out, and not told
+
+        if isinstance(entry.result, IncomingEncounter):
+            lines.extend(_describe_incoming_encounter(entry, state, rng))
+            continue
 
         refused = _illegal_order_lines(entry, state, caster_name)
         if refused:
@@ -24821,6 +24913,8 @@ def compose_letter_report(
         if leader.kingdom_id == kingdom_id
     }
     kingdom_results = [entry for entry in results if entry.leader_id in kingdom_leader_ids]
+    # The encounters other characters started on this Kingdom's characters are told in their letters too.
+    kingdom_results = kingdom_results + _incoming_encounter_entries(results, kingdom_leader_ids)
 
     king_leader_id = _king_leader_id(state, kingdom_id)
     king_results = [entry for entry in kingdom_results if entry.leader_id == king_leader_id]
