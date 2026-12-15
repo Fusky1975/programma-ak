@@ -8642,23 +8642,37 @@ def missile_attack_flavor(weapon: Weapon) -> str | None:
 # HostAK/TP/PROSE/ACCHIRE.X -- a successful Hire. See module
 # docstring's Phase 114 addendum.
 _ACCHIRE_TEMPLATES: list[str] = [
-    "< spoke {urgently/Reloquently }to [ {of the greatness/Rgrandness "
-    "of ^K's realm/Rempire }and convinced [ to pledge ] "
+    # The real reports write the hireling's name once, then "him"/"her" and "his"/"her" ("convinced him to pledge his
+    # allegiance") -- or the name again when "of the greatness of ^K's realm" comes between (SE3__T*.K*:
+    # "spoke urgently to Marlboro of the greatness of Uga-Buga Makumb's empire and convinced Marlboro to pledge his
+    # allegiance").
+    "< spoke {urgently/Reloquently }to [ and convinced [2 to pledge ] allegiance/Rservices to ^K.",
+    "< spoke {urgently/Reloquently }to [ of the greatness/Rgrandness of ^K's realm/Rempire and convinced [ to pledge ] "
     "allegiance/Rservices to ^K.",
 ]
 
 
-def render_hire_accepted(character_name: str, hireling_name: str, king_name: str, rng: random.Random) -> str:
+def render_hire_accepted(
+    character_name: str,
+    hireling_name: str,
+    king_name: str,
+    rng: random.Random,
+    *,
+    hireling_objective: str = "him",
+    hireling_possessive: str = "his",
+) -> str:
     """Renders ACCHIRE.X's sentence for a successful Hire
     (``turn/hire_fire_decode.py``'s already-modeled ``HireRequest``,
-    Phase 17). ``king_name`` is ``PROSE.TXT``'s own ``^K`` marker.
+    Phase 17). ``king_name`` is ``PROSE.TXT``'s own ``^K`` marker;
+    ``hireling_objective``/``hireling_possessive`` are the pronouns of the hired hero (``[2``/``]``).
     """
 
     variant = pick_variant(_ACCHIRE_TEMPLATES, rng)
     values = {
         "<": character_name,
         "[": hireling_name,
-        "]": f"{hireling_name}'s",
+        "[2": hireling_objective,
+        "]": hireling_possessive,
         "^K": king_name,
     }
     return render(variant, values, rng=rng)
@@ -8797,6 +8811,8 @@ def describe_hire(
     hireling_name: str,
     king_name: str,
     rng: random.Random,
+    hireling_objective: str = "him",
+    hireling_possessive: str = "his",
 ) -> str | None:
     """Assembles the one-sentence Hire narrative from an already-computed
     ``HireExecutionResult`` (``turn/plan_dispatch.py _dispatch_hire()``,
@@ -8824,7 +8840,10 @@ def describe_hire(
     if result.hired and result.rare_alignment_exception:
         return render_hire_rare_alignment_exception(character_name, hireling_name, king_name, rng)
     if result.hired:
-        return render_hire_accepted(character_name, hireling_name, king_name, rng)
+        return render_hire_accepted(
+            character_name, hireling_name, king_name, rng,
+            hireling_objective=hireling_objective, hireling_possessive=hireling_possessive,
+        )
     if result.reason == "alignment gap too wide":
         return render_hire_refused(character_name, hireling_name, king_name, rng)
     if result.reason == "offer below required pay" and result.minimum_gold is not None:
@@ -11859,8 +11878,10 @@ def describe_turn_results(
             if hireling_name is None:
                 continue
             king_name = _hire_fire_king_name(state, entry.leader_id, caster_name)
+            _subject, hireling_objective, hireling_possessive = _king_pronouns(state, entry.result.request.hero_id)
             line = describe_hire(
-                entry.result, character_name=caster_name, hireling_name=hireling_name, king_name=king_name, rng=rng
+                entry.result, character_name=caster_name, hireling_name=hireling_name, king_name=king_name, rng=rng,
+                hireling_objective=hireling_objective, hireling_possessive=hireling_possessive,
             )
         elif entry.action is ActionCode.FIRE and isinstance(entry.result, FireExecutionResult):
             hireling_name = _leader_name(state, entry.result.request.hero_id)
