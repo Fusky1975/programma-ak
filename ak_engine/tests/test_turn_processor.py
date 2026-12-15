@@ -1818,17 +1818,18 @@ def test_run_turn_one_sided_challenge_dispatches_normally_not_as_mutual():
 def test_run_turn_self_targeting_pursue_is_not_misdetected_as_mutual():
     # Also the Phase 71 correct-path check: a self-targeting Pursue is a
     # Patrol declaration, not an ordinary Pursue dispatch -- with no
-    # other leader around to intercept, it produces no dispatch result
-    # at all (rule (d): "no current threat" -> nothing to report), not
-    # the nonsensical self-battle the old (pre-Phase-71) dispatch path
-    # would have produced.
+    # other leader around to intercept, it only tells that he patrolled
+    # (``_LPatrol``), not the nonsensical self-battle the old
+    # (pre-Phase-71) dispatch path would have produced.
     state = _base_state()
     state.add_leader(LeaderState(10, kingdom_id=1, name="A", location=ORIGIN))
     leader = _leader_with_phase(10, "A", "P0", _encounter_phase("P0", ActionCode.PURSUE, 10, melee=False))
 
     results = run_turn([TurnLeader(leader, 1)], state, board_width=BOARD_WIDTH, rng=ScriptedRandom([0.0, 0.0, 0.0]))
 
-    assert results == []
+    assert [(r.leader_id, r.phase_label, r.result.reason, r.result.target_leader_id) for r in results] == [
+        (10, "P0", "patrolling", None)
+    ]
 
 
 def test_run_turn_same_kingdom_pursue_from_the_same_province_acts_after_its_target():
@@ -2987,9 +2988,11 @@ def test_run_turn_patrol_lets_the_scheduled_order_through_when_no_threat():
     results = run_turn([TurnLeader(patroller, 1)], state, board_width=BOARD_WIDTH, rng=ScriptedRandom([0.0, 0.0]))
 
     by_label = {(r.leader_id, r.phase_label): r for r in results}
-    # No threat at P0 -- the Patrol declaration itself produces no
-    # dispatch result at all (rule (d): "other orders ... are used").
-    assert (10, "P0") not in by_label
+    # No threat at P0 -- the Patrol declaration itself only tells that he patrolled (``_LPatrol``), nobody is
+    # intercepted and the leader's other orders are used (rule (d)).
+    patrolled = by_label[(10, "P0")]
+    assert patrolled.result.reason == "patrolling"
+    assert patrolled.result.target_leader_id is None and patrolled.result.intercepted is False
     p1_entry = by_label[(10, "P1")]
     assert p1_entry.segment_index == 0  # ordinary dispatch, not preempted
     assert p1_entry.action is ActionCode.WAIT

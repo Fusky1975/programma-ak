@@ -1236,3 +1236,39 @@ def test_describe_turn_results_renders_the_skill_estimates_of_expanded_spying():
     lines = describe_turn_results(results, state, ScriptedRandom([0.1] * 20))
 
     assert "Aldric estimated that Borin has the skills Marches 3 and Archery 1." in lines
+
+
+def test_describe_turn_results_tells_that_a_character_patrolled():
+    from ak_engine.turn.patrol_execution import PatrolExecutionResult
+
+    state = _state_with_leaders(_leader(1, "Aldric"))
+    state.provinces[HexCoord(0, 0)] = ProvinceState(HexCoord(0, 0), Terrain.PLAINS, Race.HUMAN, name="Eldoria")
+    results = [
+        PhaseDispatchResult(
+            leader_id=1, segment_index=-1, phase_label="P0", action=ActionCode.PURSUE,
+            result=PatrolExecutionResult(intercepted=False, reason="patrolling"), error=None,
+        )
+    ]
+
+    lines = describe_turn_results(results, state, ScriptedRandom([0.1] * 10))
+
+    assert lines == ["Aldric patrolled Eldoria and the surrounding provinces for enemy characters."]
+
+
+def test_describe_turn_results_tells_that_a_patrol_learned_of_an_intrusion():
+    from ak_engine.turn.patrol_execution import PatrolExecutionResult
+
+    state = _state_with_leaders(_leader(1, "Aldric"), _leader(2, "Borin"))
+    state.provinces[HexCoord(0, 0)] = ProvinceState(HexCoord(0, 0), Terrain.PLAINS, Race.HUMAN, name="Eldoria")
+    # A patrol whose intruder wandered off: the intrusion is the whole story of the phase.
+    results = [
+        PhaseDispatchResult(
+            leader_id=1, segment_index=-1, phase_label="P0", action=ActionCode.PURSUE,
+            result=PatrolExecutionResult(intercepted=False, target_leader_id=2, reason="wandered into a random hex"),
+            error=None,
+        )
+    ]
+
+    lines = describe_turn_results(results, state, ScriptedRandom([0.1] * 10, choice_indices=[0]))
+
+    assert lines == ["Aldric, patrolling Eldoria, learned of a nearby intrusion by Borin."]

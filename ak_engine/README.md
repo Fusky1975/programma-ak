@@ -39488,3 +39488,11 @@ L'abilità dice che con Trail "estimates are gained for skills". Nei sorgenti no
 ## 2026-12-15 — Trail: "is an Elf"
 
 La frase di Trail sulla razza diceva "Odysseus is Elf" / "is Human"; ora usa l'articolo indefinito ("is an Elf", "is a Human") con il simbolo `^A` del linguaggio di prosa. Frase del progetto (nessun testo originale), quindi corretta la grammatica.
+
+## 2026-12-15 — Controllo Patrol e azioni che dipendono da Spy: `_LPatrol` e `_LHearPat`
+
+Provato end-to-end con la vera pipeline (un eroe del Re 1 con Patrol — Pursue su se stesso con tattica Melee — e un eroe nemico nella provincia vicina):
+
+- **Funziona**: intercetta l'intruso nemico armyless nelle province vicine, ripete il controllo ogni fase, rifiuto d'incontro, duello, morte e bottino; regola (g) (stesso o minor punteggio in Arco/Mischia/Magia), (c) solo nemici, (f) solo in territorio proprio o alleato; **copertura Spy/Thief** (regola (e)): un intruso con un ordine Spy a livello 4 non è stato intercettato in 3 turni su 3 (notato solo 5%), senza copertura è intercettato già in fase 0; regola (i) (pattugliatore senza Spy → 50% che l'intruso vaghi altrove) c'era già.
+- **Aggiunti due testi originali che mancavano** (nessun esempio nei report reali, quindi la frequenza di emissione è **inferita**): `_LPatrol` ("Aldric patrolled Eldoria and the surrounding provinces for enemy characters.") nella fase in cui viene dato l'ordine di Patrol se non c'è nessun intruso; `_LHearPat` ("Aldric, patrolling Eldoria, learned/got wind of a nearby intrusion by Borin.") ogni volta che il pattugliatore rileva un intruso, prima dell'incontro (anche se l'intruso poi vaga altrove).
+- **Non modellato (già noto)**: il livello di visibilità degli eventi per gli altri Re (`Set_Intel`/`undercov` in `RUMORS.PAS`/`SAY.PAS`, per cui chi ha una copertura Spy/Thief non fa vedere agli altri Re le sue azioni "avventura") — studiato in passato e giudicato non recuperabile dai sorgenti. Anche la lettera dell'eroe intercettato non racconta l'incontro (come per Challenge/Pursue).

@@ -11024,6 +11024,9 @@ def describe_trail(
 # see `turn/trail_execution.py`'s own module docstring for the data
 # layer these narrate (Phases 159/164/165/166), already fully computed
 # and simply never rendered before this phase.
+# SAY.PAS ``_LPatrol`` / ``_LHearPat``: a character on Patrol (a Pursue order on himself).
+PATROLLED_TEMPLATE = "< patrolled @ and the surrounding provinces for enemy characters."
+HEAR_PATROL_TEMPLATE = "<, patrolling @, learned/Rgot_wind of a nearby intrusion by [."
 # SAY.PAS ``_LTrSpy``: the lead-in of the information a trail/spy brings back.
 TRAIL_INTRO_TEMPLATE = "< discovered the following information:"
 TRAIL_TEMPER_TEMPLATE = "< learned that [ has temper |."
@@ -12559,12 +12562,27 @@ def describe_turn_results(
             # structurally different result type -- the isinstance check
             # above never matched it, so this outcome was silently
             # unnarrated until now.
+            leader_location = _leader_location(state, entry.leader_id)
+            if entry.result.target_leader_id is None:
+                # The phase in which the Patrol order was given and no intruder turned up (SAY.PAS `_LPatrol`).
+                if entry.result.reason == "patrolling":
+                    lines.append(
+                        render(PATROLLED_TEMPLATE, {"<": caster_name, "@": _province_label(state, leader_location)}, rng=rng)
+                    )
+                continue
             target_name = _leader_name(state, entry.result.target_leader_id)
             if target_name is None:
                 continue
-            leader_location = _leader_location(state, entry.leader_id)
             province = state.provinces.get(leader_location)
             is_sea = province is not None and province.terrain_for_report() is Terrain.SEA
+            # SAY.PAS `_LHearPat`: the patrol learns of the intrusion before anything else happens.
+            lines.append(
+                render(
+                    HEAR_PATROL_TEMPLATE,
+                    {"<": caster_name, "@": _province_label(state, leader_location), "[": target_name},
+                    rng=rng,
+                )
+            )
             # 2026-11-06: PatrolExecutionResult now shares the same field
             # names as ChallengeExecutionResult/PursueExecutionResult
             # (see that dataclass's own docstring addendum), so this
