@@ -346,7 +346,7 @@ from ak_engine.turn.practice_decode import decode_practice_phase
 from ak_engine.turn.command_experience import award_sage_practice_experience
 from ak_engine.turn.experience_ledger import XP_LEDGER, XP_PHASE
 from ak_engine.turn.practice_execution import commit_pending_skill_advancements, execute_practice_group
-from ak_engine.turn.patrol_execution import execute_patrol
+from ak_engine.turn.patrol_execution import PatrolExecutionResult, execute_patrol
 from ak_engine.turn.pursue_execution import PursueExecutionResult, advance_pursuit, execute_pursue
 from ak_engine.turn.scientific_treaty import execute_scientific_treaties
 from ak_engine.turn.sep_decode import decode_special_encounter_plan
@@ -715,6 +715,19 @@ def _run_turn_inner(
         _apply_patrol_cancellations(active_patrols, entries)
         patrol_results, patrol_preempted = _dispatch_active_patrols(active_patrols, label, state, rng, bounds)
         results.extend(patrol_results)
+        # The phase in which the Patrol order is given tells that the character patrolled (SAY.PAS ``_LPatrol``), unless
+        # an intruder was found this very phase (then the interception itself is the story).
+        for patrol_leader_id in sorted(new_patrol_leader_ids - patrol_preempted):
+            results.append(
+                PhaseDispatchResult(
+                    leader_id=patrol_leader_id,
+                    segment_index=-1,
+                    phase_label=label,
+                    action=ActionCode.PURSUE,
+                    result=PatrolExecutionResult(intercepted=False, reason="patrolling"),
+                    error=None,
+                )
+            )
         entries = [entry for entry in entries if entry[0].leader.leader_id not in patrol_preempted]
         # Phase 817 follow-up fix: `action_this_phase_by_leader` was snapshotted
         # above before this Patrol preemption was known, so a leader whose
