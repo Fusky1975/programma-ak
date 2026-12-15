@@ -9183,3 +9183,53 @@ def test_a_place_already_fully_known_is_not_described_again():
         result = execute_search(state, LEADER_ID, request, random.Random(0))
 
     assert result.feature_described is False
+
+
+# -- Wands used in an Encounter Plan: invoked, and gone with their last charge ------------------------------------------
+
+
+def test_a_wand_used_in_a_search_crumbles_with_its_last_charge_and_the_events_say_so():
+    state = _state_with_leader()
+    state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.GARGOYLE))
+    wand = state.add_item(Treasure.WAND_FIREBALL, owner_leader_id=LEADER_ID, charges=1)
+    request = SearchRequest(
+        feature_id=1, unconfirmed_extra0=0,
+        tactics=[SearchTactic(maneuver=Maneuver.USE_MI, sub_object=wand.item_id), SearchTactic(maneuver=Maneuver.MELEE)],
+    )
+
+    result = execute_search(state, LEADER_ID, request, random.Random(3))
+
+    assert wand.item_id not in state.items  # [5.9] it disintegrates
+    wand_events = [event for event in result.cast_events if event.wand is Treasure.WAND_FIREBALL]
+    assert len(wand_events) == 1 and wand_events[0].wand_exhausted is True
+
+
+def test_a_wand_with_charges_left_stays_in_the_inventory_after_a_search():
+    state = _state_with_leader()
+    state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.GARGOYLE))
+    wand = state.add_item(Treasure.WAND_FIREBALL, owner_leader_id=LEADER_ID, charges=3)
+    request = SearchRequest(
+        feature_id=1, unconfirmed_extra0=0,
+        tactics=[SearchTactic(maneuver=Maneuver.USE_MI, sub_object=wand.item_id), SearchTactic(maneuver=Maneuver.MELEE)],
+    )
+
+    result = execute_search(state, LEADER_ID, request, random.Random(3))
+
+    assert state.items[wand.item_id].charges == 2
+    assert all(event.wand_exhausted is False for event in result.cast_events if event.wand is not None)
+
+
+def test_a_hand_of_death_wand_is_still_invoked_before_its_effects_are_told():
+    state = _state_with_leader()
+    state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.GARGOYLE))
+    wand = state.add_item(Treasure.WAND_HAND_OF_DEATH, owner_leader_id=LEADER_ID, charges=1)
+    request = SearchRequest(
+        feature_id=1, unconfirmed_extra0=0,
+        tactics=[SearchTactic(maneuver=Maneuver.USE_MI, sub_object=wand.item_id), SearchTactic(maneuver=Maneuver.MELEE)],
+    )
+
+    result = execute_search(state, LEADER_ID, request, random.Random(3))
+
+    assert any(event.wand is Treasure.WAND_HAND_OF_DEATH for event in result.cast_events)
+    # The first marker (where the channel is told) counts the wand's own event among the casts told before it.
+    assert any(marker[3] >= 1 for marker in result.round_markers if marker[0] == "channel")

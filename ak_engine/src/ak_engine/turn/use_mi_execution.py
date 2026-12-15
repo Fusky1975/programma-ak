@@ -128,6 +128,11 @@ class UseMIExecutionResult:
     # confirmed by grep, a skill-book Use_MI produced zero turn-report
     # narration despite the mechanic itself applying correctly.
     book_treasure: Treasure | None = None
+    # The wand a successful cast was made with (SAY.PAS `_LUse`: "invoked the \"), and whether that cast used its last
+    # charge and the item crumbled to dust (`_TrDust`) -- the item is gone from ``GameState.items`` by the time the report
+    # reads it, as with a book.
+    wand_treasure: Treasure | None = None
+    wand_exhausted: bool = False
     # Phase 542: sourced from the dossier's own intent-classification rule
     # (see USE_MI_NON_AGGRESSIVE_WANDS above), but this project has no
     # simulated monster/AI reaction system for ANY action type to consume
@@ -210,14 +215,21 @@ def execute_use_mi(
             board_width=board_width,
             wand_skill_level=USE_MI_WAND_SKILL_LEVEL,
         )
+        exhausted = False
         if cast_result.applied:
             item.charges -= 1
+            if item.charges <= 0:
+                # [5.9] "Quando la loro carica e' esaurita si disintegrano" (SAY.PAS `_TrDust`).
+                state.remove_item(item.item_id)
+                exhausted = True
         marks_aggressive_intent = cast_result.applied and item.treasure not in USE_MI_NON_AGGRESSIVE_WANDS
         return UseMIExecutionResult(
             applied=cast_result.applied,
             reason=cast_result.reason,
             cast_result=cast_result,
             marks_aggressive_intent=marks_aggressive_intent,
+            wand_treasure=item.treasure,
+            wand_exhausted=exhausted,
         )
 
     if category is TreasureCategory.SKILL_BOOK:
@@ -227,6 +239,9 @@ def execute_use_mi(
             leader.skills = SkillTable([0] * 30)
 
         skill, aptitude = leader.skills.pair_for_ability(ability)
+        if skill >= MAX_SKILL_LEVEL:
+            # Nothing to gain at the top of the range: the book is not wasted (and the report does not claim a rise).
+            return UseMIExecutionResult(applied=False, reason="skill already at its maximum level")
         leader.skills.set_pair_for_ability(ability, min(skill + 1, MAX_SKILL_LEVEL), aptitude)
         if skill + 1 >= 5 and skill + 1 <= MAX_SKILL_LEVEL:
             grant_advanced_ability_for_level(state, leader, ability, skill + 1)  # a high level grants its ability
