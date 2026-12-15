@@ -589,3 +589,32 @@ def test_execute_trail_reports_the_targets_own_race_not_its_kingdoms():
     result = execute_trail(state, 1, _request(2), rng=ScriptedRandom([0.0, 0.5, 0.5]))
 
     assert result.race is Race.ELVEN
+
+
+def test_execute_trail_skill_estimates_only_with_expanded_spying_and_only_for_skills_the_target_has():
+    import random
+
+    from ak_engine.models.enums import Ability
+
+    state = _base_state()
+    from ak_engine.models.kingdom import SkillTable
+
+    trailer = LeaderState(1, kingdom_id=1, name="Trailer", location=FIELD, skills=SkillTable(raw_values=[0] * 30))
+    trailer.skills.set_pair_for_ability(Ability.SPY, 4, 5)
+    state.add_leader(trailer)
+    target = LeaderState(2, kingdom_id=2, name="Target", location=FIELD, skills=SkillTable(raw_values=[0] * 30))
+    target.skills.set_pair_for_ability(Ability.MARCH, 4, 5)
+    target.skills.set_pair_for_ability(Ability.ARCHERY, 2, 3)
+    state.add_leader(target)
+
+    without = execute_trail(state, 1, _request(2), rng=random.Random(1), has_spy_super_sleuth=True)
+    with_ability = execute_trail(
+        state, 1, _request(2), rng=random.Random(1), has_spy_super_sleuth=True, caster_has_spy_expanded_spying=True
+    )
+
+    assert without.skill_estimates == ()
+    estimated = dict(with_ability.skill_estimates)
+    assert set(estimated) == {Ability.MARCH, Ability.ARCHERY}
+    # Spy skill 4 -> 15% margin of error: 4 -> 3..5 (rounded), 2 -> 2 (1.7..2.3)
+    assert 3 <= estimated[Ability.MARCH] <= 5
+    assert estimated[Ability.ARCHERY] == 2

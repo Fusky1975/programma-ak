@@ -196,7 +196,7 @@ from ak_engine.turn.experience import add_experience
 from ak_engine.turn.movement import MapBounds, hex_distance
 from ak_engine.turn.office_holder import resolve_all_office_holders
 from ak_engine.turn.pursue_execution import step_toward_target
-from ak_engine.turn.spy_table import pursue_catch_up_chance
+from ak_engine.turn.spy_table import estimate_reported_value, pursue_catch_up_chance
 from ak_engine.turn.trail_decode import TrailRequest
 
 
@@ -259,6 +259,10 @@ class TrailExecutionResult:
     # currently holds; empty for a caster who doesn't hold the ability,
     # or for a target who holds none.
     offices_held: tuple[Office, ...] = ()
+    # `AdvancedAbility.SPY_EXPANDED_SPYING`'s "estimates are gained for skills": the target's (modified) skill levels
+    # for every ability he has, each perturbed by the trailer's own Spy Table margin of error (``turn/spy_table.py
+    # estimate_reported_value()``), as (ability, estimated level) pairs. Empty without the ability. Project-original.
+    skill_estimates: tuple[tuple[Ability, int], ...] = ()
     # Phase 713: `AdvancedAbility.SPY_BLACKMAIL` -- the real demand just
     # delivered this phase, if the trailer holds the ability, caught up
     # with a foreign King this phase, and the detection roll (`turn/
@@ -303,9 +307,10 @@ def execute_trail(
     resolved fresh via ``resolve_all_office_holders()`` rather than
     perturbed like a real Spy Table estimate (office-holding is a
     binary GameState fact, not a magnitude with a margin of error).
-    The skill-estimate half stays genuinely unmodeled: no ``Skill_Est``
-    routine survives anywhere in the source (unlike ``Align_Est``/
-    ``Temper_Est``), so inventing one would be a guess, not a recovery.
+    The skill-estimate half (2026-12-15, user-requested): no ``Skill_Est``
+    routine survives in the source, so it is project-original -- each skill
+    level of the target is perturbed with the trailer's Spy Table margin
+    of error (``skill_estimates``).
     **Phase 832**: `offices_held` is likewise finally rendered, via
     `describe_trail_intelligence()`'s own project-original `render_
     trail_offices_held()` -- computed here since Phase 705, but never
@@ -375,6 +380,15 @@ def execute_trail(
         if caster_has_spy_expanded_spying
         else ()
     )
+    skill_estimates: tuple[tuple[Ability, int], ...] = ()
+    if caster_has_spy_expanded_spying:
+        trailer_spy_skill = _spy_skill_of(state, trailer)
+        estimates = []
+        for ability in Ability:
+            level = effective_skill_level(state, target, ability)
+            if level > 0:
+                estimates.append((ability, estimate_reported_value(level, trailer_spy_skill, rng)))
+        skill_estimates = tuple(estimates)
     blackmail_claim = maybe_detect_blackmail(state, trailer, target, rng) if caster_has_spy_blackmail else None
 
     return TrailExecutionResult(
@@ -387,6 +401,7 @@ def execute_trail(
         king_intelligence=king_intelligence,
         guessed_distance=guessed_distance,
         offices_held=offices_held,
+        skill_estimates=skill_estimates,
         blackmail_claim=blackmail_claim,
     )
 
