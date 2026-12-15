@@ -1360,6 +1360,7 @@ from ak_engine.models.office import (
     Office,
 )
 from ak_engine.models.power import (
+    CAST_SPELL_FEATURE_DESCRIPTION,
     MCOND_TEMPLATE,
     PCOND_TEMPLATE,
     POWER_CONDITION_REJECTION_INTRO,
@@ -4919,6 +4920,46 @@ def _feature_power_values(
 _PCOND_TERMS_CONDITIONS = (PowerCondition.NEED_KING, PowerCondition.SAME_ALIGN, PowerCondition.G_TURN)
 
 
+# SAY.PAS `Runic_Intro`: every description or message of a Special Place is told as a quotation of the runes that form
+# on it ("Magic runes formed on the Book, saying "The Book gives you the magic power to cast a Part Sea spell. ...
+# (to show that you accept these terms, a character must give two Scout orders when he Searches this feature.)"").
+_RUNES_INTRO_TEMPLATE = 'Magic runes formed on the $\\, saying "'
+
+
+def _feature_power_description_parts(
+    outcome: FeaturePowerAttemptResult, rng: random.Random, *, character_name: str | None = None
+) -> list[str]:
+    """``_EDesc``: what the place does -- FPDESC.X2's sentence for the power, plus SPDESC.X2's for the spell a Cast Spell
+    or Answered Prayer place gives. Empty for a place with no power."""
+
+    description = POWER_DESCRIPTION.get(outcome.power)
+    if description is None or outcome.power is Power.PNONE:
+        return []
+    values = _feature_power_values(outcome, character_name)
+    if outcome.described_ability is not None:
+        values["^"] = ABILITY_NAME[outcome.described_ability]
+    if outcome.described_race is not None:
+        values["$R"] = RACE_NAME[outcome.described_race]
+    if outcome.described_temper is not None:
+        values["$T"] = TEMPER_NAME[outcome.described_temper]
+    spell = outcome.described_spell or outcome.cast_spell
+    if spell is not None:
+        values["~"] = SPELL_NAME[spell]
+    parts = [render(description, values, rng=rng)]
+    if outcome.power in (Power.CAST_SPELL, Power.ANS_PRAYER) and spell is not None:
+        spell_text = CAST_SPELL_FEATURE_DESCRIPTION.get(spell)
+        if spell_text is not None and "Illegal" not in spell_text:
+            parts.append(render(spell_text, values, rng=rng))
+    return parts
+
+
+def render_feature_runes(outcome: FeaturePowerAttemptResult, parts: list[str], rng: random.Random) -> str:
+    """The quotation of the runes: the intro naming the place, the parts, the closing quotation mark."""
+
+    values = _feature_power_values(outcome)
+    return render(_RUNES_INTRO_TEMPLATE, values, rng=rng) + " ".join(part for part in parts if part) + '"'
+
+
 def describe_feature_power_condition_terms(
     outcome: FeaturePowerAttemptResult, rng: random.Random, *, feature_name: str | None = None
 ) -> list[str]:
@@ -4951,8 +4992,13 @@ def describe_feature_power_condition_terms(
         return []
     values = _feature_power_values(outcome, feature_name=feature_name)
     if outcome.reason == "needs two Scout orders to accept these terms":
-        template = PCOND_TEMPLATE[outcome.condition_refused]
-        return [render(template, values, rng=rng)]
+        # One Scout order only describes (the real "mode 2": ``_EIntro``/``_EDesc``/``_ECond``): the runes say what the
+        # place does and then what it costs, in a single quotation (real reports: "The Book gives you the magic power to
+        # cast a Part Sea spell. ... You must pay 2 gold each time the Book is used (... two Scout orders ...)").
+        terms = render(PCOND_TEMPLATE[outcome.condition_refused], values, rng=rng)
+        if outcome.magic_feature is None:
+            return [terms]
+        return [render_feature_runes(outcome, [*_feature_power_description_parts(outcome, rng), terms], rng)]
     if outcome.condition_refused in _PCOND_TERMS_CONDITIONS:
         terms_line = render(PCOND_TEMPLATE[outcome.condition_refused], values, rng=rng)
         rejection_line = render(POWER_CONDITION_REJECTION_MESSAGE[outcome.condition_refused], values, rng=rng)
@@ -16338,7 +16384,18 @@ def _describe_search_lines(
             result.feature_power_outcome, rng, state=state, character_name=character_name
         )
         if power_line is not None:
-            lines.append(power_line)
+            outcome = result.feature_power_outcome
+            if outcome.magic_feature is not None and outcome.condition_refused is None and outcome.condition_satisfied is None:
+                # What the place says is told as the runes that formed on it; the first time the Kingdom fully
+                # discovers it, what it does comes first ("The Pool changes your sex ... By the power of the Pool, ...").
+                intro_parts = (
+                    _feature_power_description_parts(outcome, rng, character_name=character_name)
+                    if result.feature_described
+                    else []
+                )
+                lines.append(render_feature_runes(outcome, [*intro_parts, power_line], rng))
+            else:
+                lines.append(power_line)
         # Phase 804: ORAC_POWER's own real "has armies" narration (one
         # `_ArmSay` line per commanded army) -- only ever non-empty when
         # `power_line` above was `None` for a real ORAC_POWER has-armies

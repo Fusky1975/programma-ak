@@ -10564,10 +10564,11 @@ def test_describe_search_grant_wish_invalid_argument_renders_the_tutorial_then_a
 
     assert lines == [
         "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
-        "The Pool will grant a wish to a character.SA-y an ability number (not the skill name itself), "
+        'Magic runes formed on the Pool, saying "The Pool will grant a wish to a character.SA-y an ability number '
+        "(not the skill name itself), "
         "and your skill shall be raised by one: 0-Tac, 1-Mar, 2-Nav, 3-Arc, 4-Mel, 5-Whi, 6-Nec, 7-Ele, 8-Psy, "
         "9-Ill, 10-Dru, 11-Thi, 12-Exp, 13-Spy, 14-Sage. "
-        "The Pool cannot grant the wish if the character's skill has already reached his aptitude level.",
+        'The Pool cannot grant the wish if the character\'s skill has already reached his aptitude level."',
     ]
 
 
@@ -10608,9 +10609,15 @@ def test_describe_feature_power_condition_terms_renders_pcond_text(condition, co
         condition_refused=condition,
         condition_cost=cost,
         magic_feature=MagicFeature.POOL,
+        described_temper=Temper.BRAVE,
     )
     lines = describe_feature_power_condition_terms(outcome, ScriptedRandom([0.1] * 4))
-    assert lines == [expected]
+    # One Scout order only describes: the runes say what the place does, then what it costs (real reports).
+    assert lines == [
+        'Magic runes formed on the Pool, saying "The Pool changes your temper to Brave, if you are not already Brave. '
+        + expected
+        + '"'
+    ]
 
 
 def test_describe_feature_power_condition_terms_non_matching_reason_returns_nothing():
@@ -10746,13 +10753,14 @@ def test_describe_search_scout_consent_refusal_renders_the_real_pcond_terms():
 
     lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
 
-    # describe_feature_power_attempt() itself renders nothing for this
-    # refusal -- the PCOND terms line is the entire added content.
+    # describe_feature_power_attempt() itself renders nothing for this refusal -- the runes (what the place does, then
+    # PCOND's terms) are the entire added content.
     assert lines == [
         "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
+        'Magic runes formed on the Pool, saying "The Pool changes your sex from male to female (or vice versa.) '
         "2 skill level(s), chosen at random, will be drained from the character if the Pool is "
         "scouted.You MUST have enough skill levels to meet the Pool's demand (to accept these "
-        "terms, a character must give two Scout orders when Searching this feature.",
+        'terms, a character must give two Scout orders when Searching this feature."',
     ]
 
 

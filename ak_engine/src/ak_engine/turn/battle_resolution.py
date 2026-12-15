@@ -160,6 +160,13 @@ class BattleResult:
     defender_outflanked: bool = False
 
 
+def _strength_before_fanaticism(unit: BattleUnit) -> float:
+    """Sort key of the initial line-up: the units are placed by what they are worth *before* the random fanaticism
+    roll (the user's ruling: best units to the front first, THEN the fanaticism roll), so being fanatical does not by
+    itself push an army to the front line."""
+    return unit.effective_strength - unit.fanatic_strength_bonus
+
+
 def _apply_duellist_bonus(columns: list[Column], strengths: list[float], rng: random.Random) -> None:
     """Duellist / "Captain of the Musketeers" (Phase 471, AKGEN_reverse_
     engineering_report (2).md SS17.7): "una sua unità casuale della
@@ -298,10 +305,10 @@ def resolve_battle(
         raise ValueError("cannot resolve a battle when either side has no units")
 
     attacker_columns = assign_battle_lines(
-        sorted(attacker_units, key=lambda u: u.effective_strength, reverse=True), line_length
+        sorted(attacker_units, key=_strength_before_fanaticism, reverse=True), line_length
     )
     defender_columns = assign_battle_lines(
-        sorted(defender_units, key=lambda u: u.effective_strength, reverse=True), line_length
+        sorted(defender_units, key=_strength_before_fanaticism, reverse=True), line_length
     )
 
     attacker_switched, defender_switched = apply_tactical_switches(

@@ -641,3 +641,12 @@ def test_battle_result_says_which_side_outflanked():
 
     assert roomy.attacker_outflanked is True and roomy.defender_outflanked is False
     assert tight.attacker_outflanked is False  # the line already fills what the terrain allows
+
+
+def test_initial_line_up_places_units_before_the_fanaticism_bonus_counts():
+    # Two units: B is stronger only thanks to its fanatic roll. The best-by-quality unit (A) must take the front.
+    from ak_engine.turn.battle_resolution import _strength_before_fanaticism
+
+    a = BattleUnit(ArmyType.BOWMEN, 6.0)
+    b = BattleUnit(ArmyType.BOWMEN, 7.0, fanatic_strength_bonus=2.0)
+    assert sorted([b, a], key=_strength_before_fanaticism, reverse=True) == [a, b]

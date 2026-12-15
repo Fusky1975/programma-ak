@@ -9147,3 +9147,39 @@ def test_casting_invisibility_without_the_sword_still_works_the_first_time():
     events = [event for event in result.cast_events if event.spell is Spell.INVISIBILITY]
     assert events and all(event.detail == "" for event in events)
 
+
+
+def test_one_scout_after_a_win_tells_what_the_place_does_even_when_its_terms_are_not_yet_accepted():
+    # 2026-12-15 (user): the place's function is told with a single SC once the guardian is beaten (or befriended by Talk /
+    # Fulfill); the terms (here a Drain Courage) still need two Scout orders to be accepted, but the runes show them.
+    from ak_engine.report.turn_report import describe_search
+
+    state = _state_with_leader(skills=SkillTable(raw_values=[0] * 30), temper=Temper.BRAVE)
+    state.add_feature(Feature(feature_id=5, coord=LOCATION, kind=FeatureType.TEMPLE, guardian_monster=Monster.GARGOYLE))
+    request = _scout_request(5, Maneuver.MELEE, Maneuver.SCOUT)
+
+    with patch("ak_engine.turn.search_execution.resolve_melee_duel") as mock_melee:
+        mock_melee.return_value = EncounterCombatResult(winner="a", rounds=1)
+        result = execute_search(state, LEADER_ID, request, random.Random(0))
+
+    assert result.feature_described is True
+    assert result.feature_power_outcome.reason == "needs two Scout orders to accept these terms"
+    assert state.leaders[LEADER_ID].temper is Temper.BRAVE  # nothing was paid or applied
+    lines = describe_search(result, state=state, character_name="Aldric", feature_name="Temple", rng=random.Random(1))
+    runes = next(line for line in lines if line.startswith("Magic runes formed on the"))
+    assert "will try to increase your skill in" in runes  # what it does (FPDESC)
+    assert "drain away one level of courage" in runes and runes.endswith('feature."')  # then what it costs (PCOND)
+
+
+def test_a_place_already_fully_known_is_not_described_again():
+    state = _state_with_leader(skills=SkillTable(raw_values=[0] * 30), temper=Temper.BRAVE)
+    feature = Feature(feature_id=5, coord=LOCATION, kind=FeatureType.TEMPLE, guardian_monster=Monster.GARGOYLE)
+    feature.discovered_by_kingdom[1] = 3
+    state.add_feature(feature)
+    request = _scout_request(5, Maneuver.MELEE, Maneuver.SCOUT)
+
+    with patch("ak_engine.turn.search_execution.resolve_melee_duel") as mock_melee:
+        mock_melee.return_value = EncounterCombatResult(winner="a", rounds=1)
+        result = execute_search(state, LEADER_ID, request, random.Random(0))
+
+    assert result.feature_described is False

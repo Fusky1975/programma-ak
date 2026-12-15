@@ -189,6 +189,8 @@ class BattleUnit:
     # the front-line unit an alignment King's title made fanatic ("who were blessed by a band of priests sent by the
     # League of Pagan Clerics"). Report-only: the strength already carries both bonuses.
     fanatic_alignment: Alignment | None = None
+    # Strength that only the random fanaticism roll added (0 when not fanatical); the initial line-up sorts without it.
+    fanatic_strength_bonus: float = 0.0
     alignment_king_selected: bool = False
     # Report-only: the unit fought in a desert with no Camel Corps and no water-finder ("suffered from thirst"), and its
     # commander had cast Phantasmal Armies ("Magical phantasmal armies fought with his soldiers").

@@ -39324,3 +39324,26 @@ Verifica: il messaggio «..., but the spell had no effect, for the Invisible Swo
 - **Duello Re–Mostro:** nessun round perso. Spiritwrack al round 1 (il Re ha l'iniziativa); al round 2 il Re (WH 3) e lo Spadaccino (Mischia 3) hanno talento uguale → pareggio → tiro 0-15 (+4 a chi ha agito per primo), vinto dal mostro, che si avvicina alla mischia e subito colpisce («in zona di mischia gli attacchi corpo a corpo hanno comunque la precedenza», regolamento [5.0]; stesso schema nei report reali, es. «Lexington charged into melee range. … deftly swang at Teleko … Teleko cast a Hand Of Death spell»). **Danno minimo 1:** un colpo che va a segno fa almeno 1 (`_melee_landed_damage`, `_fire_arrow_landed_damage`); i report reali non hanno mai «0 damage points».
 - **SC dopo la vittoria sul Decanter:** corretto come l'originale (`PCOND.X2`): una funzione con condizione dice solo il prezzo («You must pay 10 gold each time the Decanter is used (…two Scout orders…)») finché non si danno **due** SC; solo allora la si usa e se ne vede l'effetto.
 - **I guardiani dei Luoghi Speciali non fuggono più** (decisione utente): `flees_by_temper=False` in `search_execution.py`; restano le fughe dei mostri degli incontri casuali. Così il Difensore non perde punti e il luogo non risulta «sacked & looted» senza che nessuno abbia vinto.
+
+### 2026-12-15 — Luogo speciale: con un solo SC si vede cosa fa (decisione utente)
+
+Dopo aver sconfitto il guardiano, o averlo reso amico con Talk o Fulfill, un solo `SC` racconta ora **cosa fa il luogo**, anche quando il suo effetto ha un prezzo e per usarlo servono due SC. Nei report reali tutto questo è una sola citazione delle rune (`SAY.PAS` `_EIntro`/`_EDesc`/`_ECond`, `Runic_Intro`): «Magic runes formed on the Book, saying "The Book gives you the magic power to cast a Part Sea spell.  The "Part Sea" will take effect on this province …  You must pay 2 gold each time the Book is used (to show that you accept these terms, a character must give two Scout orders when he Searches this feature.)"».
+- `describe_feature_power_condition_terms()` (rifiuto «needs two Scout orders»): rune + descrizione (`FPDESC.X2`, più `SPDESC.X2` per Cast Spell/Answered Prayer) + condizioni (`PCOND.X2`) in un'unica frase.
+- La prima scoperta completa del luogo da parte del Regno (`SearchExecutionResult.feature_described`, `fdisc` da 2 a 3) premette la descrizione anche all'effetto vero e proprio («The Pool changes your sex … By the power of the Pool, I change you to a woman!»); alle visite successive solo l'effetto, sempre fra le rune.
+- `FeaturePowerAttemptResult.described_ability/race/temper/spell` portano i parametri dell'evento per riempire i segnaposto (`^`, `$R`, `$T`, `~`).
+- Non toccato: i rifiuti di condizione (Re/allineamento/turno), il caso «needs more information» e i testi di MCOND, il cui incastro nelle rune non è documentato.
+
+## 2026-12-15 — Fanatismo: prima le linee, poi il tiro (decisione utente)
+
+Nelle battaglie dell'ultima partita le prime linee risultavano fanatiche 64–79% delle volte per un Re Good, anche se
+ogni unità tira solo il 40%: le unità fanatiche valgono un rango in più, quindi, ordinate "dalla più forte", finivano
+davanti proprio perché avevano tirato fanatiche. Per decisione dell'utente (valida per Divino, Good ed Evil): **prima si
+mettono in prima linea le unità migliori, ignorando il fanatismo, poi si fa il tiro**.
+
+- `BattleUnit.fanatic_strength_bonus`: la forza che aggiunge soltanto il tiro casuale di fanatismo (allineamento o
+  titolo di razza); 0 se l'unità non è fanatica. Gli Scheletri sotto Re Non-morto restano sempre fanatici e noti in
+  anticipo, quindi non contano come bonus del tiro.
+- `resolve_battle` ordina le linee iniziali per `effective_strength - fanatic_strength_bonus`
+  (`_strength_before_fanaticism`); la forza usata nel combattimento resta quella piena (con il fanatismo).
+  È matematicamente equivalente a "ordinare, poi tirare" senza cambiare l'ordine dei tiri casuali.
+- Simulazione: con 4000 prove le prime linee fanatiche scendono dal 64–79% al ~40% (come le singole unità).
