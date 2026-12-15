@@ -2446,6 +2446,9 @@ def _collect_phase_entries(
 ) -> list[tuple[TurnLeader, int, PlanPhase]]:
     entries = []
     for tl in turn_leaders:
+        leader_id = tl.leader.leader_id
+        if leader_id in state.dead_leaders and leader_id not in state.leaders:
+            continue  # he died earlier in the turn: his later phases are not carried out (and not told)
         for segment_index, segment in enumerate(tl.leader.plan.segments):
             phase = segment.phases.get(label)
             if phase is not None:

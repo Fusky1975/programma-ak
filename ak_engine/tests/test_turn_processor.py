@@ -4363,3 +4363,18 @@ def test_run_turn_two_hostile_kingdoms_invading_the_same_province_fight_each_oth
         occupants = {a.kingdom_id for a in state.armies_at(TARGET) if a.kingdom_id is not None}
         assert len(occupants) <= 1, (seed, [(a.army_id, a.kingdom_id) for a in state.armies_at(TARGET)])
         assert occupants <= {state.provinces[TARGET].owner_kingdom_id}
+
+
+def test_run_turn_does_not_carry_out_the_phases_of_a_leader_who_has_died():
+    # A leader archived in `dead_leaders` (killed earlier in the turn) has none of his later phases dispatched.
+    state = _base_state()
+    state.add_leader(LeaderState(10, kingdom_id=1, name="Fallen", location=ORIGIN))
+    state.add_leader(LeaderState(11, kingdom_id=1, name="Alive", location=ORIGIN))
+    state.remove_leader(10)
+    wait = PlanPhase(label="P1", action=ActionCode.WAIT, obj=0, extra=[0])
+    fallen = _leader_with_phase(10, "Fallen", "P1", wait)
+    alive = _leader_with_phase(11, "Alive", "P1", wait)
+
+    results = run_turn([TurnLeader(fallen, 1), TurnLeader(alive, 1)], state, board_width=BOARD_WIDTH, rng=ScriptedRandom([0.5] * 30))
+
+    assert {r.leader_id for r in results if r.phase_label == "P1"} == {11}
