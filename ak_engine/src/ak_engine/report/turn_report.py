@@ -11028,7 +11028,7 @@ def describe_trail(
 TRAIL_INTRO_TEMPLATE = "< discovered the following information:"
 TRAIL_TEMPER_TEMPLATE = "< learned that [ has temper |."
 TRAIL_ALIGNMENT_TEMPLATE = "< learned that [ is | in alignment."
-TRAIL_RACE_TEMPLATE = "< learned that [ is |."
+TRAIL_RACE_TEMPLATE = "< learned that [ is ^A |."
 TRAIL_TREASURES_TEMPLATE = "< learned that [ owns ^L^V."
 TRAIL_NO_TREASURES_TEMPLATE = "< learned that [ owns no treasures."
 TRAIL_ARMIES_LED_TEMPLATE = "< learned that [ leads ^L^V."
