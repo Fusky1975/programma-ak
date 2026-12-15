@@ -11356,7 +11356,15 @@ def _illegal_order_lines(entry: PhaseDispatchResult, state: GameState, who: str)
         if hero is None:
             return []
         if reason == "hero already in service":
-            return [f"{who} could not hire {hero} because {subject(hero_id)} was already employed by a King."]
+            # ILLEG.X2's "already employed by a King", naming that King when he is known (user ruling: "I tried to
+            # hire hero Z but he was already in the service of King X").
+            employer = state.leaders.get(hero_id)
+            employer_king = (
+                find_king_of_kingdom(state, employer.kingdom_id) if employer is not None and employer.kingdom_id is not None else None
+            )
+            king_name = _leader_name(state, employer_king.leader_id) if employer_king is not None else None
+            by = f"King {king_name}" if king_name else "a King"
+            return [f"{who} could not hire {hero} because {subject(hero_id)} was already employed by {by}."]
         if reason == "not co-located":
             return [f"{who} could not hire {hero} because {subject(hero_id)} was not in the same province."]
         if reason == "hero rules his own province":

@@ -15,8 +15,10 @@ of English reports would be its own, needless inconsistency.
 from __future__ import annotations
 
 import random
+import re
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 
 from flask import Flask, Response, jsonify, redirect, render_template, request, url_for
 
@@ -3557,20 +3559,12 @@ def create_app(games_root: Path | None = None) -> Flask:
             lines=lines,
         )
 
-    @app.get("/games/<slug>/turns/<int:kingdom_id>/compose")
-    def turns_compose(slug: str, kingdom_id: int):
-        root: Path = app.config["GAMES_ROOT"]
-        try:
-            meta, state = open_game(root, slug)
-        except GameNotFoundError:
-            return redirect(url_for("games_list", error="Game not found."))
-        if kingdom_id not in state.kingdoms:
-            return redirect(url_for("turns_hub", slug=slug, error="Kingdom not found."))
-        roster = kingdom_leaders_for_compose(state, kingdom_id)
-        if not any(leader.is_king for leader in roster):
-            return redirect(url_for("turns_hub", slug=slug, error="This Kingdom has no King on record."))
-        return render_template(
-            "turns_compose.html",
+    def _compose_template_context(meta, state, kingdom_id: int, roster) -> dict:
+        """Everything ``turns_compose.html`` (and the nested-plan editor fragment, ``_nested_plan_editor.html``) reads.
+        The per-leader dicts only cover ``roster``: the nested fragment passes an empty roster, since its own
+        leader-scoped dropdowns are filled client-side (``hero_options``)."""
+
+        return dict(
             meta=meta,
             state=state,
             kingdom_id=kingdom_id,
@@ -3781,7 +3775,24 @@ def create_app(games_root: Path | None = None) -> Flask:
             give_item_choices_by_leader={
                 leader.leader_id: give_item_options(state, leader.leader_id) for leader in roster
             },
+        )
+
+    @app.get("/games/<slug>/turns/<int:kingdom_id>/compose")
+    def turns_compose(slug: str, kingdom_id: int):
+        root: Path = app.config["GAMES_ROOT"]
+        try:
+            meta, state = open_game(root, slug)
+        except GameNotFoundError:
+            return redirect(url_for("games_list", error="Game not found."))
+        if kingdom_id not in state.kingdoms:
+            return redirect(url_for("turns_hub", slug=slug, error="Kingdom not found."))
+        roster = kingdom_leaders_for_compose(state, kingdom_id)
+        if not any(leader.is_king for leader in roster):
+            return redirect(url_for("turns_hub", slug=slug, error="This Kingdom has no King on record."))
+        return render_template(
+            "turns_compose.html",
             error=request.args.get("error"),
+            **_compose_template_context(meta, state, kingdom_id, roster),
         )
 
     @app.get("/games/<slug>/turns/<int:kingdom_id>/compose/hero_options")
@@ -3807,6 +3818,43 @@ def create_app(games_root: Path | None = None) -> Flask:
         if hero_id is None:
             return jsonify({"error": "hero_id is required."}), 400
         return jsonify(nested_hero_option_bundle(state, hero_id))
+
+    @app.get("/games/<slug>/turns/<int:kingdom_id>/compose/nested_editor")
+    def turns_compose_nested_editor(slug: str, kingdom_id: int):
+        """HTML fragment (``_nested_plan_editor.html``) of the nested-plan editor for a Hire/Charm/Resurrection chosen
+        INSIDE a nested row: X hires Y (editor), Y hires Z (this fragment), Z hires W, ... as far as the phases allow.
+        ``prefix`` is the field prefix of that deeper level (``hire_nested_cast_nested``...: one ``<kind>_nested`` per
+        level), ``leader_id`` the top-level leader, ``path`` the trigger phases so far (``1_2``) and ``start`` the phase
+        of the triggering row -- the new editor offers only the phases after it."""
+
+        root: Path = app.config["GAMES_ROOT"]
+        try:
+            meta, state = open_game(root, slug)
+        except GameNotFoundError:
+            return "Game not found.", 404
+        if kingdom_id not in state.kingdoms:
+            return "Kingdom not found.", 404
+        prefix = request.args.get("prefix", "")
+        path = request.args.get("path", "")
+        leader_id = request.args.get("leader_id", type=int)
+        start = request.args.get("start", type=int)
+        if (
+            not re.fullmatch(r"(?:hire|cast|use_mi)_nested(?:_(?:hire|cast|use_mi)_nested)+", prefix)
+            or not re.fullmatch(r"\d+(?:_\d+)+", path)
+            or leader_id is None
+            or start is None
+            or not 0 <= start < PHASE_COUNT - 1
+        ):
+            return "Invalid nested editor request.", 400
+        context = _compose_template_context(meta, state, kingdom_id, [])
+        return render_template(
+            "_nested_plan_editor.html",
+            field_prefix=prefix,
+            leader=SimpleNamespace(leader_id=leader_id),
+            outer_path=path,
+            start=start,
+            **context,
+        )
 
     @app.post("/games/<slug>/turns/<int:kingdom_id>/compose")
     def turns_compose_save(slug: str, kingdom_id: int):

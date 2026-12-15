@@ -3619,3 +3619,59 @@ def test_dispatch_disband_all_with_no_army_says_so():
     result = dispatch_phase(phase, state, kingdom_id=1, leader_id=50, army_ids=[], board_width=BOARD_WIDTH)
 
     assert result.nothing_to_do
+
+
+def _three_level_hire_plan(z_id: int) -> Leader:
+    """X (the leader) hires Y (50) at P0; Y hires Z at P1; Z walks to (4, 9) at P2."""
+
+    z_plan = ActionPlan(
+        leader_id=z_id,
+        segments=[PlanSegment(plan_start=2, plan_end=2, sp=(), phases={"P2": PlanPhase("P2", ActionCode.LMOVE, 94, [0])})],
+    )
+    y_plan = ActionPlan(
+        leader_id=50,
+        segments=[
+            PlanSegment(
+                plan_start=1,
+                plan_end=1,
+                sp=(),
+                phases={"P1": PlanPhase("P1", ActionCode.HIRE, z_id, [5], nested_plan=z_plan)},
+            )
+        ],
+    )
+    hire_y = PlanPhase("P0", ActionCode.HIRE, 50, [5], nested_plan=y_plan)
+    return Leader(
+        leader_id=LEADER_ID,
+        name="Hirer",
+        plan=ActionPlan(leader_id=LEADER_ID, segments=[PlanSegment(0, 0, (), {"P0": hire_y})]),
+    )
+
+
+def test_a_hired_hero_hires_another_and_that_one_acts_too():
+    location = HexCoord(3, 9)
+    target = HexCoord(4, 9)
+    state, _ = _state_with_army(location, {target: Terrain.PLAINS})
+    state.add_leader(LeaderState(50, None, "Hero Y", location))
+    state.add_leader(LeaderState(51, None, "Hero Z", location))
+
+    results = run_leader_plan(_three_level_hire_plan(51), state, kingdom_id=1, board_width=BOARD_WIDTH)
+
+    assert [r.result.hired for r in results if r.action == ActionCode.HIRE] == [True, True]
+    assert state.leaders[50].kingdom_id == 1 and state.leaders[51].kingdom_id == 1
+    assert [r.phase_label for r in results if r.leader_id == 51] == ["P2"]
+    assert state.leaders[51].location == target
+
+
+def test_a_hired_hero_who_tries_to_hire_one_already_in_a_kings_service_loses_that_heros_moves():
+    location = HexCoord(3, 9)
+    target = HexCoord(4, 9)
+    state, _ = _state_with_army(location, {target: Terrain.PLAINS})
+    state.add_leader(LeaderState(50, None, "Hero Y", location))
+    state.add_leader(LeaderState(51, 2, "Hero Z", location))  # already serving another Kingdom
+
+    results = run_leader_plan(_three_level_hire_plan(51), state, kingdom_id=1, board_width=BOARD_WIDTH)
+
+    y_hire = next(r for r in results if r.leader_id == 50)
+    assert y_hire.result.hired is False and y_hire.result.reason == "hero already in service"
+    assert not any(r.leader_id == 51 for r in results)
+    assert state.leaders[51].location == location and state.leaders[51].kingdom_id == 2
