@@ -247,6 +247,7 @@ def _roll_espionage_discoveries(
     spy_skill: int,
     sage_skill: int,
     rng: random.Random,
+    missed_out: list[Discovery] | None = None,
 ) -> tuple[Discovery, ...]:
     """Rolls, independently, every ``Discovery`` the spied-on kingdom owns
     that the caster's own kingdom doesn't, via the real per-category
@@ -279,6 +280,9 @@ def _roll_espionage_discoveries(
     sa = sage_skill + 1
     candidates = sorted(target_kingdom.discoveries - spy_kingdom.discoveries, key=lambda d: d.value)
     obtained = [d for d in candidates if _discovery_spread_success(DISCOVERY_SPREAD_CATEGORY[d], sp, sa, rng)]
+    if missed_out is not None:
+        # The ones the spy heard of but could not work out (told by ``_LDConf``): no extra roll, only the leftovers.
+        missed_out.extend(d for d in candidates if d not in obtained)
     spy_kingdom.discoveries.update(obtained)
     return tuple(obtained)
 
@@ -370,6 +374,10 @@ class SpyReport:
     # is returned. Empty whenever nothing was obtained (including every
     # pre-Phase-267 caller). See module docstring.
     discoveries_obtained: tuple[Discovery, ...] = ()
+    # The first invention of the spied Kingdom (lowest value) that the spy heard of but did not work out, of a
+    # category the original explains (Batt/Prof/Form: ``_CBatt``/``_CProf``/``_CForm``; Comm's ``_CComm`` is
+    # commented out in the original). ``None`` when there is none. Report-only: no roll is added for it.
+    discovery_missed: Discovery | None = None
     # Phase 694: `AdvancedAbility.DRUIDIC_ANIMAL_SPIES`'s own real
     # description -- "animals will scout adjacent provinces... only
     # military forces are reported." Real army display names for every
@@ -558,8 +566,12 @@ def execute_aspy(
         estimate_reported_value(exact_tax_yield, spy_skill, rng) if exact_tax_yield is not None else None
     )
 
+    missed_discoveries: list[Discovery] = []
     discoveries_obtained = _roll_espionage_discoveries(
-        state, leader.kingdom_id, province.owner_kingdom_id, spy_skill, sage_skill, rng
+        state, leader.kingdom_id, province.owner_kingdom_id, spy_skill, sage_skill, rng, missed_discoveries
+    )
+    discovery_missed = next(
+        (d for d in missed_discoveries if DISCOVERY_SPREAD_CATEGORY[d] != 2), None
     )
     if discoveries_obtained:
         leader.merit_tally.discoveries_via_espionage += len(discoveries_obtained)
@@ -595,6 +607,7 @@ def execute_aspy(
         garrison_estimate=garrison_estimate,
         tax_estimate=tax_estimate,
         discoveries_obtained=discoveries_obtained,
+        discovery_missed=discovery_missed,
         adjacent_military_forces=adjacent_military_forces,
         features_known_to_owner=features_known_to_owner,
         forces_reported=forces_reported,

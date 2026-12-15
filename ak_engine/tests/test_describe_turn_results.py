@@ -875,6 +875,8 @@ def test_describe_turn_results_renders_trail_catch_up_and_intelligence():
     lines = describe_turn_results(results, state, ScriptedRandom([0.1] * 20))
 
     assert lines[0] == "Aldric caught up with Borin in Eldoria."
+    # SAY.PAS `_LTrSpy` leads in the information the trail brings back.
+    assert lines[1] == "Aldric discovered the following information:"
     assert "Aldric learned that Borin owns no treasures." in lines
     assert "Aldric learned that Borin leads no armies." in lines
 

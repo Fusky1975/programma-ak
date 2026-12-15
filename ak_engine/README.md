@@ -39449,3 +39449,11 @@ reclutare o con un mercenario presente.
 La validazione al salvataggio accetta gli stessi sei tipi. Se alla fine il tipo non si può reclutare dove il personaggio si
 trova in quella fase (e non ci sono mercenari), il motore rifiuta l'ordine come sempre ("X could find no soldiers in Y for the
 requested Eagles troops.") e il Recruit fallisce.
+
+## 2026-12-15 — Spy: invenzione sentita ma non ottenuta, intro di Trail
+
+Audit di Spy e delle azioni basate su Spy (ASPY, Trail/Pursue, scoperte rubate, margine d'errore, GIR): funzionamento verificato end-to-end sul turno vero. Aggiunti i sei testi originali che mancavano nel report:
+
+- `_LTrSpy` ("X discovered the following information:") apre le informazioni di un Trail riuscito.
+- Invenzione di cui la spia ha sentito parlare ma che non ha ottenuto: `_DCSpy` + `_NBatt/_NProf/_NForm`, poi `_LDConf` ("could not discover the key to the X's mysteries."), la frase di categoria (`_CBatt` "More battles would be needed to study it and ", `_CProf` "But with each Spy action…", `_CForm` "Spying would give us a slight chance of discovering the formula and to ") e `_LDCFin` ("gain the benefits of the X for our Kingdom.").
+- **Inferito** (la condizione di emissione sta nel codice compilato): la frase compare per la prima invenzione (per valore) fra quelle che il Regno spiato ha e il nostro no, e che il tiro di diffusione non ha concesso; una sola per rapporto Spy, nessun tiro in più (`SpyReport.discovery_missed`). Per la categoria Comm non viene raccontata nulla, perché `_CComm` è commentato nell'originale.
