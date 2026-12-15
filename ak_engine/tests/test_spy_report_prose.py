@@ -143,3 +143,49 @@ def test_a_new_paragraph_mark_starts_a_new_indented_line():
 def test_a_bare_paragraph_mark_makes_the_next_sentence_start_a_new_paragraph():
     lines = flow_sentences(["I spied on Chirfa.", NEW_PARAGRAPH, "I rode on."])
     assert lines == ["  I spied on Chirfa.", "  I rode on."]
+
+
+def test_a_missed_invention_is_explained_by_its_category(monkeypatch):
+    # SEXTANT is Prof (category 3): _DCSpy/_NProf, _LDConf, _CProf, _LDCFin; nothing is granted.
+    state = _state()
+    state.kingdoms[1].discoveries.add(Discovery.SEXTANT)
+    monkeypatch.setattr("ak_engine.turn.aspy_execution._discovery_spread_success", lambda *args: False)
+
+    report = execute_aspy(state, 40, SpyProvinceRequest(0, 0), board_width=30)
+
+    assert report.discoveries_obtained == ()
+    assert report.discovery_missed == Discovery.SEXTANT
+    assert Discovery.SEXTANT not in state.kingdoms[4].discoveries
+    text = " ".join(line.removeprefix(NEW_PARAGRAPH) for line in _story(state, report))
+    assert "about the Sextant" in text
+    assert "Uga-Buga (#1)'s leaders." in text
+    assert "Agent could not " in text
+    assert "mysteries" in text or "inner workings" in text
+    assert "But with each Spy action, there would be some chance for us to " in text
+    assert "the benefits of the Sextant for our " in text
+    assert "Now, we can use it too!" not in text
+
+
+def test_a_missed_invention_chance_sentence_follows_the_category(monkeypatch):
+    monkeypatch.setattr("ak_engine.turn.aspy_execution._discovery_spread_success", lambda *args: False)
+    for discovery, sentence in (
+        (Discovery.GREEK_FIRE, "Spying would give us a slight chance of discovering the formula and to "),
+        (Discovery.GIANT_FAN, "More battles would be needed to study it and "),
+    ):
+        state = _state()
+        state.kingdoms[1].discoveries.add(discovery)
+        report = execute_aspy(state, 40, SpyProvinceRequest(0, 0), board_width=30)
+        assert report.discovery_missed == discovery
+        assert sentence in " ".join(line.removeprefix(NEW_PARAGRAPH) for line in _story(state, report))
+
+
+def test_a_missed_communication_invention_is_not_told(monkeypatch):
+    # _CComm is commented out in the original: no explanation exists for the Comm category.
+    state = _state()
+    state.kingdoms[1].discoveries.add(Discovery.SCREW)
+    monkeypatch.setattr("ak_engine.turn.aspy_execution._discovery_spread_success", lambda *args: False)
+
+    report = execute_aspy(state, 40, SpyProvinceRequest(0, 0), board_width=30)
+
+    assert report.discovery_missed is None
+    assert "Screw" not in " ".join(_story(state, report))

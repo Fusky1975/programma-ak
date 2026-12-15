@@ -2576,6 +2576,35 @@ SPY_INVENTION_FIGURED_TEMPLATE = (
     "< cleverly/Reasily deduced/Rascertained how to make/Rreproduce the !."
 )
 SPY_INVENTION_FIGURED_TAIL = "Now, we can use it too!"
+# The invention the spy heard of but could not work out (SAY.PAS ``_DCSpy`` + ``_NBatt``/``_NForm``/``_NProf``, then
+# ``_LDConf``, the category's ``_CBatt``/``_CForm``/``_CProf`` and ``_LDCFin``). Comm has no sentence in the original
+# (``_CComm`` is commented out in RUMORS.PAS), so a missed Comm invention is not told. When the original tells it is
+# not in the archive (compiled code): one missed invention per Spy report is project-chosen.
+SPY_INVENTION_NOT_FOUND_TEMPLATE = "< could not discover/Rascertain the secret_of/Rkey_to the !'s mysteries/Rinner_workings."
+_SPY_INVENTION_CHANCE_TEMPLATES: dict[int, str] = {
+    1: "More battles would be needed to study it and ",
+    3: "But with each Spy action, there would be some chance for us to ",
+    4: "Spying would give us a slight chance of discovering the formula and to ",
+}
+SPY_INVENTION_BENEFITS_TEMPLATE = "gain/Rreceive the benefits of the ! for our Kingdom/Rrealm."
+
+
+def render_espionage_missed_discovery(
+    spy_name: str, discovery: Discovery, inventor_label: str, rng: random.Random
+) -> list[str]:
+    """``SpyReport.discovery_missed``: what the spy heard of an invention and why it was not obtained."""
+
+    category = DISCOVERY_SPREAD_CATEGORY[discovery]
+    name = DISCOVERY_NAME[discovery]
+    heard = render(SPY_INVENTION_HEARD_TEMPLATE, {"<": spy_name, "!": name}, rng=rng)
+    heard += render(_SPY_INVENTION_USER_TEMPLATES[category], {"|": inventor_label}, rng=rng)
+    not_found = render(SPY_INVENTION_NOT_FOUND_TEMPLATE, {"<": spy_name, "!": name}, rng=rng)
+    chance = _SPY_INVENTION_CHANCE_TEMPLATES[category] + render(
+        SPY_INVENTION_BENEFITS_TEMPLATE, {"!": name}, rng=rng
+    )
+    return [NEW_PARAGRAPH + heard, f"{not_found}  {chance}", NEW_PARAGRAPH]
+
+
 SPY_ADJACENT_FORCES_TEMPLATE = "Animal scouts report ^L^V near @."
 # ``level`` is ``models/feature.py Feature.discovery_level()``'s own
 # 1-3 tier (bare existence / identified / fully understood) -- this
@@ -2770,6 +2799,13 @@ def describe_aspy(
             )
         )
 
+    if report.discovery_missed is not None:
+        lines.extend(
+            render_espionage_missed_discovery(
+                spy_name, report.discovery_missed, inventor.label if inventor is not None else "its King", rng
+            )
+        )
+
     lines.append(NEW_PARAGRAPH + render_spy_report_closing(spy_name, province_name, rng))
     return lines
 
@@ -2806,7 +2842,7 @@ def _describe_spy_report(
         if leader is not None:
             descriptors[spotted.leader_id] = _leader_ability_description(state, leader)
     inventor = None
-    if report.discoveries_obtained and owner_id is not None:
+    if (report.discoveries_obtained or report.discovery_missed is not None) and owner_id is not None:
         label = _kingdom_display_name(state, owner_id)
         king_id = _king_leader_id(state, owner_id)
         _subject, objective, possessive = _king_pronouns(state, king_id)
@@ -10941,6 +10977,8 @@ def describe_trail(
 # see `turn/trail_execution.py`'s own module docstring for the data
 # layer these narrate (Phases 159/164/165/166), already fully computed
 # and simply never rendered before this phase.
+# SAY.PAS ``_LTrSpy``: the lead-in of the information a trail/spy brings back.
+TRAIL_INTRO_TEMPLATE = "< discovered the following information:"
 TRAIL_TEMPER_TEMPLATE = "< learned that [ has temper |."
 TRAIL_ALIGNMENT_TEMPLATE = "< learned that [ is | in alignment."
 TRAIL_RACE_TEMPLATE = "< learned that [ is |."
@@ -12515,11 +12553,12 @@ def describe_turn_results(
             )
             if catch_up_line is not None:
                 lines.append(catch_up_line)
-            lines.extend(
-                describe_trail_intelligence(
-                    entry.result, state=state, trailer_name=caster_name, target_name=target_name, rng=rng
-                )
+            intelligence = describe_trail_intelligence(
+                entry.result, state=state, trailer_name=caster_name, target_name=target_name, rng=rng
             )
+            if intelligence:
+                lines.append(render(TRAIL_INTRO_TEMPLATE, {"<": caster_name}, rng=rng))
+                lines.extend(intelligence)
             continue
         elif entry.action is ActionCode.SEARCH and isinstance(entry.result, SearchExecutionResult):
             request = entry.result.request
