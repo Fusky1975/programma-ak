@@ -21,6 +21,7 @@ from ak_engine.turn.practice_execution import (
     MAX_SKILL_LEVEL,
     PRACTICE_CREDIT_RISE_THRESHOLD,
     PRACTICE_CREDIT_SOLO_GAIN,
+    PRACTICE_CREDIT_TEACHER_GAIN,
     PRACTICE_CREDIT_TIED_GAIN,
     SAGE_DEVICE_DISCOVERY_CHANCE_PER_LEVEL,
     SUPER_SAGE_ABILITIES,
@@ -71,6 +72,7 @@ def test_practice_credit_constants_match_the_real_formula():
     # AKGEN_reverse_engineering_report (2).md SS2/SS6 (Phase 449).
     assert PRACTICE_CREDIT_SOLO_GAIN == 5
     assert PRACTICE_CREDIT_TIED_GAIN == 10
+    assert PRACTICE_CREDIT_TEACHER_GAIN == 5  # user ruling 2026-12-15: half the original 10
     assert PRACTICE_CREDIT_RISE_THRESHOLD == 100
 
 
@@ -2636,7 +2638,7 @@ def test_resolve_practice_group_teacher_at_the_top_earns_credit_and_every_lower_
 
     assert outcomes[0].skill_rose and outcomes[0].new_credit is None  # taught at once
     assert outcomes[1].skill_rose and outcomes[1].new_credit is None  # a middle student rises too, not only the lowest
-    assert outcomes[2].skill_rose is False and outcomes[2].new_credit == 50  # the teacher: +10 credit
+    assert outcomes[2].skill_rose is False and outcomes[2].new_credit == 45  # the teacher: +5 credit (user ruling), not the original 10
 
 
 def test_resolve_practice_pair_the_higher_skill_partner_earns_credit_after_passing_his_own_gate():
@@ -2644,7 +2646,7 @@ def test_resolve_practice_pair_the_higher_skill_partner_earns_credit_after_passi
         skill_a=5, aptitude_a=9, credit_a=95, skill_b=2, aptitude_b=9, credit_b=0, rng=ScriptedRandom([0.01, 0.01])
     )
 
-    assert first.skill_rose is True and first.new_skill == 6 and first.new_credit == 5  # 95 + 10 crosses 100
+    assert first.skill_rose is True and first.new_skill == 6 and first.new_credit == 0  # 95 + 5 reaches 100
     assert second.skill_rose is True and second.new_credit is None
 
 
@@ -2675,7 +2677,22 @@ def test_execute_practice_group_writes_the_teachers_credit_and_the_ledger_tells_
         XP_LEDGER.reset(token)
         XP_PHASE.reset(phase_token)
 
-    assert state.leaders[2].experience_credit == 10 and state.leaders[1].experience_credit == 0
+    assert state.leaders[2].experience_credit == PRACTICE_CREDIT_TEACHER_GAIN and state.leaders[1].experience_credit == 0
     by_leader = {event[0]: event for event in ledger}
     assert by_leader[1][1] == "P2" and "skill rose to 2 (taught)" in by_leader[1][6]
-    assert by_leader[2][4] == 10 and by_leader[2][5] == 10
+    assert by_leader[2][4] == PRACTICE_CREDIT_TEACHER_GAIN and by_leader[2][5] == PRACTICE_CREDIT_TEACHER_GAIN
+
+
+def test_a_teacher_earns_the_reduced_credit_but_equal_skill_peers_keep_the_full_one():
+    # User ruling: the top practicer with a student below him earns 5; with nobody below (all equal) everybody earns 10.
+    teacher, student = resolve_practice_group([(4, 9, 0), (1, 9, 0)], rng=ScriptedRandom([0.01] * 2))
+    assert teacher.new_credit == PRACTICE_CREDIT_TEACHER_GAIN and student.new_credit is None
+
+    first, second = resolve_practice_group([(3, 9, 0), (3, 9, 0)], rng=ScriptedRandom([0.01] * 2))
+    assert first.new_credit == PRACTICE_CREDIT_TIED_GAIN and second.new_credit == PRACTICE_CREDIT_TIED_GAIN
+
+
+def test_two_equal_top_practicers_with_a_student_below_both_earn_the_teacher_credit():
+    top_a, top_b, student = resolve_practice_group([(4, 9, 0), (4, 9, 0), (1, 9, 0)], rng=ScriptedRandom([0.01] * 3))
+    assert top_a.new_credit == top_b.new_credit == PRACTICE_CREDIT_TEACHER_GAIN
+    assert student.skill_rose

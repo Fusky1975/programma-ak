@@ -83,8 +83,9 @@ still gets the conservative solo-only approximation.
 **N co-practicers** (``resolve_practice_group``): corrected 2026-12-05 from the compiled original (AKGEN report 2,
 section 2.2 and 6; ``AK.OVR`` 0EA0-1083). Every practicer rolls the aptitude gate; whoever has a co-practicer of a higher
 natural skill then rises at once (any such student, not only the lowest), and whoever has nobody above him -- the teacher
-at the top, or a peer in a tie -- earns 10 persistent credit. (This used to give the teacher, and any middle student,
-nothing at all.)
+at the top, or a peer in a tie -- earns persistent credit: 10 for peers of equal skill, **5 for a teacher who has a student
+below him** (user ruling 2026-12-15, ``PRACTICE_CREDIT_TEACHER_GAIN``; the original gives the teacher 10 too). (This used to
+give the teacher, and any middle student, nothing at all.)
 
 **Why resolvers still take raw ``(skill, aptitude, credit)`` values,
 not ``LeaderState`` directly (a deliberate Phase 449 deviation from an
@@ -377,6 +378,10 @@ MAX_SKILL_LEVEL = 9
 # credit involved). See module docstring's "Roll sequencing" section.
 PRACTICE_CREDIT_SOLO_GAIN = 5
 PRACTICE_CREDIT_TIED_GAIN = 10
+# User ruling (2026-12-15, after a test game where several teachers rose a level in the first phases): the teacher -- the
+# practicer at the top who has at least one student below -- earns half the credit the compiled original gives him (10),
+# the same 5 a solo practicer earns. Peers of equal skill (nobody below) keep the original 10.
+PRACTICE_CREDIT_TEACHER_GAIN = 5
 PRACTICE_CREDIT_RISE_THRESHOLD = 100
 
 # Rulebook [4.3.1] Sageness: "un 5% di probabilita per livello di
@@ -702,6 +707,8 @@ def resolve_practice_group(
     # top, or a peer) earns 10 persistent credit -- so whoever teaches earns experience too.
     skills = [skill for skill, _, _ in skills_aptitudes_credits]
     top_skill = max(skills)
+    # A practicer at the top with someone below him is a teacher (user ruling: less credit than a peer of equal skill).
+    top_credit_gain = PRACTICE_CREDIT_TEACHER_GAIN if min(skills) < top_skill else PRACTICE_CREDIT_TIED_GAIN
     outcomes = []
     for (skill, aptitude, credit), bonus in zip(skills_aptitudes_credits, bonuses):
         if skill < top_skill:
@@ -711,7 +718,7 @@ def resolve_practice_group(
         else:
             outcomes.append(
                 _resolve_practice_attempt(
-                    skill, aptitude, credit, rng, immediate_rise=False, credit_delta=PRACTICE_CREDIT_TIED_GAIN, aptitude_bonus=bonus
+                    skill, aptitude, credit, rng, immediate_rise=False, credit_delta=top_credit_gain, aptitude_bonus=bonus
                 )
             )
     return outcomes
