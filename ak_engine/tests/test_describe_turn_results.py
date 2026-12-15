@@ -1198,3 +1198,22 @@ def test_describe_turn_results_says_why_leave_pick_up_and_disband_did_nothing():
     assert "didn't execute his order to Leave All" in joined
     assert "found no unled armies in Numenor" in joined and "order to Pickup All" in joined
     assert "was confused with your disband-order. There was no army 999 in the game!" in joined
+
+
+def test_a_hire_report_adds_the_after_talking_judgment():
+    from ak_engine.models.alignment import Alignment
+    from ak_engine.models.temper import Temper
+
+    state = _state_with_leaders(_leader(1, "Aldric"), _leader(2, "Borin"))
+    result = HireExecutionResult(
+        HireRequest(hero_id=2, gold_offer=2), hired=True, judged_alignment=Alignment.NEUTRAL, judged_temper=Temper.BERSERK
+    )
+    results = [
+        PhaseDispatchResult(leader_id=1, segment_index=0, phase_label="P0", action=ActionCode.HIRE, result=result, error=None)
+    ]
+
+    lines = describe_turn_results(results, state, ScriptedRandom([0.1] * 20, choice_indices=[0]))
+
+    assert len(lines) == 1
+    assert lines[0].startswith("Aldric spoke to Borin and convinced him to pledge his allegiance to Aldric.  After talking to Borin, Aldric judged him (a ")
+    assert lines[0].endswith(" to have a Neutral, Berserk character.")

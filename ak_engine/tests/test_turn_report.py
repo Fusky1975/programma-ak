@@ -22179,3 +22179,20 @@ def test_a_refused_book_at_the_highest_level_says_why_and_keeps_the_book():
     lines = describe_turn_results(entries, state, ScriptedRandom([0.1] * 10, choice_indices=[0]))
 
     assert lines == [f"Aldric did not read the {TREASURE_NAME[Treasure.BOOK_MELEE]} because Aldric already had the highest possible level in that skill."]
+
+
+def test_render_hire_judgment_tells_what_the_hirer_made_of_the_hero():
+    from ak_engine.models.alignment import Alignment
+    from ak_engine.models.temper import Temper
+    from ak_engine.report.turn_report import render_hire_judgment
+
+    line = render_hire_judgment(
+        "Aldric", "Marlboro", "him", "(a Human well known for Tactics)", Alignment.EVIL, Temper.BRAVE, ScriptedRandom([0.1] * 10)
+    )
+    assert line == "After talking to Marlboro, Aldric judged him (a Human well known for Tactics) to have an Evil, Brave character."
+    other = render_hire_judgment(
+        "Aldric", "Kari", "her", "(a Dwarf famous for Marches)", Alignment.GOOD, Temper.CAUTIOUS, ScriptedRandom([0.9] * 10)
+    )
+    assert other == "After talking to Kari, Aldric judged her (a Dwarf famous for Marches) to have a Good, Cautious nature."
+    assert render_hire_judgment("Aldric", "Kari", "her", "(a Dwarf famous for Marches)", None, None, ScriptedRandom([0.1])) is None
+

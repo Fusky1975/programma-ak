@@ -3675,3 +3675,41 @@ def test_a_hired_hero_who_tries_to_hire_one_already_in_a_kings_service_loses_tha
     assert y_hire.result.hired is False and y_hire.result.reason == "hero already in service"
     assert not any(r.leader_id == 51 for r in results)
     assert state.leaders[51].location == location and state.leaders[51].kingdom_id == 2
+
+
+def test_dispatch_hire_judges_the_heros_alignment_and_temper_like_align_est_and_temper_est():
+    # REPORTS.PAS Align_Est/Temper_Est: the true value nudged by (hero id & 1) - (hirer id & 1); the hirer's birth x for temper.
+    from ak_engine.models.alignment import Alignment
+    from ak_engine.models.temper import Temper
+
+    location = HexCoord(3, 9)
+    state, _army_id = _state_with_army(location, {})
+    hero = LeaderState(32, None, "Wandering Hero", location)
+    hero.alignment = Alignment.GOOD
+    hero.temper = Temper.BRAVE
+    state.add_leader(hero)
+    state.leaders[LEADER_ID].birth_x = 0
+    phase = PlanPhase(label="P1", action=ActionCode.HIRE, obj=32, extra=[4])
+
+    result = dispatch_phase(phase, state, kingdom_id=1, leader_id=LEADER_ID, board_width=BOARD_WIDTH)
+
+    assert result.hired is True
+    # hero 32 is even, the hirer (id 1) is odd: one step down for alignment, one down for temper (birth x 0, hero even -> 0).
+    assert result.judged_alignment is not None
+    assert result.judged_temper is not None
+    from ak_engine.turn.intelligence_estimate import estimate_alignment, estimate_temper
+
+    assert result.judged_alignment == estimate_alignment(Alignment.GOOD, 32, LEADER_ID, perfect=False)
+    assert result.judged_temper == estimate_temper(Temper.BRAVE, 32, 0, perfect=False)
+
+
+def test_dispatch_hire_leaves_the_judgment_empty_for_a_hero_with_no_recorded_traits():
+    location = HexCoord(3, 9)
+    state, _army_id = _state_with_army(location, {})
+    state.add_leader(LeaderState(32, None, "Wandering Hero", location))
+    phase = PlanPhase(label="P1", action=ActionCode.HIRE, obj=32, extra=[3])
+
+    result = dispatch_phase(phase, state, kingdom_id=1, leader_id=LEADER_ID, board_width=BOARD_WIDTH)
+
+    assert result.hired is True
+    assert result.judged_alignment is None and result.judged_temper is None
