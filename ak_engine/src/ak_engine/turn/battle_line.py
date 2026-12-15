@@ -99,6 +99,8 @@ class BattleUnit:
     # The quality the unit actually fought as when led with a Druidic
     # shortfall (all modifiers applied); None when there was no shortfall.
     druid_fought_as: Quality | None = None
+    # The same, had the random fanaticism roll not counted (it is void outside the front line).
+    druid_fought_as_unfanatic: Quality | None = None
     # The size of that shortfall (rulebook [4.32] Druid Table level minus the commander's Druidic skill), the race
     # the army belongs to and the leader who commanded it -- what NODRU.X's report sentence ("The Elves commanded by X
     # were not impressed by his lack of leadership ability") is written from: the variant is the shortfall itself.

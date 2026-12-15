@@ -160,26 +160,32 @@ class BattleResult:
     defender_outflanked: bool = False
 
 
-def _strength_before_fanaticism(unit: BattleUnit) -> float:
-    """Sort key of the initial line-up: the units are placed by what they are worth *before* the random fanaticism
-    roll (the user's ruling: best units to the front first, THEN the fanaticism roll), so being fanatical does not by
-    itself push an army to the front line."""
-    return unit.effective_strength - unit.fanatic_strength_bonus
+def _set_fanaticism_aside(units: list[BattleUnit]) -> None:
+    """The fanaticism roll counts only AFTER the battle lines are drawn up and the tactical switches are made (the
+    user's ruling: best units to the front, then the switches, finally the fanaticism). Until then every unit stands at
+    the strength it has without the random fanaticism bonus (``fanatic_strength_bonus`` keeps what the roll added)."""
+
+    for unit in units:
+        unit.effective_strength -= unit.fanatic_strength_bonus
 
 
-def _lose_fanaticism_behind_the_front(columns: list[Column]) -> None:
-    """Only a front-line unit can become fanatic (the user's ruling): the random roll made at build time (alignment or
-    title race) is void for every unit placed in the second line, the third line or the reserve. The strength the roll
-    added is taken back and the unit is no longer reported as fanatic. A Skeletal army under an Undead king is always
-    fanatical by rulebook and has no random bonus to give back, so it keeps its fanaticism wherever it stands."""
+def _apply_fanaticism_in_front_line(columns: list[Column]) -> None:
+    """Only a front-line unit can become fanatic (the user's ruling), judged on the final positions: the front unit of
+    each column gets back the strength its roll added; the units in the second line, the third line or the reserve
+    lose the roll altogether (no longer reported as fanatic). A Skeletal army under an Undead king is always fanatical by
+    rulebook and has no random bonus here, so it keeps its fanaticism wherever it stands."""
 
     for column in columns:
-        for unit in column[1:]:
-            if unit.fanatic_strength_bonus:
-                unit.effective_strength -= unit.fanatic_strength_bonus
+        for depth, unit in enumerate(column):
+            if not unit.fanatic_strength_bonus:
+                continue
+            if depth == 0:
+                unit.effective_strength += unit.fanatic_strength_bonus
+            else:
                 unit.fanatic_strength_bonus = 0.0
                 unit.fanatic_alignment = None
                 unit.is_fanatical = False
+                unit.druid_fought_as = unit.druid_fought_as_unfanatic
 
 
 def _apply_duellist_bonus(columns: list[Column], strengths: list[float], rng: random.Random) -> None:
@@ -319,20 +325,22 @@ def resolve_battle(
     if line_length <= 0:
         raise ValueError("cannot resolve a battle when either side has no units")
 
+    _set_fanaticism_aside(attacker_units)
+    _set_fanaticism_aside(defender_units)
     attacker_columns = assign_battle_lines(
-        sorted(attacker_units, key=_strength_before_fanaticism, reverse=True), line_length
+        sorted(attacker_units, key=lambda u: u.effective_strength, reverse=True), line_length
     )
     defender_columns = assign_battle_lines(
-        sorted(defender_units, key=_strength_before_fanaticism, reverse=True), line_length
+        sorted(defender_units, key=lambda u: u.effective_strength, reverse=True), line_length
     )
-
-    # The fanaticism roll only counts for the units that really stand in the front line.
-    _lose_fanaticism_behind_the_front(attacker_columns)
-    _lose_fanaticism_behind_the_front(defender_columns)
 
     attacker_switched, defender_switched = apply_tactical_switches(
         attacker_columns, defender_columns, line_length, attacker_tactical_ability, defender_tactical_ability, rng
     )
+
+    # Finally the fanaticism: it only counts for the units that really stand in the front line after the switches.
+    _apply_fanaticism_in_front_line(attacker_columns)
+    _apply_fanaticism_in_front_line(defender_columns)
 
     # Numeric-superiority outflanking (Phase 64, RULES.AK ~line 1362): see
     # this module's own pre-Phase-370 docstring history for the

@@ -39361,4 +39361,15 @@ linea e riserva no); (2) **due fanatismi non si sommano** (es. il 40% del Re Goo
 - `BattleUnit.is_fanatical`: le assegnazioni "un'unità di prima linea diventa fanatica" del Re d'allineamento
   (Cavalieri Ospitalieri, ecc.) e del Duellista scelgono solo tra le unità di prima linea **non già fanatiche**; se
   tutte lo sono, il titolo non fa nulla (e non racconta "benedetti dai sacerdoti").
-- Limite noto: `druid_fought_as` (solo report del deficit druidico) resta calcolato col fanatismo del tiro iniziale.
+- `druid_fought_as` (testo del deficit druidico) segue il fanatismo che conta davvero: vedi aggiornamento sotto.
+
+Aggiornamento (stessa data, decisione utente sugli scambi tattici): l'ordine è **linee → scambi tattici → fanatismo**.
+Il fanatismo non si decide più prima degli scambi: `resolve_battle` mette da parte il bonus del tiro
+(`_set_fanaticism_aside`, le unità valgono la forza senza fanatismo), forma le linee, fa gli scambi tattici e solo alla
+fine (`_apply_fanaticism_in_front_line`) restituisce il bonus alle unità che stanno in prima linea nelle posizioni
+finali, annullandolo per le altre. Una fanatica spostata in seconda linea da uno scambio non è più fanatica; una non
+fanatica portata davanti resta com'è. (Sostituisce `_strength_before_fanaticism` e `_lose_fanaticism_behind_the_front`.)
+
+Aggiornamento (richiesta utente): il testo del deficit druidico ("fought as…", NODRU.X e correlati) non usa più il
+fanatismo del tiro iniziale. `BattleUnit.druid_fought_as_unfanatic` è la qualità con cui l'unità avrebbe combattuto
+senza il tiro; quando il tiro è annullato (unità fuori dalla prima linea finale) `druid_fought_as` torna a quel valore.

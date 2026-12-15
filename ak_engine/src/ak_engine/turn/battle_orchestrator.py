@@ -1069,18 +1069,21 @@ def _build_battle_units(
             if alignment_king_eligible:
                 alignment_king_bonus_if_selected = bonus
         rear_targeting_blocked = is_overflight_unit(army.army_type) and druidic_shortfall > 0
-        druid_fought_as = (
-            modified_quality(
+        def _druid_fought_as(fanatical: bool) -> Quality | None:
+            if druidic_shortfall <= 0:
+                return None
+            return modified_quality(
                 battle_quality,
                 desert_without_camels=desert_without_camels,
                 is_home_province=is_home,
-                is_fanatical=is_fanatical,
+                is_fanatical=fanatical,
                 druidic_shortfall=druidic_shortfall,
                 race_item_bonus=race_item_bonus,
             )
-            if druidic_shortfall > 0
-            else None
-        )
+
+        druid_fought_as = _druid_fought_as(is_fanatical)
+        # What it would have fought as had the fanaticism roll come to nothing (the roll is void outside the front line).
+        druid_fought_as_unfanatic = _druid_fought_as(False) if fanatic_strength_bonus else druid_fought_as
         units.append(
             BattleUnit(
                 army.army_type,
@@ -1089,6 +1092,7 @@ def _build_battle_units(
                 druidic_rear_targeting_blocked=rear_targeting_blocked,
                 led_by_insufficient_druid=druidic_shortfall > 0,
                 druid_fought_as=druid_fought_as,
+                druid_fought_as_unfanatic=druid_fought_as_unfanatic,
                 druidic_shortfall=druidic_shortfall,
                 army_race=army_race,
                 commander_leader_id=army.commanded_by,
