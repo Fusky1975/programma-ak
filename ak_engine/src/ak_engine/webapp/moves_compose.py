@@ -1152,6 +1152,7 @@ processing can't tell the difference.
 
 from __future__ import annotations
 
+import re
 from collections import ChainMap
 from dataclasses import dataclass
 
@@ -3767,11 +3768,14 @@ def _parse_hire_target(form: dict[str, str], leader_id: int, n: int, *, phase_la
     target_id = _parse_int(raw, field_label=f"{phase_label} Hire target")
     leader = state.leaders.get(leader_id)
     target = state.leaders.get(target_id)
-    if target_id == leader_id or target is None or leader is None or target.kingdom_id is not None or target.is_king:
+    if target_id == leader_id or target is None or leader is None or target.is_king:
         # Defense in depth: every dropdown-offered id is a real, genuinely free non-King Hero, but a direct, tampered
-        # POST could still name anything else. Co-location is NOT checked here: the Hero (say, one just beaten by the
-        # troops in a province this leader has yet to reach) may be in another province now, and the plan may well
-        # march this leader there first -- turn processing still refuses a Hire when they are not together then.
+        # POST (or a hand-typed hero #) could still name anything else. Co-location is NOT checked here: the Hero (say,
+        # one just beaten by the troops in a province this leader has yet to reach) may be in another province now, and
+        # the plan may well march this leader there first -- turn processing still refuses a Hire when they are not
+        # together then. Neither is the Hero's own employer: a Hero already in a King's service may still be named (user
+        # ruling) -- the Hire is refused at turn processing ("already employed by a King"), the hired Hero's own orders
+        # are dropped and the report tells it.
         raise InvalidComposedMovesError(f"{phase_label}: choose a Hero to Hire.")
     return target_id
 
@@ -3988,7 +3992,23 @@ def _remap_nested_fields(
                     posted_key = f"{field_prefix}_{tactic_prefix}{suffix}_{outer_leader_id}_{outer_n}_{m}_{slot}"
                     if posted_key in form:
                         remapped[f"{tactic_prefix}{suffix}_{hero_id}_{m}_{slot}"] = form[posted_key]
+        # A deeper level (the hero's own Hire/Charm/Resurrection of yet another hero): its fields were posted as
+        # ``<field_prefix>_<chain>_<base>_<outer_leader_id>_<outer_n>_<m>_<tail>`` (``chain`` = one or more
+        # ``<kind>_nested``, ``tail`` = the deeper rows' own phase [and slot] numbers). They become, for this hero,
+        # ``<chain>_<base>_<hero_id>_<m>_<tail>`` -- exactly what the recursive ``parse_phase_inputs()`` /
+        # ``_parse_nested_plan()`` call on the hero looks for.
+        for posted_key, value in form.items():
+            match = _deeper_key_pattern(field_prefix, outer_leader_id, outer_n, m).match(posted_key)
+            if match is not None:
+                remapped[f"{match['chain']}_{match['base']}_{hero_id}_{m}_{match['tail']}"] = value
     return remapped
+
+
+def _deeper_key_pattern(field_prefix: str, outer_leader_id: int, outer_n: int, m: int) -> "re.Pattern[str]":
+    return re.compile(
+        rf"^{re.escape(field_prefix)}_(?P<chain>(?:(?:hire|cast|use_mi)_nested)(?:_(?:hire|cast|use_mi)_nested)*)_"
+        rf"(?P<base>.+?)_{outer_leader_id}_{outer_n}_{m}_(?P<tail>\d+(?:_\d+)*)$"
+    )
 
 
 def _parse_nested_plan(

@@ -3557,7 +3557,9 @@ def test_hire_phase_rejects_a_king_target_even_via_a_direct_tampered_value():
         assert "choose a Hero to Hire" in str(exc)
 
 
-def test_hire_phase_rejects_an_already_employed_hero_even_via_a_direct_tampered_value():
+def test_hire_phase_accepts_an_already_employed_hero_and_leaves_the_refusal_to_turn_processing():
+    # User ruling: a hero already in a King's service may still be named (and gets his editor); the Hire is refused when
+    # the turn is processed and the report says so.
     state = _state()
     state.add_leader(LeaderState(leader_id=2, kingdom_id=1, name="Employed Hero", location=HOME))
     form = _all_defend_form(KING_ID)
@@ -3565,11 +3567,7 @@ def test_hire_phase_rejects_an_already_employed_hero_even_via_a_direct_tampered_
     form[f"hire_target_{KING_ID}_0"] = "2"
     form[f"hire_gold_{KING_ID}_0"] = "3"
 
-    try:
-        parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)
-        assert False, "expected InvalidComposedMovesError"
-    except InvalidComposedMovesError as exc:
-        assert "choose a Hero to Hire" in str(exc)
+    assert parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)[0].obj == 2
 
 
 def test_hire_phase_without_choosing_a_gold_offer_is_rejected():
@@ -5033,7 +5031,7 @@ def test_hire_phase_typed_number_wins_over_the_dropdown():
     assert parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)[0].obj == 3
 
 
-def test_hire_phase_still_rejects_a_hero_who_is_not_free():
+def test_hire_phase_names_a_hero_in_another_kings_service_by_number():
     state = _state()
     state.add_leader(LeaderState(leader_id=2, kingdom_id=1, name="Mine", location=HexCoord(4, 4)))
     form = _all_defend_form(KING_ID)
@@ -5041,11 +5039,7 @@ def test_hire_phase_still_rejects_a_hero_who_is_not_free():
     form[f"hire_target_number_{KING_ID}_0"] = "2"
     form[f"hire_gold_{KING_ID}_0"] = "3"
 
-    try:
-        parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)
-        assert False, "expected InvalidComposedMovesError"
-    except InvalidComposedMovesError as exc:
-        assert "choose a Hero to Hire" in str(exc)
+    assert parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)[0].obj == 2
 
 
 def test_leave_phase_reads_a_typed_hero_number_for_a_hero_in_another_province():
@@ -5269,3 +5263,100 @@ def test_no_ballot_is_never_the_number_of_a_real_kingdom():
     value = _election_header_value(state)
 
     assert value not in state.kingdoms
+
+
+# -- Nested editors at any depth: X hires Y, Y hires Z, Z hires W ... -------------------------------------------------
+
+
+def _state_with_three_free_heroes() -> GameState:
+    state = _state()
+    for hero_id in (2, 3, 4):
+        state.add_leader(LeaderState(leader_id=hero_id, kingdom_id=None, name=f"Free Hero {hero_id}", location=HOME))
+    return state
+
+
+def test_a_hired_hero_can_hire_another_hero_with_his_own_orders():
+    state = _state_with_three_free_heroes()
+    form = _all_defend_form(KING_ID)
+    form[f"action_{KING_ID}_0"] = str(int(ActionCode.HIRE))
+    form[f"hire_target_{KING_ID}_0"] = "2"
+    form[f"hire_gold_{KING_ID}_0"] = "2"
+    # Y (2), at P1: hires Z (3).
+    form[f"hire_nested_action_{KING_ID}_0_1"] = str(int(ActionCode.HIRE))
+    form[f"hire_nested_hire_target_{KING_ID}_0_1"] = "3"
+    form[f"hire_nested_hire_gold_{KING_ID}_0_1"] = "3"
+    # Z (3), from P2: explores.
+    form[f"hire_nested_hire_nested_action_{KING_ID}_0_1_2"] = str(int(ActionCode.EXPLORE))
+    form[f"hire_nested_hire_nested_obj_{KING_ID}_0_1_2"] = "0"
+
+    phases = parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)
+
+    y_plan = phases[0].nested_plan
+    assert y_plan is not None and y_plan.leader_id == 2
+    y_hire = y_plan.segments[0].phases["P1"]
+    assert y_hire.action is ActionCode.HIRE and y_hire.obj == 3
+    z_plan = y_hire.nested_plan
+    assert z_plan is not None and z_plan.leader_id == 3
+    assert z_plan.segments[0].plan_start == 2
+    assert z_plan.segments[0].phases["P2"].action is ActionCode.EXPLORE
+
+
+def test_the_chain_goes_on_for_as_many_phases_as_there_are():
+    state = _state_with_three_free_heroes()
+    form = _all_defend_form(KING_ID)
+    form[f"action_{KING_ID}_0"] = str(int(ActionCode.HIRE))
+    form[f"hire_target_{KING_ID}_0"] = "2"
+    form[f"hire_gold_{KING_ID}_0"] = "2"
+    form[f"hire_nested_action_{KING_ID}_0_1"] = str(int(ActionCode.HIRE))  # Y hires Z at P1
+    form[f"hire_nested_hire_target_{KING_ID}_0_1"] = "3"
+    form[f"hire_nested_hire_gold_{KING_ID}_0_1"] = "3"
+    form[f"hire_nested_hire_nested_action_{KING_ID}_0_1_2"] = str(int(ActionCode.HIRE))  # Z hires W at P2
+    form[f"hire_nested_hire_nested_hire_target_{KING_ID}_0_1_2"] = "4"
+    form[f"hire_nested_hire_nested_hire_gold_{KING_ID}_0_1_2"] = "4"
+    form[f"hire_nested_hire_nested_hire_nested_action_{KING_ID}_0_1_2_3"] = str(int(ActionCode.EXPLORE))  # W at P3
+    form[f"hire_nested_hire_nested_hire_nested_obj_{KING_ID}_0_1_2_3"] = "0"
+
+    phases = parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)
+
+    w_plan = (
+        phases[0].nested_plan.segments[0].phases["P1"].nested_plan.segments[0].phases["P2"].nested_plan
+    )
+    assert w_plan is not None and w_plan.leader_id == 4
+    assert w_plan.segments[0].phases["P3"].action is ActionCode.EXPLORE
+
+
+def test_a_deeper_hire_with_no_orders_for_the_new_hero_has_no_nested_plan():
+    state = _state_with_three_free_heroes()
+    form = _all_defend_form(KING_ID)
+    form[f"action_{KING_ID}_0"] = str(int(ActionCode.HIRE))
+    form[f"hire_target_{KING_ID}_0"] = "2"
+    form[f"hire_gold_{KING_ID}_0"] = "2"
+    form[f"hire_nested_action_{KING_ID}_0_1"] = str(int(ActionCode.HIRE))
+    form[f"hire_nested_hire_target_{KING_ID}_0_1"] = "3"
+    form[f"hire_nested_hire_gold_{KING_ID}_0_1"] = "3"
+
+    y_plan = parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)[0].nested_plan
+
+    assert y_plan.segments[0].phases["P1"].nested_plan is None
+
+
+def test_a_deeper_nested_plan_for_a_hero_already_in_a_kings_service_is_still_composed():
+    # Z is already employed: the editor opens and the plan is stored; turn processing drops it and the report says why.
+    state = _state_with_three_free_heroes()
+    state.leaders[3].kingdom_id = 1
+    form = _all_defend_form(KING_ID)
+    form[f"action_{KING_ID}_0"] = str(int(ActionCode.HIRE))
+    form[f"hire_target_{KING_ID}_0"] = "2"
+    form[f"hire_gold_{KING_ID}_0"] = "2"
+    form[f"hire_nested_action_{KING_ID}_0_1"] = str(int(ActionCode.HIRE))
+    form[f"hire_nested_hire_target_number_{KING_ID}_0_1"] = "3"
+    form[f"hire_nested_hire_gold_{KING_ID}_0_1"] = "3"
+    form[f"hire_nested_hire_nested_action_{KING_ID}_0_1_2"] = str(int(ActionCode.EXPLORE))
+    form[f"hire_nested_hire_nested_obj_{KING_ID}_0_1_2"] = "0"
+
+    y_plan = parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)[0].nested_plan
+
+    z_plan = y_plan.segments[0].phases["P1"].nested_plan
+    assert z_plan is not None and z_plan.segments[0].phases["P2"].action is ActionCode.EXPLORE
+    assert state.leaders[3].kingdom_id == 1  # the composer's temporary kingdom swap never leaks
+    assert state.leaders[2].kingdom_id is None

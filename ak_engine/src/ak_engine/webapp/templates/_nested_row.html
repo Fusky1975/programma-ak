@@ -1,0 +1,416 @@
+{# The nested-plan editor row (see turns_compose.html's own long comment for the rationale). Lives in its own file so
+   the compose page and the ``/compose/nested_editor`` fragment endpoint -- which lets a nested hero's own Hire/Charm/
+   Resurrection open a further editor, to any depth the five phases allow -- render exactly the same markup.
+   Field names: ``<field_prefix>_<base>_<leader_id>_<outer_n>_<nested_n>``; for a deeper level ``field_prefix`` grows by
+   one ``<kind>_nested`` (kind = hire, cast or use_mi) and ``outer_n`` is the path ``<n>_<m>...`` of trigger phases. #}
+{% macro nested_row(field_prefix, leader, outer_n, nested_n) %}
+  <tr>
+    <td>{{ phase_display_name[nested_n] }}</td>
+    <td>
+      <select class="compose-action" name="{{ field_prefix }}_action_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
+        <option value="">-- no order --</option>
+        {% for action in actions %}
+          <option value="{{ action.value }}">{{ action|display_name }}</option>
+        {% endfor %}
+      </select>
+    </td>
+    <td class="compose-special-cell" data-action="{{ defend_action_value }}">
+      <select name="{{ field_prefix }}_defend_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
+        <option value="">-- choose a province to Defend --</option>
+        {% for value, label in province_choices %}
+          <option value="{{ value }}">{{ label }}</option>
+        {% endfor %}
+      </select>
+    </td>
+    <td class="compose-special-cell" data-action="{{ move_action_value }}">
+      <select name="{{ field_prefix }}_move_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
+        <option value="">-- choose a province --</option>
+        {% for value, label in province_choices %}
+          <option value="{{ value }}">{{ label }}</option>
+        {% endfor %}
+      </select>
+    </td>
+    <td class="compose-special-cell hex-map-legend-note" data-action="{{ explore_action_value }}">No input needed -- explores wherever this character ends up.</td>
+    <td class="compose-special-cell" data-action="{{ search_action_value }}">
+      <select class="compose-nested-hero-field" data-hero-field="search_feature" name="{{ field_prefix }}_search_feature_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
+        <option value="">-- choose a feature --</option>
+      </select>
+      <br><span class="hex-map-legend-note">Encounter Plan (empty slots stop the list there):</span>
+      <table class="data-table compose-encounter-plan compose-tactic-plan">
+        <thead><tr><th>Tactic</th><th>Say text</th><th>Spell</th><th>Item</th></tr></thead>
+        <tbody>
+          {% for slot in tactic_slot_numbers %}
+            <tr{% if slot >= tactic_default_visible_slot_count %} class="compose-tactic-extra-row" style="display:none"{% endif %}>
+              <td>
+                <select class="compose-tactic-slot" name="{{ field_prefix }}_tactic_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}_{{ slot }}">
+                  <option value="">-- no tactic --</option>
+                  {% for value, label in tactic_choices_by_slot[slot] %}
+                    <option value="{{ value }}">{{ label }}</option>
+                  {% endfor %}
+                </select>
+              </td>
+              <td class="compose-tactic-say-cell">
+                <input type="text" name="{{ field_prefix }}_tactic_say_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}_{{ slot }}" value="" size="24" maxlength="{{ say_text_max_length }}">
+              </td>
+              <td class="compose-tactic-cast-cell">
+                <select name="{{ field_prefix }}_tactic_spell_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}_{{ slot }}">
+                  <option value="">-- choose a spell --</option>
+                  {% for value, label in spell_choices %}
+                    <option value="{{ value }}">{{ label }}</option>
+                  {% endfor %}
+                </select>
+              </td>
+              <td class="compose-tactic-use-mi-cell">
+                <select class="compose-nested-hero-field" data-hero-field="item" name="{{ field_prefix }}_tactic_item_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}_{{ slot }}">
+                  <option value="">-- choose an item --</option>
+                </select>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <button type="button" class="compose-tactic-add-row">+ Add tactic</button>
+      <button type="button" class="compose-tactic-remove-row">- Remove tactic</button>
+    </td>
+    <td class="compose-special-cell" data-action="{{ recruit_action_value }}">
+      <select class="compose-nested-hero-field" data-hero-field="recruit_target" name="{{ field_prefix }}_recruit_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
+        <option value="">-- choose a commander --</option>
+      </select>
+      <br><span class="hex-map-legend-note">Army types to recruit (empty slots stop the list there):</span>
+      <table class="data-table compose-recruit-plan">
+        <tbody>
+          {% for slot in recruit_slot_numbers %}
+            <tr>
+              <td>
+                <select class="compose-nested-hero-field" data-hero-field="recruit_type" name="{{ field_prefix }}_recruit_type_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}_{{ slot }}">
+                  <option value="">-- no type --</option>
+                </select>
+                or <input type="text" name="{{ field_prefix }}_recruit_type_code_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}_{{ slot }}" placeholder="type code" size="4" maxlength="2">
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </td>
+    <td class="compose-special-cell" data-action="{{ disband_action_value }}">
+      <span class="hex-map-legend-note">Armies to disband (empty slots stop the list there; "ALL" must be alone):</span>
+      <table class="data-table compose-army-all-plan" data-all-value="{{ disband_all_value }}">
+        <tbody>
+          {% for slot in disband_slot_numbers %}
+            <tr>
+              <td>
+                <select class="compose-army-all-slot compose-nested-hero-field" data-hero-field="disband_target" data-slot="{{ slot }}" name="{{ field_prefix }}_disband_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}_{{ slot }}">
+                  <option value="">-- no army --</option>
+                </select>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </td>
+    <td class="compose-special-cell" data-action="{{ leave_action_value }}">
+      <select class="compose-nested-hero-field" data-hero-field="leave_target" name="{{ field_prefix }}_leave_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
+        <option value="">-- choose a target --</option>
+      </select>
+      or <input type="text" name="{{ field_prefix }}_leave_target_number_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}" placeholder="hero #" size="6" title="the number of a Hero who is not in this province yet">
+      <br><span class="hex-map-legend-note">Armies to leave (empty slots stop the list there; "ALL" must be alone):</span>
+      <table class="data-table compose-army-all-plan" data-all-value="{{ leave_all_value }}">
+        <tbody>
+          {% for slot in leave_slot_numbers %}
+            <tr>
+              <td>
+                <select class="compose-army-all-slot compose-nested-hero-field" data-hero-field="leave_army" data-slot="{{ slot }}" name="{{ field_prefix }}_leave_army_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}_{{ slot }}">
+                  <option value="">-- no army --</option>
+                </select>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </td>
+    <td class="compose-special-cell" data-action="{{ pick_up_action_value }}">
+      <span class="hex-map-legend-note">Armies to pick up (empty slots stop the list there; "ALL" must be alone):</span>
+      <table class="data-table compose-army-all-plan" data-all-value="{{ pick_up_all_value }}">
+        <tbody>
+          {% for slot in pick_up_slot_numbers %}
+            <tr>
+              <td>
+                <select class="compose-army-all-slot compose-nested-hero-field" data-hero-field="pick_up_target" data-slot="{{ slot }}" name="{{ field_prefix }}_pick_up_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}_{{ slot }}">
+                  <option value="">-- no army --</option>
+                </select>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </td>
+    <td class="compose-special-cell" data-action="{{ trade_action_value }}">
+      <select class="compose-nested-hero-field" data-hero-field="trade_recipient" name="{{ field_prefix }}_trade_recipient_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
+        <option value="">-- choose a recipient --</option>
+      </select>
+      <br>
+      <select class="compose-trade-gift compose-nested-hero-field" data-hero-field="trade_gift" name="{{ field_prefix }}_trade_gift_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
+      </select>
+      <span class="compose-trade-gold-cell">
+        <input type="text" name="{{ field_prefix }}_trade_gold_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}" value="" size="6" placeholder="gold amount">
+      </span>
+    </td>
+    <td class="compose-special-cell" data-action="{{ practice_action_value }}">
+      <select name="{{ field_prefix }}_practice_ability_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
+        <option value="">-- choose a Talent --</option>
+        {% for value, label in practice_ability_choices %}
+          <option value="{{ value }}">{{ label }}</option>
+        {% endfor %}
+      </select>
+    </td>
+    <td class="compose-special-cell" data-action="{{ trail_action_value }}">
+      <select class="compose-nested-hero-field" data-hero-field="trail_target" name="{{ field_prefix }}_trail_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
+        <option value="">-- choose a Trail target --</option>
+      </select>
+    </td>
+    <td class="compose-special-cell" data-action="{{ challenge_action_value }}">
+      <select class="compose-nested-hero-field" data-hero-field="challenge_target" name="{{ field_prefix }}_challenge_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
+        <option value="">-- choose a Challenge target --</option>
+      </select>
+      <br><span class="hex-map-legend-note">Encounter Plan (empty slots stop the list there):</span>
+      <table class="data-table compose-encounter-plan compose-tactic-plan">
+        <thead><tr><th>Tactic</th><th>Say text</th><th>Spell</th><th>Item</th><th>Give Item</th></tr></thead>
+        <tbody>
+          {% for slot in tactic_slot_numbers %}
+            <tr{% if slot >= tactic_default_visible_slot_count %} class="compose-tactic-extra-row" style="display:none"{% endif %}>
+              <td>
+                <select class="compose-tactic-slot" name="{{ field_prefix }}_challenge_tactic_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}_{{ slot }}">
+                  <option value="">-- no tactic --</option>
+                  {% for value, label in challenge_tactic_choices_by_slot[slot] %}
+                    <option value="{{ value }}">{{ label }}</option>
+                  {% endfor %}
+                </select>
+              </td>
+              <td class="compose-tactic-say-cell">
+                <input type="text" name="{{ field_prefix }}_challenge_tactic_say_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}_{{ slot }}" value="" size="24" maxlength="{{ say_text_max_length }}">
+              </td>
+              <td class="compose-tactic-cast-cell">
+                <select name="{{ field_prefix }}_challenge_tactic_spell_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}_{{ slot }}">
+                  <option value="">-- choose a spell --</option>
+                  {% for value, label in spell_choices %}
+                    <option value="{{ value }}">{{ label }}</option>
+                  {% endfor %}
+                </select>
+              </td>
+              <td class="compose-tactic-use-mi-cell">
+                <select class="compose-nested-hero-field" data-hero-field="item" name="{{ field_prefix }}_challenge_tactic_item_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}_{{ slot }}">
+                  <option value="">-- choose an item --</option>
+                </select>
+              </td>
+              <td class="compose-tactic-give-cell">
+                <select class="compose-nested-hero-field" data-hero-field="give_item" name="{{ field_prefix }}_challenge_tactic_give_item_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}_{{ slot }}">
+                  <option value="">-- choose an item to Give --</option>
+                </select>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <button type="button" class="compose-tactic-add-row">+ Add tactic</button>
+      <button type="button" class="compose-tactic-remove-row">- Remove tactic</button>
+    </td>
+    <td class="compose-special-cell" data-action="{{ pursue_action_value }}">
+      <select class="compose-nested-hero-field" data-hero-field="pursue_target" name="{{ field_prefix }}_pursue_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
+        <option value="">-- choose a Pursue target --</option>
+      </select>
+      <br><span class="hex-map-legend-note">Encounter Plan, used if/when the chase catches up (empty slots stop the list there):</span>
+      <table class="data-table compose-encounter-plan compose-tactic-plan">
+        <thead><tr><th>Tactic</th><th>Say text</th><th>Spell</th><th>Item</th><th>Give Item</th></tr></thead>
+        <tbody>
+          {% for slot in tactic_slot_numbers %}
+            <tr{% if slot >= tactic_default_visible_slot_count %} class="compose-tactic-extra-row" style="display:none"{% endif %}>
+              <td>
+                <select class="compose-tactic-slot" name="{{ field_prefix }}_pursue_tactic_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}_{{ slot }}">
+                  <option value="">-- no tactic --</option>
+                  {% for value, label in pursue_tactic_choices_by_slot[slot] %}
+                    <option value="{{ value }}">{{ label }}</option>
+                  {% endfor %}
+                </select>
+              </td>
+              <td class="compose-tactic-say-cell">
+                <input type="text" name="{{ field_prefix }}_pursue_tactic_say_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}_{{ slot }}" value="" size="24" maxlength="{{ say_text_max_length }}">
+              </td>
+              <td class="compose-tactic-cast-cell">
+                <select name="{{ field_prefix }}_pursue_tactic_spell_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}_{{ slot }}">
+                  <option value="">-- choose a spell --</option>
+                  {% for value, label in spell_choices %}
+                    <option value="{{ value }}">{{ label }}</option>
+                  {% endfor %}
+                </select>
+              </td>
+              <td class="compose-tactic-use-mi-cell">
+                <select class="compose-nested-hero-field" data-hero-field="item" name="{{ field_prefix }}_pursue_tactic_item_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}_{{ slot }}">
+                  <option value="">-- choose an item --</option>
+                </select>
+              </td>
+              <td class="compose-tactic-give-cell">
+                <select class="compose-nested-hero-field" data-hero-field="give_item" name="{{ field_prefix }}_pursue_tactic_give_item_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}_{{ slot }}">
+                  <option value="">-- choose an item to Give --</option>
+                </select>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <button type="button" class="compose-tactic-add-row">+ Add tactic</button>
+      <button type="button" class="compose-tactic-remove-row">- Remove tactic</button>
+    </td>
+    <td class="compose-special-cell" data-action="{{ hire_action_value }}">
+      <select class="compose-nested-hero-field compose-nested-trigger" data-hero-field="hire_target" name="{{ field_prefix }}_hire_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
+        <option value="">-- choose a Hero to Hire --</option>
+      </select>
+      or <input type="text" class="compose-nested-trigger-number" name="{{ field_prefix }}_hire_target_number_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}" placeholder="hero #" size="6">
+      <select name="{{ field_prefix }}_hire_gold_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
+        <option value="">-- gold offer --</option>
+        {% for amount in hire_gold_offer_choices %}
+          <option value="{{ amount }}">{{ amount }} gold</option>
+        {% endfor %}
+      </select>
+      {% if nested_n < 4 %}
+      <br><span class="hex-map-legend-note">Hired Hero's own orders, starting next phase (empty rows mean no order that phase):</span>
+      <div class="compose-nested-deeper" data-prefix="{{ field_prefix }}_hire_nested" data-leader-id="{{ leader.leader_id }}" data-path="{{ outer_n }}_{{ nested_n }}" data-start="{{ nested_n }}"></div>
+      {% else %}
+      <br><span class="hex-map-legend-note">No further orders possible -- Hire at the last phase.</span>
+      {% endif %}
+    </td>
+    <td class="compose-special-cell" data-action="{{ fire_action_value }}">
+      <select class="compose-nested-hero-field" data-hero-field="fire_target" name="{{ field_prefix }}_fire_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
+        <option value="">-- choose a Hero to Fire --</option>
+      </select>
+    </td>
+    <td class="compose-special-cell" data-action="{{ cast_action_value }}">
+      <select class="compose-cast-spell" name="{{ field_prefix }}_cast_spell_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
+        <option value="">-- choose a spell to Cast --</option>
+        {% for value, label in cast_spell_choices %}
+          <option value="{{ value }}">{{ label }}</option>
+        {% endfor %}
+      </select>
+      <span class="compose-cast-character-cell">
+        <br><select name="{{ field_prefix }}_cast_character_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
+          <option value="">-- choose a target --</option>
+          {% for value, label in cast_character_target_choices %}
+            <option value="{{ value }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+      </span>
+      <span class="compose-cast-resurrection-cell">
+        <br><select class="compose-nested-hero-field compose-nested-trigger" data-hero-field="resurrection_target" name="{{ field_prefix }}_cast_resurrection_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
+          <option value="">-- choose a target --</option>
+        </select>
+      </span>
+      <span class="compose-cast-charm-cell">
+        <br><select class="compose-nested-hero-field compose-nested-trigger" data-hero-field="charm_target" name="{{ field_prefix }}_cast_charm_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
+          <option value="">-- choose a target --</option>
+        </select>
+        <span class="compose-nested-undead-king-note hex-map-legend-note" style="display: none;">As an Undead King, a successful Charm here may also attempt to convert the target toward Undead.</span>
+      </span>
+      <span class="compose-cast-kill-enemy-cell">
+        <br><select class="compose-nested-hero-field" data-hero-field="kill_enemy_target" name="{{ field_prefix }}_cast_kill_enemy_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
+          <option value="">-- choose a target --</option>
+        </select>
+      </span>
+      <span class="compose-cast-feature-cell">
+        <br><select class="compose-nested-hero-field" data-hero-field="cast_feature_target" name="{{ field_prefix }}_cast_feature_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
+          <option value="">-- choose a Feature to Hide --</option>
+        </select>
+      </span>
+      <span class="compose-cast-province-cell">
+        <br><select name="{{ field_prefix }}_cast_province_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
+          <option value="">-- choose a province --</option>
+          {% for value, label in province_choices %}
+            <option value="{{ value }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+      </span>
+      <span class="compose-cast-terrain-cell">
+        <br><select name="{{ field_prefix }}_cast_terrain_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
+          <option value="">-- fake terrain --</option>
+          {% for value, label in cast_terrain_choices %}
+            <option value="{{ value }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+      </span>
+      <span class="compose-cast-item-cell">
+        <br><select name="{{ field_prefix }}_cast_item_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
+          <option value="">-- choose an item --</option>
+          {% for value, label in cast_item_target_choices %}
+            <option value="{{ value }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+      </span>
+      <span class="compose-cast-nested-cell">
+        {% if nested_n < 4 %}
+        <br><span class="hex-map-legend-note">The (re)joined character's own orders, starting next phase:</span>
+        <div class="compose-nested-deeper" data-prefix="{{ field_prefix }}_cast_nested" data-leader-id="{{ leader.leader_id }}" data-path="{{ outer_n }}_{{ nested_n }}" data-start="{{ nested_n }}"></div>
+        {% else %}
+        <br><span class="hex-map-legend-note">No further orders possible -- Cast at the last phase.</span>
+        {% endif %}
+      </span>
+    </td>
+    <td class="compose-special-cell hex-map-legend-note" data-action="{{ aspy_action_value }}">No input needed -- spies on whatever province this character currently occupies.</td>
+    <td class="compose-special-cell" data-action="{{ use_mi_action_value }}">
+      <select class="compose-use-mi-item compose-nested-hero-field" data-hero-field="use_mi_item" name="{{ field_prefix }}_use_mi_item_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
+        <option value="">-- choose a Magic Item to Use --</option>
+      </select>
+      <span class="compose-use-mi-character-cell">
+        <br><select name="{{ field_prefix }}_use_mi_character_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
+          <option value="">-- choose a target --</option>
+          {% for value, label in cast_character_target_choices %}
+            <option value="{{ value }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+      </span>
+      <span class="compose-use-mi-resurrection-cell">
+        <br><select class="compose-nested-hero-field compose-nested-trigger" data-hero-field="resurrection_target" name="{{ field_prefix }}_use_mi_resurrection_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
+          <option value="">-- choose a target --</option>
+        </select>
+      </span>
+      <span class="compose-use-mi-charm-cell">
+        <br><select class="compose-nested-hero-field compose-nested-trigger" data-hero-field="charm_target" name="{{ field_prefix }}_use_mi_charm_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
+          <option value="">-- choose a target --</option>
+        </select>
+      </span>
+      <span class="compose-use-mi-kill-enemy-cell">
+        <br><select class="compose-nested-hero-field" data-hero-field="kill_enemy_target" name="{{ field_prefix }}_use_mi_kill_enemy_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
+          <option value="">-- choose a target --</option>
+        </select>
+      </span>
+      <span class="compose-use-mi-feature-cell">
+        <br><select class="compose-nested-hero-field" data-hero-field="cast_feature_target" name="{{ field_prefix }}_use_mi_feature_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
+          <option value="">-- choose a Feature to Hide --</option>
+        </select>
+      </span>
+      <span class="compose-use-mi-province-cell">
+        <br><select name="{{ field_prefix }}_use_mi_province_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
+          <option value="">-- choose a province --</option>
+          {% for value, label in province_choices %}
+            <option value="{{ value }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+      </span>
+      <span class="compose-use-mi-terrain-cell">
+        <br><select name="{{ field_prefix }}_use_mi_terrain_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
+          <option value="">-- fake terrain --</option>
+          {% for value, label in cast_terrain_choices %}
+            <option value="{{ value }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+      </span>
+      <span class="compose-use-mi-nested-cell">
+        {% if nested_n < 4 %}
+        <br><span class="hex-map-legend-note">The (re)joined character's own orders, starting next phase:</span>
+        <div class="compose-nested-deeper" data-prefix="{{ field_prefix }}_use_mi_nested" data-leader-id="{{ leader.leader_id }}" data-path="{{ outer_n }}_{{ nested_n }}" data-start="{{ nested_n }}"></div>
+        {% else %}
+        <br><span class="hex-map-legend-note">No further orders possible -- Use Magic Item at the last phase.</span>
+        {% endif %}
+      </span>
+    </td>
+    <td class="compose-generic-cell"><input type="text" name="{{ field_prefix }}_obj_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}" value="0" size="6"></td>
+    <td class="compose-generic-cell"><input type="text" name="{{ field_prefix }}_extra_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}" value="" size="24"></td>
+  </tr>
+{% endmacro %}

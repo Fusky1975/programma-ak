@@ -39373,3 +39373,32 @@ fanatica portata davanti resta com'è. (Sostituisce `_strength_before_fanaticism
 Aggiornamento (richiesta utente): il testo del deficit druidico ("fought as…", NODRU.X e correlati) non usa più il
 fanatismo del tiro iniziale. `BattleUnit.druid_fought_as_unfanatic` è la qualità con cui l'unità avrebbe combattuto
 senza il tiro; quando il tiro è annullato (unità fuori dalla prima linea finale) `druid_fought_as` torna a quel valore.
+
+## 2026-12-15 — Interfaccia GM: menu nested a più livelli (X recluta Y, Y recluta Z, ...)
+
+**Problema:** nell'editor mosse (`/compose`) il Hire (o il Charm/Resurrection, anche da bacchetta) scelto *dentro* il menu
+nested di un eroe reclutato non apriva un ulteriore menu nested: le mosse di Z andavano perse in silenzio (il parser
+trovava zero campi e restituiva "nessun piano incorporato"). Il limite a un livello era voluto ("le fasi sono troppo
+poche") ma sbagliato: X recluta Y in P0, Y recluta Z in P1, Z ha ancora P2–P4; la catena arriva a 4 livelli. Il motore
+era già ricorsivo (`_dispatch_nested_plan` → `run_leader_plan`, il parser/scrittore delle mosse annidano senza limite).
+
+**Soluzione**
+- La macro `nested_row` è in `webapp/templates/_nested_row.html` (importata con contesto); ogni riga nested ha, accanto
+  al Hire / Charm / Resurrection, un segnaposto `.compose-nested-deeper` (solo se restano fasi dopo quella riga).
+- Nuovo endpoint `GET /games/<slug>/turns/<kingdom>/compose/nested_editor?prefix=&leader_id=&path=&start=` che rende il
+  frammento `_nested_plan_editor.html` (tabella con le sole fasi dopo la riga che l'ha attivato). I parametri sono
+  validati con regex (`prefix` = catena di `hire|cast|use_mi` + `_nested`, `path` = fasi dei trigger). Il contesto del
+  template è ora in `_compose_template_context()` (con roster vuoto per il frammento).
+- JavaScript: quando in una riga nested si sceglie (o si digita il numero di) un eroe, `updateNestedTrigger()` scarica il
+  frammento una volta, lo inizializza (`initNestedFragment`) e lo popola con le opzioni di *quell'*eroe (`hero_options`).
+  `populateNestedPlan`/`updateNestedTrigger` ora toccano solo i campi del proprio livello (`closest(".compose-nested-plan")`).
+- Nomi dei campi: `<prefix>_<campo>_<leader>_<n>_<m>_<k>` con `prefix` che cresce di un `<kind>_nested` per livello e il
+  percorso `n_m_…` delle fasi dei trigger. `_remap_nested_fields()` inoltra i campi dei livelli più profondi (regex
+  `_deeper_key_pattern`) e la chiamata ricorsiva di `parse_phase_inputs()` li legge come per ogni altro livello.
+
+**Decisione utente sull'eroe già al servizio di un altro Re:** il menu si apre comunque e il salvataggio riesce
+(`_parse_hire_target` non rifiuta più un eroe con `kingdom_id`; resta il rifiuto per sé stessi, eroi inesistenti e Re).
+Al turno il Hire è rifiutato dal motore (`hero already in service`), le mosse dell'eroe sono scartate e il report dice
+"X could not hire Z because he was already employed by King Y." (il nome del Re compare quando si conosce).
+
+Prova nel browser (Playwright): X→Y→Z→(4° livello) si aprono, nessun errore JS.

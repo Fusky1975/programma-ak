@@ -6,6 +6,8 @@ from __future__ import annotations
 from io import BytesIO
 from pathlib import Path
 
+import pytest
+
 from ak_engine.models.advanced_ability import AdvancedAbility
 from ak_engine.models.alignment import Alignment
 from ak_engine.models.army_type import ARMY_TYPE_NAME, ArmyType
@@ -10506,3 +10508,117 @@ def test_add_army_without_a_race_leaves_it_to_be_derived_and_rejects_a_bad_one(t
 
     response = client.post(f"/games/{meta.slug}/armies/new", data={**base, "race": "NOPE"}, follow_redirects=True)
     assert b"valid race" in response.data
+
+
+# -- Nested editors at any depth (X hires Y, Y hires Z, ...) ----------------------------------------------------------
+
+
+def test_nested_editor_fragment_offers_only_the_phases_after_the_triggering_row(tmp_path):
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+
+    response = client.get(
+        f"/games/{meta.slug}/turns/1/compose/nested_editor"
+        "?prefix=hire_nested_hire_nested&leader_id=7&path=0_1&start=1"
+    )
+
+    assert response.status_code == 200
+    html = response.data.decode()
+    assert 'class="data-table compose-nested-plan"' in html
+    # Field names of the third level: <prefix>_<field>_<leader>_<path>_<phase>.
+    assert 'name="hire_nested_hire_nested_action_7_0_1_2"' in html
+    assert 'name="hire_nested_hire_nested_action_7_0_1_4"' in html
+    assert 'name="hire_nested_hire_nested_action_7_0_1_1"' not in html
+    assert 'name="hire_nested_hire_nested_action_7_0_1_0"' not in html
+    # ... and that editor itself can open the next one.
+    assert 'data-prefix="hire_nested_hire_nested_hire_nested"' in html
+    assert 'data-path="0_1_2"' in html
+
+
+def test_nested_editor_fragment_has_no_further_editor_in_the_last_phase(tmp_path):
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+
+    html = client.get(
+        f"/games/{meta.slug}/turns/1/compose/nested_editor"
+        "?prefix=hire_nested_cast_nested&leader_id=7&path=2_3&start=3"
+    ).data.decode()
+
+    assert 'name="hire_nested_cast_nested_action_7_2_3_4"' in html
+    assert "compose-nested-deeper" not in html.split('name="hire_nested_cast_nested_action_7_2_3_4"')[1].split("</tr>")[0]
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "prefix=hire_nested&leader_id=7&path=0_1&start=1",  # one level only: the page itself renders that one
+        "prefix=hire_nested_evil&leader_id=7&path=0_1&start=1",
+        "prefix=hire_nested_hire_nested&leader_id=7&path=0&start=1",
+        "prefix=hire_nested_hire_nested&leader_id=7&path=0_1&start=4",
+        "prefix=hire_nested_hire_nested&path=0_1&start=1",
+        'prefix="><script>&leader_id=7&path=0_1&start=1',
+    ],
+)
+def test_nested_editor_fragment_refuses_a_malformed_request(tmp_path, query):
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+
+    assert client.get(f"/games/{meta.slug}/turns/1/compose/nested_editor?{query}").status_code == 400
+
+
+def test_the_compose_page_gives_each_nested_row_a_placeholder_for_the_next_editor(tmp_path):
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+    _, state = open_game(tmp_path, meta.slug)
+    king = next(leader for leader in state.leaders.values() if leader.kingdom_id == 1 and leader.is_king)
+
+    html = client.get(f"/games/{meta.slug}/turns/1/compose").data.decode()
+
+    assert (
+        f'data-prefix="hire_nested_hire_nested" data-leader-id="{king.leader_id}" data-path="0_1" data-start="1"' in html
+    )
+    assert f'data-prefix="cast_nested_use_mi_nested" data-leader-id="{king.leader_id}" data-path="1_2" data-start="2"' in html
+    # The nested row's own Hire target / Charm / Resurrection selects trigger the next editor.
+    assert (
+        f'class="compose-nested-hero-field compose-nested-trigger" data-hero-field="hire_target" '
+        f'name="hire_nested_hire_target_{king.leader_id}_0_1"' in html
+    )
+
+
+def test_turns_compose_save_three_levels_x_hires_y_who_hires_z(tmp_path):
+    from ak_engine.models.game_state import LeaderState
+    from ak_engine.parser.k1_moves import parse_k1_moves_file
+
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+    _, state = open_game(tmp_path, meta.slug)
+    king = next(leader for leader in state.leaders.values() if leader.kingdom_id == 1 and leader.is_king)
+    y_id = max(state.leaders) + 1
+    z_id = y_id + 1
+    state.add_leader(LeaderState(y_id, None, "Hero Y", king.location))
+    state.add_leader(LeaderState(z_id, None, "Hero Z", king.location))
+    save_game(tmp_path, meta.slug, state)
+    roster_ids = [leader.leader_id for leader in kingdom_leaders_for_compose(state, 1)]
+
+    k = king.leader_id
+    form = _compose_form(roster_ids)
+    form[f"action_{k}_0"] = str(int(ActionCode.HIRE))
+    form[f"hire_target_{k}_0"] = str(y_id)
+    form[f"hire_gold_{k}_0"] = "2"
+    form[f"hire_nested_action_{k}_0_1"] = str(int(ActionCode.HIRE))
+    form[f"hire_nested_hire_target_{k}_0_1"] = str(z_id)
+    form[f"hire_nested_hire_gold_{k}_0_1"] = "3"
+    form[f"hire_nested_hire_nested_action_{k}_0_1_2"] = str(int(ActionCode.WAIT))
+
+    response = client.post(f"/games/{meta.slug}/turns/1/compose", data=form, follow_redirects=True)
+
+    assert response.status_code == 200
+    saved = game_dir(tmp_path, meta.slug) / "moves" / "turn_1" / "AKThird_CampaignT1.K1"
+    kingdom = parse_k1_moves_file(saved)
+    king_block = next(leader for leader in kingdom.leaders if leader.leader_id == k)
+    y_plan = king_block.plan.segments[0].phases["P0"].nested_plan
+    assert y_plan.leader_id == y_id
+    y_hire = y_plan.segments[0].phases["P1"]
+    assert (y_hire.action, y_hire.obj) == (ActionCode.HIRE, z_id)
+    assert y_hire.nested_plan.leader_id == z_id
+    assert y_hire.nested_plan.segments[0].phases["P2"].action is ActionCode.WAIT

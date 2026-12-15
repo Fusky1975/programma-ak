@@ -48,7 +48,7 @@ def _lines(state: GameState, action, result=None, error=None) -> list[str]:
 def test_a_refused_hire_says_why_in_the_original_words():
     state = _state()
     for reason, text in (
-        ("hero already in service", "Aldric could not hire Borin because he was already employed by a King."),
+        ("hero already in service", "Aldric could not hire Borin because he was already employed by King Aldric."),
         ("not co-located", "Aldric could not hire Borin because he was not in the same province."),
         ("hero rules his own province", "Aldric could not hire Borin because he rules his own province."),
         ("insufficient treasury", "Aldric could not hire Borin because there wasn't enough gold to pay Borin."),
@@ -286,3 +286,21 @@ def test_the_chancellors_crystal_ball_tells_the_offices_of_the_kingdom_he_looked
     assert any("Farland holds no office or title" in line for line in render([]))
     # an ordinary Clairvoyance (no Crystal Ball) tells only what the spell shows
     assert not any("Crystal Ball" in line for line in render(None))
+
+
+def test_a_refused_hire_of_a_hero_serving_another_king_names_that_king():
+    state = _state()
+    state.add_kingdom(KingdomState(2, "Otherland", Race.HUMAN, Alignment.NEUTRAL, HexCoord(5, 5)))
+    state.add_leader(LeaderState(2, 2, "Brenna", HexCoord(5, 5), is_king=True))
+    state.leaders[32].kingdom_id = 2
+    result = HireExecutionResult(HireRequest(hero_id=32, gold_offer=2), hired=False, reason="hero already in service")
+    assert _lines(state, ActionCode.HIRE, result) == [
+        "Aldric could not hire Borin because he was already employed by King Brenna."
+    ]
+
+
+def test_a_refused_hire_of_an_employed_hero_without_a_known_king_keeps_the_original_words():
+    state = _state()
+    state.leaders[32].kingdom_id = 9  # a Kingdom with no King on record
+    result = HireExecutionResult(HireRequest(hero_id=32, gold_offer=2), hired=False, reason="hero already in service")
+    assert _lines(state, ActionCode.HIRE, result) == ["Aldric could not hire Borin because he was already employed by a King."]

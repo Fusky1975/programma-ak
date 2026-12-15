@@ -283,3 +283,28 @@ def test_missing_phase_in_a_segment_is_rejected():
 
     with pytest.raises(K1WriteError):
         write_k1_moves_file(kingdom)
+
+
+def test_hire_inside_a_nested_hire_round_trips():
+    def one(label: str, action: ActionCode, obj: int, nested=None) -> PlanPhase:
+        return PlanPhase(label=label, action=action, obj=obj, extra=[], nested_plan=nested)
+
+    def segment(start: int, phases: dict[str, PlanPhase]) -> PlanSegment:
+        return PlanSegment(plan_start=start, plan_end=4, sp=(10, -1), phases=phases)
+
+    z_plan = ActionPlan(
+        leader_id=51,
+        segments=[segment(2, {f"P{n}": one(f"P{n}", ActionCode.DEFEND, 0) for n in range(2, 5)})],
+    )
+    y_phases = {"P1": one("P1", ActionCode.HIRE, 51, z_plan)}
+    y_phases.update({f"P{n}": one(f"P{n}", ActionCode.DEFEND, 0) for n in (2, 3, 4)})
+    y_plan = ActionPlan(leader_id=50, segments=[segment(1, y_phases)])
+    x_phases = {"P0": one("P0", ActionCode.HIRE, 50, y_plan)}
+    x_phases.update({f"P{n}": one(f"P{n}", ActionCode.DEFEND, 0) for n in (1, 2, 3, 4)})
+    kingdom = _simple_kingdom(leaders=[Leader(leader_id=1, name="Testerman", plan=ActionPlan(leader_id=1, segments=[segment(0, x_phases)]))])
+
+    reparsed = _round_trip(kingdom)
+
+    assert replace(reparsed, source_filename=kingdom.source_filename) == kingdom
+    deep = reparsed.leaders[0].plan.segments[0].phases["P0"].nested_plan.segments[0].phases["P1"].nested_plan
+    assert deep.leader_id == 51
