@@ -361,7 +361,8 @@ def execute_trail(
     # validation for that lives one layer up, in the webapp's own
     # upload-time filtering, not in this core engine function.
     target_kingdom = state.kingdoms.get(target.kingdom_id) if target.kingdom_id is not None else None
-    race = target_kingdom.race if target_kingdom is not None else None
+    # The character's own race first (an Elf Hero serving a Human King is an Elf), the Kingdom's only as a fallback.
+    race = target.race if target.race is not None else (target_kingdom.race if target_kingdom is not None else None)
     king_intelligence = (
         _build_king_intelligence(state, target.kingdom_id) if target.is_king and target.kingdom_id is not None else None
     )

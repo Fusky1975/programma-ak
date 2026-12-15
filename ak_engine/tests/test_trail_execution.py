@@ -577,3 +577,15 @@ def test_advance_trail_forwards_caster_has_spy_blackmail():
     )
 
     assert result.blackmail_claim is not None
+
+
+def test_execute_trail_reports_the_targets_own_race_not_its_kingdoms():
+    # An Elf Hero serving a Human King is an Elf (the report names the character's own race).
+    state = _base_state()
+    state.kingdoms[2].race = Race.HUMAN
+    state.add_leader(LeaderState(1, kingdom_id=1, name="Trailer", location=FIELD))
+    state.add_leader(LeaderState(2, kingdom_id=2, name="Target", location=FIELD, race=Race.ELVEN))
+
+    result = execute_trail(state, 1, _request(2), rng=ScriptedRandom([0.0, 0.5, 0.5]))
+
+    assert result.race is Race.ELVEN

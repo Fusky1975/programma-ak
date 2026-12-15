@@ -4120,17 +4120,25 @@ def test_melee_attack_and_missed_concatenate_into_one_sentence():
 def test_render_hire_accepted_left_branch():
     rng = ScriptedRandom([0.1] * 10, choice_indices=[0])
     result = render_hire_accepted("Aldric", "Borin", "King Harold the Bold", rng)
-    assert result == "Aldric spoke to Borin and convinced Borin to pledge Borin's allegiance to King Harold the Bold."
+    assert result == "Aldric spoke to Borin and convinced him to pledge his allegiance to King Harold the Bold."
 
 
 def test_render_hire_accepted_right_branch():
-    rng = ScriptedRandom([0.9] * 10, choice_indices=[0])
+    rng = ScriptedRandom([0.9] * 10, choice_indices=[1])
     result = render_hire_accepted("Aldric", "Borin", "King Harold the Bold", rng)
     assert result == (
         "Aldric spoke eloquently to Borin of the grandness of King "
-        "Harold the Bold's empire and convinced Borin to pledge Borin's "
+        "Harold the Bold's empire and convinced Borin to pledge his "
         "services to King Harold the Bold."
     )
+
+
+def test_render_hire_accepted_uses_the_hirelings_own_pronouns():
+    rng = ScriptedRandom([0.1] * 10, choice_indices=[0])
+    result = render_hire_accepted(
+        "Aldric", "Kari", "King Harold", rng, hireling_objective="her", hireling_possessive="her"
+    )
+    assert result == "Aldric spoke to Kari and convinced her to pledge her allegiance to King Harold."
 
 
 def test_render_hire_refused_first_variant():
@@ -4183,7 +4191,7 @@ def test_describe_hire_renders_acceptance():
 
     line = describe_hire(result, character_name="Aldric", hireling_name="Borin", king_name="King Harold the Bold", rng=rng)
 
-    assert line == "Aldric spoke to Borin and convinced Borin to pledge Borin's allegiance to King Harold the Bold."
+    assert line == "Aldric spoke to Borin and convinced him to pledge his allegiance to King Harold the Bold."
 
 
 def test_describe_hire_renders_the_rare_alignment_exception_outcome_not_ordinary_acceptance():
@@ -11559,7 +11567,7 @@ def test_describe_letter_reports_renders_a_letter_from_a_hero_to_the_king():
         # Phase 851: Hire's own ^K marker names Borin's real King (Aldric),
         # not Borin himself -- the hireling's employment goes to Aldric's
         # Kingdom, per _dispatch_hire()'s own `hero.kingdom_id = kingdom_id`.
-        "Borin spoke to Elena and convinced Elena to pledge Elena's allegiance to Aldric.",
+        "Borin spoke to Elena and convinced him to pledge his allegiance to Aldric.",
         "Thy humble servant,   Borin",
     ]
 
@@ -11663,12 +11671,12 @@ def test_describe_letter_reports_multiple_heroes_each_get_their_own_letter():
         "Honored Sovereign,",
         # Phase 851: both heroes' own Hire orders name their shared real
         # King (Aldric), not themselves -- see the sibling test above.
-        "Borin spoke to Elena and convinced Elena to pledge Elena's allegiance to Aldric.",
+        "Borin spoke to Elena and convinced him to pledge his allegiance to Aldric.",
         "Thy humble servant,   Borin",
         "From: Cyra",
         "To: Aldric",
         "Honored Sovereign,",
-        "Cyra spoke to Finn and convinced Finn to pledge Finn's allegiance to Aldric.",
+        "Cyra spoke to Finn and convinced him to pledge his allegiance to Aldric.",
         "Thy humble servant,   Cyra",
     ]
 
@@ -11709,7 +11717,7 @@ def test_describe_letter_reports_no_king_recorded_still_lists_other_leaders_lett
         "From: Borin",
         "To:",
         "Honored Sovereign,",
-        "Borin spoke to Elena and convinced Elena to pledge Elena's allegiance to Borin.",
+        "Borin spoke to Elena and convinced him to pledge his allegiance to Borin.",
         "Thy humble servant,   Borin",
     ]
 
@@ -14908,7 +14916,7 @@ def test_compose_letter_report_stitches_all_four_wired_sections_in_the_real_orde
     assert lines == [
         "ACTION REPORT",
         "",
-        "Aldric spoke to Borin and convinced Borin to pledge Borin's allegiance to Aldric.",
+        "Aldric spoke to Borin and convinced him to pledge his allegiance to Aldric.",
         "",
         "",
         "LETTER REPORTS",
@@ -14920,7 +14928,7 @@ def test_compose_letter_report_stitches_all_four_wired_sections_in_the_real_orde
         "To: Aldric",
         "Honored Sovereign,",
         # Phase 851: Borin's own Hire order names his real King (Aldric).
-        "Borin spoke to Elena and convinced Elena to pledge Elena's allegiance to Aldric.",
+        "Borin spoke to Elena and convinced him to pledge his allegiance to Aldric.",
         "Thy humble servant,   Borin",
         "",
         "",

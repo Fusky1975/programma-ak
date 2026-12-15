@@ -60,7 +60,7 @@ def test_describe_turn_results_renders_hire():
 
     lines = describe_turn_results(results, state, ScriptedRandom([0.1] * 10, choice_indices=[0]))
 
-    assert lines == ["Aldric spoke to Borin and convinced Borin to pledge Borin's allegiance to Aldric."]
+    assert lines == ["Aldric spoke to Borin and convinced him to pledge his allegiance to Aldric."]
 
 
 def test_describe_turn_results_renders_fire():
@@ -91,7 +91,7 @@ def test_describe_turn_results_hire_by_a_hero_names_the_real_king_not_the_hero()
 
     lines = describe_turn_results(results, state, ScriptedRandom([0.1] * 10, choice_indices=[0]))
 
-    assert lines == ["Sir Roland spoke to Borin and convinced Borin to pledge Borin's allegiance to King Aldric."]
+    assert lines == ["Sir Roland spoke to Borin and convinced him to pledge his allegiance to King Aldric."]
 
 
 def test_describe_turn_results_fire_by_a_hero_names_the_real_king_not_the_hero():

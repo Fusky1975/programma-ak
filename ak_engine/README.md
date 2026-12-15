@@ -39457,3 +39457,13 @@ Audit di Spy e delle azioni basate su Spy (ASPY, Trail/Pursue, scoperte rubate, 
 - `_LTrSpy` ("X discovered the following information:") apre le informazioni di un Trail riuscito.
 - Invenzione di cui la spia ha sentito parlare ma che non ha ottenuto: `_DCSpy` + `_NBatt/_NProf/_NForm`, poi `_LDConf` ("could not discover the key to the X's mysteries."), la frase di categoria (`_CBatt` "More battles would be needed to study it and ", `_CProf` "But with each Spy action…", `_CForm` "Spying would give us a slight chance of discovering the formula and to ") e `_LDCFin` ("gain the benefits of the X for our Kingdom.").
 - **Inferito** (la condizione di emissione sta nel codice compilato): la frase compare per la prima invenzione (per valore) fra quelle che il Regno spiato ha e il nostro no, e che il tiro di diffusione non ha concesso; una sola per rapporto Spy, nessun tiro in più (`SpyReport.discovery_missed`). Per la categoria Comm non viene raccontata nulla, perché `_CComm` è commentato nell'originale.
+
+## 2026-12-15 — Controllo Double Agent, Expanded Spying, Animal Spies; razza in Trail; frase del Hire
+
+Provate end-to-end con la vera pipeline web (compose → turno → report):
+
+- **Double Agent**: la spia assunta da un Re straniero risulta nel report di quel Re come "a wandering Hero", il Hire "riesce" (oro speso, frase di accettazione) ma la spia resta del suo Re e continua a eseguire i suoi ordini; a fine turno il vero Re riceve il rapporto Spy sulla provincia (se appartiene al Re che l'ha "assunta"). Funziona. Non modellato: rapporti separati per le province circostanti del Re assuntore (oggi un solo rapporto sulla provincia della spia), e il Re straniero rivede la spia come eroe vagante già dal turno dopo.
+- **Expanded Spying** (Spy Province): "Regarding Feature N in X, the owner knows …" corretto. Con Trail la parte "offices held" c'è; **la stima delle abilità non è modellata** (nessuna routine `Skill_Est` nei sorgenti).
+- **Animal Spies**: "Animal scouts report … near X" per le province adiacenti, solo forze militari. Funziona.
+- **Bug corretto (Trail)**: la razza del bersaglio veniva presa dal Regno (un Elfo al servizio di un Re umano risultava "Human"); ora vale la razza del personaggio, con il Regno solo come ripiego.
+- **Bug corretto (Hire)**: la frase di accettazione diceva "convinced Borin to pledge Borin's allegiance"; i report reali dicono "convinced him to pledge his allegiance" (nome ripetuto solo se c'è "of the greatness of … realm" in mezzo). Ora il testo usa i pronomi dell'eroe assunto. Non ancora riportata: la frase seguente dei report reali "After talking to X, I judged him (a … ) to have an Evil, Berserk character."
