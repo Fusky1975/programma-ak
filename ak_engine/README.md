@@ -39415,3 +39415,24 @@ ma per scelta di gioco l'insegnante ora prende **5**:
 - Invariati: +10 per praticanti tutti di pari livello (`PRACTICE_CREDIT_TIED_GAIN`), salita immediata degli studenti, accumulatore
   iniziale casuale 1..99.
 - Test: `tests/test_practice_execution.py` (insegnante 5, pari 10, due in cima con studente sotto, registro dell'esperienza).
+
+## 2026-12-15 — Oggetti magici: bacchette che si disintegrano, messaggi originali, libro a livello 9
+
+Controllo degli oggetti magici con la pipeline vera (15 libri, 15 bacchette in Use_MI, le 5 bacchette di combattimento in un
+Search, armi, amuleti, oggetti passivi). Tutto funzionava e compariva nel report, tranne questi punti, ora corretti:
+
+- **Bacchette esaurite**: il regolamento [5.9] dice "Quando la loro carica è esaurita si disintegrano", e SAY.PAS ha `_TrDust`
+  ("unfortunately, the \ used up its last charge. it crumbled to dust and merged with the sands of time."). Prima la bacchetta
+  restava nell'inventario con "(0 charges)" e nessun messaggio. Ora, all'ultima carica, `execute_use_mi()` (Use_MI) e la
+  tattica Use_MI del Piano d'Incontro (`search_execution.py`) tolgono l'oggetto dalla partita e il report racconta
+  `_TrDust` (`UseMIExecutionResult.wand_treasure/wand_exhausted`, `CombatCastEvent.wand/wand_exhausted`).
+- **Invocazione della bacchetta**: SAY.PAS `_LUse` ("< invoked the \, from which ..."). Il seguito ("from which" + il testo del
+  singolo incantesimo) non è nei file di prosa dell'archivio, quindi l'invocazione è una frase a sé: "Aldric invoked the Wand of
+  Fire." seguita dalla frase dell'incantesimo di sempre. In Search compare prima dell'incantesimo; per la Hand of Death, che non
+  ha una frase di lancio sua, i marcatori del turno contano l'evento "solo bacchetta" prima dello squeeze.
+- **Libri**: il messaggio è ora `_LRead` ("< read the \, and then it crumbled to dust.> skill in ^ rose by 1 level.") al posto
+  della frase del progetto di novembre ("... increased by one level!"), che era stata scritta quando non si trovava una fonte.
+- **Libro a livello 9**: non viene più consumato né raccontato come salita; l'ordine è rifiutato ("did not read the X because
+  ... already had the highest possible level") e il libro resta.
+- Confermato: i libri alzano il Talento anche sopra il 4 (fino a 9, con "Congratulations" e abilità avanzata dal 5).
+- Non toccati: Challenge/Pursue/Patrol (non usano bacchette nel Piano d'Incontro), né il testo `_LPUse` (non decifrabile: `$\`).

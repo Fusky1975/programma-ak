@@ -6427,20 +6427,46 @@ def render_spell_cast_failed(character_name: str, spell_name: str, rng: random.R
 # project's own standing instructions require whenever a gap is filled
 # without a source -- unlike every other template in this module, this
 # one is *not* a transcription of anything in ``HostAK/TP/PROSE/``.
-SKILL_BOOK_READ_TEMPLATE = "< read the \\ and > ^ increased by one level!"
+SKILL_BOOK_READ_TEMPLATE = "< read the \\, and then it crumbled to dust.> skill in ^ rose by 1 level."
 
 
 def render_skill_book_read(character_name: str, book_name: str, ability_name: str, rng: random.Random) -> str:
-    """Renders the project-original skill-book-read sentence -- see
-    ``SKILL_BOOK_READ_TEMPLATE``'s own comment for why this one isn't a
-    real ``SAY.PAS``/``RUMORS.PAS`` transcription. ``book_name`` is
-    ``PROSE.TXT``'s own ``\\`` (Magic Item) marker; ``ability_name`` is
-    its own ``^`` (Ability name) marker, the same two markers
-    ``render_item_give()``/``render_practice_tutored()`` already use.
-    """
+    """Renders SAY.PAS ``_LRead`` ("< read the \\, and then it crumbled to dust.> skill in ^ rose by 1 level."): the book is
+    consumed and the reader's skill goes up. (Until 2026-12-15 this was a project-original sentence, "X read the Y and his
+    Meleeing increased by one level!", written when no source for the moment had been found; ``_LRead`` was in SAY.PAS
+    all along.) ``\\`` is the book's name, ``^`` the ability's; the second sentence opens with the reader's pronoun."""
 
-    values = {"<": character_name, ">": f"{character_name}'s", "\\": book_name, "^": ability_name}
-    return render(SKILL_BOOK_READ_TEMPLATE, values, rng=rng)
+    values = {"<": character_name, ">": _own(character_name), "\\": book_name, "^": ability_name}
+    text = render(SKILL_BOOK_READ_TEMPLATE, values, rng=rng)
+    return _capitalize_after_first_sentence(re.sub(r"\.(?=\S)", ".  ", text, count=1))
+
+
+def _capitalize_after_first_sentence(text: str) -> str:
+    """Upper-cases the first letter that follows the first ``.  `` -- the pronoun that opens ``_LRead``'s second sentence."""
+
+    head, sep, tail = text.partition(".  ")
+    return head + sep + tail[:1].upper() + tail[1:]
+
+
+# SAY.PAS `_LUse: Say('< invoked the \\, from which ', S_PCom)` -- a character uses a wand in a personal combat or as a Use
+# Magic Item order. What follows "from which" is the spell's own text (a different sentence for each spell, not in the
+# archive's prose files), so the invocation is told on its own and the spell's sentence follows it.
+_WAND_INVOKED_TEMPLATE = "< invoked the \\."
+
+
+def render_wand_invoked(character_name: str, wand: Treasure, rng: random.Random) -> str:
+    return render(_WAND_INVOKED_TEMPLATE, {"<": character_name, "\\": TREASURE_NAME[wand]}, rng=rng)
+
+
+# SAY.PAS `_TrDust` (S_Prev): the wand's last charge is spent and the item is gone ([5.9] "si disintegrano").
+_WAND_DUST_TEMPLATES = (
+    "Unfortunately, the \\ used up its last charge.",
+    "It crumbled to dust and merged with the sands of time.",
+)
+
+
+def render_wand_exhausted(wand: Treasure) -> str:
+    return "  ".join(part.replace("\\", TREASURE_NAME[wand]) for part in _WAND_DUST_TEMPLATES)
 
 
 # 2026-11-19 bug fix, user-confirmed: **project-original, not sourced
@@ -6523,7 +6549,7 @@ def describe_use_mi(
     """
 
     if result.cast_result is not None:
-        return describe_cast(
+        cast_line = describe_cast(
             result.cast_result,
             caster_name=caster_name,
             rng=rng,
@@ -6534,6 +6560,13 @@ def describe_use_mi(
             army_names=army_names,
             feature_name=feature_name,
         )
+        if result.wand_treasure is None or cast_line is None:
+            return cast_line
+        # The wand is named (`_LUse`), the spell follows, and a last charge ends the item (`_TrDust`).
+        parts = [render_wand_invoked(caster_name, result.wand_treasure, rng), cast_line]
+        if result.wand_exhausted:
+            parts.append(render_wand_exhausted(result.wand_treasure))
+        return "  ".join(parts)
     if result.ability_boosted is not None and book_name is not None and ability_name is not None:
         return render_skill_book_read(caster_name, book_name, ability_name, rng)
     return None
@@ -11400,6 +11433,10 @@ def _illegal_order_lines(entry: PhaseDispatchResult, state: GameState, who: str)
     if isinstance(result, UseMIExecutionResult) and not result.applied:
         if reason in ("item not found", "leader does not possess this item"):
             return [f"{who} could not use magic item {result.request.item_instance_id} to cast a spell because {who} didn't own it."]
+        if reason == "skill already at its maximum level":  # project: the book is kept
+            item = state.items.get(result.request.item_instance_id)
+            book = TREASURE_NAME[item.treasure] if item is not None else "book"
+            return [f"{who} did not read the {book} because {who} already had the highest possible level in that skill."]
         return []
     if isinstance(result, (PursueExecutionResult, TrailExecutionResult)):
         request = result.request
@@ -16122,6 +16159,12 @@ def _describe_search_lines(
                 caster_name, target_name = (
                     (character_name, foe) if event.caster_name == "leader" else (foe, character_name)
                 )
+                if getattr(event, "wand", None) is not None:
+                    lines.append(render_wand_invoked(caster_name, event.wand, rng))  # `_LUse`
+                if getattr(event, "detail", "") == "wand_only":
+                    if event.wand_exhausted:
+                        lines.append(render_wand_exhausted(event.wand))
+                    continue
                 if getattr(event, "disrupted", False):
                     lines.append(render_spell_disrupted(caster_name))
                 elif event.succeeded:
@@ -16136,6 +16179,8 @@ def _describe_search_lines(
                         _tell_demon_swings()
                 else:
                     lines.append(render_spell_fizzled_in_combat(caster_name, SPELL_NAME[event.spell], rng))
+                if getattr(event, "wand_exhausted", False):
+                    lines.append(render_wand_exhausted(event.wand))  # `_TrDust`
         elif done['cast'] == 0:
             for side, spell in result.fizzled_spells:
                 caster_name = character_name if side == "leader" else foe

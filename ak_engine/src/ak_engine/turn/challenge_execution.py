@@ -2114,6 +2114,10 @@ class CombatCastEvent:
     outcome: str = ""
     healed: int = 0
     detail: str = ""
+    # The spell was cast with a magic item (a wand, Use_MI in the Encounter Plan): SAY.PAS `_LUse` tells the invocation, and
+    # ``wand_exhausted`` (its last charge) `_TrDust` ("it crumbled to dust and merged with the sands of time").
+    wand: Treasure | None = None
+    wand_exhausted: bool = False
 
 
 # Set by the combat-spell resolvers for the report (see ``CombatCastEvent.detail``); read and cleared by the wrapper that

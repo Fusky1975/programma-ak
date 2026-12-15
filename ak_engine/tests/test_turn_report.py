@@ -8965,13 +8965,31 @@ def test_describe_use_mi_renders_the_project_original_skill_book_sentence():
         result, caster_name="Aldric", rng=rng, book_name="Hannibal's Grimoire", ability_name="Melee"
     )
 
-    assert line == "Aldric read the Hannibal's Grimoire and Aldric's Melee increased by one level!"
+    assert line == "Aldric read the Hannibal's Grimoire, and then it crumbled to dust.  Aldric's skill in Melee rose by 1 level."
 
 
 def test_render_skill_book_read():
+    # SAY.PAS `_LRead`: "< read the \\, and then it crumbled to dust.> skill in ^ rose by 1 level."
     rng = ScriptedRandom([])
     result = render_skill_book_read("Aldric", "Hannibal's Grimoire", "Melee", rng)
-    assert result == "Aldric read the Hannibal's Grimoire and Aldric's Melee increased by one level!"
+    assert result == "Aldric read the Hannibal's Grimoire, and then it crumbled to dust.  Aldric's skill in Melee rose by 1 level."
+
+
+def test_describe_use_mi_names_the_wand_and_tells_its_last_charge():
+    # SAY.PAS `_LUse` ("invoked the \\") and `_TrDust` ("used up its last charge ... crumbled to dust").
+    cast = CastExecutionResult(request=CastRequest(spell=Spell.ORATORY, target=2), applied=True)
+    result = UseMIExecutionResult(applied=True, cast_result=cast, wand_treasure=Treasure.WAND_ORATORY, wand_exhausted=True)
+    line = describe_use_mi(result, caster_name="Aldric", rng=ScriptedRandom([0.1] * 10, choice_indices=[0]), target_name="Borin")
+    name = TREASURE_NAME[Treasure.WAND_ORATORY]
+    assert line.startswith(f"Aldric invoked the {name}.")
+    assert line.endswith(f"Unfortunately, the {name} used up its last charge.  It crumbled to dust and merged with the sands of time.")
+
+
+def test_describe_use_mi_of_a_wand_with_charges_left_does_not_crumble():
+    cast = CastExecutionResult(request=CastRequest(spell=Spell.ORATORY, target=2), applied=True)
+    result = UseMIExecutionResult(applied=True, cast_result=cast, wand_treasure=Treasure.WAND_ORATORY, wand_exhausted=False)
+    line = describe_use_mi(result, caster_name="Aldric", rng=ScriptedRandom([0.1] * 10, choice_indices=[0]), target_name="Borin")
+    assert "crumbled" not in line and line.startswith("Aldric invoked the ")
 
 
 def test_describe_use_mi_renders_nothing_on_failure():
@@ -9001,7 +9019,9 @@ def test_describe_turn_results_narrates_a_skill_book_use_mi():
 
     lines = describe_turn_results(entries, state, ScriptedRandom([0.1] * 10, choice_indices=[0]))
 
-    assert lines == [f"Aldric read the {TREASURE_NAME[Treasure.BOOK_MELEE]} and Aldric's Meleeing increased by one level!"]
+    assert lines == [
+        f"Aldric read the {TREASURE_NAME[Treasure.BOOK_MELEE]}, and then it crumbled to dust.  Aldric's skill in Meleeing rose by 1 level."
+    ]
 
 
 def test_describe_turn_results_still_ignores_a_use_mi_with_no_cast_and_no_book():
@@ -22116,3 +22136,38 @@ def test_a_row_of_desert_cells_in_the_ascii_map_is_not_reflowed_as_prose():
 
     assert ". Migfox(65). Calabrimbor(3 Calabrimbor(3 Calabrimbor(3 ~ ~Unowned~ ~" in out
     assert not any(line.startswith("  .") for line in out)
+
+
+def test_describe_search_names_the_wand_and_tells_that_it_crumbled():
+    import random as _random
+
+    from ak_engine.turn.challenge_execution import CombatCastEvent
+    from ak_engine.turn.search_execution import SearchExecutionResult
+
+    event = CombatCastEvent("leader", "monster", Spell.FIREBALL, True, 5, 0, wand=Treasure.WAND_FIREBALL, wand_exhausted=True)
+    result = SearchExecutionResult(accepted=True, combat_resolved=False, cast_events=(event,), guardian_monster=Monster.GARGOYLE)
+
+    text = " ".join(describe_search(result, character_name="Aldric", feature_name="Dungeon", rng=_random.Random(1)))
+
+    name = TREASURE_NAME[Treasure.WAND_FIREBALL]
+    assert f"Aldric invoked the {name}." in text
+    assert f"Unfortunately, the {name} used up its last charge.  It crumbled to dust and merged with the sands of time." in text
+    assert text.index("invoked the") < text.index("Fireball") < text.index("crumbled to dust")
+
+
+def test_a_refused_book_at_the_highest_level_says_why_and_keeps_the_book():
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Testia", Race.HUMAN, Alignment.NEUTRAL, HexCoord(0, 0)))
+    state.add_leader(LeaderState(1, kingdom_id=1, name="Aldric", location=HexCoord(0, 0)))
+    book = state.add_item(Treasure.BOOK_MELEE, owner_leader_id=1)
+    result = UseMIExecutionResult(applied=False, reason="skill already at its maximum level")
+    from ak_engine.turn.use_mi_decode import UseMIRequest
+
+    result.request = UseMIRequest(item_instance_id=book.item_id, target=0)
+    entries = [
+        PhaseDispatchResult(leader_id=1, segment_index=0, phase_label="P0", action=ActionCode.USE_MI, result=result, error=None)
+    ]
+
+    lines = describe_turn_results(entries, state, ScriptedRandom([0.1] * 10, choice_indices=[0]))
+
+    assert lines == [f"Aldric did not read the {TREASURE_NAME[Treasure.BOOK_MELEE]} because Aldric already had the highest possible level in that skill."]

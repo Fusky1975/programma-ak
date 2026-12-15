@@ -3895,11 +3895,38 @@ def _resolve_search_encounter_body(
 
         spell = TREASURE_WAND_SPELL[item.treasure]
         synthetic_tactic = SearchTactic(maneuver=Maneuver.CAST, sub_object=spell.value)
+        events_before = len(cast_events)
+        markers_before = len(round_markers)
         outcome = _resolve_cast_tactic(
             synthetic_tactic, caster_is_leader=True, is_first_tactic=False, forced_level=SEARCH_USE_MI_WAND_SKILL_LEVEL
         )
+        exhausted = False
         if cast_attempt_applied:
             item.charges -= 1
+            if item.charges <= 0:
+                # [5.9] "Quando la loro carica e' esaurita si disintegrano" (SAY.PAS `_TrDust`).
+                state.remove_item(item.item_id)
+                exhausted = True
+        wand_treasure = item.treasure
+        if len(cast_events) > events_before:
+            # The spell the item cast is told as the item's own (``_LUse`` / ``_TrDust``): the event carries the wand.
+            cast_events[-1] = replace(cast_events[-1], wand=wand_treasure, wand_exhausted=exhausted)
+        elif cast_attempt_applied:
+            # A spell that leaves no cast event of its own: a "wand only" event still carries the invocation and the
+            # crumbling to dust.
+            cast_events.append(
+                CombatCastEvent("leader", "monster", spell, True, wand=wand_treasure, wand_exhausted=exhausted, detail="wand_only")
+            )
+        if len(cast_events) > events_before:
+            # The markers this cast left (a Hand of Death's channel) count the casts to tell before them: the invocation
+            # comes before the spell's effects.
+            for index in range(markers_before, len(round_markers)):
+                marker = round_markers[index]
+                if marker[3] == events_before:
+                    round_markers[index] = (*marker[:3], marker[3] + 1, *marker[4:])
+        if outcome is not None:
+            outcome.cast_events = tuple(cast_events)
+            outcome.round_markers = tuple(round_markers)
         if outcome is not None:
             return outcome
         return _consume_bonus_attacks(leader_combatant, monster_combatant, defender_is_monster=True)

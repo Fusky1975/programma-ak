@@ -165,10 +165,11 @@ def test_execute_use_mi_book_creates_a_fresh_skill_table_if_none_recorded():
 
 
 def test_execute_use_mi_book_clamps_skill_at_the_real_ceiling_of_9():
-    # CTBOTH.PAS: skillrange = 0..9.
+    # CTBOTH.PAS: skillrange = 0..9: one level from 8 reaches 9 (books raise past 4: "I libri ora alzano i Talenti anche
+    # sopra il livello 4").
     state = build_state()
     raw_values = [0] * 30
-    raw_values[Ability.MELEE.value * 2] = 9
+    raw_values[Ability.MELEE.value * 2] = 8
     state.leaders[CASTER_ID].skills = SkillTable(raw_values=raw_values)
     item = state.add_item(Treasure.BOOK_MELEE, owner_leader_id=CASTER_ID)
     request = UseMIRequest(item_instance_id=item.item_id, target=0)
@@ -177,6 +178,30 @@ def test_execute_use_mi_book_clamps_skill_at_the_real_ceiling_of_9():
 
     assert result.applied is True
     assert state.leaders[CASTER_ID].skills.pair_for_ability(Ability.MELEE) == (9, 0)
+
+
+def test_execute_use_mi_book_at_level_9_is_kept_not_wasted():
+    state = build_state()
+    raw_values = [0] * 30
+    raw_values[Ability.MELEE.value * 2] = 9
+    state.leaders[CASTER_ID].skills = SkillTable(raw_values=raw_values)
+    item = state.add_item(Treasure.BOOK_MELEE, owner_leader_id=CASTER_ID)
+
+    result = execute_use_mi(state, KINGDOM_ID, CASTER_ID, UseMIRequest(item_instance_id=item.item_id, target=0))
+
+    assert result.applied is False and result.reason == "skill already at its maximum level"
+    assert item.item_id in state.items  # the book is still there
+
+
+def test_execute_use_mi_book_raises_a_skill_past_level_4():
+    state = build_state()
+    for before in (4, 5, 7):
+        raw_values = [0] * 30
+        raw_values[Ability.MELEE.value * 2] = before
+        state.leaders[CASTER_ID].skills = SkillTable(raw_values=raw_values)
+        item = state.add_item(Treasure.BOOK_MELEE, owner_leader_id=CASTER_ID)
+        execute_use_mi(state, KINGDOM_ID, CASTER_ID, UseMIRequest(item_instance_id=item.item_id, target=0))
+        assert state.leaders[CASTER_ID].skills.pair_for_ability(Ability.MELEE)[0] == before + 1
 
 
 # --- Wand charge consumption (Phase 172, TREASURE.X2's own wand descriptions) ---
@@ -321,10 +346,23 @@ def test_execute_use_mi_wand_becomes_useless_after_its_last_charge():
     second = execute_use_mi(state, KINGDOM_ID, CASTER_ID, UseMIRequest(item_instance_id=item.item_id, target=79))
 
     assert first.applied is True
-    assert item.charges == 0
+    assert first.wand_exhausted is True and first.wand_treasure is Treasure.WAND_KILL_ENEMY
+    # [5.9] "Quando la loro carica e' esaurita si disintegrano" (SAY.PAS `_TrDust`): the wand is gone, not left at 0 charges.
+    assert item.item_id not in state.items
     assert second.applied is False
-    assert second.reason == "item has no charges remaining"
+    assert second.reason == "item not found"
     assert 79 in state.leaders  # second cast never happened
+
+
+def test_execute_use_mi_wand_with_charges_left_is_kept():
+    state = build_state()
+    state.add_leader(LeaderState(78, 2, "Enemy Hero", LOCATION))
+    item = state.add_item(Treasure.WAND_KILL_ENEMY, owner_leader_id=CASTER_ID, charges=2)
+
+    result = execute_use_mi(state, KINGDOM_ID, CASTER_ID, UseMIRequest(item_instance_id=item.item_id, target=78))
+
+    assert result.applied is True and result.wand_exhausted is False
+    assert state.items[item.item_id].charges == 1
 
 
 def test_execute_use_mi_by_a_dead_leader_is_a_clean_refusal_not_a_crash():
