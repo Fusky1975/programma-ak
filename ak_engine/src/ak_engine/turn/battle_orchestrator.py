@@ -1100,6 +1100,7 @@ def _build_battle_units(
                 is_skeletal=army.is_skeletal,
                 fanatic_alignment=fanatic_alignment,
                 fanatic_strength_bonus=fanatic_strength_bonus,
+                is_fanatical=bool(is_fanatical),
                 desert_thirst=desert_without_camels,
                 elephant_roll=(
                     override if army.army_type is ArmyType.ELEPHANTS
@@ -3822,6 +3823,10 @@ def fight_battle(
         defender_combined_arms=defender_combined_arms,
         rng=rng,
     )
+    # The title-race fanaticism of an army that did not stand in the front line was void: the report must not tell it.
+    for fanatic_list, units in ((attacker_race_fanatic_units, attacker_units), (defender_race_fanatic_units, defender_units)):
+        still_fanatic = {u.source_id for u in units if u.is_fanatical}
+        fanatic_list[:] = [entry for entry in fanatic_list if entry[0] in still_fanatic]
 
     werebeast_bites: list[tuple[int, int]] = []
     _apply_werebeast_bites(battle_result, state, rng, werebeast_bites)

@@ -191,6 +191,9 @@ class BattleUnit:
     fanatic_alignment: Alignment | None = None
     # Strength that only the random fanaticism roll added (0 when not fanatical); the initial line-up sorts without it.
     fanatic_strength_bonus: float = 0.0
+    # The unit fights as fanatical (alignment roll, title-race roll or an always-fanatical Skeletal army). Two
+    # fanaticisms never add up, so the Duellist / alignment-King "one front-line unit becomes fanatic" grants skip it.
+    is_fanatical: bool = False
     alignment_king_selected: bool = False
     # Report-only: the unit fought in a desert with no Camel Corps and no water-finder ("suffered from thirst"), and its
     # commander had cast Phantasmal Armies ("Magical phantasmal armies fought with his soldiers").

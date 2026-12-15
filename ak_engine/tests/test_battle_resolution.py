@@ -650,3 +650,47 @@ def test_initial_line_up_places_units_before_the_fanaticism_bonus_counts():
     a = BattleUnit(ArmyType.BOWMEN, 6.0)
     b = BattleUnit(ArmyType.BOWMEN, 7.0, fanatic_strength_bonus=2.0)
     assert sorted([b, a], key=_strength_before_fanaticism, reverse=True) == [a, b]
+
+
+# -- Fanaticism only in the front line, and never twice ---------------------
+
+
+def test_fanaticism_is_void_behind_the_front_line():
+    from ak_engine.turn.battle_resolution import _lose_fanaticism_behind_the_front
+
+    front = BattleUnit(ArmyType.BOWMEN, 9.0, fanatic_strength_bonus=2.0, is_fanatical=True)
+    second = BattleUnit(ArmyType.AXEMEN, 9.0, fanatic_strength_bonus=2.0, is_fanatical=True)
+    reserve = BattleUnit(ArmyType.AXEMEN, 8.0, fanatic_strength_bonus=2.0, is_fanatical=True)
+
+    _lose_fanaticism_behind_the_front([[front, second, reserve]])
+
+    assert (front.effective_strength, front.is_fanatical) == (9.0, True)
+    assert (second.effective_strength, second.is_fanatical) == (7.0, False)
+    assert (reserve.effective_strength, reserve.is_fanatical) == (6.0, False)
+
+
+def test_a_skeletal_army_always_fanatical_keeps_it_in_the_second_line():
+    from ak_engine.turn.battle_resolution import _lose_fanaticism_behind_the_front
+
+    skeletons = BattleUnit(ArmyType.LEGION, 9.0, is_fanatical=True, is_skeletal=True)  # no random bonus to give back
+    _lose_fanaticism_behind_the_front([[BattleUnit(ArmyType.BOWMEN, 9.0), skeletons]])
+    assert (skeletons.effective_strength, skeletons.is_fanatical) == (9.0, True)
+
+
+def test_the_kings_title_does_not_add_a_second_fanaticism_to_a_unit_already_fanatic():
+    already = BattleUnit(ArmyType.BOWMEN, 10, alignment_king_bonus_if_selected=4.0, is_fanatical=True)
+    free = BattleUnit(ArmyType.AXEMEN, 10, alignment_king_bonus_if_selected=7.0)
+    columns = [[already], [free]]
+    strengths = [10.0, 10.0]
+
+    _apply_alignment_king_bonus(columns, strengths, ScriptedRandom([], choice_indices=[0]))
+
+    assert strengths == [10.0, 17.0]
+    assert (already.alignment_king_selected, free.alignment_king_selected) == (False, True)
+
+
+def test_the_duellist_does_not_add_a_second_fanaticism_either():
+    columns = [[BattleUnit(ArmyType.BOWMEN, 10, duellist_bonus_if_selected=4.0, is_fanatical=True)]]
+    strengths = [10.0]
+    _apply_duellist_bonus(columns, strengths, ScriptedRandom([]))  # no choice() call: nobody is eligible
+    assert strengths == [10.0]

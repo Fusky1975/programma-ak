@@ -39347,3 +39347,18 @@ mettono in prima linea le unità migliori, ignorando il fanatismo, poi si fa il 
   (`_strength_before_fanaticism`); la forza usata nel combattimento resta quella piena (con il fanatismo).
   È matematicamente equivalente a "ordinare, poi tirare" senza cambiare l'ordine dei tiri casuali.
 - Simulazione: con 4000 prove le prime linee fanatiche scendono dal 64–79% al ~40% (come le singole unità).
+
+## 2026-12-15 — Fanatismo solo in prima linea e mai doppio (decisione utente)
+
+Due precisazioni sul fanatismo: (1) **solo le unità di prima linea possono diventare fanatiche** (seconda, terza
+linea e riserva no); (2) **due fanatismi non si sommano** (es. il 40% del Re Good e i Cavalieri Ospitalieri).
+
+- `resolve_battle` chiama `_lose_fanaticism_behind_the_front` subito dopo aver disposto le linee (e prima degli
+  scambi tattici): per ogni unità dalla seconda posizione in poi si toglie `fanatic_strength_bonus`, si azzera
+  `fanatic_alignment` e `is_fanatical`. Gli Scheletri sempre fanatici sotto Re Non-morto (regolamento) non hanno bonus
+  casuale e restano fanatici ovunque. Il fanatismo per titolo di razza annullato esce anche da
+  `*_race_fanatic_units`, così il report non lo racconta.
+- `BattleUnit.is_fanatical`: le assegnazioni "un'unità di prima linea diventa fanatica" del Re d'allineamento
+  (Cavalieri Ospitalieri, ecc.) e del Duellista scelgono solo tra le unità di prima linea **non già fanatiche**; se
+  tutte lo sono, il titolo non fa nulla (e non racconta "benedetti dai sacerdoti").
+- Limite noto: `druid_fought_as` (solo report del deficit druidico) resta calcolato col fanatismo del tiro iniziale.
