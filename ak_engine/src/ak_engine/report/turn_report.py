@@ -9606,6 +9606,91 @@ def _is_multi_attacker_move(result: object) -> bool:
     return type(result).__name__ == "MultiAttackerMoveResult"
 
 
+_BINOCULARS_DIRECTION_NAMES: dict[Direction, str] = {
+    Direction.NE: "northeast", Direction.E: "east", Direction.SE: "southeast",
+    Direction.SW: "southwest", Direction.W: "west", Direction.NW: "northwest",
+}
+_NO_WEALTH_TERRAINS = (Terrain.SEA, Terrain.DESERT)  # (the original also lists Lava and Swamp, terrains this game has none of)
+# SAY.PAS `_PFiteAs`: what the people of the described province do to defend it -- after BINOCPR.X's sentence.
+_PFITEAS_WARRIORS_TEMPLATE = "their $R warriors/Rfighters {traditionally/Rprefer_to }fight/Rarray_themselves as/Rin_the_style_of |."
+_PFITEAS_MUSTER_TEMPLATE = "{if need be, }they can muster/Rcall_on ^A host/Rarmy of | to defend their territory/Rprovince."
+
+
+def _province_wealth_word(province: ProvinceState) -> str:
+    """RUMORS.PAS ``$W``: the word for a province's tax base -- "poor" (0-2) except on Sea/Lava/Swamp/Desert, which say
+    nothing; "prosperous" (3-6) only on those four terrains; "rich" (7-10) everywhere."""
+
+    tax = province.tax if province.tax is not None else 0
+    terrain = province.terrain_for_report()
+    if tax <= 2:
+        return "" if terrain in _NO_WEALTH_TERRAINS else "poor"
+    if tax <= 6:
+        return "prosperous" if terrain in _NO_WEALTH_TERRAINS else ""
+    return "rich"
+
+
+def describe_revealed_neighbors(
+    result: MoveExecutionResult, state: GameState, *, rng: random.Random
+) -> list[str]:
+    """Rulebook [3.1]: "Quando un personaggio muove in una provincia per la prima volta, tutte le province adiacenti
+    ancora inesplorate vengono descritte in termini generali (terreno, razza e governante)." Each neighbor the entry
+    revealed to the mover's Kingdom is told by BINOCPR.X ("Northeast of here is the Stonegard Sea (#1407), a prosperous
+    Sea area ruled by no one, where Mermen dwell.") followed by ``_PFiteAs`` for a province of a real race ("If need be,
+    they can call on an army of Mermen to defend their territory.")."""
+
+    revealed = tuple(getattr(result, "revealed_provinces", ()))
+    origin = getattr(result, "new_location", None)
+    if not revealed or origin is None:
+        return []
+    lines: list[str] = []
+    for direction in (Direction.NE, Direction.E, Direction.SE, Direction.SW, Direction.W, Direction.NW):
+        coord = neighbor_in_direction_wrapped(origin, direction, state.board_width, state.board_height)
+        if coord is None or coord not in revealed:
+            continue
+        province = state.provinces.get(coord)
+        if province is None:
+            continue
+        owner = state.kingdoms.get(province.owner_kingdom_id) if province.owner_kingdom_id is not None else None
+        ruler = _leader_name(state, _king_leader_id(state, owner.kingdom_id)) if owner is not None else None
+        if ruler is None:
+            ruler = _independent_lord_ruler_name(state, coord)
+        is_sea = province.terrain_for_report() is Terrain.SEA
+        race_plural = RACE_PLURAL_NAME[province.race] if province.race is not Race.NO_RACE else "no races"
+        sentence = render_binoculars_preview(
+            _BINOCULARS_DIRECTION_NAMES[direction],
+            _province_wealth_word(province),
+            TERRAIN_NAME[province.terrain_for_report()],
+            _province_label(state, coord),
+            f"(#{real_province_number(coord)})",
+            race_plural,
+            ruler if ruler else "no one",
+            rng,
+            is_sea=is_sea,
+        )
+        sentence = re.sub(r"\.(?=[A-Z])", ".  ", " ".join(sentence.split()))  # BINOCPR.X's ".It is" is two sentences
+        sentence = sentence[:1].upper() + sentence[1:]
+        if province.race is not Race.NO_RACE:
+            sentence += "  " + _neighbor_defence_sentence(province, rng)
+        lines.append(sentence)
+    return lines
+
+
+def _neighbor_defence_sentence(province: ProvinceState, rng: random.Random) -> str:
+    """``_PFiteAs``: a civilized (humanoid) race "fights as" the army types the province recruits; any other race
+    musters an army of its own kind."""
+
+    race = province.race
+    if race in HUMANOID_RACES:
+        type1 = ARMY_TYPE_NAME[province.recruit_type_1] if province.recruit_type_1 is not None else None
+        type2 = ARMY_TYPE_NAME[province.recruit_type_2] if province.recruit_type_2 is not None else None
+        types = " and ".join(t for t in (type1, type2) if t)
+        if types:
+            text = render(_PFITEAS_WARRIORS_TEMPLATE, {"$R": RACE_ADJECTIVE[race], "|": types}, rng=rng)
+            return text[:1].upper() + text[1:]
+    text = render(_PFITEAS_MUSTER_TEMPLATE, {"|": RACE_PLURAL_NAME[race]}, rng=rng)
+    return text[:1].upper() + text[1:]
+
+
 def describe_move_exploration(
     result: MoveExecutionResult, state: GameState, *, character_name: str, rng: random.Random
 ) -> str | None:
@@ -12495,6 +12580,7 @@ def describe_turn_results(
             line = describe_move(entry.result, state, character_name=caster_name, rng=rng)
             if line is not None:
                 lines.append(line)
+                lines.extend(describe_revealed_neighbors(entry.result, state, rng=rng))
                 exploration_line = describe_move_exploration(entry.result, state, character_name=caster_name, rng=rng)
                 if exploration_line is not None:
                     lines.append(exploration_line)
@@ -23920,6 +24006,25 @@ def _pascal_armies_lines(lines: list[str]) -> list[str]:
     return out
 
 
+def _ascii_map_lines(lines: list[str]) -> set[str]:
+    """The lines of the ASCII map ("Sire, our royal scribe has drawn up a map..." down to "Key: ..."). A row of the map
+    that happens to have no run of spaces (a row of Desert cells: ". Migfox(65). Calabrimbor(3 ...") looks like running
+    text to ``looks_like_prose()`` and would be reflowed -- two spaces after each "." and a paragraph indent -- which
+    shifted the rows of provinces 1301..1701 in a real report."""
+
+    inside = False
+    found: set[str] = set()
+    for line in lines:
+        if "royal scribe has drawn up a map" in line:
+            inside = True
+            continue
+        if inside and line.startswith("Key:"):
+            inside = False
+        if inside:
+            found.add(line)
+    return found
+
+
 def _polish_state_sections(lines: list[str], units: set[str], possessives: dict[str, str] | None = None) -> list[str]:
     """STATE OF THE NATION onward, as the original lays it out: prose
     introductions flowed, list entries and figures indented two spaces, two
@@ -23930,6 +24035,7 @@ def _polish_state_sections(lines: list[str], units: set[str], possessives: dict[
     out: list[str] = []
     exempt = frozenset(_ARMIES_QUALITY_NOTE) | {line for lines_ in _FIXED_PARAGRAPHS for line in lines_}
     exempt |= {line for line in lines if line.startswith("Items:")}
+    exempt |= _ascii_map_lines(lines)
     for line in flow_prose_in_lines(_apply_fixed_paragraphs(_pascal_office_table(lines)), units=units, exempt=exempt):
         if line.startswith("Gold in treasury:"):
             line = "  " + line.replace("Gold in treasury: ", "Gold in treasury:  ", 1)

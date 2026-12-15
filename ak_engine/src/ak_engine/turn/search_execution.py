@@ -2470,8 +2470,10 @@ def _resolve_search_encounter_body(
         # The monster's own Temper (the disassembled `mtemper`) gives it the Temper Table's melee effects too:
         # Furia/Intimidazione, Slancio, Schivare.
         temper=MONSTER_RUNTIME_PROFILE[feature.guardian_monster].temper,
-        # ...and decides when it runs by itself (monster_wants_to_flee_by_temper()).
-        flees_by_temper=MONSTER_RUNTIME_PROFILE[feature.guardian_monster].temper in MONSTER_TEMPERS_THAT_FLEE_BY_THEMSELVES,
+        # 2026-12-15, user ruling: a guardian in a Special Place (a Search) never runs away -- it fights to the death. A
+        # fleeing guardian left the feature "sacked & looted" with nothing defeated (no Defender points for the hero);
+        # only the wandering monsters of a random encounter may still run by themselves (monster_wants_to_flee_by_temper()).
+        flees_by_temper=False,
         flight_base_chance=monster_flight_base_chance_from(
             stats.speed, AdvancedAbility.MELEE_EVASION in leader.advanced_abilities
         ),

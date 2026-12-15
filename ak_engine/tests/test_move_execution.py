@@ -3202,3 +3202,18 @@ def test_seams_neighbors_are_revealed_for_a_province_explored_before_the_world_w
     reveal_east_west_seam_neighbors(state)
 
     assert state.provinces[across].known_to_kingdom(1)
+
+
+def test_execute_move_reports_the_neighbors_it_revealed_and_not_the_ones_already_known():
+    state = base_state()
+    state.add_leader(LeaderState(1, 1, "Scout", ORIGIN))
+    state.provinces[ORIGIN].explored_percent_by_kingdom[1] = 100
+
+    first = execute_move(state, kingdom_id=1, army_ids=[101], target=TARGET, leader_id=1, explorer_skill=1)
+
+    assert first.revealed_provinces == (DEFENDER_HOME,)
+    state.armies[101].location = ORIGIN
+    state.armies[101].movement_points = 3
+    state.leaders[1].location = ORIGIN
+    second = execute_move(state, kingdom_id=1, army_ids=[101], target=TARGET, leader_id=1, explorer_skill=1)
+    assert second.revealed_provinces == ()  # nothing new to describe the second time

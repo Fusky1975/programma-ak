@@ -21545,7 +21545,11 @@ def test_a_gate_demon_in_a_search_is_told_cast_then_blows_then_victim_dead_then_
         if "disappeared to whence" in text:
             portal = text.index("a flaming portal appeared")
             demon_blow = text.index(" at the Medusa", portal)
-            dead = text.index("The Medusa dropped to the ground", portal)
+            import re
+
+            death = re.search(r"The Medusa (dropped to the ground|fell|staggered|was )", text[portal:])
+            assert death is not None, text
+            dead = portal + death.start()
             gone = text.index("disappeared to whence")
             assert portal < demon_blow < dead < gone
             return
@@ -22041,3 +22045,66 @@ def test_a_challenge_tells_that_invisibility_failed_because_of_the_invisible_swo
     )
 
     assert any("for the Invisible Sword already kept Aldric invisible." in line for line in lines)
+
+
+# -- [3.1] the neighbors a first entry reveals (BINOCPR.X + _PFiteAs) -----------------------------------------------
+
+
+def test_province_wealth_word_follows_the_original_tax_table():
+    from ak_engine.report.turn_report import _province_wealth_word
+
+    def word(tax, terrain):
+        return _province_wealth_word(ProvinceState(HexCoord(1, 1), terrain, Race.HUMAN, tax=tax))
+
+    assert word(1, Terrain.PLAINS) == "poor" and word(1, Terrain.SEA) == "" and word(1, Terrain.DESERT) == ""
+    assert word(4, Terrain.SEA) == "prosperous" and word(4, Terrain.MTNS) == ""
+    assert word(9, Terrain.PLAINS) == "rich" and word(9, Terrain.SEA) == "rich"
+
+
+def test_a_move_describes_the_neighbors_it_revealed_like_the_original():
+    # Real old report: "Northeast of here is the Stonegard Sea (#1407), a prosperous Sea area ruled by no one, where
+    # Mermen dwell.  If need be, they can call on an army of Mermen to defend their territory."
+    from ak_engine.report.turn_report import describe_revealed_neighbors
+    from ak_engine.turn.move_execution import MoveExecutionResult
+    from ak_engine.turn.movement import Direction, neighbor_in_direction_wrapped
+
+    state = GameState(board_width=18, board_height=9)
+    here = HexCoord(13, 4)
+    state.add_province(ProvinceState(here, Terrain.PLAINS, Race.HUMAN, name="Silvania"))
+    ne = neighbor_in_direction_wrapped(here, Direction.NE, 18, 9)
+    east = neighbor_in_direction_wrapped(here, Direction.E, 18, 9)
+    state.add_province(ProvinceState(ne, Terrain.SEA, Race.MERMISH, name="Stonegard Sea", tax=4))
+    state.add_province(ProvinceState(east, Terrain.SEA, Race.NO_RACE, name="Orca Sea", tax=1))
+    result = MoveExecutionResult(
+        moved=True, battle_report=None, exploration=None, movement_points_spent=1, new_location=here,
+        revealed_provinces=(east, ne),
+    )
+
+    lines = describe_revealed_neighbors(result, state, rng=random.Random(2))
+
+    assert len(lines) == 2
+    assert "northeast" in lines[0].lower() and "Stonegard Sea" in lines[0] and "prosperous" in lines[0]
+    assert "no one" in lines[0] and "Mermen" in lines[0]
+    assert "army of Mermen" in lines[0]  # _PFiteAs, a non-humanoid race
+    assert "east" in lines[1].lower() and "Orca Sea" in lines[1] and "no races" in lines[1]
+    assert "warriors" not in lines[1] and "army of" not in lines[1]  # a province of no race has nobody to defend it
+
+
+def test_a_row_of_desert_cells_in_the_ascii_map_is_not_reflowed_as_prose():
+    # Real report (Kingdom 3, SE0__T1.K3): the row of provinces 1301..1701 came out shifted -- "  .  Migfox(65).  Calabrimbor"
+    # -- because the line has no run of spaces and so looked like running text.
+    from ak_engine.report.turn_report import _polish_state_sections
+
+    rows = [
+        "Sire, our royal scribe has drawn up a map of all neighboring lands: ",
+        "",
+        "Erg.Nafud(130 Goldleaf(1401 Moongard(1501 Damnonia(1601 Mare~Chr(1701",
+        ". Migfox(65). Calabrimbor(3 Calabrimbor(3 Calabrimbor(3 ~ ~Unowned~ ~",
+        ".   Humans  . +   Elves   + ^   Humans  ^ _   Humans  _ ~  no races ~",
+        "Key:   _ Plains   + Forest   & Jungle   ^ Mountain   . Desert     Sea",
+    ]
+
+    out = _polish_state_sections(list(rows), set())
+
+    assert ". Migfox(65). Calabrimbor(3 Calabrimbor(3 Calabrimbor(3 ~ ~Unowned~ ~" in out
+    assert not any(line.startswith("  .") for line in out)

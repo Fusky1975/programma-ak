@@ -1209,19 +1209,17 @@ def test_resolve_reactive_melee_swing_miss_returns_hit_false_and_zero_damage():
     assert defender.hit_points == 10
 
 
-def test_resolve_reactive_melee_swing_spiritwrack_reduction_can_floor_a_real_hit_to_zero_damage():
-    # A landed hit (raw roll > 0) whose net damage is fully absorbed by
-    # the attacker's own Spiritwrack reduction must still report hit=True
-    # -- damage > 0 alone can't stand in for hit, the same reasoning
-    # MeleeSwing's own Phase 415 addendum already documents.
+def test_resolve_reactive_melee_swing_a_landed_hit_does_at_least_one_damage_whatever_spiritwrack_takes_off():
+    # 2026-12-15 (user ruling; the real reports never show "0 damage points"): a blow that lands always does at least
+    # 1 point -- the attacker's own Spiritwrack reduction (or the Defender's armor) cannot bring it to nothing.
     attacker = Combatant("A", melee_skill=1, melee_damage_dealt_reduction=999)
     defender = Combatant("B", hit_points=10)
     rng = ScriptedRandom([0.49, 0.5])  # under 50% -> hit, then the damage roll
 
     result = resolve_reactive_melee_swing(attacker, defender, rng)
 
-    assert result == ReactiveMeleeSwingResult(hit=True, damage=0)
-    assert defender.hit_points == 10  # fully absorbed -- no net damage taken
+    assert result == ReactiveMeleeSwingResult(hit=True, damage=1)
+    assert defender.hit_points == 9
 
 
 # -- Phase 180: Holy Symbol [HO] --
@@ -2371,9 +2369,9 @@ def test_resolve_melee_duel_defensive_hit_multiplier_prevents_defender_from_ever
     assert b.hit_points <= 0
 
 
-def test_resolve_melee_duel_melee_damage_dealt_reduction_floors_at_zero():
+def test_resolve_melee_duel_melee_damage_dealt_reduction_floors_at_one():
     # A's own outgoing damage is reduced far below zero -- every landed
-    # hit still deals 0. A is also unhittable (defensive_hit_multiplier=0)
+    # hit still deals 1 (2026-12-15 ruling: a blow that lands is never worth 0). A is also unhittable (defensive_hit_multiplier=0)
     # so B's own unaffected counter-attacks don't confound the assertion --
     # nobody can die, no matter how many rounds are played.
     a = Combatant("A", melee_skill=1, melee_damage_dealt_reduction=999, defensive_hit_multiplier=0.0)
@@ -2382,7 +2380,7 @@ def test_resolve_melee_duel_melee_damage_dealt_reduction_floors_at_zero():
     result = resolve_melee_duel(a, b, random.Random(1), max_rounds=5)
 
     assert result.winner is None
-    assert b.hit_points == CHARACTER_HIT_POINTS
+    assert b.hit_points < CHARACTER_HIT_POINTS  # each landed hit took exactly 1 point
     assert a.hit_points == CHARACTER_HIT_POINTS
 
 
@@ -3891,11 +3889,12 @@ def test_melee_landed_damage_adds_the_bonus_on_a_landed_hit():
     assert _melee_landed_damage(3, attacker, defender) == 5
 
 
-def test_melee_landed_damage_floors_at_zero_when_reduction_exceeds_raw_plus_bonus():
+def test_melee_landed_damage_floors_at_one_when_reduction_exceeds_raw_plus_bonus():
     attacker = Combatant("A", melee_damage_dealt_bonus=1, melee_damage_dealt_reduction=10)
     defender = Combatant("B")
 
-    assert _melee_landed_damage(3, attacker, defender) == 0
+    assert _melee_landed_damage(3, attacker, defender) == 1
+    assert _melee_landed_damage(0, attacker, defender) == 0  # a miss stays a miss
 
 
 def test_melee_landed_damage_matches_the_pre_phase_517_formula_when_bonus_is_zero():
@@ -4269,7 +4268,7 @@ def test_combatant_damage_reduction_defaults_to_zero():
     assert Combatant("A").damage_reduction == 0
 
 
-def test_resolve_one_melee_round_damage_reduction_floors_a_real_hit_to_zero():
+def test_resolve_one_melee_round_damage_reduction_floors_a_real_hit_to_one():
     # A's higher skill means no order-tiebreak roll is needed (_acts_first
     # is deterministic here): A swings first and hits (floored to 0 damage
     # by B's own damage_reduction) -- a hit consumes two .random() calls,
@@ -4286,11 +4285,11 @@ def test_resolve_one_melee_round_damage_reduction_floors_a_real_hit_to_zero():
     outcome = resolve_one_melee_round(attacker, defender, rng, round_number=1)
 
     assert outcome.result is None
-    assert defender.hit_points == CHARACTER_HIT_POINTS
-    assert any(swing.hit and swing.damage == 0 for swing in outcome.swings)
+    assert defender.hit_points == CHARACTER_HIT_POINTS - 1
+    assert any(swing.hit and swing.damage == 1 for swing in outcome.swings)
 
 
-def test_resolve_reactive_melee_swing_damage_reduction_floors_a_real_hit_to_zero():
+def test_resolve_reactive_melee_swing_damage_reduction_floors_a_real_hit_to_one():
     attacker = Combatant("A", melee_skill=1)
     defender = Combatant("B", damage_reduction=999)
     rng = ScriptedRandom([0.1, 0.5])  # hit roll, then damage roll
@@ -4298,19 +4297,18 @@ def test_resolve_reactive_melee_swing_damage_reduction_floors_a_real_hit_to_zero
     result = resolve_reactive_melee_swing(attacker, defender, rng)
 
     assert result.hit is True
-    assert result.damage == 0
-    assert defender.hit_points == CHARACTER_HIT_POINTS
+    assert result.damage == 1
+    assert defender.hit_points == CHARACTER_HIT_POINTS - 1
 
 
-def test_resolve_fire_arrow_duel_damage_reduction_floors_a_real_hit_to_zero_but_still_logs_the_hit():
+def test_resolve_fire_arrow_duel_damage_reduction_floors_a_real_hit_to_one_and_logs_the_hit():
     a = Combatant("A", archery_skill=3)
     b = Combatant("B", archery_skill=0, damage_reduction=999)
 
     result = resolve_fire_arrow_duel(a, b, random.Random(1))
 
-    assert result.winner is None
-    assert b.hit_points == CHARACTER_HIT_POINTS
-    assert any(shot.shooter == "a" and shot.hit and shot.damage == 0 for shot in result.shots)
+    assert b.hit_points < CHARACTER_HIT_POINTS
+    assert any(shot.shooter == "a" and shot.hit and shot.damage == 1 for shot in result.shots)
 
 
 def test_resolve_hand_of_death_channel_damage_reduction_applies_to_both_the_squeeze_and_the_counter_melee():
@@ -4326,10 +4324,10 @@ def test_resolve_hand_of_death_channel_damage_reduction_applies_to_both_the_sque
     assert victim.hit_points == 10
     assert result.squeeze_hits == (0,)
     # The victim's own counter-hit lands (raw_damage > 0 still ends the
-    # channel per [5.1]'s "the caster loses concentration" rule) but is
-    # also floored to 0 by the caster's own damage_reduction.
+    # channel per [5.1]'s "the caster loses concentration" rule) and, being a
+    # blow that lands, does 1 point at least whatever the caster's armor takes off.
     assert result.winner is None
-    assert caster.hit_points == 10
+    assert caster.hit_points == 9
 
 
 def test_resolve_hand_of_death_channel_victim_counter_attack_applies_melee_damage_dealt_bonus():

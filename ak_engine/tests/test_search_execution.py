@@ -791,7 +791,7 @@ def test_execute_search_a_frightened_guardian_runs_by_itself_and_leaves_the_fiel
     assert state.leaders[LEADER_ID].merit_tally.monster_hp_defeated == 0
 
 
-def test_execute_search_the_guardian_combatant_runs_by_temper_only_when_its_species_does():
+def test_execute_search_the_guardian_combatant_never_runs_by_temper_in_a_special_place():
     from ak_engine.models.temper import Temper
 
     seen = {}
@@ -805,10 +805,11 @@ def test_execute_search_the_guardian_combatant_runs_by_temper_only_when_its_spec
             execute_search(state, LEADER_ID, _melee_request(1), random.Random(0))
         guardian = mock_duel.call_args.args[1]
         seen[monster] = (guardian.temper, guardian.flees_by_temper)
+    # 2026-12-15 (user ruling): a guardian of a Special Place never runs away, whatever its species' temper.
     assert seen[Monster.GRYPHON] == (Temper.BERSERK, False)
     assert seen[Monster.TROLL] == (Temper.BERSERK, False)
-    assert seen[Monster.GR_DRAGON] == (Temper.COWARDLY, True)
-    assert seen[Monster.BIGFOOT][1] is True
+    assert seen[Monster.GR_DRAGON] == (Temper.COWARDLY, False)
+    assert seen[Monster.BIGFOOT][1] is False
 
 
 def test_execute_search_leader_loses_is_removed_from_state():
@@ -8471,7 +8472,9 @@ def test_the_drain_halves_every_skill_and_aptitude_with_a_random_rounding_even_i
     state.leaders[LEADER_ID].skills = SkillTable(raw_values=[8, 7, 6, 5, 4, 3, 2, 1, 0, 9] + [5] * 21)
     before = list(state.leaders[LEADER_ID].skills.raw_values)
 
-    with patch("ak_engine.turn.search_execution.resolve_fulfill_honored", return_value=False):
+    with patch("ak_engine.turn.search_execution.resolve_fulfill_honored", return_value=False), patch(
+        "ak_engine.turn.search_execution.resolve_melee_duel", return_value=EncounterCombatResult(winner="a", rounds=1)
+    ):
         result = execute_search(state, LEADER_ID, _fulfill_request(1, Maneuver.MELEE), random.Random(3))
 
     after = state.leaders[LEADER_ID].skills.raw_values
