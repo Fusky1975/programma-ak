@@ -299,6 +299,55 @@ def test_run_turn_grants_no_double_agent_report_when_the_province_is_not_the_hir
     assert state.leaders[20].double_agent_hired_by_kingdom_id is None
 
 
+def test_run_turn_double_agent_reports_on_every_neighbouring_province_of_the_hiring_king(monkeypatch):
+    # "...spy reports on the province he occupies and the surrounding provinces, if they belong to the hiring king."
+    from ak_engine.turn.movement import MapBounds, neighbors
+
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Testia", Race.HUMAN, Alignment.NEUTRAL, HexCoord(0, 0)))
+    centre = HexCoord(5, 5)
+    around = list(neighbors(centre, MapBounds(BOARD_WIDTH, state.board_height)))
+    state.add_province(ProvinceState(centre, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=2))
+    for index, coord in enumerate(around):
+        owner = 2 if index < 2 else 3  # two neighbours belong to the hiring king, the rest to somebody else
+        state.add_province(ProvinceState(coord, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=owner))
+    spy = LeaderState(20, 1, "Double Agent", centre, race=Race.HUMAN)
+    spy.advanced_abilities.add(AdvancedAbility.SPY_DOUBLE_AGENT)
+    spy.double_agent_hired_by_kingdom_id = 2
+    state.add_leader(spy)
+    experience_awards = []
+    monkeypatch.setattr(
+        "ak_engine.turn.aspy_execution.add_experience", lambda *args, **kwargs: experience_awards.append(args)
+    )
+
+    results = run_turn([TurnLeader(_empty_plan_leader(10, "A"), 1)], state, board_width=BOARD_WIDTH, rng=random.Random(0))
+
+    reports = [r.result for r in results if r.phase_label == "double-agent-report"]
+    assert [r.province for r in reports] == [centre, around[0], around[1]]
+    assert len(experience_awards) == 1  # earned once, not once per province
+
+
+def test_run_turn_double_agent_reports_on_a_neighbour_of_the_hiring_king_even_from_a_foreign_province():
+    from ak_engine.turn.movement import MapBounds, neighbors
+
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Testia", Race.HUMAN, Alignment.NEUTRAL, HexCoord(0, 0)))
+    centre = HexCoord(5, 5)
+    around = list(neighbors(centre, MapBounds(BOARD_WIDTH, state.board_height)))
+    state.add_province(ProvinceState(centre, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=3))
+    for index, coord in enumerate(around):
+        state.add_province(ProvinceState(coord, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=2 if index == 0 else 3))
+    spy = LeaderState(20, 1, "Double Agent", centre, race=Race.HUMAN)
+    spy.advanced_abilities.add(AdvancedAbility.SPY_DOUBLE_AGENT)
+    spy.double_agent_hired_by_kingdom_id = 2
+    state.add_leader(spy)
+
+    results = run_turn([TurnLeader(_empty_plan_leader(10, "A"), 1)], state, board_width=BOARD_WIDTH, rng=random.Random(0))
+
+    reports = [r.result for r in results if r.phase_label == "double-agent-report"]
+    assert [r.province for r in reports] == [around[0]]
+
+
 def test_run_turn_double_agent_isolates_one_spys_exception_from_the_others():
     # Bug fix: an exception resolving one Double Agent spy's report used
     # to propagate straight out of run_turn(), discarding every already-

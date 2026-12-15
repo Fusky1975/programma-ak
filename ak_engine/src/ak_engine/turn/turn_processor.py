@@ -327,7 +327,7 @@ from ak_engine.turn.move_execution import (
     reveal_adjacent_provinces,
     wind_walking_army_ids_of,
 )
-from ak_engine.turn.movement import MapBounds, resolve_move
+from ak_engine.turn.movement import MapBounds, neighbors, resolve_move
 from ak_engine.turn.search_execution import note_quest_visits
 from ak_engine.turn.office_holder import apply_battle_fool_aptitude_escalation, apply_cravenest_temperament_escalation
 from ak_engine.turn.discovery_effects import effective_skill_level
@@ -1022,47 +1022,55 @@ def _run_turn_inner(
         if hiring_kingdom_id is None:
             continue
         spy.double_agent_hired_by_kingdom_id = None
-        spy_province = state.provinces.get(spy.location)
-        if spy_province is None or spy_province.owner_kingdom_id != hiring_kingdom_id:
-            continue
-        # Bug fix: same isolation convention as run_leader_plan()'s own
-        # per-phase try/except -- an exception for one Double Agent spy
-        # used to propagate straight out of run_turn(), discarding every
-        # already-computed PhaseDispatchResult for every other kingdom/
-        # leader processed earlier this same call.
-        try:
-            double_agent_report = execute_aspy(
-                state,
-                spy.leader_id,
-                SpyProvinceRequest(target_province=0, unconfirmed_extra0=0),
-                board_width=state.board_width,
-                board_height=state.board_height,
-                rng=rng,
-                once_per_turn=False,  # a separate end-of-turn report, not a second Spy order
-            )
-        except Exception as exc:  # noqa: BLE001 -- same broad-catch convention as run_leader_plan
-            results.append(
-                PhaseDispatchResult(
-                    leader_id=spy.leader_id,
-                    segment_index=-1,
-                    phase_label="double-agent-report",
-                    action=None,
-                    result=None,
-                    error=exc,
+        # "...reports on the province he occupies and the surrounding provinces, if they belong to the hiring king":
+        # one report for each of those provinces that belongs to him (the spy's own first, then its neighbours).
+        sites = [spy.location, *neighbors(spy.location, MapBounds(state.board_width, state.board_height))]
+        report_sites = [
+            coord
+            for coord in sites
+            if coord in state.provinces and state.provinces[coord].owner_kingdom_id == hiring_kingdom_id
+        ]
+        for report_index, site in enumerate(report_sites):
+            # Bug fix: same isolation convention as run_leader_plan()'s own
+            # per-phase try/except -- an exception for one Double Agent spy
+            # used to propagate straight out of run_turn(), discarding every
+            # already-computed PhaseDispatchResult for every other kingdom/
+            # leader processed earlier this same call.
+            try:
+                double_agent_report = execute_aspy(
+                    state,
+                    spy.leader_id,
+                    SpyProvinceRequest(target_province=0, unconfirmed_extra0=0),
+                    board_width=state.board_width,
+                    board_height=state.board_height,
+                    rng=rng,
+                    once_per_turn=False,  # a separate end-of-turn report, not a second Spy order
+                    at=site,
+                    extra_report=report_index > 0,  # experience and invention rolls only once
                 )
-            )
-            continue
-        if double_agent_report is not None:
-            results.append(
-                PhaseDispatchResult(
-                    leader_id=spy.leader_id,
-                    segment_index=-1,
-                    phase_label="double-agent-report",
-                    action=None,
-                    result=double_agent_report,
-                    error=None,
+            except Exception as exc:  # noqa: BLE001 -- same broad-catch convention as run_leader_plan
+                results.append(
+                    PhaseDispatchResult(
+                        leader_id=spy.leader_id,
+                        segment_index=-1,
+                        phase_label="double-agent-report",
+                        action=None,
+                        result=None,
+                        error=exc,
+                    )
                 )
-            )
+                continue
+            if double_agent_report is not None:
+                results.append(
+                    PhaseDispatchResult(
+                        leader_id=spy.leader_id,
+                        segment_index=-1,
+                        phase_label="double-agent-report",
+                        action=None,
+                        result=double_agent_report,
+                        error=None,
+                    )
+                )
     # Phase 781: MERCHERO.md's own autonomous wandering of unemployed
     # Heroes and mercenary armies (AK.OVR:0xD6C5, backlog #20) -- once
     # per real turn, at this same "everything else has resolved" tail
