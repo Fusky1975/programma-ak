@@ -1158,7 +1158,14 @@ from dataclasses import dataclass
 
 from ak_engine.models.advanced_ability import AdvancedAbility
 from ak_engine.models.alignment import Alignment
-from ak_engine.models.army_type import ARMY_TABLE, ARMY_TYPE_BY_ORDINAL, ARMY_TYPE_NAME, NO_LEADER_SENTINEL, ArmyType
+from ak_engine.models.army_type import (
+    ARMY_TABLE,
+    ARMY_TYPE_BY_ORDINAL,
+    ARMY_TYPE_NAME,
+    MONSTROUS_ARMY_RACE,
+    NO_LEADER_SENTINEL,
+    ArmyType,
+)
 from ak_engine.models.enums import ABILITY_NAME, SPELL_NAME, TACTICS_WITH_SUB_OBJECT, Ability, ActionCode, Maneuver, Spell
 from ak_engine.models.feature import FEATURE_TYPE_NAMES
 from ak_engine.models.game_state import ArmyState, GameState, LeaderState
@@ -1874,6 +1881,20 @@ def recruit_target_options(state: GameState, leader_id: int) -> list[tuple[str, 
     return options
 
 
+# The monstrous types the Recruit dropdown always offers, wherever the leader stands when the turn starts: he may march into
+# a province of their race in an earlier phase of the same turn. (User request, 2026-12-15.)
+ALWAYS_OFFERED_RECRUIT_TYPES: frozenset[ArmyType] = frozenset(
+    {
+        ArmyType.DRAGON_WING,
+        ArmyType.EAGLE_WING,
+        ArmyType.TROLLS,
+        ArmyType.ENTS,
+        ArmyType.MERMEN,
+        ArmyType.WHALES,
+    }
+)
+
+
 def recruit_type_options(state: GameState, leader_id: int) -> list[tuple[str, str]]:
     """Every army type recruitable at this leader's own current
     location, as ``(value, label)`` pairs for a Recruit phase's own
@@ -1947,6 +1968,18 @@ def recruit_type_options(state: GameState, leader_id: int) -> list[tuple[str, st
         )
         if not is_army_type_compatible_with_race(army_type, province.race):
             if not mercenary_count:
+                if army_type in ALWAYS_OFFERED_RECRUIT_TYPES:
+                    # User request (2026-12-15): the leader may be about to march into a province of that race in an
+                    # earlier phase (the dropdown only knows where he stands when the turn starts), so these are always
+                    # offered. At turn processing the order fails with the usual "could find no soldiers" if the province
+                    # (or a mercenary band) cannot supply them.
+                    native_race = MONSTROUS_ARMY_RACE[army_type]
+                    cost = resolve_recruit(
+                        army_type, native_race, is_home_province=False, is_native_to_province=True
+                    ).gold_per_unit
+                    options.append(
+                        (str(ordinal), f"{ARMY_TYPE_NAME[army_type]} (only in a {native_race.name.title()} province, {cost} gold)")
+                    )
                 continue
             # Bug fix (2026-11-18, user-reported): a mercenary band
             # whose own type isn't race-compatible with this province
@@ -3209,7 +3242,13 @@ def _parse_recruit_types(
                 for army in state.mercenaries_at(leader.location)
             )
         )
-        if army_type is None or province is None or army_type not in ARMY_TABLE or not (race_compatible or mercenary_present):
+        always_offered = army_type in ALWAYS_OFFERED_RECRUIT_TYPES
+        if (
+            army_type is None
+            or province is None
+            or army_type not in ARMY_TABLE
+            or not (race_compatible or mercenary_present or always_offered)
+        ):
             # Defense in depth: every dropdown-offered ordinal is one
             # recruit_type_options() already filtered to a real,
             # costed, race-compatible-or-mercenary-present type at this

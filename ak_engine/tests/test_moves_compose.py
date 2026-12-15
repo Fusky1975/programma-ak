@@ -1564,11 +1564,44 @@ def test_dinosaurs_are_offered_only_to_a_character_with_the_druidic_ability_and_
     assert "needs an existing unit" not in label
 
 
-def test_recruit_type_options_excludes_race_incompatible_types():
+def test_recruit_type_options_excludes_race_incompatible_types_other_than_the_monstrous_six():
+    # Werebeasts and Vampires are race-bound too and are NOT among the types always offered (user list: Dragons, Eagles,
+    # Trolls, Ents, Mermen, Whales); Garrison-style and humanoid types are offered as usual.
     state = _state()  # HOME is a Human province
-    options = recruit_type_options(state, KING_ID)
-    values = [value for value, _label in options]
-    assert str(_ORDINAL_BY_ARMY_TYPE[ArmyType.DRAGON_WING]) not in values
+    values = [value for value, _label in recruit_type_options(state, KING_ID)]
+    assert str(_ORDINAL_BY_ARMY_TYPE[ArmyType.WEREBEASTS]) not in values
+    assert str(_ORDINAL_BY_ARMY_TYPE[ArmyType.VAMPIRES]) not in values
+
+
+def test_recruit_type_options_always_offers_dragons_eagles_trolls_ents_mermen_and_whales():
+    # User request 2026-12-15: a leader who marches into an Eagle province in phase 1 can Recruit Eagles in phase 2, but
+    # the dropdown only knows the province he stands in when the turn starts -- so the six monstrous types are always there.
+    state = _state()  # HOME is a Human province, no mercenary of any of these present
+    options = dict(recruit_type_options(state, KING_ID))
+    for army_type in (ArmyType.DRAGON_WING, ArmyType.EAGLE_WING, ArmyType.TROLLS, ArmyType.ENTS, ArmyType.MERMEN, ArmyType.WHALES):
+        value = str(_ORDINAL_BY_ARMY_TYPE[army_type])
+        assert value in options, army_type
+        assert "only in a" in options[value] and "province" in options[value] and "gold" in options[value]
+
+
+def test_the_always_offered_types_keep_their_normal_label_in_a_province_that_can_recruit_them():
+    state = _state()
+    state.provinces[HOME].race = Race.EAGLES
+    label = dict(recruit_type_options(state, KING_ID))[str(_ORDINAL_BY_ARMY_TYPE[ArmyType.EAGLE_WING])]
+    assert "only in a" not in label and ("native" in label)
+
+
+def test_a_recruit_order_for_an_always_offered_type_is_accepted_at_compose_time():
+    state = _state()  # Human province: Eagles cannot be recruited here now, but the leader may have moved by then
+    form = _all_defend_form(KING_ID)
+    form[f"action_{KING_ID}_1"] = str(int(ActionCode.RECRUIT))
+    form[f"recruit_target_{KING_ID}_1"] = "self"
+    form[f"recruit_type_{KING_ID}_1_0"] = str(_ORDINAL_BY_ARMY_TYPE[ArmyType.EAGLE_WING])
+
+    phases = parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)
+
+    assert phases[1].action is ActionCode.RECRUIT
+    assert _ORDINAL_BY_ARMY_TYPE[ArmyType.EAGLE_WING] in phases[1].extra
 
 
 def test_recruit_type_options_excludes_ordinals_with_no_cost_data():
@@ -1609,10 +1642,10 @@ def test_recruit_type_options_offers_a_race_incompatible_mercenary_present_type(
 
 
 def test_recruit_type_options_still_excludes_a_race_incompatible_type_with_no_mercenary():
-    state = _state()  # HOME is a Human province, no Whales band present
+    state = _state()  # HOME is a Human province, no Vampires band present
     options = recruit_type_options(state, KING_ID)
     values = [value for value, _label in options]
-    assert str(_ORDINAL_BY_ARMY_TYPE[ArmyType.WHALES]) not in values
+    assert str(_ORDINAL_BY_ARMY_TYPE[ArmyType.VAMPIRES]) not in values
 
 
 def test_recruit_phase_reads_its_own_dropdowns_not_the_generic_object_field():
