@@ -41,7 +41,9 @@ third tier, Phase 377: lower `leader_id`).
 takes a `kingdom_id` (a King's own treasury is his Kingdom's), so a
 leader with no Kingdom (`kingdom_id is None`, an independent Hero) is
 never eligible for Treasurer -- there's no treasury to measure, not a
-guessed 0.
+guessed 0. Since 2026-12-16 only a *King* scores for Treasurer, as in the
+original (`Ofc_Pts`: ``IF ldran < nkings THEN pts:= lgold[ldran]``): the
+heroes of a Kingdom no longer inherit its treasury.
 
 **This module resolves every office from whatever `MeritTally` state a
 caller has already populated** -- for Chancellor, Marshal, Admiral,
@@ -389,7 +391,11 @@ def _leader_merit_points(
     if office is Office.CHANCELLOR:
         return chancellor_merit_points(state, leader)
     if office is Office.TREASURER:
-        return treasurer_merit_points(state, leader.kingdom_id) if leader.kingdom_id is not None else 0
+        # REPORTS.PAS Ofc_Pts: ``Treasurer: IF ldran < nkings THEN pts:= lgold[ldran]`` -- only a King scores (his Kingdom's
+        # treasury); a hero, even of a rich Kingdom, has no points and is never ranked (user report SE0__T2.K6, 2026-12-16).
+        if leader.kingdom_id is None or not leader.is_king:
+            return 0
+        return treasurer_merit_points(state, leader.kingdom_id)
     if office is Office.MARSHAL:
         return marshal_merit_points(leader)
     if office is Office.ADMIRAL:
