@@ -3111,7 +3111,9 @@ def _parse_hide_feature_target(
     return encode_hex_number(feature.coord, board_width)
 
 
-def _parse_recruit_target(raw: str, *, leader_id: int, phase_label: str, state: GameState) -> int:
+def _parse_recruit_target(
+    raw: str, *, leader_id: int, phase_label: str, state: GameState, require_co_location: bool = True
+) -> int:
     """Reads a Recruit phase's own ``recruit_target_<leader>_<n>`` field
     into the real ``obj`` encoding -- ``"self"``/empty resolves to the
     acting leader's own id, ``"garrison"`` to ``NO_LEADER_SENTINEL``,
@@ -3159,10 +3161,17 @@ def _parse_recruit_target(raw: str, *, leader_id: int, phase_label: str, state: 
     _reject_no_leader_sentinel_collision(target_id, phase_label, "Recruit")
     leader = state.leaders.get(leader_id)
     target_leader = state.leaders.get(target_id)
-    if leader is None or target_leader is None or target_leader.location != leader.location:
+    if (
+        leader is None
+        or target_leader is None
+        or (require_co_location and target_leader.location != leader.location)
+    ):
         # Defense in depth: every dropdown-offered value is already
         # filtered to a co-located leader by recruit_target_options(),
-        # but a direct, tampered POST could still name any other id.
+        # but a direct, tampered POST could still name any other id. A hero number typed by hand
+        # (``recruit_target_number_<leader>_<n>``; user request, 2026-12-16: a Hero just hired this turn is not in the
+        # dropdown yet) only has to exist: he may well stand elsewhere now and reach this leader's province in an earlier
+        # phase -- turn processing still gives the units to the Garrison Commander when he is not there.
         raise InvalidComposedMovesError(
             f"{phase_label}: choose a Recruit target that's co-located with this leader (or Self/Garrison)."
         )
@@ -3940,6 +3949,7 @@ _NESTED_PLAIN_FIELD_TEMPLATES: tuple[str, ...] = (
     "pursue_target",
     "hire_target",
     "hire_target_number",
+    "recruit_target_number",
     "hire_gold",
     "fire_target",
     "cast_spell",
@@ -5068,8 +5078,17 @@ def parse_phase_inputs(
                 ),
             ]
         elif action is ActionCode.RECRUIT:
+            typed_commander = form.get(f"recruit_target_number_{leader_id}_{n}", "").strip()
             obj = _parse_recruit_target(
-                form.get(f"recruit_target_{leader_id}_{n}", ""), leader_id=leader_id, phase_label=f"P{n}", state=state
+                _resolve_target_raw(
+                    form,
+                    primary_field=f"recruit_target_{leader_id}_{n}",
+                    number_field=f"recruit_target_number_{leader_id}_{n}",
+                ),
+                leader_id=leader_id,
+                phase_label=f"P{n}",
+                state=state,
+                require_co_location=not typed_commander,
             )
             extra = [0, *_parse_recruit_types(form, leader_id, n, phase_label=f"P{n}", state=state), -1]
         elif action is ActionCode.DISBAND:

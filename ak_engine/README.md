@@ -39504,3 +39504,7 @@ Prima un Challenge, un Pursue o un Patrol che raggiungeva un eroe era raccontato
 ## 2026-12-15 — Le fasi dopo la morte non vengono eseguite né raccontate
 
 Un eroe morto a metà turno (duello, Patrol, ecc.) continuava a "eseguire" gli ordini delle fasi successive: nella sua lettera comparivano "I prepared my armies to defend …" dopo la morte. Ora `run_turn()` non raccoglie più le fasi di un capo già archiviato in `dead_leaders` (e non più in `leaders`); la lettera finisce nella fase in cui muore (con il suo ordine di quella fase, se era già in corso). Vale anche per il Re morto in turno (l'erede arriva a fine turno).
+
+## 2026-12-16 — Interfaccia GM: numero d'ordine dell'eroe nel Recruit
+
+Accanto al menu a tendina dell'eroe che comanda le nuove unità (ordine Recruit) c'è ora un riquadro dove scrivere a mano il numero d'ordine dell'eroe (`recruit_target_number_<eroe>_<fase>`, anche nell'editor annidato di un eroe assunto: `…_recruit_target_number_…`). Il numero scritto vince sul menu, come per Hire e Leave. Serve per dare le unità a un eroe appena assunto, che nel menu non c'è ancora: al salvataggio basta che l'eroe esista (non deve essere già nella provincia, può arrivarci in una fase precedente); all'elaborazione del turno, se non è lì, le unità vanno al comandante della guarnigione come sempre.
