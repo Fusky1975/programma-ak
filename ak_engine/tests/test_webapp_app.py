@@ -10668,3 +10668,54 @@ def test_turns_compose_nested_recruit_accepts_a_hand_typed_hero_number(tmp_path)
     recruit_phase = hire_phase.nested_plan.segments[0].phases["P1"]
     assert recruit_phase.action is ActionCode.RECRUIT
     assert recruit_phase.obj == second_id
+
+
+def test_turns_hub_modify_button_reopens_the_composer_with_the_saved_fields(tmp_path):
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+    _, state = open_game(tmp_path, meta.slug)
+    king = next(leader for leader in state.leaders.values() if leader.kingdom_id == 1 and leader.is_king)
+    roster_ids = [leader.leader_id for leader in kingdom_leaders_for_compose(state, 1)]
+    form = _compose_form(roster_ids)
+    form[f"action_{king.leader_id}_2"] = str(int(ActionCode.EXPLORE))
+
+    hub_before = client.get(f"/games/{meta.slug}/turns")
+    assert b">Modify<" not in hub_before.data  # nothing saved yet
+
+    client.post(f"/games/{meta.slug}/turns/1/compose", data=form, follow_redirects=True)
+
+    hub = client.get(f"/games/{meta.slug}/turns")
+    assert b">View<" in hub.data and b">Remove<" in hub.data and b">Modify<" in hub.data
+    assert f"/turns/1/compose?modify=1".encode() in hub.data
+
+    page = client.get(f"/games/{meta.slug}/turns/1/compose?modify=1")
+    assert page.status_code == 200
+    assert b'id="compose-modify-form"' in page.data
+    assert f'"action_{king.leader_id}_2": "{int(ActionCode.EXPLORE)}"'.encode() in page.data
+    assert b"Modifying the moves already saved" in page.data
+    # the plain page has no saved fields in it
+    plain = client.get(f"/games/{meta.slug}/turns/1/compose")
+    assert b'id="compose-modify-form"' not in plain.data
+
+
+def test_turns_modify_without_saved_composer_fields_says_so(tmp_path):
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+
+    page = client.get(f"/games/{meta.slug}/turns/1/compose?modify=1")
+
+    assert b"nothing to modify" in page.data
+    assert b'id="compose-modify-form"' not in page.data
+
+
+def test_removing_the_saved_moves_also_forgets_the_composer_fields(tmp_path):
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+    _, state = open_game(tmp_path, meta.slug)
+    roster_ids = [leader.leader_id for leader in kingdom_leaders_for_compose(state, 1)]
+    client.post(f"/games/{meta.slug}/turns/1/compose", data=_compose_form(roster_ids), follow_redirects=True)
+
+    client.post(f"/games/{meta.slug}/turns/1/remove", follow_redirects=True)
+
+    page = client.get(f"/games/{meta.slug}/turns/1/compose?modify=1")
+    assert b"nothing to modify" in page.data

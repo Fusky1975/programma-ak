@@ -39508,3 +39508,11 @@ Un eroe morto a metà turno (duello, Patrol, ecc.) continuava a "eseguire" gli o
 ## 2026-12-16 — Interfaccia GM: numero d'ordine dell'eroe nel Recruit
 
 Accanto al menu a tendina dell'eroe che comanda le nuove unità (ordine Recruit) c'è ora un riquadro dove scrivere a mano il numero d'ordine dell'eroe (`recruit_target_number_<eroe>_<fase>`, anche nell'editor annidato di un eroe assunto: `…_recruit_target_number_…`). Il numero scritto vince sul menu, come per Hire e Leave. Serve per dare le unità a un eroe appena assunto, che nel menu non c'è ancora: al salvataggio basta che l'eroe esista (non deve essere già nella provincia, può arrivarci in una fase precedente); all'elaborazione del turno, se non è lì, le unità vanno al comandante della guarnigione come sempre.
+
+## 2026-12-16 — Interfaccia GM: pulsante Modify per le mosse salvate
+
+Nell'hub dei turni, accanto a View e Remove c'è un terzo pulsante **Modify** per le mosse di un Reame salvate dall'editor (Compose Manually). Riapre l'editor con tutto com'era al salvataggio: si cambia solo ciò che serve e si salva di nuovo, senza reinserire tutto da zero.
+
+- Come funziona: al salvataggio l'editor conserva anche i campi compilati (`composed_forms/turn_N/<Reame>.json` nella cartella della partita) e la pagina li rimette al loro posto uno alla volta, a ondate, perché molti campi esistono solo dopo altri (gli ordini di un eroe assunto arrivano dal server quando se ne sceglie il numero, anche a più livelli; le righe delle tattiche sono nascoste finché servono). Provato in un vero browser (Playwright): ordine Hire con eroe che ne assume un altro (due livelli), Recruit con numero scritto a mano, Challenge con 4 tattiche — 186 campi ritrovati identici.
+- I campi conservati spariscono quando le mosse vengono tolte con Remove o sostituite caricando un file: il pulsante Modify compare solo per mosse salvate dall'editor (un file caricato a mano non ha i campi da rimettere).
+- La pagina con le mosse già compilate si apre con la stessa lentezza dell'editor normale (decine di migliaia di campi); la ricomposizione aggiunge pochi secondi.
