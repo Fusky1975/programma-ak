@@ -387,8 +387,9 @@ def apply_treat_orders(state: GameState) -> None:
         # -- still resolves "alla fine del turno": deferred the same way
         # Break Treat's own ordinary case is, confirmed with the user.
         if mutual_treat and druid_party:
+            # Told at the top of the report by the Treat's own ALLY.X sentences (``diplomacy_top_note_pairs``, above); the
+            # invented "glad tidings: swayed by Druidic wisdom" notice that used to follow them is no longer written.
             set_relation(state, kingdom_a, kingdom_b, new_relation)
-            state.diplomacy_relation_change_notices.append((kingdom_a, kingdom_b, current, new_relation))
         else:
             state.pending_treat_transitions[pair] = (current, new_relation)
 
