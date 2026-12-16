@@ -1748,7 +1748,21 @@ def test_recruit_phase_hand_typed_hero_number_must_still_be_a_real_hero():
         parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=_state())
         assert False, "expected InvalidComposedMovesError"
     except InvalidComposedMovesError as exc:
-        assert "co-located" in str(exc)
+        assert "there is no hero #999" in str(exc)
+
+
+def test_recruit_phase_hand_typed_number_may_name_a_dead_hero_to_be_resurrected():
+    state = _state()
+    state.add_leader(LeaderState(leader_id=2, kingdom_id=1, name="Fallen", location=HOME))
+    state.remove_leader(2)
+    form = _all_defend_form(KING_ID)
+    form[f"action_{KING_ID}_0"] = str(int(ActionCode.RECRUIT))
+    form[f"recruit_target_number_{KING_ID}_0"] = "2"
+    form[f"recruit_type_{KING_ID}_0_0"] = str(_ORDINAL_BY_ARMY_TYPE[ArmyType.BOWMEN])
+
+    phases = parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)
+
+    assert phases[0].obj == 2
 
 
 def test_recruit_phase_target_leader_255_is_rejected_even_when_real_and_colocated():
