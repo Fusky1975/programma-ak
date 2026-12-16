@@ -639,20 +639,33 @@ def dispatch_phase(
         finally:
             # A Practice narrates the rise of the ability it trains itself; any other ability that rose in the phase
             # (the Spy experience of a bandit raid) is told like any other experience.
-            practiced = _practiced_ability(phase)
-            for lid, ability, kind in log:
-                if ability is not practiced:
-                    state.experience_notes.append((lid, phase.label, ability, kind))
-                if kind == "skill":
-                    # Reaching a high level by experience grants the Advanced Ability of that level, whichever
-                    # action earned the experience (the paths that grant it themselves have done so already).
-                    leader = state.leaders.get(lid)
-                    pending = leader.pending_skill_advancement.get(ability) if leader is not None else None
-                    if pending is not None and pending[0] >= 5:
-                        grant_advanced_ability_for_level(state, leader, ability, pending[0])
-            for lid, talent, level, granted in grants:
-                if talent is not practiced:
-                    state.ability_grant_notes.append((lid, phase.label, talent, level, granted))
+            note_experience_of_phase(state, phase.label, log, grants, practiced=_practiced_ability(phase))
+
+
+def note_experience_of_phase(state: GameState, label: str, log, grants, *, practiced: Ability | None = None) -> None:
+    """Files what a phase (or a forced rebattle, whose ``label`` is ``forced_rebattle_label()``) earned by experience:
+    the skill/aptitude rises and the Advanced Abilities they granted, for the report to tell after the phase."""
+
+    for lid, ability, kind in log:
+        if ability is not practiced:
+            state.experience_notes.append((lid, label, ability, kind))
+        if kind == "skill":
+            # Reaching a high level by experience grants the Advanced Ability of that level, whichever
+            # action earned the experience (the paths that grant it themselves have done so already).
+            leader = state.leaders.get(lid)
+            pending = leader.pending_skill_advancement.get(ability) if leader is not None else None
+            if pending is not None and pending[0] >= 5:
+                grant_advanced_ability_for_level(state, leader, ability, pending[0])
+    for lid, talent, level, granted in grants:
+        if talent is not practiced:
+            state.ability_grant_notes.append((lid, label, talent, level, granted))
+
+
+def forced_rebattle_label(report: object) -> str:
+    """The label under which the experience earned in a forced rebattle is filed: the rebattle is no leader's phase, so
+    each one is told right after its own battle (``id(report)`` is what ties the note to that entry)."""
+
+    return f"forced-rebattle@{id(report)}"
 
 
 def _practiced_ability(phase: PlanPhase) -> Ability | None:

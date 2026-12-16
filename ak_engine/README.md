@@ -39556,3 +39556,15 @@ Quintilian") era sbagliato. Ora: `run_turn()` marca le fasi del visitatore con `
 (il Regno servito), `GameState.valhalla_departed` ricorda il visitatore partito (turn-scoped), `compose_letter_report()`
 lo rimette sotto 199 solo mentre compone il report del suo Regno, i risultati e le lettere del 199 sono filtrati per
 Regno servito, e il visitatore partito non compare piu' in CHARACTERS del suo Regno. Test in `test_turn_processor.py`.
+
+## 2026-12-16 -- Esperienza guadagnata in un forced rebattle ora raccontata (Tactics del Re 3 salito "da solo")
+
+Nel report SE0__T2.K3 il Re 3 faceva PR in Tactics in P2 ("could not improve") ma a fine turno in CHARACTERS aveva
+Tactics 2 invece di 1. Causa: il rialzo era stato guadagnato come comandante nel *forced rebattle* di P4 (Atacama
+rimasta contesa, [7.6]), che `run_turn()` esegue fuori da `dispatch_phase()`: nessuna nota di esperienza veniva
+registrata, quindi il rialzo (committato a fine turno) compariva solo in CHARACTERS, senza la riga "Calabrimbor's
+experience raised his skill in Tactics" (e senza il "Congratulations" delle Advanced Ability). Ora
+`_dispatch_contested_rebattles()` registra le note con `note_experience_of_phase()` (estratta da `dispatch_phase()`) sotto
+un'etichetta propria (`forced_rebattle_label(report)`), e `describe_turn_results()` le racconta dopo la battaglia del
+rebattle. La Practice in P2 era corretta: il rialzo di P1 non c'entra, il PR in P2 ha davvero fallito.
+Test in `test_turn_processor.py`.
