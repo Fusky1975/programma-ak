@@ -303,20 +303,20 @@ def test_deferred_treat_transitions_never_record_a_relation_change_notice():
     assert state.diplomacy_relation_change_notices == []
 
 
-def test_mutual_druidic_treat_is_immediate_and_records_a_relation_change_notice():
+def test_mutual_druidic_treat_is_immediate_and_told_at_the_top_by_its_own_sentences():
     # 2026-11-05: confirmed with the user -- unlike an ordinary mutual
     # Treat, a *mutual* Treat with at least one Druidic party resolves
     # "prima dell'inizio del turno" and is announced the same prominent
-    # way a Break Treat is.
+    # way a Break Treat is. 2026-12-16: by the Treat's own ALLY.X sentences, first thing of the report (no more
+    # invented "glad tidings" notice).
     state = _state(alignment_a=Alignment.DRUID)
     state.treat_permissions.update({(1, 2), (2, 1)})
     apply_treat_orders(state)
 
     assert state.diplomatic_relation(1, 2) is DiplomaticRelation.ALLIED  # already, this turn
     assert frozenset({1, 2}) not in state.pending_treat_transitions
-    assert state.diplomacy_relation_change_notices == [
-        (1, 2, DiplomaticRelation.NEUTRAL, DiplomaticRelation.ALLIED)
-    ]
+    assert state.diplomacy_relation_change_notices == []
+    assert frozenset({1, 2}) in state.diplomacy_top_note_pairs
 
 
 def test_no_orders_leaves_relation_and_timestamp_untouched():

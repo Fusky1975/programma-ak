@@ -3884,10 +3884,8 @@ def test_run_turn_druidic_mutual_treat_relation_change_is_immediate():
     assert state.diplomatic_relation(1, 2) is DiplomaticRelation.ALLIED
     assert state.is_allied(1, 2)
     assert frozenset({1, 2}) not in state.pending_treat_transitions
-    assert state.diplomacy_relation_change_notices == [
-        (1, 2, DiplomaticRelation.NEUTRAL, DiplomaticRelation.ALLIED)
-    ]
-    assert frozenset({1, 2}) in state.diplomacy_top_note_pairs  # told at the top of the report
+    assert state.diplomacy_relation_change_notices == []  # the Treat's own sentences tell it, at the top
+    assert frozenset({1, 2}) in state.diplomacy_top_note_pairs
 
 
 # -- Phase 576: illusory_fog_active, found the same way action_casts_used
