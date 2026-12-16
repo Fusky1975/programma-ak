@@ -7019,6 +7019,37 @@ def test_describe_rumor_renders_item_content():
     assert line == "Aldric heard of a feature in  $99:  a Dungeon (#1) is said to hold the Standard of Command."
 
 
+@pytest.mark.parametrize(
+    "treasure,name",
+    [
+        (Treasure.GOLD_HOARD_LARGE, "Large Hoard of Gold"),
+        (Treasure.GOLD_HOARD_HUGE, "Huge Hoard of Gold"),
+        (Treasure.GOLD_HOARD_FABULOUS, "Fabulous Hoard of Gold"),
+    ],
+)
+def test_describe_rumor_names_a_gold_hoard_by_its_tier(treasure, name):
+    # SE0__T2.K2 (user report, 2026-12-16): "a Catacombs (#41) is rumored to hold the Hoard." -- the real rumors say "who
+    # holds the Large Hoard of Gold" / "possesses the Huge Hoard of Gold".
+    coord = HexCoord(9, 9)
+    state, feature = _rumor_state_with_feature(coord, treasure=treasure)
+    rumor = Rumor(
+        rumor_id=1,
+        kingdom_id=1,
+        leader_id=1,
+        source_action=ActionCode.EXPLORE,
+        content=RumorContent.ITEM,
+        feature_id=feature.feature_id,
+        is_true=True,
+        described_coord=coord,
+        described_treasure=treasure,
+    )
+
+    lines = {describe_rumor(rumor, state, "Aldric", board_width=10, rng=random.Random(seed)) for seed in range(12)}
+
+    assert all(f"the {name}" in line for line in lines)
+    assert not any("the Hoard." in line for line in lines)
+
+
 def test_describe_rumor_uses_the_described_coord_not_the_features_real_coord():
     # A false rumor corrupts the province -- the rendered location must come
     # from rumor.described_coord, not feature.coord (turn/rumor.py's own
