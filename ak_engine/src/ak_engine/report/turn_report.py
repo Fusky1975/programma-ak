@@ -1395,6 +1395,7 @@ from ak_engine.models.temper import TEMPER_ABBREVIATION, TEMPER_NAME, Temper
 from ak_engine.models.valhalla import VALHALLA_VISITOR_LEADER_ID
 from ak_engine.models.treasure import (
     GOLD_HOARD_DISPLAY_NAME,
+    treasure_report_name,
     TREASURE_CATEGORY,
     TREASURE_LABEL,
     TREASURE_DESCRIPTION,
@@ -4749,7 +4750,7 @@ def describe_feature_power_attempt(
         if target_feature is None:
             return None
         values["&"] = _province_label(state, target_feature.coord)
-        values["\\"] = TREASURE_NAME[outcome.oracle_treasure]
+        values["\\"] = treasure_report_name(outcome.oracle_treasure)
         return render(_POWMSG_ORAC_TREAS_SUCCESS, values, rng=rng)
 
     if outcome.power is Power.RECHARGE:
@@ -15565,7 +15566,7 @@ def describe_rumor(rumor: Rumor, state: GameState, character_name: str, board_wi
         values["+"] = MONSTER_NAMES[rumor.described_monster]
         variant = pick_variant(_FRUMOR_MONSTER_TEMPLATES, rng)
     else:
-        values["\\"] = TREASURE_NAME[rumor.described_treasure]
+        values["\\"] = treasure_report_name(rumor.described_treasure)
         variant = pick_variant(_FRUMOR_ITEM_TEMPLATES, rng)
 
     # 2026-11-27 (user): the real reports always name the province of a rumor ("a feature in Kalabo: a Maze"), even

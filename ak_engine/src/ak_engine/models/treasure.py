@@ -521,6 +521,14 @@ GOLD_HOARD_DISPLAY_NAME: dict[Treasure, str] = {
 }
 
 
+def treasure_report_name(treasure: Treasure) -> str:
+    """The name a report prints for a treasure still lying in a feature: a gold hoard by its tier ("the Large Hoard of
+    Gold", "the Huge Hoard of Gold", "the Fabulous Hoard of Gold" -- as in the real rumors: "who holds the Large Hoard of
+    Gold"), any other treasure by ``TREASURE_NAME``. ``TREASURE_NAME`` alone gives the bare "Hoard" for all three tiers."""
+
+    return GOLD_HOARD_DISPLAY_NAME.get(treasure) or TREASURE_NAME[treasure]
+
+
 # Phase 393: the same "which race does this item favor" convention as
 # ``RACE_LEADERSHIP_TREASURE`` above, for AKGEN's own confirmed
 # `battle_engine.special_events` "Dragon/Eagle/Whale summoning item" row
