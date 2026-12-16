@@ -39568,3 +39568,11 @@ experience raised his skill in Tactics" (e senza il "Congratulations" delle Adva
 un'etichetta propria (`forced_rebattle_label(report)`), e `describe_turn_results()` le racconta dopo la battaglia del
 rebattle. La Practice in P2 era corretta: il rialzo di P1 non c'entra, il PR in P2 ha davvero fallito.
 Test in `test_turn_processor.py`.
+
+## 2026-12-16 -- CHARACTERS: riga dell'oggetto del visitatore allineata, niente ¶
+
+Nel report SE0__T2.K3 la riga dell'oggetto di Quintilian ("/Sword Excalibur (#3): ... 35 4 5 2 3 3 ...") aveva il
+totale e i potenziali una colonna a destra rispetto alle righe degli altri eroi (`ljust(41)` invece di 40: il testo dei
+potenziali è largo 3 e parte alla colonna 41, come l'indentazione delle altre righe), e il paragrafo "examined the X and
+discovered the following properties" mostrava i segnaposto "¶" (CHARACTERS non passa dal layout dei paragrafi). Ora
+la riga è allineata e i "¶" diventano testo normale con una riga vuota. Test in `test_turn_report.py`.
