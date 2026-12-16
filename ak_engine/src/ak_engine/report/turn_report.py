@@ -19130,7 +19130,7 @@ def _character_item_lines(
         is_charged = item.treasure in TREASURE_WAND_SPELL or item.treasure in _QUEST_ITEMS
         line = "/" + head
         if index == 0:
-            line = line.ljust(41) + aptitude_text
+            line = line.ljust(40) + aptitude_text  # aptitude_text is 3 wide: its total ends at column 42, like the rows below
         suffix = ""
         quest = _character_item_label(state, item)
         if item.treasure in _QUEST_ITEMS and quest != TREASURE_NAME[item.treasure]:
@@ -19146,7 +19146,11 @@ def _character_item_lines(
         if description:
             lines.append(description)
         if describe_as is not None:
-            lines.extend(describe_treasure_examined(describe_as, item.treasure))
+            # CHARACTERS is not laid out into paragraphs: the pilcrow markers become plain text and a blank line.
+            lines.extend(
+                line.removeprefix(NEW_PARAGRAPH)
+                for line in describe_treasure_examined(describe_as, item.treasure)
+            )
     return lines
 
 

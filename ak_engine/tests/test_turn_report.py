@@ -22126,8 +22126,8 @@ def test_characters_describes_the_items_of_the_valhalla_visitor_and_of_turn_zero
     examined = [line for line in lines if "examined the" in line]
     assert examined == ["Sredna examined the " + TREASURE_NAME[Treasure.ABILITY_SPY] + " and discovered the following properties:"]
     index = lines.index(examined[0])
-    assert lines[index + 1].startswith(NEW_PARAGRAPH + "The ")
-    assert lines[index + 2] == NEW_PARAGRAPH
+    assert lines[index + 1].startswith("The ")  # no paragraph marks in CHARACTERS: plain text, then a blank line
+    assert lines[index + 2] == ""
 
     turn_zero_lines = describe_characters_report(state, 1, pascal_layout=True, turn_zero=True)
     assert len([line for line in turn_zero_lines if "examined the" in line]) == 2
@@ -22371,3 +22371,26 @@ def test_render_hire_judgment_tells_what_the_hirer_made_of_the_hero():
     assert other == "After talking to Kari, Aldric judged her (a Dwarf famous for Marches) to have a Good, Cautious nature."
     assert render_hire_judgment("Aldric", "Kari", "her", "(a Dwarf famous for Marches)", None, None, ScriptedRandom([0.1])) is None
 
+
+
+def test_a_valhalla_visitors_item_line_is_aligned_with_the_other_rows_and_has_no_pilcrows():
+    # SE0__T2.K3: the aptitude total sat one column to the right of the other heroes' rows, and the "examined" text
+    # showed the paragraph marks ("¶Excalibur has ...").
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Testland", Race.HUMAN, Alignment.NEUTRAL, HexCoord(0, 0)))
+    state.add_leader(LeaderState(1, 1, "King", HexCoord(0, 0), is_king=True))
+    state.add_leader(LeaderState(2, 1, "Hero", HexCoord(0, 0)))
+    state.add_leader(LeaderState(VALHALLA_VISITOR_LEADER_ID, 1, "Quintilian", HexCoord(0, 0)))
+    state.add_item(Treasure.LEADERSHIP_HUMAN, owner_leader_id=VALHALLA_VISITOR_LEADER_ID)
+
+    lines = describe_characters_report(state, 1, pascal_layout=True)
+    item_index = next(i for i, line in enumerate(lines) if line.startswith("/"))
+    hero_index = next(i for i, line in enumerate(lines) if line.startswith("Hero"))
+    hero_aptitude_row = lines[hero_index + 1]
+
+    # the initiative total ends in the same column as in every other character's second row
+    total_end = lambda row: len(row[:43].rstrip())  # noqa: E731
+    assert total_end(lines[item_index]) == total_end(hero_aptitude_row)
+    text = "\n".join(lines)
+    assert NEW_PARAGRAPH not in text
+    assert "examined the" in text
