@@ -4444,3 +4444,34 @@ def test_valhalla_visitor_phases_are_stamped_and_told_in_the_report_of_the_kingd
     assert "From: " + state.leaders[VALHALLA_VISITOR_LEADER_ID].name not in receiving
     # ...and the state is left as it was (the new visitor still holds the id after the report).
     assert state.leaders[VALHALLA_VISITOR_LEADER_ID].kingdom_id == 2
+
+
+def test_what_the_commander_learns_in_a_forced_rebattle_is_filed_and_told_after_the_battle():
+    # SE0__T2.K3: Tactics rose in the P4 rebattle of the King and the report said nothing -- the rise showed in CHARACTERS only.
+    from ak_engine.report.turn_report import describe_turn_results
+    from ak_engine.models.enums import ABILITY_NAME
+    from ak_engine.turn.plan_dispatch import forced_rebattle_label
+    from ak_engine.turn.turn_processor import _dispatch_contested_rebattles
+
+    for seed in range(1, 60):
+        state = _base_state()
+        state.provinces[TARGET].contested_by_kingdom_id = 1
+        state.add_leader(
+            LeaderState(10, 1, "Calabrimbor", TARGET, is_king=True, skills=_skills_with(Ability.TACTICAL, 1, 9))
+        )
+        state.leaders[10].skills.set_pair_for_ability(Ability.MELEE, 9, 9)  # wins the duel before the armies clash
+        state.leaders[10].experience_credit = 84
+        state.add_army(ArmyState(101, 1, ArmyType.HVY_CAVALRY, Quality.ELITE, TARGET, movement_points=3, commanded_by=10))
+        entries = _dispatch_contested_rebattles(state, random.Random(seed))
+        if not entries or entries[0].error is not None:
+            continue
+        label = forced_rebattle_label(entries[0].result)
+        notes = [note for note in state.experience_notes if note[1] == label and note[2] is Ability.TACTICAL]
+        if notes:
+            break
+    else:
+        raise AssertionError("no rebattle raised Tactics")
+
+    assert notes[0][0] == 10
+    lines = describe_turn_results(entries, state, random.Random(3), ability_names=ABILITY_NAME)
+    assert any("Tactics" in line and "Calabrimbor" in line for line in lines)

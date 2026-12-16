@@ -342,8 +342,12 @@ from ak_engine.turn.plan_dispatch import (
     _alternate_practice,
     _has_spy_super_sleuth,
     dispatch_phase,
+    forced_rebattle_label,
+    note_experience_of_phase,
     run_leader_plan,
 )
+from ak_engine.models.advanced_ability import record_ability_grants
+from ak_engine.turn.experience import record_experience
 from ak_engine.turn.practice_decode import decode_practice_phase
 from ak_engine.turn.command_experience import award_sage_practice_experience
 from ak_engine.turn.experience_ledger import XP_LEDGER, XP_PHASE
@@ -2382,16 +2386,20 @@ def _dispatch_contested_rebattles(state: GameState, rng: random.Random) -> list[
         # even if some other, not-yet-identified edge case lets
         # fight_battle() raise.
         try:
-            report = fight_battle(
-                state,
-                attacker_kingdom_id,
-                coord,
-                army_ids,
-                attacker_origin=province.contested_from_coord,
-                apply_fanaticism=True,
-                use_real_duel_combat=True,
-                rng=rng,
-            )
+            with record_experience() as experience_log, record_ability_grants() as ability_grants:
+                report = fight_battle(
+                    state,
+                    attacker_kingdom_id,
+                    coord,
+                    army_ids,
+                    attacker_origin=province.contested_from_coord,
+                    apply_fanaticism=True,
+                    use_real_duel_combat=True,
+                    rng=rng,
+                )
+            # What the commanders learned in the rebattle is told after it (Tactics rose in the P4 rebattle of
+            # SE0__T2.K3 and the report said nothing: the rise showed up in CHARACTERS only).
+            note_experience_of_phase(state, forced_rebattle_label(report), experience_log, ability_grants)
         except Exception as exc:  # noqa: BLE001 -- same broad-catch convention as run_leader_plan
             results.append(
                 PhaseDispatchResult(

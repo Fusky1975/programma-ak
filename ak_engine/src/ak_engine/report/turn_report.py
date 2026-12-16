@@ -1513,6 +1513,7 @@ from ak_engine.turn.office_holder import (
     resolve_office_holder,
 )
 from ak_engine.turn.plan_dispatch import (
+    forced_rebattle_label,
     ARMY_ORDER_AT_SEA,
     ARMY_ORDER_CARRIES_UNITS,
     ARMY_ORDER_JUST_RECRUITED,
@@ -11984,9 +11985,16 @@ def describe_turn_results(
 
     def _flush_experience(done) -> None:
         # Skills/aptitudes that rose from what a phase did, told right after that phase's own narration.
-        if done is None or done.error is not None or done.action is None:
+        if done is None or done.error is not None:
             return
-        mine = [note for note in pending_notes if note[0] == done.leader_id and note[1] == done.phase_label]
+        # A forced rebattle is no leader's phase (no action): what its commander learned is filed under its own label.
+        if done.action is not None:
+            note_label = done.phase_label
+        elif done.phase_label == "forced-rebattle":
+            note_label = forced_rebattle_label(done.result)
+        else:
+            return
+        mine = [note for note in pending_notes if note[0] == done.leader_id and note[1] == note_label]
         for note in mine:
             pending_notes.remove(note)
             who = _leader_name(state, note[0])
@@ -11994,7 +12002,7 @@ def describe_turn_results(
             lines.append(_EXPERIENCE_MARK + rise if _MARK_EXPERIENCE.get() else rise)
         # ... and the Advanced Ability a skill level reached then granted ("Congratulations!  You have reached level
         # 5 in Thievery ..."), every time a hero reaches such a level.
-        mine_grants = [note for note in pending_grants if note[0] == done.leader_id and note[1] == done.phase_label]
+        mine_grants = [note for note in pending_grants if note[0] == done.leader_id and note[1] == note_label]
         for note in mine_grants:
             pending_grants.remove(note)
             lines.extend(describe_advanced_ability_congratulations(note[2], note[3], note[4], rng))
