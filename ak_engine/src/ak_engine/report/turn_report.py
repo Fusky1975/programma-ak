@@ -18982,7 +18982,7 @@ def describe_characters_report(
         _discovery_skill_modifier_row(kingdom),
     ]
 
-    owned = [leader for leader in state.leaders.values() if leader.kingdom_id == kingdom_id]
+    owned = [leader for leader in state.leaders.values() if leader.kingdom_id == kingdom_id and leader is not state.valhalla_departed]
     king = next((leader for leader in owned if leader.is_king), None)
 
     # Phase 637: Was_Clairved -- a foreign leader successfully targeted by
@@ -20469,7 +20469,12 @@ def describe_letter_reports(
     lines = ["LETTER REPORTS"]
     letter_lines: list[str] = []
     for leader_id in other_leader_ids:
-        leader_results = [entry for entry in results if entry.leader_id == leader_id]
+        leader_results = [
+            entry
+            for entry in results
+            if entry.leader_id == leader_id
+            and (entry.valhalla_kingdom_id is None or entry.valhalla_kingdom_id == kingdom_id)
+        ]
         story_lines = describe_turn_results(
             leader_results, state, rng, ability_names=ability_names, board_width=board_width
         )
@@ -23986,7 +23991,12 @@ def _pascal_letter_reports(
     first_letter = True
     for leader_id in other_leader_ids:
         leader = state.leaders.get(leader_id) or state.dead_leaders.get(leader_id)
-        leader_results = [entry for entry in results if entry.leader_id == leader_id]
+        leader_results = [
+            entry
+            for entry in results
+            if entry.leader_id == leader_id
+            and (entry.valhalla_kingdom_id is None or entry.valhalla_kingdom_id == kingdom_id)
+        ]
         if leader is None or not leader_results:
             continue
         layout_rng = _layout_rng(state, kingdom_id, leader_id)
@@ -24642,6 +24652,47 @@ def compose_letter_report(
     king_cache: dict[int, int | None] | None = None,
     pascal_layout: bool = False,
 ) -> list[str]:
+    """A King's end-of-turn report (see ``_compose_letter_report()``), with one wrinkle of the Valhalla visitor: leader id
+    199 is shared by every visitor, and at the end of the turn the one who served this turn leaves and a new one (of another
+    Kingdom, perhaps) takes the id. The departed visitor's own Kingdom therefore reads its report with him back under 199 --
+    his letter, his Practice, the tutor's name in somebody else's letter -- while every other Kingdom reads the new visitor
+    (user report SE0__T2.K5/K3: Kitralus's Practice in Druidism was told in the report of the Kingdom that got Quintilian)."""
+
+    departed = state.valhalla_departed
+    if departed is None or departed.kingdom_id != kingdom_id:
+        return _compose_letter_report(
+            results, state, kingdom_id, rng, ability_names=ability_names, board_width=board_width,
+            election_outcome=election_outcome, include_home_province_narrative=include_home_province_narrative,
+            king_cache=king_cache, pascal_layout=pascal_layout,
+        )
+    present = state.leaders.get(VALHALLA_VISITOR_LEADER_ID)
+    state.leaders[VALHALLA_VISITOR_LEADER_ID] = departed
+    try:
+        return _compose_letter_report(
+            results, state, kingdom_id, rng, ability_names=ability_names, board_width=board_width,
+            election_outcome=election_outcome, include_home_province_narrative=include_home_province_narrative,
+            king_cache=king_cache, pascal_layout=pascal_layout,
+        )
+    finally:
+        if present is not None:
+            state.leaders[VALHALLA_VISITOR_LEADER_ID] = present
+        else:
+            state.leaders.pop(VALHALLA_VISITOR_LEADER_ID, None)
+
+
+def _compose_letter_report(
+    results: list[PhaseDispatchResult],
+    state: GameState,
+    kingdom_id: int,
+    rng: random.Random,
+    *,
+    ability_names: dict[Ability, str] | None = None,
+    board_width: int | None = None,
+    election_outcome: "ElectionResult | ElectionCallOutcome | None" = None,
+    include_home_province_narrative: bool = False,
+    king_cache: dict[int, int | None] | None = None,
+    pascal_layout: bool = False,
+) -> list[str]:
     """Assembles a single King's own end-of-turn letter report (Phase 215) by
     stitching together this project's already-built section composers, in
     the real section order (see `include_home_province_narrative` below
@@ -25035,7 +25086,13 @@ def compose_letter_report(
         for leader in (*state.leaders.values(), *state.dead_leaders.values())
         if leader.kingdom_id == kingdom_id
     }
-    kingdom_results = [entry for entry in results if entry.leader_id in kingdom_leader_ids]
+    # A phase of the Valhalla visitor is told only in the report of the Kingdom he served when he ran it.
+    kingdom_results = [
+        entry
+        for entry in results
+        if entry.leader_id in kingdom_leader_ids
+        and (entry.valhalla_kingdom_id is None or entry.valhalla_kingdom_id == kingdom_id)
+    ]
     # The encounters other characters started on this Kingdom's characters are told in their letters too.
     kingdom_results = kingdom_results + _incoming_encounter_entries(results, kingdom_leader_ids)
 

@@ -604,6 +604,10 @@ class PhaseDispatchResult:
     # Set (to the word the report puts in front of it: "So," or "Instead,") for the Practice the computer gave the character
     # instead of an order that could not be carried out ([2.2]; ``turn/alternate_order.py``).
     alternate: str | None = None
+    # The Kingdom the Valhalla visitor (leader 199) served when this phase was run. Leader id 199 is shared by every visitor in
+    # turn, and the old one has gone (and a new one, of another Kingdom, taken the id) by the time the reports are written:
+    # ``run_turn()`` stamps the visitor's phases with the Kingdom they belong to, so a letter is not told in the wrong report.
+    valhalla_kingdom_id: int | None = None
 
 
 def dispatch_phase(

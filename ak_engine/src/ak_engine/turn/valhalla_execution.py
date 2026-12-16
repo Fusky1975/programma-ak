@@ -606,11 +606,13 @@ def process_valhalla_departure(state: GameState, *, board_width: int | None = No
         if king is not None:
             for item in state.items_held_by(VALHALLA_VISITOR_LEADER_ID):
                 state.transfer_item(item.item_id, king.leader_id)
+        state.valhalla_departed = visitor
         del state.leaders[VALHALLA_VISITOR_LEADER_ID]
         return
 
     dead = state.dead_leaders.get(VALHALLA_VISITOR_LEADER_ID)
     if dead is not None and dead.valhalla_active_turn == state.turn_number:
+        state.valhalla_departed = dead
         if dead.kingdom_id is not None:
             _reassign_visitor_armies(state, dead.kingdom_id, dead.location, board_width)
         if dead.valhalla_fixed_item_id is not None:

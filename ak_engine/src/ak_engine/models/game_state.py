@@ -2059,6 +2059,10 @@ class GameState:
     # REPORT; every other note of ``diplomacy_order_notes`` is told at its end (the order takes effect at the end of the
     # turn). Same lifetime as ``diplomacy_order_notes``.
     diplomacy_top_note_pairs: set[frozenset[int]] = field(default_factory=set)
+    # 2026-12-16 -- the Valhalla visitor who left at the end of the turn just run (his Kingdom's report of this turn still
+    # tells his phases, the new visitor having already taken leader id 199). Cleared at the start of ``run_turn()``;
+    # ``report/turn_report.py compose_letter_report()`` swaps him back in for his own Kingdom's report only.
+    valhalla_departed: LeaderState | None = None
     # Phase 1041 bug fix -- rulebook [3.16] rule (d): "The Patrol stays
     # active until the next Move, Trail or Pursue order" -- a real
     # standing order meant to persist across the turn boundary, unlike

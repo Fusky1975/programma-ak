@@ -274,6 +274,7 @@ from ak_engine.models.leader import Leader
 from ak_engine.models.map import HexCoord
 from ak_engine.models.plan import ActionPlan, PlanPhase, PlanSegment
 from ak_engine.models.treasure import TREASURE_WAND_SPELL
+from ak_engine.models.valhalla import VALHALLA_VISITOR_LEADER_ID
 from ak_engine.turn.battle_orchestrator import (
     MultiAttackerBattle,
     MultiAttackerParty,
@@ -588,6 +589,7 @@ def _run_turn_inner(
     # `GameState.diplomacy_relation_change_notices`'s own docstring.
     state.diplomacy_relation_change_notices = []
     state.diplomacy_end_notices = []
+    state.valhalla_departed = None
     state.diplomacy_fury_notices = []
     state.diplomacy_notice_issuers = {}
     state.diplomacy_order_notes = []
@@ -950,6 +952,14 @@ def _run_turn_inner(
         # 3` in this existing loop -- no new calendar concept needed.
         if phase_index >= 3:
             age_all_feature_guardians(state, rng)
+
+    # Leader id 199 is shared by every Valhalla visitor: the one who served this turn leaves (and another, of another Kingdom,
+    # takes the id) in the tail below, so his phases are stamped now with the Kingdom they belong to.
+    serving_visitor = state.leaders.get(VALHALLA_VISITOR_LEADER_ID)
+    if serving_visitor is not None and serving_visitor.kingdom_id is not None:
+        for entry in results:
+            if entry.leader_id == VALHALLA_VISITOR_LEADER_ID and entry.segment_index != -1:
+                entry.valhalla_kingdom_id = serving_visitor.kingdom_id
 
     visitor = finalize_gate_angel_visit(state, rng, board_width=board_width)
     if visitor is not None:
