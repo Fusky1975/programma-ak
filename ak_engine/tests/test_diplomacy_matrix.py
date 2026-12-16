@@ -127,9 +127,10 @@ def test_two_kings_every_treat_and_break_treat_combination(al_a, al_b, rel, orde
         if expected is not rel:
             assert other in before_thus or other in after_thus  # a change is always told to both Kings
             assert (other in before_thus) == expected_top  # at the start-of-turn spot, or after "Thus endeth"
-    # Whoever gave a Treat reads what became of it (accepted, refused or "treated with his ally").
+    # Whoever gave a Treat reads what became of it (accepted, refused or "treated with his ally"); whoever gave a Break
+    # Treat against a King already at war reads that it changed nothing -- the order never looks ignored.
     for issuer, order, other in ((1, order_a, "King2"), (2, order_b, "King1")):
-        if order == "T":
+        if order == "T" or (order == "B" and rel is R.ENEMY):
             before_thus, after_thus = _split(reports[issuer])
             assert other in before_thus + after_thus
 

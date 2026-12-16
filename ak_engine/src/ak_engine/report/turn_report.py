@@ -9968,6 +9968,23 @@ _BREAK_TEMPLATES: list[str] = [
 ]
 
 
+# No original text exists for a Break Treat against a King already at war (nothing to break): written for this project
+# (2026-12-16, at the user's request), in the style of BREAK.X, told to the King who gave the order.
+_BREAK_NO_EFFECT_TEMPLATES: list[str] = [
+    "< sent word to [3 that all ties between the two Kingdoms were hereby severed, but the two realms were already at "
+    "war and there was no friendship left to break.",
+    "< renounced every treaty with [3 once more, but the two Kingdoms were already enemies and nothing could be made "
+    "worse between them.",
+]
+
+
+def render_break_without_effect(breaker: str, victim: str, rng: random.Random) -> str:
+    """The sentence of a Break Treat order given against a King already at war: it changes nothing."""
+
+    variant = pick_variant(_BREAK_NO_EFFECT_TEMPLATES, rng)
+    return render(variant, {"<": breaker, "[3": victim, "[": victim}, rng=rng)
+
+
 def render_treaty_broken(
     breaker: str, victim: str, victim_pronoun: str, rng: random.Random, *, victim_plain: str | None = None
 ) -> str:
@@ -17196,8 +17213,8 @@ def describe_diplomacy_order_notes(
             other = _kingdom_display_name(state, target)
             other_plain = None
         else:
-            if outcome == "already_allied":
-                continue  # "treated with his ally": the issuer's own business
+            if outcome in ("already_allied", "no_effect"):
+                continue  # "treated with his ally", a Break Treat against a King already at war: the issuer's own business
             me = _kingdom_display_name(state, issuer)
             other = _plain_king_name(state, target)
             other_plain = other
@@ -17207,6 +17224,8 @@ def describe_diplomacy_order_notes(
             lines.append(_tidy_sentences(render_ally_refused(me, other, rng, pronoun, king_plain=other_plain)))
         elif outcome == "already_allied":
             lines.append(_tidy_sentences(render_already_allied(me, other, rng, pronoun)))
+        elif outcome == "no_effect":
+            lines.append(_tidy_sentences(render_break_without_effect(me, other, rng)))
     return lines
 
 
