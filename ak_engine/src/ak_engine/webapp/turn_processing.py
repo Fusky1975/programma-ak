@@ -11,6 +11,7 @@ same screen, until the game ends.
 
 from __future__ import annotations
 
+import json
 import struct
 import warnings
 from dataclasses import dataclass
@@ -33,6 +34,7 @@ from ak_engine.webapp.xk_reports import XKExportError, build_xk_worlds_for_all_k
 MOVES_DIRNAME = "moves"
 REPORTS_DIRNAME = "reports"
 PROCESSING_LOG_FILENAME = "processing_log.txt"
+COMPOSED_FORMS_DIRNAME = "composed_forms"
 
 
 class InvalidMoveFileError(Exception):
@@ -139,7 +141,40 @@ def save_uploaded_move_file(
             continue
         if other_kingdom_id == kingdom_id:
             other_path.unlink(missing_ok=True)
+    # Whatever the compose page last kept for this Kingdom no longer describes the file now on disk.
+    remove_composed_form(one_game_dir, turn_number, kingdom_id)
     return kingdom_id
+
+
+def composed_form_path(one_game_dir: Path, turn_number: int, kingdom_id: int) -> Path:
+    return one_game_dir / COMPOSED_FORMS_DIRNAME / f"turn_{turn_number}" / f"{kingdom_id}.json"
+
+
+def save_composed_form(one_game_dir: Path, turn_number: int, kingdom_id: int, form: dict[str, str]) -> None:
+    """Keeps, next to the move file the GM's compose page saved, the very fields the GM filled in -- what the page's own
+    "Modify" button puts back, so a saved set of moves can be changed in part instead of typed again from zero."""
+
+    path = composed_form_path(one_game_dir, turn_number, kingdom_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(form), encoding="utf-8")
+
+
+def load_composed_form(one_game_dir: Path, turn_number: int, kingdom_id: int) -> dict[str, str] | None:
+    """The fields kept by ``save_composed_form()``, or ``None`` when this Kingdom's moves were not saved from the compose
+    page (an uploaded file has no such fields) or are unreadable."""
+
+    path = composed_form_path(one_game_dir, turn_number, kingdom_id)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    return {str(key): str(value) for key, value in data.items()}
+
+
+def remove_composed_form(one_game_dir: Path, turn_number: int, kingdom_id: int) -> None:
+    composed_form_path(one_game_dir, turn_number, kingdom_id).unlink(missing_ok=True)
 
 
 def remove_uploaded_move_file(
@@ -148,6 +183,7 @@ def remove_uploaded_move_file(
     for kingdom_id_on_disk, path in uploaded_move_files(one_game_dir, turn_number, valid_kingdom_ids).items():
         if kingdom_id_on_disk == kingdom_id:
             path.unlink(missing_ok=True)
+            remove_composed_form(one_game_dir, turn_number, kingdom_id)
             return
 
 

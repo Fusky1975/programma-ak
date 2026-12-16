@@ -1722,6 +1722,35 @@ def test_recruit_phase_target_noncolocated_leader_is_rejected():
         assert "co-located" in str(exc)
 
 
+def test_recruit_phase_hand_typed_hero_number_names_a_hero_who_is_elsewhere_now():
+    # User request (2026-12-16): a Hero hired earlier this turn can lead the new units; he need not be in the dropdown nor
+    # stand in this province at compose time.
+    state = _state()
+    state.add_leader(LeaderState(leader_id=2, kingdom_id=None, name="Just Hired", location=HexCoord(3, 2)))
+    form = _all_defend_form(KING_ID)
+    form[f"action_{KING_ID}_0"] = str(int(ActionCode.RECRUIT))
+    form[f"recruit_target_{KING_ID}_0"] = "self"
+    form[f"recruit_target_number_{KING_ID}_0"] = " 2 "  # the typed number wins over the dropdown
+    form[f"recruit_type_{KING_ID}_0_0"] = str(_ORDINAL_BY_ARMY_TYPE[ArmyType.BOWMEN])
+
+    phases = parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)
+
+    assert phases[0].obj == 2
+
+
+def test_recruit_phase_hand_typed_hero_number_must_still_be_a_real_hero():
+    form = _all_defend_form(KING_ID)
+    form[f"action_{KING_ID}_0"] = str(int(ActionCode.RECRUIT))
+    form[f"recruit_target_number_{KING_ID}_0"] = "999"
+    form[f"recruit_type_{KING_ID}_0_0"] = str(_ORDINAL_BY_ARMY_TYPE[ArmyType.BOWMEN])
+
+    try:
+        parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=_state())
+        assert False, "expected InvalidComposedMovesError"
+    except InvalidComposedMovesError as exc:
+        assert "co-located" in str(exc)
+
+
 def test_recruit_phase_target_leader_255_is_rejected_even_when_real_and_colocated():
     # 2026-11-06 bug fix: NO_LEADER_SENTINEL (255) is wire-
     # indistinguishable from "garrison" once encoded -- a real,

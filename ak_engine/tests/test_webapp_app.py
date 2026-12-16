@@ -6797,6 +6797,7 @@ def test_turns_compose_shows_a_recruit_target_and_type_dropdown(tmp_path):
 
     assert response.status_code == 200
     assert b"recruit_target_" in response.data
+    assert b"recruit_target_number_" in response.data  # the hero number box next to the dropdown
     assert b"Garrison (unled)" in response.data
     assert b"recruit_type_" in response.data
     assert b"-- no type --" in response.data
@@ -10622,3 +10623,99 @@ def test_turns_compose_save_three_levels_x_hires_y_who_hires_z(tmp_path):
     assert (y_hire.action, y_hire.obj) == (ActionCode.HIRE, z_id)
     assert y_hire.nested_plan.leader_id == z_id
     assert y_hire.nested_plan.segments[0].phases["P2"].action is ActionCode.WAIT
+
+
+def test_turns_compose_nested_recruit_accepts_a_hand_typed_hero_number(tmp_path):
+    # User request (2026-12-16): the Recruit commander box also exists in the nested editor of a hired Hero, so the Hero hired
+    # a moment ago can lead the units the new Hero recruits.
+    from ak_engine.models.army_type import ARMY_TYPE_BY_ORDINAL
+    from ak_engine.models.game_state import LeaderState
+    from ak_engine.parser.k1_moves import parse_k1_moves_file
+
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+    _, state = open_game(tmp_path, meta.slug)
+    king = next(leader for leader in state.leaders.values() if leader.kingdom_id == 1 and leader.is_king)
+    hero_id = max(state.leaders) + 1
+    second_id = hero_id + 1
+    state.add_leader(LeaderState(hero_id, None, "Free Hero", king.location))
+    state.add_leader(LeaderState(second_id, None, "Other Free Hero", king.location))
+    save_game(tmp_path, meta.slug, state)
+    roster_ids = [leader.leader_id for leader in kingdom_leaders_for_compose(state, 1)]
+    recruit_type = next(
+        str(ordinal)
+        for ordinal, army_type in ARMY_TYPE_BY_ORDINAL.items()
+        if army_type is ArmyType.BOWMEN
+    )
+
+    form = _compose_form(roster_ids)
+    k = king.leader_id
+    form[f"action_{k}_0"] = str(int(ActionCode.HIRE))
+    form[f"hire_target_{k}_0"] = str(hero_id)
+    form[f"hire_gold_{k}_0"] = "3"
+    form[f"hire_nested_action_{k}_0_1"] = str(int(ActionCode.RECRUIT))
+    form[f"hire_nested_recruit_target_{k}_0_1"] = ""
+    form[f"hire_nested_recruit_target_number_{k}_0_1"] = str(second_id)
+    form[f"hire_nested_recruit_type_{k}_0_1_0"] = recruit_type
+
+    response = client.post(f"/games/{meta.slug}/turns/1/compose", data=form, follow_redirects=True)
+
+    assert response.status_code == 200
+    saved = game_dir(tmp_path, meta.slug) / "moves" / "turn_1" / "AKThird_CampaignT1.K1"
+    kingdom = parse_k1_moves_file(saved)
+    king_block = next(leader for leader in kingdom.leaders if leader.leader_id == k)
+    hire_phase = king_block.plan.segments[0].phases["P0"]
+    recruit_phase = hire_phase.nested_plan.segments[0].phases["P1"]
+    assert recruit_phase.action is ActionCode.RECRUIT
+    assert recruit_phase.obj == second_id
+
+
+def test_turns_hub_modify_button_reopens_the_composer_with_the_saved_fields(tmp_path):
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+    _, state = open_game(tmp_path, meta.slug)
+    king = next(leader for leader in state.leaders.values() if leader.kingdom_id == 1 and leader.is_king)
+    roster_ids = [leader.leader_id for leader in kingdom_leaders_for_compose(state, 1)]
+    form = _compose_form(roster_ids)
+    form[f"action_{king.leader_id}_2"] = str(int(ActionCode.EXPLORE))
+
+    hub_before = client.get(f"/games/{meta.slug}/turns")
+    assert b">Modify<" not in hub_before.data  # nothing saved yet
+
+    client.post(f"/games/{meta.slug}/turns/1/compose", data=form, follow_redirects=True)
+
+    hub = client.get(f"/games/{meta.slug}/turns")
+    assert b">View<" in hub.data and b">Remove<" in hub.data and b">Modify<" in hub.data
+    assert f"/turns/1/compose?modify=1".encode() in hub.data
+
+    page = client.get(f"/games/{meta.slug}/turns/1/compose?modify=1")
+    assert page.status_code == 200
+    assert b'id="compose-modify-form"' in page.data
+    assert f'"action_{king.leader_id}_2": "{int(ActionCode.EXPLORE)}"'.encode() in page.data
+    assert b"Modifying the moves already saved" in page.data
+    # the plain page has no saved fields in it
+    plain = client.get(f"/games/{meta.slug}/turns/1/compose")
+    assert b'id="compose-modify-form"' not in plain.data
+
+
+def test_turns_modify_without_saved_composer_fields_says_so(tmp_path):
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+
+    page = client.get(f"/games/{meta.slug}/turns/1/compose?modify=1")
+
+    assert b"nothing to modify" in page.data
+    assert b'id="compose-modify-form"' not in page.data
+
+
+def test_removing_the_saved_moves_also_forgets_the_composer_fields(tmp_path):
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+    _, state = open_game(tmp_path, meta.slug)
+    roster_ids = [leader.leader_id for leader in kingdom_leaders_for_compose(state, 1)]
+    client.post(f"/games/{meta.slug}/turns/1/compose", data=_compose_form(roster_ids), follow_redirects=True)
+
+    client.post(f"/games/{meta.slug}/turns/1/remove", follow_redirects=True)
+
+    page = client.get(f"/games/{meta.slug}/turns/1/compose?modify=1")
+    assert b"nothing to modify" in page.data

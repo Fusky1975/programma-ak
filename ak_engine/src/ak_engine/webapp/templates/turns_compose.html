@@ -15,6 +15,9 @@
 
 <div class="panel" style="border-left: 6px solid var(--phase-turns);">
   <h2>{{ kingdom.name }} &mdash; Compose Moves for Turn {{ state.turn_number }}</h2>
+  {% if modify_form is not none %}
+    <p class="status-ok">Modifying the moves already saved for {{ kingdom.name }}: everything is put back as it was saved &mdash; change only what you need and press Save Composed Moves.</p>
+  {% endif %}
   <p class="hex-map-legend-note">
     A base editor, filled in one Action (and, for Search, one Encounter Plan tactic) at a time: Move has its
     own destination dropdown, Explore needs no input at all (it always targets the leader's own current
@@ -305,6 +308,7 @@
                     <option value="{{ value }}">{{ label }}</option>
                   {% endfor %}
                 </select>
+                or <input type="text" name="recruit_target_number_{{ leader.leader_id }}_{{ n }}" placeholder="hero #" size="6">
                 <br><span class="hex-map-legend-note">Army types to recruit (empty slots stop the list there):</span>
                 <table class="data-table compose-recruit-plan">
                   <tbody>
@@ -1318,5 +1322,65 @@
   wireTacticAddRemoveButtons("compose-sep-plan", "compose-sep-add-row", "compose-sep-remove-row");
   wireTacticAddRemoveButtons("compose-tactic-plan", "compose-tactic-add-row", "compose-tactic-remove-row");
 </script>
+
+{% if modify_form is not none %}
+<script id="compose-modify-form" type="application/json">{{ modify_form|tojson }}</script>
+<script>
+  // "Modify": put back, field by field, what the GM filled in when these moves were saved, so only the part to change has
+  // to be touched. Many fields only exist after another one is set (a hired hero's own orders arrive from the server once
+  // his number is chosen, a tactic row is hidden until it is needed), so the saved values are applied in repeated passes
+  // -- each field as soon as its place on the page exists -- until a few passes in a row change nothing.
+  (function () {
+    var saved = JSON.parse(document.getElementById("compose-modify-form").textContent);
+    var form = document.getElementById("compose-form");
+    var names = Object.keys(saved).filter(function (name) { return saved[name] !== ""; });
+    var quiet = 0;
+    var passes = 0;
+
+    function reveal(el) {
+      var row = el.closest("tr");
+      while (row) {
+        if (row.style.display === "none") row.style.display = "";
+        row = row.parentElement ? row.parentElement.closest("tr") : null;
+      }
+    }
+
+    function applyOnce() {
+      var changed = false;
+      // One sweep of the page per pass: this form has tens of thousands of fields, so a lookup by name for each saved
+      // value would cost far more than one pass over all of them.
+      var byName = {};
+      Array.prototype.forEach.call(form.querySelectorAll("select[name], input[name]"), function (field) {
+        byName[field.name] = field;
+      });
+      names.forEach(function (name) {
+        var el = byName[name];
+        if (!el) return;  // not on the page (yet)
+        var want = saved[name];
+        if (el.value === want) return;
+        if (el.tagName === "SELECT" && !Array.prototype.some.call(el.options, function (o) { return o.value === want; })) return;
+        reveal(el);
+        el.value = want;
+        // Only a field with a class has something listening to it (the Action of a row, a tactic slot, the dropdown that
+        // opens a hired hero's own orders...); the others are plain values, and every change event costs a sweep of the page.
+        if (el.className) el.dispatchEvent(new Event("change", { bubbles: true }));
+        changed = true;
+      });
+      return changed;
+    }
+
+    function step() {
+      passes += 1;
+      quiet = applyOnce() ? 0 : quiet + 1;
+      if (quiet < 4 && passes < 60) {
+        setTimeout(step, 250);
+      } else {
+        form.setAttribute("data-modify-state", "done");
+      }
+    }
+    step();
+  })();
+</script>
+{% endif %}
 
 {% endblock %}

@@ -66,6 +66,9 @@
             </td>
             <td>
               <a class="button" href="{{ url_for('turns_view_upload', slug=meta.slug, kingdom_id=kingdom_id) }}">View</a>
+              {% if kingdom_id in modifiable_kingdoms %}
+                <a class="button" href="{{ url_for('turns_compose', slug=meta.slug, kingdom_id=kingdom_id, modify=1) }}">Modify</a>
+              {% endif %}
               <form class="inline" method="post" action="{{ url_for('turns_remove_upload', slug=meta.slug, kingdom_id=kingdom_id) }}">
                 <button type="submit" class="danger">Remove</button>
               </form>

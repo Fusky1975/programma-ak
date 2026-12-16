@@ -156,12 +156,14 @@ from ak_engine.webapp.kingdom_delete import KingdomHasEmperorError, delete_kingd
 from ak_engine.webapp.reports import turn_zero_report
 from ak_engine.webapp.turn_processing import (
     InvalidMoveFileError,
+    load_composed_form,
     load_turn_processing_log,
     load_turn_report,
     load_turn_xk_file,
     process_and_save_current_turn,
     processed_turn_numbers,
     remove_uploaded_move_file,
+    save_composed_form,
     save_uploaded_move_file,
     summarize_move_file,
     uploaded_move_files,
@@ -3358,6 +3360,12 @@ def create_app(games_root: Path | None = None) -> Flask:
             state=state,
             uploads=uploads,
             upload_summaries={kingdom_id: summarize_move_file(path) for kingdom_id, path in uploads.items()},
+            # The Kingdoms whose saved moves came from the compose page: only those can be reopened with "Modify".
+            modifiable_kingdoms={
+                kingdom_id
+                for kingdom_id in uploads
+                if load_composed_form(directory, state.turn_number, kingdom_id) is not None
+            },
             processed_turns=processed_turn_numbers(directory),
             pending_heirs={
                 kingdom_id: heir
@@ -3789,9 +3797,19 @@ def create_app(games_root: Path | None = None) -> Flask:
         roster = kingdom_leaders_for_compose(state, kingdom_id)
         if not any(leader.is_king for leader in roster):
             return redirect(url_for("turns_hub", slug=slug, error="This Kingdom has no King on record."))
+        # "Modify": the page opens with the fields the GM filled in when these moves were saved, put back by the page's own script.
+        modify_form = None
+        modify_error = None
+        if request.args.get("modify"):
+            directory = game_dir(root, slug)
+            has_saved_moves = kingdom_id in uploaded_move_files(directory, state.turn_number, state.kingdoms.keys())
+            modify_form = load_composed_form(directory, state.turn_number, kingdom_id) if has_saved_moves else None
+            if modify_form is None:
+                modify_error = "These moves were not saved from this page, so there is nothing to modify: compose them again."
         return render_template(
             "turns_compose.html",
-            error=request.args.get("error"),
+            error=request.args.get("error") or modify_error,
+            modify_form=modify_form,
             **_compose_template_context(meta, state, kingdom_id, roster),
         )
 
@@ -3893,6 +3911,8 @@ def create_app(games_root: Path | None = None) -> Flask:
             # writer itself producing an unparseable file -- every
             # genuinely invalid *input* is already caught above.
             return _compose_error(f"Couldn't save the composed moves: {exc}")
+        # What was filled in is kept, for the hub's "Modify" button (saved after the file: saving it clears older fields).
+        save_composed_form(game_dir(root, slug), state.turn_number, kingdom_id, request.form.to_dict())
         if wants_json:
             return jsonify(ok=True, redirect=url_for("turns_hub", slug=slug))
         return redirect(url_for("turns_hub", slug=slug))
