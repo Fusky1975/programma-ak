@@ -9112,15 +9112,11 @@ def test_turns_diplomacy_mutual_treat_upgrades_relation_once_the_turn_is_process
     client.post(f"/games/{meta.slug}/turns/process")
 
     _, state = open_game(tmp_path, meta.slug)
-    assert not state.is_allied(1, 2)  # not yet, this turn
+    # User ruling 2026-12-16: an ordinary mutual Treat is settled at the end of the very turn it is ordered in.
+    assert state.is_allied(1, 2)
     # Turn-scoped fields are cleared again once the turn that consumed
     # them has been processed.
     assert state.treat_permissions == set()
-
-    client.post(f"/games/{meta.slug}/turns/process")
-
-    _, state = open_game(tmp_path, meta.slug)
-    assert state.is_allied(1, 2)
 
 
 def test_turns_diplomacy_set_relation_overrides_it_directly(tmp_path):

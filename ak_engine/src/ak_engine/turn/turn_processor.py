@@ -290,7 +290,7 @@ from ak_engine.turn.diplomacy import (
     apply_diplomatic_fury,
     apply_treat_orders,
     is_attackable_at,
-    settle_end_of_turn_break_treats,
+    settle_end_of_turn_diplomacy,
 )
 from ak_engine.turn.initiative import character_initiative
 from ak_engine.turn.recruit_decode import decode_recruit_phase
@@ -591,6 +591,7 @@ def _run_turn_inner(
     state.diplomacy_fury_notices = []
     state.diplomacy_notice_issuers = {}
     state.diplomacy_order_notes = []
+    state.diplomacy_top_note_pairs = set()
 
     # 2026-11-03 -- promotes any ordinary King's own Break Treat order
     # deferred last turn (RULES.AK [8.3]'s "alla fine del turno" timing,
@@ -1160,7 +1161,7 @@ def _run_turn_inner(
     # `movement_points` itself) still needs no priming call before its
     # own first `run_turn()`.
     # 2026-12-16 (user ruling): an ordinary King's own Break Treat takes effect now, at the end of the turn it was ordered in.
-    settle_end_of_turn_break_treats(state)
+    settle_end_of_turn_diplomacy(state)
     _replenish_turn_scoped_state(state)
     # 2026-11-18 bug fix, user-confirmed: a King who died this turn must
     # stay genuinely gone from state.leaders for the rest of it (exactly

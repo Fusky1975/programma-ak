@@ -3858,22 +3858,19 @@ def test_run_turn_evil_kings_break_treat_relation_change_is_immediate():
 # Treat waits for next turn, same shape as Break Treat's own split.
 
 
-def test_run_turn_ordinary_mutual_treat_relation_change_waits_for_next_turn():
+def test_run_turn_ordinary_mutual_treat_takes_effect_at_the_end_of_the_same_turn():
+    # User ruling 2026-12-16 (SE3__T1.K1: the Treat lines come after "Thus endeth ..." and the DIPLOMACY of that very
+    # report already lists the new ally): settled at the end of the turn, so this turn's combat never sees it.
     state = _base_state()  # neither kingdom 1 nor 2 is Druidic
     state.treat_permissions.update({(1, 2), (2, 1)})
 
     run_turn([], state, board_width=BOARD_WIDTH, rng=random.Random(1))
 
-    assert state.diplomatic_relation(1, 2) is DiplomaticRelation.NEUTRAL  # still, this turn
-    assert state.diplomacy_relation_change_notices == []
-    assert frozenset({1, 2}) in state.pending_treat_transitions
-
-    run_turn([], state, board_width=BOARD_WIDTH, rng=random.Random(2))
-
     assert state.diplomatic_relation(1, 2) is DiplomaticRelation.ALLIED
     assert state.is_allied(1, 2)
     assert frozenset({1, 2}) not in state.pending_treat_transitions
-    assert state.diplomacy_relation_change_notices == []  # never announced, confirmed with the user
+    assert state.diplomacy_relation_change_notices == []  # no top-of-report relation notice; the order notes tell it
+    assert frozenset({1, 2}) not in state.diplomacy_top_note_pairs  # the order notes are told at the END of the report
 
 
 def test_run_turn_druidic_mutual_treat_relation_change_is_immediate():
@@ -3890,6 +3887,7 @@ def test_run_turn_druidic_mutual_treat_relation_change_is_immediate():
     assert state.diplomacy_relation_change_notices == [
         (1, 2, DiplomaticRelation.NEUTRAL, DiplomaticRelation.ALLIED)
     ]
+    assert frozenset({1, 2}) in state.diplomacy_top_note_pairs  # told at the top of the report
 
 
 # -- Phase 576: illusory_fog_active, found the same way action_casts_used

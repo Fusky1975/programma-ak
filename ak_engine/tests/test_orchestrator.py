@@ -300,26 +300,16 @@ def test_process_turn_bridges_a_real_mutual_treat_order_into_a_real_alliance():
     kingdom_b = _treating_kingdom(2, "Baldric", [_wait_leader(30, "Baldric")], allreq=1 << 1)
 
     with patch("ak_engine.orchestrator.parse_k1_moves_file", side_effect=[kingdom_a, kingdom_b]):
-        process_turn(
-            state, [Path("a.K1"), Path("b.K2")], board_width=BOARD_WIDTH, rng=ScriptedRandom([0.0] * 40, choice_indices=[0] * 40)  # the Treat sentences draw too
-        )
-
-    # [8.2]'s own "alla fine del turno" timing: not yet visible to this
-    # turn's own DIPLOMACY section or combat.
-    assert state.diplomatic_relation(1, 2) is DiplomaticRelation.NEUTRAL
-    assert state.pending_treat_transitions[frozenset({1, 2})] == (
-        DiplomaticRelation.NEUTRAL,
-        DiplomaticRelation.ALLIED,
-    )
-
-    with patch("ak_engine.orchestrator.parse_k1_moves_file", side_effect=[kingdom_a, kingdom_b]):
         outcome = process_turn(
-            state, [Path("a.K1"), Path("b.K2")], board_width=BOARD_WIDTH, rng=ScriptedRandom([0.0] * 40, choice_indices=[0] * 40)  # the Treat sentences draw too
+            state, [Path("a.K1"), Path("b.K2")], board_width=BOARD_WIDTH, rng=ScriptedRandom([0.0] * 120, choice_indices=[0] * 120)  # the Treat sentences draw too
         )
 
+    # [8.2]'s own "alla fine del turno" timing (user ruling 2026-12-16): the alliance is settled once the turn is
+    # fought, so this very turn's report already lists the new ally in its DIPLOMACY section.
     assert state.is_allied(1, 2)
-    # DIPLOMACY's own "wisely allied" list now really names the other
-    # King -- not just an internal is_allied() flip with no report trace.
+    assert frozenset({1, 2}) not in state.pending_treat_transitions
+    # DIPLOMACY's own "wisely allied" list names the other King -- not just an internal is_allied() flip with no
+    # report trace.
     assert "  Baldric (#2)" in outcome.letter_reports[1]
 
 

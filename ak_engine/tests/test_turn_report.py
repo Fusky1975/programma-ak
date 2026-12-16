@@ -20042,16 +20042,47 @@ def test_render_diplomatic_furor_uses_the_original_sentence():
     )
 
 
-def test_only_the_issuer_reads_the_order_notes():
+def test_the_issuer_reads_his_orders_and_the_target_reads_the_accepted_or_refused_ones():
     state = _two_kings_state()
     state.diplomacy_order_notes = [(1, 2, "refused"), (1, 2, "already_allied"), (1, 2, "accepted")]
 
-    assert describe_diplomacy_order_notes(state, 2, random.Random(0)) == []
-    lines = describe_diplomacy_order_notes(state, 1, random.Random(0))
+    lines = describe_diplomacy_order_notes(state, 1, random.Random(0), end_of_turn=True)
     assert len(lines) == 3
     # the real wording (SE3 reports): "Uga-Buga Makumb treated with his ally Lord Babba Sissoko ... (#0)."
     assert "Aldric treated with his ally Borin (#2)." in lines
     assert any(line.startswith("Aldric Treated with Borin (#2), but") and ". It is hoped" in line for line in lines)
+    # the target: no "treated with his ally"; the accepted/refused ones in the issuer's own words, the target plain
+    # ("Kwoth (#3) Treated with Bradipo I, but Bradipo I did not respond favorably to his friendly overtures.")
+    as_target = describe_diplomacy_order_notes(state, 2, random.Random(0), end_of_turn=True)
+    assert len(as_target) == 2
+    assert any(line.startswith("Aldric (#1) Treated with Borin, but Borin did not ") for line in as_target)
+    assert all("treated with his ally" not in line for line in as_target)
+    # nothing at the top of the report: these orders were not resolved at the start of the turn
+    assert describe_diplomacy_order_notes(state, 1, random.Random(0)) == []
+
+
+def test_a_druids_treat_is_told_in_the_urged_form_to_both_kings():
+    # "Agesilao (#9) urged Lord Babba Sissoko to improve diplomatic relations with his Kingdom ... accepted by Babba
+    # Sissoko." / the issuer's own report: "... urged Borin (#2) to improve ..."
+    state = _two_kings_state()
+    state.kingdoms[1].alignment = Alignment.DRUID
+    state.diplomacy_order_notes = [(1, 2, "accepted")]
+
+    for seed in range(8):
+        (own,) = describe_diplomacy_order_notes(state, 1, random.Random(seed), end_of_turn=True)
+        (incoming,) = describe_diplomacy_order_notes(state, 2, random.Random(seed), end_of_turn=True)
+        assert re.match(r"Aldric (urged|asked) Borin \(#2\) to improve ", own) and own.endswith("accepted by Borin (#2).")
+        assert re.match(r"Aldric \(#1\) (urged|asked) Borin to improve ", incoming) and incoming.endswith("accepted by Borin.")
+
+
+def test_a_mutual_druidic_treat_is_told_at_the_top_of_the_report():
+    state = _two_kings_state()
+    state.kingdoms[1].alignment = Alignment.DRUID
+    state.diplomacy_order_notes = [(1, 2, "accepted"), (2, 1, "accepted")]
+    state.diplomacy_top_note_pairs = {frozenset({1, 2})}
+
+    assert len(describe_diplomacy_order_notes(state, 1, random.Random(0))) == 2
+    assert describe_diplomacy_order_notes(state, 1, random.Random(0), end_of_turn=True) == []
 
 
 def test_the_furor_reaches_both_kings_in_the_real_form():
