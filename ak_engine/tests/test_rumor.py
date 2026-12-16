@@ -130,59 +130,62 @@ def test_resolve_rumor_generation_trigger_boundary():
     assert resolve_rumor_generation(state2, KINGDOM, LEADER, ORIGIN, ActionCode.EXPLORE, rng_succeed) is not None
 
 
-def test_resolve_rumor_generation_true_rumor_describes_the_real_feature():
+def test_resolve_rumor_generation_true_rumor_names_both_the_guardian_and_the_treasure():
+    # 2026-12-16 (user ruling, after the real reports): a feature with a guardian and a treasure is rumored with both
+    # ("occupied by the Banshee, who holds the Manual of Spying").
     nearby = HexCoord(ORIGIN.x + 1, ORIGIN.y)
     state = _state_with_provinces(nearby)
     feature = _add_feature(state, 1, nearby, guardian_monster=Monster.ARCHER, treasure=Treasure.ABILITY_TACTICAL)
-    # trigger succeeds (0.0 < 0.30), candidate chosen (index 0), content=FEATURE_AND_MONSTER
-    # (0.0 < 0.70), is_true=True (0.0 < 0.50).
-    rng = ScriptedRandom([0.0, 0.0, 0.0], choice_indices=[0])
+    # trigger succeeds (0.0 < 0.30), candidate chosen (index 0), is_true=True (0.0 < 0.50).
+    rng = ScriptedRandom([0.0, 0.0], choice_indices=[0])
     rumor = resolve_rumor_generation(state, KINGDOM, LEADER, ORIGIN, ActionCode.EXPLORE, rng)
     assert rumor is not None
     assert rumor.leader_id == LEADER
     assert rumor.feature_id == feature.feature_id
     assert rumor.is_true is True
-    assert rumor.content is RumorContent.FEATURE_AND_MONSTER
+    assert rumor.content is RumorContent.FEATURE_MONSTER_AND_ITEM
     assert rumor.described_coord == nearby
     assert rumor.described_monster is Monster.ARCHER
-
-
-def test_resolve_rumor_generation_item_content():
-    nearby = HexCoord(ORIGIN.x + 1, ORIGIN.y)
-    state = _state_with_provinces(nearby)
-    feature = _add_feature(state, 1, nearby, guardian_monster=Monster.ARCHER, treasure=Treasure.ABILITY_TACTICAL)
-    # trigger succeeds, candidate chosen, content roll 0.9 >= 0.70 -> ITEM, is_true roll 0.0 -> True.
-    rng = ScriptedRandom([0.0, 0.9, 0.0], choice_indices=[0])
-    rumor = resolve_rumor_generation(state, KINGDOM, LEADER, ORIGIN, ActionCode.EXPLORE, rng)
-    assert rumor.content is RumorContent.ITEM
     assert rumor.described_treasure is Treasure.ABILITY_TACTICAL
-    assert rumor.described_monster is None
 
 
-def test_resolve_rumor_generation_false_rumor_corrupts_the_subject():
+def test_resolve_rumor_generation_false_rumor_corrupts_the_guardian():
     nearby = HexCoord(ORIGIN.x + 1, ORIGIN.y)
     state = _state_with_provinces(nearby)
-    feature = _add_feature(state, 1, nearby, guardian_monster=Monster.ARCHER, treasure=Treasure.ABILITY_TACTICAL)
-    # trigger succeeds, content=FEATURE_AND_MONSTER, is_true=False (0.9 >= 0.50),
-    # corrupt-subject roll 0.0 < 0.50 -> corrupt the monster, not the province.
-    rng = ScriptedRandom([0.0, 0.0, 0.9, 0.0], choice_indices=[0, 0])
+    _add_feature(state, 1, nearby, guardian_monster=Monster.ARCHER, treasure=Treasure.ABILITY_TACTICAL)
+    # trigger succeeds, is_true=False (0.9 >= 0.50), corrupt-subject roll 0.0 < 0.50, which detail 0.0 < 0.5 -> the
+    # guardian; the treasure and the province stay correct.
+    rng = ScriptedRandom([0.0, 0.9, 0.0, 0.0], choice_indices=[0, 0])
     rumor = resolve_rumor_generation(state, KINGDOM, LEADER, ORIGIN, ActionCode.EXPLORE, rng)
     assert rumor.is_true is False
-    assert rumor.described_coord == nearby  # province stays correct
-    assert rumor.described_monster is not None
-    assert rumor.described_monster is not Monster.ARCHER
+    assert rumor.described_coord == nearby
+    assert rumor.described_monster is not None and rumor.described_monster is not Monster.ARCHER
+    assert rumor.described_treasure is Treasure.ABILITY_TACTICAL
+
+
+def test_resolve_rumor_generation_false_rumor_corrupts_the_treasure():
+    nearby = HexCoord(ORIGIN.x + 1, ORIGIN.y)
+    state = _state_with_provinces(nearby)
+    _add_feature(state, 1, nearby, guardian_monster=Monster.ARCHER, treasure=Treasure.ABILITY_TACTICAL)
+    # which detail 0.9 >= 0.5 -> the treasure; the guardian and the province stay correct.
+    rng = ScriptedRandom([0.0, 0.9, 0.0, 0.9], choice_indices=[0, 0])
+    rumor = resolve_rumor_generation(state, KINGDOM, LEADER, ORIGIN, ActionCode.EXPLORE, rng)
+    assert rumor.is_true is False
+    assert rumor.described_coord == nearby
+    assert rumor.described_monster is Monster.ARCHER
+    assert rumor.described_treasure is not None and rumor.described_treasure is not Treasure.ABILITY_TACTICAL
 
 
 def test_resolve_rumor_generation_false_rumor_corrupts_the_province():
     other = HexCoord(ORIGIN.x + 1, ORIGIN.y)
     state = _state_with_provinces(other)
     feature = _add_feature(state, 1, other, guardian_monster=Monster.ARCHER, treasure=Treasure.ABILITY_TACTICAL)
-    # trigger succeeds, content=FEATURE_AND_MONSTER, is_true=False, corrupt-subject
-    # roll 0.9 >= 0.50 -> corrupt the province instead.
-    rng = ScriptedRandom([0.0, 0.0, 0.9, 0.9], choice_indices=[0, 0])
+    # trigger succeeds, is_true=False, corrupt-subject roll 0.9 >= 0.50 -> corrupt the province instead.
+    rng = ScriptedRandom([0.0, 0.9, 0.9], choice_indices=[0, 0])
     rumor = resolve_rumor_generation(state, KINGDOM, LEADER, ORIGIN, ActionCode.EXPLORE, rng)
     assert rumor.is_true is False
-    assert rumor.described_monster is Monster.ARCHER  # monster stays correct
+    assert rumor.described_monster is Monster.ARCHER  # guardian and treasure stay correct
+    assert rumor.described_treasure is Treasure.ABILITY_TACTICAL
     assert rumor.described_coord != feature.coord
 
 

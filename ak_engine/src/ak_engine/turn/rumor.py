@@ -28,15 +28,18 @@ resolved before consuming any randomness, so this is a true no-op for
 every caller whose ``GameState`` has no nearby features (i.e. every
 caller that predates this phase).
 
-**Content, once a rumor triggers**: 70% describes the feature's own
-guardian monster, 30% its own treasure item -- both always naming a
-province too. A feature missing one of the two (``guardian_monster``/
-``treasure`` is ``None``, possible for features built outside world
-generation) is only eligible for whichever content type it actually
-has; a feature with neither is not a rumor candidate at all.
+**Content, once a rumor triggers**: **2026-12-16 (user ruling, after the real
+reports)** the rumor names the feature's guardian monster *and* its treasure in one
+sentence ("occupied by the Banshee, who holds the Manual of Spying"), as the real
+FRUMOR.X does; it used to name only one of the two (70% monster, 30% item).
+Both always name a province too. A feature missing one of the two
+(``guardian_monster``/``treasure`` is ``None``, possible for features built
+outside world generation) only names the one it has; a feature with neither is
+not a rumor candidate at all.
 
 **Truth**: 50/50, matching the rulebook's own "about half... are true."
-A false rumor corrupts exactly one detail (50/50 between the two),
+A false rumor corrupts exactly one detail (50/50 between the province and
+the guardian/treasure -- which of the two when both are named, 50/50),
 matching "the treasure may not actually be there, and/or the feature
 may be in a different province": either the monster/item is replaced
 with a uniformly-random *different* one, or the province is replaced
@@ -70,7 +73,7 @@ RUMOR_CHANCE_BY_ACTION: dict[ActionCode, float] = {
 
 RUMOR_MAX_DISTANCE = 2
 RUMOR_TRUE_CHANCE = 0.50
-RUMOR_FEATURE_CONTENT_CHANCE = 0.70  # vs item-content 0.30
+RUMOR_FEATURE_CONTENT_CHANCE = 0.70  # no longer used since 2026-12-16 (a rumor names both guardian and treasure)
 RUMOR_CORRUPT_SUBJECT_CHANCE = 0.50  # vs corrupt-province 0.50
 
 
@@ -93,7 +96,7 @@ def _build_rumor(
     state: GameState, kingdom_id: int, leader_id: int, action: ActionCode, feature: Feature, rng: random.Random
 ) -> Rumor:
     if feature.guardian_monster is not None and feature.treasure is not None:
-        content = RumorContent.FEATURE_AND_MONSTER if rng.random() < RUMOR_FEATURE_CONTENT_CHANCE else RumorContent.ITEM
+        content = RumorContent.FEATURE_MONSTER_AND_ITEM
     elif feature.guardian_monster is not None:
         content = RumorContent.FEATURE_AND_MONSTER
     else:
@@ -101,12 +104,18 @@ def _build_rumor(
 
     is_true = rng.random() < RUMOR_TRUE_CHANCE
     described_coord = feature.coord
-    described_monster = feature.guardian_monster if content is RumorContent.FEATURE_AND_MONSTER else None
-    described_treasure = feature.treasure if content is RumorContent.ITEM else None
+    names_monster = content in (RumorContent.FEATURE_AND_MONSTER, RumorContent.FEATURE_MONSTER_AND_ITEM)
+    names_item = content in (RumorContent.ITEM, RumorContent.FEATURE_MONSTER_AND_ITEM)
+    described_monster = feature.guardian_monster if names_monster else None
+    described_treasure = feature.treasure if names_item else None
 
     if not is_true:
         if rng.random() < RUMOR_CORRUPT_SUBJECT_CHANCE:
-            if content is RumorContent.FEATURE_AND_MONSTER:
+            if content is RumorContent.FEATURE_MONSTER_AND_ITEM:
+                corrupt_monster = rng.random() < 0.5  # one detail only: the guardian or the treasure
+            else:
+                corrupt_monster = content is RumorContent.FEATURE_AND_MONSTER
+            if corrupt_monster:
                 other_monsters = [m for m in Monster if m is not Monster.NOMONSTER and m is not feature.guardian_monster]
                 described_monster = rng.choice(other_monsters)
             else:
