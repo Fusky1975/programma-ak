@@ -290,6 +290,7 @@ from ak_engine.turn.diplomacy import (
     apply_diplomatic_fury,
     apply_treat_orders,
     is_attackable_at,
+    settle_end_of_turn_break_treats,
 )
 from ak_engine.turn.initiative import character_initiative
 from ak_engine.turn.recruit_decode import decode_recruit_phase
@@ -586,6 +587,7 @@ def _run_turn_inner(
     # end, which would wipe it before that later read ever happens. See
     # `GameState.diplomacy_relation_change_notices`'s own docstring.
     state.diplomacy_relation_change_notices = []
+    state.diplomacy_end_notices = []
     state.diplomacy_fury_notices = []
     state.diplomacy_notice_issuers = {}
     state.diplomacy_order_notes = []
@@ -1157,6 +1159,8 @@ def _run_turn_inner(
     # generate_new_game()` (which now sets each army's own initial
     # `movement_points` itself) still needs no priming call before its
     # own first `run_turn()`.
+    # 2026-12-16 (user ruling): an ordinary King's own Break Treat takes effect now, at the end of the turn it was ordered in.
+    settle_end_of_turn_break_treats(state)
     _replenish_turn_scoped_state(state)
     # 2026-11-18 bug fix, user-confirmed: a King who died this turn must
     # stay genuinely gone from state.leaders for the rest of it (exactly

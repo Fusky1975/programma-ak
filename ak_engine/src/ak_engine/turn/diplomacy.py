@@ -47,6 +47,11 @@ alla fine... possono incominciare immediatamente un'invasione nello
 stesso turno"), and [8.2]'s Druidic mutual-Treat alliance ("diventano
 alleati prima dell'inizio del turno").
 
+**2026-12-16 -- superseded for the report timing (user ruling):** an ordinary King's own Break Treat is no longer
+promoted at the start of the *next* turn: ``settle_end_of_turn_break_treats()`` applies it at the END of the turn it
+is ordered in (combat of that turn still never sees it) and the report of that very turn tells it and shows the new
+relation. Everything below about the pending/next-turn promotion now applies only to the Diplomatic Furor.
+
 **2026-11-03 -- the Break Treat half of this is now modeled for real,
 not simplified away.** This paragraph used to apply every transition
 uniformly, early in the same turn it was ordered, as "a conservative
@@ -499,6 +504,25 @@ def advance_pending_diplomacy(state: GameState) -> None:
         # two are Allies from that turn, so they can already trade discoveries this turn.
         set_relation(state, kingdom_a, kingdom_b, new_relation, since_turn=state.turn_number - 1)
     state.pending_treat_transitions = {}
+
+
+def settle_end_of_turn_break_treats(state: GameState) -> None:
+    """The end of the turn, for an ordinary King's own Break Treat (user ruling, 2026-12-16, after the real
+    ``SE3__T2.K1``: the victim reads it after "Thus endeth the adventures..." and the DIPLOMACY section of that very
+    report already shows the war): the order given this turn takes effect now, once every phase has been fought --
+    so it never touches this turn's combat -- and is told, to both Kings, at the end of this turn's ACTION REPORT
+    (``GameState.diplomacy_end_notices``). An Evil/Undead King's Break Treat was already applied at the start of the
+    turn (``apply_treat_orders()``). A pending *furor* is left to ``advance_pending_diplomacy()`` as before."""
+
+    for pair, (old_relation, new_relation) in list(state.pending_break_treat_transitions.items()):
+        if pair in state.pending_fury_levels:
+            continue
+        kingdom_a, kingdom_b = sorted(pair)
+        set_relation(state, kingdom_a, kingdom_b, new_relation)
+        state.diplomacy_end_notices.append((kingdom_a, kingdom_b, old_relation, new_relation))
+        if pair in state.pending_break_issuers:
+            state.diplomacy_notice_issuers[pair] = state.pending_break_issuers.pop(pair)
+        del state.pending_break_treat_transitions[pair]
 
 
 def _set_bits(bitmask: int) -> Iterator[int]:

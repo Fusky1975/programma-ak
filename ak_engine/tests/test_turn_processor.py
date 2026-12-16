@@ -3802,30 +3802,38 @@ def test_run_turn_resets_gold_given_this_turn_for_the_next_turn():
 # turn/diplomacy.py's own module docstring for the full mechanics.
 
 
-def test_run_turn_ordinary_kings_break_treat_relation_change_waits_for_next_turn():
+def test_run_turn_ordinary_kings_break_treat_takes_effect_at_the_end_of_the_same_turn():
+    # User ruling 2026-12-16 (after SE3__T2.K1: the victim reads it at the end of the ACTION REPORT and the DIPLOMACY
+    # section of that very report already shows the war): the order given this turn is settled once every phase has
+    # been fought, so this turn's combat never sees it, but the report of this turn does.
     state = _base_state()  # kingdom 1 Good, kingdom 2 Neutral -- neither Evil nor Undead
     state.allied_kingdoms.add(frozenset({1, 2}))
     state.break_treat_orders.add((1, 2))
 
     run_turn([], state, board_width=BOARD_WIDTH, rng=random.Random(1))
 
-    # Not yet visible to this turn's own combat, and no report notice
-    # for it yet either.
-    assert state.is_allied(1, 2)
-    assert state.diplomacy_relation_change_notices == []
-    assert frozenset({1, 2}) in state.pending_break_treat_transitions
-
-    # Next turn's own orders carry nothing further for this pair --
-    # break_treat_orders was already cleared by the first run_turn()
-    # call's own end-of-turn _replenish_turn_scoped_state().
-    run_turn([], state, board_width=BOARD_WIDTH, rng=random.Random(2))
-
     assert not state.is_allied(1, 2)
     assert state.diplomatic_relation(1, 2) is DiplomaticRelation.NEUTRAL
     assert frozenset({1, 2}) not in state.pending_break_treat_transitions
-    assert state.diplomacy_relation_change_notices == [
-        (1, 2, DiplomaticRelation.ALLIED, DiplomaticRelation.NEUTRAL)
-    ]
+    assert state.diplomacy_relation_change_notices == []  # not the start-of-turn notice (Evil/Undead only)
+    assert state.diplomacy_end_notices == [(1, 2, DiplomaticRelation.ALLIED, DiplomaticRelation.NEUTRAL)]
+    assert state.diplomacy_notice_issuers == {frozenset({1, 2}): frozenset({1})}
+
+    # The next turn starts clean: nothing is promoted or announced again.
+    run_turn([], state, board_width=BOARD_WIDTH, rng=random.Random(2))
+
+    assert state.diplomatic_relation(1, 2) is DiplomaticRelation.NEUTRAL
+    assert state.diplomacy_end_notices == []
+
+
+def test_run_turn_ordinary_kings_break_treat_from_neutral_declares_war_in_the_same_turns_report():
+    state = _base_state()
+    state.break_treat_orders.add((1, 2))
+
+    run_turn([], state, board_width=BOARD_WIDTH, rng=random.Random(1))
+
+    assert state.diplomatic_relation(1, 2) is DiplomaticRelation.ENEMY
+    assert state.diplomacy_end_notices == [(1, 2, DiplomaticRelation.NEUTRAL, DiplomaticRelation.ENEMY)]
 
 
 def test_run_turn_evil_kings_break_treat_relation_change_is_immediate():

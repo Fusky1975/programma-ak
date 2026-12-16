@@ -17057,7 +17057,7 @@ _DIPLOMACY_CHANGE_TEMPLATES: dict[tuple[DiplomaticRelation, DiplomaticRelation],
 
 
 def describe_diplomacy_change_notices(
-    state: GameState, kingdom_id: int, rng: random.Random | None = None
+    state: GameState, kingdom_id: int, rng: random.Random | None = None, *, end_of_turn: bool = False
 ) -> list[str]:
     """Every ``state.diplomacy_relation_change_notices`` entry touching
     ``kingdom_id`` this turn, rendered as one royal-letter-style
@@ -17088,7 +17088,10 @@ def describe_diplomacy_change_notices(
 
     lines: list[str] = []
     rng = rng if rng is not None else random.Random()
-    for kingdom_a, kingdom_b, old_relation, new_relation in state.diplomacy_relation_change_notices:
+    # ``end_of_turn``: the ordinary King's own Break Treat, which takes effect at the end of the turn it is ordered in and
+    # is told at the end of the ACTION REPORT (``GameState.diplomacy_end_notices``), not at its top.
+    notices = state.diplomacy_end_notices if end_of_turn else state.diplomacy_relation_change_notices
+    for kingdom_a, kingdom_b, old_relation, new_relation in notices:
         if kingdom_id not in (kingdom_a, kingdom_b):
             continue
         other_kingdom_id = kingdom_b if kingdom_id == kingdom_a else kingdom_a
@@ -24426,6 +24429,7 @@ def _pascal_action_report_body(
     valhalla_lines: list[str],
     extra_story_lines: list[str],
     trailing_notice_lines: list[str],
+    end_notice_lines: list[str] | None = None,
     finance_sentences: list[str],
 ) -> list[str]:
     """The ACTION REPORT body in the original program's shape (see the
@@ -24503,6 +24507,10 @@ def _pascal_action_report_body(
     body.append("")
     body.extend(flow_sentences([render(THUS_ENDETH_TEMPLATE, {"<": king_name}, rng=layout_rng)], units=units))
     body.extend(["", ""])
+    if end_notice_lines:
+        # An ordinary King's own Break Treat, which takes effect at the end of the turn (SE3__T2.K1 tells it here).
+        body.extend(flow(end_notice_lines))
+        body.extend(["", ""])
     wanderer_lines = _wanderer_news_lines(state, kingdom_id)
     if wanderer_lines:
         body.append(WANDERERS_NEWS_INTRO)
@@ -24945,6 +24953,8 @@ def compose_letter_report(
         + describe_diplomacy_change_notices(state, kingdom_id, rng)
         + describe_diplomatic_furors(state, kingdom_id, rng)
     )
+    # An ordinary King's own Break Treat takes effect at the end of the turn: told after "Thus endeth ..." (SE3__T2.K1).
+    diplomacy_end_notices = describe_diplomacy_change_notices(state, kingdom_id, rng, end_of_turn=True)
     if pascal_layout:
         story_lines: list[str] = []
         turn_story_lines: list[str] = []
@@ -25019,6 +25029,7 @@ def compose_letter_report(
             valhalla_lines=valhalla_lines,
             extra_story_lines=story_lines,
             trailing_notice_lines=diplomacy_notices,
+            end_notice_lines=diplomacy_end_notices,
             finance_sentences=finance_sentences,
         )
     else:
@@ -25026,7 +25037,7 @@ def compose_letter_report(
         # like every other ACTION REPORT addition: a Break Treat relation
         # change must read first, ahead of the ordinary turn narrative --
         # see `describe_diplomacy_change_notices()`'s own docstring.
-        action_lines = diplomacy_notices + turn_story_lines + story_lines
+        action_lines = diplomacy_notices + turn_story_lines + story_lines + diplomacy_end_notices
     _emit_section("ACTION REPORT", action_lines)
 
     letter_lines = describe_letter_reports(
