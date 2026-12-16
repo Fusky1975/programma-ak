@@ -39516,3 +39516,11 @@ Nell'hub dei turni, accanto a View e Remove c'è un terzo pulsante **Modify** pe
 - Come funziona: al salvataggio l'editor conserva anche i campi compilati (`composed_forms/turn_N/<Reame>.json` nella cartella della partita) e la pagina li rimette al loro posto uno alla volta, a ondate, perché molti campi esistono solo dopo altri (gli ordini di un eroe assunto arrivano dal server quando se ne sceglie il numero, anche a più livelli; le righe delle tattiche sono nascoste finché servono). Provato in un vero browser (Playwright): ordine Hire con eroe che ne assume un altro (due livelli), Recruit con numero scritto a mano, Challenge con 4 tattiche — 186 campi ritrovati identici.
 - I campi conservati spariscono quando le mosse vengono tolte con Remove o sostituite caricando un file: il pulsante Modify compare solo per mosse salvate dall'editor (un file caricato a mano non ha i campi da rimettere).
 - La pagina con le mosse già compilate si apre con la stessa lentezza dell'editor normale (decine di migliaia di campi); la ricomposizione aggiunge pochi secondi.
+
+## 2026-12-16 — Recruit: numero dell'eroe scritto a mano, messaggio chiaro e UI più leggibile
+
+Segnalazione: scrivendo il numero dell'eroe accanto al menu del Recruit, il menu restava sul vecchio eroe e le mosse non si salvavano. Con numeri di eroi esistenti (anche lontani, anche appena assunti nello stesso piano) il salvataggio funzionava già; il caso che falliva, con un messaggio sbagliato ("choose a Recruit target that's co-located…"), era un numero **che non c'è tra gli eroi della partita** (errore di battitura o eroe morto da far risuscitare nello stesso piano). Ora:
+
+- un numero scritto a mano può nominare anche un eroe morto (Resurrection prima nello stesso piano);
+- se il numero non esiste in nessun caso il messaggio dice chiaramente "there is no hero #N in this game to lead the new units";
+- il riquadro si chiama "hero # (wins)" e, se il numero scritto è una voce del menu, il menu si posiziona su quell'eroe, così i due non sembrano in conflitto.

@@ -308,7 +308,7 @@
                     <option value="{{ value }}">{{ label }}</option>
                   {% endfor %}
                 </select>
-                or <input type="text" name="recruit_target_number_{{ leader.leader_id }}_{{ n }}" placeholder="hero #" size="6">
+                or <input type="text" class="compose-recruit-number" name="recruit_target_number_{{ leader.leader_id }}_{{ n }}" placeholder="hero # (wins)" title="A number typed here wins over the menu" size="10">
                 <br><span class="hex-map-legend-note">Army types to recruit (empty slots stop the list there):</span>
                 <table class="data-table compose-recruit-plan">
                   <tbody>
@@ -1318,6 +1318,20 @@
       });
     });
   }
+
+  // A hero number typed next to the Recruit menu wins over the menu on the server; show it on the menu too when that hero is
+  // one of its choices, so the two never look like they disagree.
+  document.addEventListener("input", function (event) {
+    var box = event.target;
+    if (!box.classList || !box.classList.contains("compose-recruit-number")) return;
+    var select = box.previousElementSibling;
+    while (select && select.tagName !== "SELECT") select = select.previousElementSibling;
+    if (!select) return;
+    var typed = box.value.trim();
+    Array.prototype.forEach.call(select.options, function (option) {
+      if (typed !== "" && option.value === typed) select.value = typed;
+    });
+  });
 
   wireTacticAddRemoveButtons("compose-sep-plan", "compose-sep-add-row", "compose-sep-remove-row");
   wireTacticAddRemoveButtons("compose-tactic-plan", "compose-tactic-add-row", "compose-tactic-remove-row");

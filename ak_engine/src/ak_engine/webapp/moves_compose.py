@@ -3159,19 +3159,23 @@ def _parse_recruit_target(
         return NO_LEADER_SENTINEL
     target_id = _parse_int(raw, field_label=f"{phase_label} Recruit target")
     _reject_no_leader_sentinel_collision(target_id, phase_label, "Recruit")
+    if not require_co_location:
+        # A hero number typed by hand (``recruit_target_number_<leader>_<n>``; user request, 2026-12-16: a Hero just hired this
+        # turn is not in the dropdown yet) only has to name a hero of this game -- alive, or dead and waiting for a
+        # Resurrection earlier in the same plan. He may well stand elsewhere now and reach this leader's province in an
+        # earlier phase: turn processing still gives the units to the Garrison Commander when he is not there.
+        if target_id not in state.leaders and target_id not in state.dead_leaders:
+            raise InvalidComposedMovesError(
+                f"{phase_label}: there is no hero #{target_id} in this game to lead the new units "
+                "(check the number typed next to the Recruit menu)."
+            )
+        return target_id
     leader = state.leaders.get(leader_id)
     target_leader = state.leaders.get(target_id)
-    if (
-        leader is None
-        or target_leader is None
-        or (require_co_location and target_leader.location != leader.location)
-    ):
+    if leader is None or target_leader is None or target_leader.location != leader.location:
         # Defense in depth: every dropdown-offered value is already
         # filtered to a co-located leader by recruit_target_options(),
-        # but a direct, tampered POST could still name any other id. A hero number typed by hand
-        # (``recruit_target_number_<leader>_<n>``; user request, 2026-12-16: a Hero just hired this turn is not in the
-        # dropdown yet) only has to exist: he may well stand elsewhere now and reach this leader's province in an earlier
-        # phase -- turn processing still gives the units to the Garrison Commander when he is not there.
+        # but a direct, tampered POST could still name any other id.
         raise InvalidComposedMovesError(
             f"{phase_label}: choose a Recruit target that's co-located with this leader (or Self/Garrison)."
         )
