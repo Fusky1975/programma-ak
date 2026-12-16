@@ -9931,17 +9931,29 @@ _ALLY_TEMPLATES: list[str] = [
 ]
 
 
-def render_ally_proposed(character_name: str, king_name: str, rng: random.Random, pronoun: str | None = None) -> str:
+def render_ally_proposed(
+    character_name: str,
+    king_name: str,
+    rng: random.Random,
+    pronoun: str | None = None,
+    *,
+    druidic: bool = False,
+    king_plain: str | None = None,
+) -> str:
     """Renders ALLY.X's sentence for a successful Ally proposal. Both
     ``[3`` and ``[`` refer to the same target King within a single
-    template -- both substituted with ``king_name``.
+    template -- both substituted with ``king_name`` (``king_plain``, when given, is the target as the reader finds
+    himself, without the "(#id)": "... graciously accepted by Uga-Buga Makumb.").
+
+    ``druidic``: a Druidic King's order is told in the "urged ... to improve diplomatic relations" form (the first
+    template; user ruling 2026-12-16), any other King's in either of the two.
     """
 
-    variant = pick_variant(_ALLY_TEMPLATES, rng)
+    variant = _ALLY_TEMPLATES[0] if druidic else pick_variant(_ALLY_TEMPLATES, rng)
     values = {
         "<": character_name,
         "[3": king_name,
-        "[": king_name,
+        "[": king_plain or king_name,
         ">": pronoun or f"{character_name}'s",
     }
     return render(variant, values, rng=rng)
@@ -10011,7 +10023,14 @@ _ALLY_REFUSED_TEMPLATES = (
 )
 
 
-def render_ally_refused(character_name: str, king_name: str, rng: random.Random, pronoun: str | None = None) -> str:
+def render_ally_refused(
+    character_name: str,
+    king_name: str,
+    rng: random.Random,
+    pronoun: str | None = None,
+    *,
+    king_plain: str | None = None,
+) -> str:
     """Renders ``_LRefA``'s two-sentence entry for a refused Ally
     proposal, concatenated with no separator -- matching Turbo Pascal's
     own sequential ``Say(...)`` writes (see module docstring).
@@ -10020,7 +10039,7 @@ def render_ally_refused(character_name: str, king_name: str, rng: random.Random,
     values = {
         "<": character_name,
         "[3": king_name,
-        "[1": king_name,
+        "[1": king_plain or king_name,
         ">": pronoun or f"{character_name}'s",
     }
     first = render(_ALLY_REFUSED_TEMPLATES[0], values, rng=rng)
@@ -17151,23 +17170,41 @@ def _tidy_sentences(text: str) -> str:
     return re.sub(r"([.!?]) ([a-z])", lambda m: f"{m.group(1)} {m.group(2).upper()}", text)
 
 
-def describe_diplomacy_order_notes(state: GameState, kingdom_id: int, rng: random.Random) -> list[str]:
-    """One original-game sentence per Treat order ``kingdom_id`` gave this turn (``state.diplomacy_order_notes``):
+def describe_diplomacy_order_notes(
+    state: GameState, kingdom_id: int, rng: random.Random, *, end_of_turn: bool = False
+) -> list[str]:
+    """One original-game sentence per Treat order that concerns ``kingdom_id`` this turn (``state.diplomacy_order_notes``):
     alliance accepted (ALLY.X), refused (``_LRefA``) or already allied (``_LATreat``: the real reports read
-    "Uga-Buga Makumb treated with his ally Lord Babba Sissoko ... (#0)."). The other King's own news is in
-    ``describe_diplomacy_change_notices()`` and the DIPLOMACY section."""
+    "Uga-Buga Makumb treated with his ally Lord Babba Sissoko ... (#0)."). The King who gave the order reads his own
+    order; the King it was given to also reads it when it was accepted ("Agesilao (#9) urged Shaman Uga-Buga Makumb to
+    improve relations with his great Kingdom ... accepted by Uga-Buga Makumb.", SE3__T1.K1) or refused (told to him as
+    well -- not sourced, an inference from the sample sentence the user supplied). An order resolved at the start of the
+    turn (a mutual Treat with a Druidic party) is told at the top of the ACTION REPORT, every other one at its end
+    (``end_of_turn=True``). The Break Treat news is in ``describe_diplomacy_change_notices()``, the relation itself in
+    the DIPLOMACY section. A Druidic King's order is told in the "urged ... to improve relations" form."""
 
     lines: list[str] = []
     for issuer, target, outcome in state.diplomacy_order_notes:
-        if issuer != kingdom_id or target not in state.kingdoms:
+        if kingdom_id not in (issuer, target) or issuer not in state.kingdoms or target not in state.kingdoms:
             continue
-        me = _plain_king_name(state, issuer)
-        other = _kingdom_display_name(state, target)
+        if (frozenset({issuer, target}) not in state.diplomacy_top_note_pairs) != end_of_turn:
+            continue
+        druidic = state.kingdoms[issuer].alignment is Alignment.DRUID
         pronoun = _possessive_for(state, _king_leader_id(state, issuer))
+        if issuer == kingdom_id:
+            me = _plain_king_name(state, issuer)
+            other = _kingdom_display_name(state, target)
+            other_plain = None
+        else:
+            if outcome == "already_allied":
+                continue  # "treated with his ally": the issuer's own business
+            me = _kingdom_display_name(state, issuer)
+            other = _plain_king_name(state, target)
+            other_plain = other
         if outcome == "accepted":
-            lines.append(_tidy_sentences(render_ally_proposed(me, other, rng, pronoun)))
+            lines.append(_tidy_sentences(render_ally_proposed(me, other, rng, pronoun, druidic=druidic, king_plain=other_plain)))
         elif outcome == "refused":
-            lines.append(_tidy_sentences(render_ally_refused(me, other, rng, pronoun)))
+            lines.append(_tidy_sentences(render_ally_refused(me, other, rng, pronoun, king_plain=other_plain)))
         elif outcome == "already_allied":
             lines.append(_tidy_sentences(render_already_allied(me, other, rng, pronoun)))
     return lines
@@ -22849,7 +22886,9 @@ def record_diplomacy_world_events(state: GameState, rng: random.Random) -> None:
         other = _kingdom_display_name(state, target)
         pronoun = _possessive_for(state, _king_leader_id(state, issuer))
         if outcome == "accepted":
-            line = _tidy_sentences(render_ally_proposed(me, other, rng, pronoun))
+            line = _tidy_sentences(
+                render_ally_proposed(me, other, rng, pronoun, druidic=state.kingdoms[issuer].alignment is Alignment.DRUID)
+            )
         else:
             line = _tidy_sentences(render_already_allied(me, other, rng, pronoun))
         state.record_world_event(state.kingdoms[issuer].home_province, [prefix + line], kind="diplomacy", actor_kingdom_id=issuer)
@@ -24954,7 +24993,9 @@ def compose_letter_report(
         + describe_diplomatic_furors(state, kingdom_id, rng)
     )
     # An ordinary King's own Break Treat takes effect at the end of the turn: told after "Thus endeth ..." (SE3__T2.K1).
-    diplomacy_end_notices = describe_diplomacy_change_notices(state, kingdom_id, rng, end_of_turn=True)
+    diplomacy_end_notices = describe_diplomacy_order_notes(
+        state, kingdom_id, rng, end_of_turn=True
+    ) + describe_diplomacy_change_notices(state, kingdom_id, rng, end_of_turn=True)
     if pascal_layout:
         story_lines: list[str] = []
         turn_story_lines: list[str] = []

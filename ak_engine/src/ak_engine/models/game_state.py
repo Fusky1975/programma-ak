@@ -2033,7 +2033,7 @@ class GameState:
     # 2026-12-16 (user ruling) -- the same notices, but for an *ordinary* King's own Break Treat, which takes effect at
     # the END of the turn it is ordered in (RULES.AK [8.3] "alla fine del turno"; the real SE3__T2.K1 tells it after
     # "Thus endeth the adventures of ..." and its DIPLOMACY section already shows the war). ``turn/diplomacy.py
-    # settle_end_of_turn_break_treats()`` fills it; ``report/turn_report.py`` tells it at the end of the ACTION
+    # settle_end_of_turn_diplomacy()`` fills it; ``report/turn_report.py`` tells it at the end of the ACTION
     # REPORT. Cleared at the start of ``run_turn()`` like ``diplomacy_relation_change_notices``.
     diplomacy_end_notices: list[tuple[int, int, DiplomaticRelation, DiplomaticRelation]] = field(default_factory=list)
     # 2026-11-26 -- the "Furore Diplomatico" ("Scrittura gioco": two Allies more than three Alignment
@@ -2054,6 +2054,11 @@ class GameState:
     # (ALLY.X / BREAK.X / SAY.PAS ``_LATreat`` / ``_LRefA``): ``(issuer_id, target_id, outcome)``, outcome one
     # of "accepted", "refused", "already_allied" (all Treat orders). Same lifetime as the notices above.
     diplomacy_order_notes: list[tuple[int, int, str]] = field(default_factory=list)
+    # 2026-12-16 -- the Kingdom pairs whose Treat/Break Treat orders were resolved at the START of the turn (a mutual
+    # Treat with a Druidic party; an Evil/Undead Break Treat) and whose notes are therefore told at the top of the ACTION
+    # REPORT; every other note of ``diplomacy_order_notes`` is told at its end (the order takes effect at the end of the
+    # turn). Same lifetime as ``diplomacy_order_notes``.
+    diplomacy_top_note_pairs: set[frozenset[int]] = field(default_factory=set)
     # Phase 1041 bug fix -- rulebook [3.16] rule (d): "The Patrol stays
     # active until the next Move, Trail or Pursue order" -- a real
     # standing order meant to persist across the turn boundary, unlike

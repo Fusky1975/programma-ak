@@ -47,10 +47,12 @@ alla fine... possono incominciare immediatamente un'invasione nello
 stesso turno"), and [8.2]'s Druidic mutual-Treat alliance ("diventano
 alleati prima dell'inizio del turno").
 
-**2026-12-16 -- superseded for the report timing (user ruling):** an ordinary King's own Break Treat is no longer
-promoted at the start of the *next* turn: ``settle_end_of_turn_break_treats()`` applies it at the END of the turn it
-is ordered in (combat of that turn still never sees it) and the report of that very turn tells it and shows the new
-relation. Everything below about the pending/next-turn promotion now applies only to the Diplomatic Furor.
+**2026-12-16 -- superseded for the timing (user ruling):** neither an ordinary King's own Break Treat nor an ordinary
+Treat (mutual, or a Druidic King's one-sided one toward a Neutral partner) waits for the *next* turn any more:
+``settle_end_of_turn_diplomacy()`` applies them at the END of the turn they are ordered in (combat of that turn still never
+sees them) and the report of that very turn tells them and shows the new relation. Only an Evil/Undead Break Treat and
+a mutual Treat with a Druidic party still take effect at the start of the turn (told at the top of the report).
+Everything below about the pending/next-turn promotion now applies only to the Diplomatic Furor.
 
 **2026-11-03 -- the Break Treat half of this is now modeled for real,
 not simplified away.** This paragraph used to apply every transition
@@ -346,6 +348,14 @@ def apply_treat_orders(state: GameState) -> None:
         if new_relation is current:
             continue
 
+        # The notes of an order resolved at the START of the turn are told at the top of the report (an Evil/Undead Break
+        # Treat; a mutual Treat with a Druidic party), the others at its end (``settle_end_of_turn_diplomacy()``).
+        if break_driven:
+            if (a_break and _is_evil_or_undead(state, kingdom_a)) or (b_break and _is_evil_or_undead(state, kingdom_b)):
+                state.diplomacy_top_note_pairs.add(pair)
+        elif mutual_treat and druid_party:
+            state.diplomacy_top_note_pairs.add(pair)
+
         if break_driven:
             # [8.3]'s own timing exception: a Break Treat order from an
             # Evil or Undead King resolves "all'inizio del turno," same
@@ -506,13 +516,19 @@ def advance_pending_diplomacy(state: GameState) -> None:
     state.pending_treat_transitions = {}
 
 
-def settle_end_of_turn_break_treats(state: GameState) -> None:
-    """The end of the turn, for an ordinary King's own Break Treat (user ruling, 2026-12-16, after the real
-    ``SE3__T2.K1``: the victim reads it after "Thus endeth the adventures..." and the DIPLOMACY section of that very
-    report already shows the war): the order given this turn takes effect now, once every phase has been fought --
-    so it never touches this turn's combat -- and is told, to both Kings, at the end of this turn's ACTION REPORT
-    (``GameState.diplomacy_end_notices``). An Evil/Undead King's Break Treat was already applied at the start of the
-    turn (``apply_treat_orders()``). A pending *furor* is left to ``advance_pending_diplomacy()`` as before."""
+def settle_end_of_turn_diplomacy(state: GameState) -> None:
+    """The end of the turn, for every order that does not take effect at its start (user ruling, 2026-12-16, after the
+    real ``SE3__T1.K1``/``SE3__T2.K1``: the Treat and Break Treat lines come after "Thus endeth the adventures..." and
+    the DIPLOMACY section of that very report already shows the new relation):
+
+    - an ordinary King's own **Break Treat**, and
+    - an ordinary mutual **Treat** (or a Druidic King's one-sided Treat toward a Neutral partner),
+
+    given this turn, take effect now, once every phase has been fought -- so this turn's combat never sees them -- and
+    are told, in the ACTION REPORT of this very turn, after "Thus endeth ..." (``GameState.diplomacy_order_notes`` for
+    a Treat; to both Kings ``GameState.diplomacy_end_notices`` for a Break Treat). An Evil/Undead King's Break Treat and a
+    mutual Treat with a Druidic party were already applied at the start of the turn (``apply_treat_orders()``). A
+    pending *furor* is left to ``advance_pending_diplomacy()`` as before."""
 
     for pair, (old_relation, new_relation) in list(state.pending_break_treat_transitions.items()):
         if pair in state.pending_fury_levels:
@@ -523,6 +539,12 @@ def settle_end_of_turn_break_treats(state: GameState) -> None:
         if pair in state.pending_break_issuers:
             state.diplomacy_notice_issuers[pair] = state.pending_break_issuers.pop(pair)
         del state.pending_break_treat_transitions[pair]
+
+    for pair, (_old_relation, new_relation) in list(state.pending_treat_transitions.items()):
+        kingdom_a, kingdom_b = sorted(pair)
+        # Allied from this turn on: for [8.4] ("alleati in un turno precedente") they can trade discoveries next turn.
+        set_relation(state, kingdom_a, kingdom_b, new_relation, since_turn=state.turn_number)
+        del state.pending_treat_transitions[pair]
 
 
 def _set_bits(bitmask: int) -> Iterator[int]:
