@@ -12185,18 +12185,11 @@ def test_describe_diplomacy_report_shows_treasury_when_treasurer_and_both_figure
     assert "taxbase" in entry  # both figures together
 
 
-def test_describe_diplomacy_report_treasurer_held_by_a_hero_not_the_king_shows_no_treasury():
-    # REPORTS.PAS's own `prevchar[Treasurer] = kng` only matches when the
-    # King HIMSELF holds the office -- a Hero of the SAME kingdom holding
-    # it (a real, rulebook-sanctioned possibility) must not grant the
-    # King this intelligence. `treasurer_merit_points()` is purely
-    # kingdom-based (same value for the King and any Hero of that
-    # kingdom), so Aldric and this Hero tie on points -- and the lower
-    # character number (the Hero's) picks the Hero over the King.
+def test_describe_diplomacy_report_treasurer_is_never_a_hero_so_the_king_keeps_the_treasury_view():
+    # REPORTS.PAS ``Ofc_Pts``: Treasurer scores only for Kings (``IF ldran < nkings THEN pts:= lgold[ldran]``), so a Hero of
+    # the same Kingdom (even with the lower character number) can no longer take the office from the King.
     state = _bordering_diplomacy_state()
     state.kingdoms[1].treasury = 999  # Testland's own treasury wins the Treasurer contest outright
-    # The Hero has the lower character number than the King: for a great office a tie goes to treasury, tax base and then the
-    # lower number (the sitting holder keeps it only for the advanced titles).
     del state.leaders[1]
     state.add_leader(LeaderState(3, 1, "Aldric", HexCoord(0, 0), is_king=True))
     hero = LeaderState(2, 1, "Wandering Hero", HexCoord(0, 0))
@@ -12205,7 +12198,8 @@ def test_describe_diplomacy_report_treasurer_held_by_a_hero_not_the_king_shows_n
     lines = describe_diplomacy_report(state, 1)
 
     entry = next(line for line in lines if line.startswith("Bertha"))
-    assert "in treasury" not in entry
+    # the viewing King himself holds Treasurer, so he sees the OTHER Kingdom's treasury (Bertha's: 0g)
+    assert "0g in treasury" in entry
 
 
 def test_describe_diplomacy_report_alignment_sentence_for_a_met_heavenly_kingdom():

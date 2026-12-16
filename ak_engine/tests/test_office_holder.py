@@ -893,6 +893,24 @@ def test_leader_office_rank_a_tie_for_the_lead_leaves_the_loser_second():
     assert leader_office_rank(state, Office.DEFENDER, 2) == 3  # Borin: beaten by both Aldric and Cedric
 
 
+def test_treasurer_only_kings_score_so_heroes_are_never_ranked():
+    # REPORTS.PAS Ofc_Pts: ``Treasurer: IF ldran < nkings THEN pts:= lgold[ldran]`` -- a hero of a rich Kingdom must not
+    # inherit its treasury (user report SE0__T2.K6: Fusky ranked 15th with only 6 Kings, hero Samantha as Second Hope).
+    state = make_state()
+    state.kingdoms[1].treasury = 100
+    state.kingdoms[2].treasury = 500
+    state.add_leader(LeaderState(1, 1, "Aldric", HOME, is_king=True))
+    state.add_leader(LeaderState(2, 2, "Borin", HOME, is_king=True))
+    for hero_id in range(10, 20):
+        state.add_leader(LeaderState(hero_id, 2, f"Hero{hero_id}", HOME))  # ten heroes of the rich Kingdom
+
+    assert leader_office_rank(state, Office.TREASURER, 2) == 1
+    assert leader_office_rank(state, Office.TREASURER, 1) == 2  # not 12th: the heroes score nothing
+    runner_up = kingdom_runner_up(state, Office.TREASURER, 2, exclude_leader_id=2)
+    assert runner_up is None or runner_up.merit_points == 0
+    assert resolve_office_holder(state, Office.TREASURER).leader_id == 2
+
+
 def test_office_rival_best_points_excludes_the_querying_kingdom():
     state = _ranking_state()
 
