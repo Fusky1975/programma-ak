@@ -9947,7 +9947,7 @@ def render_ally_proposed(character_name: str, king_name: str, rng: random.Random
     return render(variant, values, rng=rng)
 
 
-# HostAK/TP/PROSE/BREAK.X -- a Break Treat order, told to the King who gave it.
+# HostAK/TP/PROSE/BREAK.X -- a Break Treat order, told to both Kings of the pair.
 _BREAK_TEMPLATES: list[str] = [
     "< informed/Rnotified [3 that our {former }friendship/Ramicable_relationship has been "
     "rendered worthless/Rmeaningless by ['s outrageous/Rdespicable provocations.",
@@ -9956,13 +9956,16 @@ _BREAK_TEMPLATES: list[str] = [
 ]
 
 
-def render_treaty_broken(breaker: str, victim: str, breaker_pronoun: str, rng: random.Random) -> str:
-    """Renders BREAK.X's sentence, as the real reports tell it to the King the Break Treat hits: ``<`` is the
-    breaker (the real reports write "Prometeo (#5)"), ``[3``/``[`` the victim (the King reading it), ``]`` the
-    breaker's possessive pronoun ("his"/"her")."""
+def render_treaty_broken(
+    breaker: str, victim: str, victim_pronoun: str, rng: random.Random, *, victim_plain: str | None = None
+) -> str:
+    """Renders BREAK.X's sentence, as the real reports tell it to *both* Kings of the pair (SE3__T2.K1 reads it as the
+    victim, SE3__T10.K1 as the breaker): ``<`` is the breaker, ``[3`` the victim (each as the reader finds them: the reader
+    plain, the other King with "(#id)"), ``[`` the victim's plain name (``victim_plain``, for "Agesilao's outrageous
+    provocations") and ``]`` the victim's possessive pronoun ("his cooperation has become unnecessary")."""
 
     variant = pick_variant(_BREAK_TEMPLATES, rng)
-    values = {"<": breaker, "[3": victim, "[": victim, "]": breaker_pronoun}
+    values = {"<": breaker, "[3": victim, "[": victim_plain or victim, "]": victim_pronoun}
     return render(variant, values, rng=rng)
 
 
@@ -17089,19 +17092,33 @@ def describe_diplomacy_change_notices(
         if kingdom_id not in (kingdom_a, kingdom_b):
             continue
         other_kingdom_id = kingdom_b if kingdom_id == kingdom_a else kingdom_a
-        # A Break Treat is told, in the real reports, to the King it hits, in BREAK.X's own words ("Prometeo
-        # (#5) informed Uga-Buga Makumb that our former amicable relationship has been rendered meaningless...").
-        # With the breakers known, the King who broke it alone reads nothing; with none recorded (a GM edit, an
-        # old save) the generic sentence below is kept.
+        # A Break Treat is told, in the real reports, to both Kings in BREAK.X's own words ("Prometeo (#5)
+        # informed Uga-Buga Makumb that our former amicable relationship has been rendered meaningless..."); with
+        # no breaker recorded (a GM edit, an old save) the generic sentence below is kept.
         issuers = state.diplomacy_notice_issuers.get(frozenset({kingdom_a, kingdom_b}))
         if issuers is not None and _RELATION_RANK_FOR_NOTICES[new_relation] < _RELATION_RANK_FOR_NOTICES[old_relation]:
-            victim = _plain_king_name(state, kingdom_id)
-            for breaker in sorted(issuers - {kingdom_id}):
+            reader_pronoun = _possessive_for(state, _king_leader_id(state, kingdom_id))
+            # The King who gave the order reads it too (SE3__T10.K1: "In spring, Bradipo I (#2) has been informed by
+            # Uga-Buga Makumb that his cooperation has become unnecessary ..." in the breaker's own report).
+            if kingdom_id in issuers:
+                breaker_name = _plain_king_name(state, kingdom_id)
+                victim_name = _plain_king_name(state, other_kingdom_id)
                 lines.append(
                     render_treaty_broken(
-                        _kingdom_display_name(state, breaker),
-                        victim,
-                        _possessive_for(state, _king_leader_id(state, breaker)),
+                        breaker_name,
+                        _kingdom_display_name(state, other_kingdom_id),
+                        _possessive_for(state, _king_leader_id(state, other_kingdom_id)),
+                        rng,
+                        victim_plain=victim_name,
+                    )
+                )
+            # ... and the King it hits reads the breaker's words (SE3__T2.K1), one line per breaker.
+            if other_kingdom_id in issuers:
+                lines.append(
+                    render_treaty_broken(
+                        _kingdom_display_name(state, other_kingdom_id),
+                        _plain_king_name(state, kingdom_id),
+                        reader_pronoun,
                         rng,
                     )
                 )
