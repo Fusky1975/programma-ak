@@ -10710,8 +10710,26 @@ def describe_random_encounter_combat(
                 lines.append(render_spell_fizzled_in_combat(event.caster_name, SPELL_NAME[event.spell], rng))
         done["cast"] = max(done["cast"], upto)
 
+    monster_ranged = MONSTER_RANGED_WEAPON.get(result.monster) if result.monster is not None else None
+    ranged_flavor = missile_attack_flavor(monster_ranged) if monster_ranged is not None else None
+    bare_monster_name = MONSTER_NAMES.get(result.monster, "monster") if result.monster is not None else "monster"
+
     def _tell_shots(upto: int) -> None:
         for shot in result.fire_arrow_shots[done["shot"]:upto]:
+            # A monster's own missile (a dragon's breath, a giant's boulder, a basilisk's gaze) is not an arrow
+            # (user report SE0__T2.K3: "the Red Dragon fired an arrow at me").
+            if shot.shooter == "b" and ranged_flavor is not None:
+                tell_hit, tell_miss = {
+                    "breath_weapon": (render_breath_weapon_hit, render_breath_weapon_missed),
+                    "boulder_throw": (render_boulder_throw_hit, render_boulder_throw_missed),
+                    "petrifying_gaze": (render_petrifying_gaze_hit, render_petrifying_gaze_missed),
+                }[ranged_flavor]
+                lines.append(
+                    tell_hit(bare_monster_name, character_name, shot.damage, rng)
+                    if shot.hit
+                    else tell_miss(bare_monster_name, character_name, rng)
+                )
+                continue
             attacker_name, defender_name = (character_name, opponent_name) if shot.shooter == "a" else (opponent_name, character_name)
             attack_line = render_fire_arrow_attack(attacker_name, defender_name, rng)
             attack_line += (
@@ -23660,10 +23678,11 @@ def _third_to_first_person_verb(word: str) -> str:
 
 def _first_person_verbs(sentence: str) -> str:
     """"I leads" -> "I lead", "if I finds and kills X and returns" -> "if I find and kill X and return": the writer's
-    name has just become "I", and a template's third-person verb ("<name> estimates") has to agree with it."""
+    name has just become "I", and a template's third-person verb ("<name> estimates") has to agree with it. An adverb
+    between the two is allowed ("I miraculously manages to evade it" -> "I miraculously manage to evade it")."""
 
     def one(match: re.Match) -> str:
-        word = match.group(2)
+        word = match.group(3)
         if word in _NOT_A_VERB or word.endswith("ss") or len(word) < 4:
             return match.group(0)
         converted = _third_to_first_person_verb(word)
@@ -23671,16 +23690,16 @@ def _first_person_verbs(sentence: str) -> str:
         tail = re.sub(
             r"(\band )(\w+s)\b",
             lambda m: m.group(1) + (_third_to_first_person_verb(m.group(2)) if m.group(2) in _AND_VERBS else m.group(2)),
-            match.group(3),
+            match.group(4),
         )
-        return f"{match.group(1)}{converted}{tail}"
+        return f"{match.group(1)}{match.group(2)}{converted}{tail}"
 
-    return re.sub(r"(\bI )(\w+s)\b([^.!?]*)", one, sentence)
+    return re.sub(r"(\bI )((?:\w+ly )?)(\w+s)\b([^.!?]*)", one, sentence)
 
 
 _WRITER_POSSESSIVE = re.compile(
     r"(\bI\b[^.!?\"]*?)\b(?:his|her|its|their) "
-    r"((?:vaunted |fearsome |hated |feared )?(?:nemesis|enemy|foe)\b|men on\b|courage\b|wits\b|weapon\b|will\b|strength\b|aim\b|(?:unseemly|tragic) end\b)"
+    r"((?:vaunted |fearsome |hated |feared )?(?:nemesis|enemy|foe)\b|men on\b|courage\b|wits\b|weapon\b|will\b|strength\b|aim\b|might\b|sword\b|(?:aggressive|spirited) (?:assault|tactics)\b|(?:unseemly|tragic) end\b)"
 )
 _WRITER_EXPERIENCE = re.compile(r"\b([Mm]y (?:experience|efforts) (?:raised|improved) )(?:his|her|their) (?=(?:skill|prowess|aptitude)\b)")
 _FIRST_PERSON_VERBS = ((re.compile(r"\bI has\b"), "I have"), (re.compile(r"\bI is\b"), "I am"), (re.compile(r"\bI does\b"), "I do"), (re.compile(r"\bI doesn't\b"), "I don't"))
@@ -23716,7 +23735,7 @@ def _to_first_person(sentence: str, name: str, units: Iterable[str] = ()) -> str
         sentence,
     )
     sentence = re.sub(
-        rf"(^|[.!?]  |, |; | and | but | or | while | as | when | if | that | then | because | after | before | for | so | did | does ){standalone}(?= (?!(?:{_FIRST_PERSON_OBJECT_WORDS})\b)[a-z])",
+        rf"(^|[.!?] {{0,2}}|, |; | and | but | or | while | as | when | if | that | then | because | after | before | for | so | did | does |Then |And |But ){standalone}(?= (?!(?:{_FIRST_PERSON_OBJECT_WORDS})\b)[a-z])",
         lambda m: m.group(1) + "I",
         sentence,
     )

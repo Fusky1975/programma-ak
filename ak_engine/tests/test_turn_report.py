@@ -4869,6 +4869,57 @@ def test_describe_random_encounter_combat_narrates_fire_arrow_shots_and_melee_sw
     ]
 
 
+def test_a_wandering_dragon_breathes_instead_of_firing_an_arrow():
+    # SE0__T2.K3 (user report): "the Red Dragon fired an arrow at me" -- a dragon's missile is its breath.
+    result = RandomEncounterResult(
+        1,
+        _RANDOM_ENCOUNTER_HOME,
+        terrain_roll_succeeded=True,
+        monster=Monster.R_DRAGON,
+        combat_occurred=True,
+        fire_arrow_shots=(
+            FireArrowShot(shooter="b", hit=True, damage=7),
+            FireArrowShot(shooter="b", hit=False, damage=0),
+            FireArrowShot(shooter="a", hit=False, damage=0),
+        ),
+    )
+
+    lines = describe_random_encounter_combat(
+        result, character_name="Bouticca", opponent_name="the Red Dragon", rng=random.Random(1)
+    )
+
+    assert lines[0] == "The Red Dragon breathes, and the impact deals 7 damage points."
+    assert lines[1].startswith("The Red Dragon breathes, but Bouticca")
+    assert "arrow" in lines[2] and lines[2].startswith("Bouticca")  # the hero's own shot is still an arrow
+    assert not any("the Red Dragon fired" in line or "the Red Dragon shot" in line for line in lines)
+
+
+def test_the_first_person_letter_keeps_the_writer_as_the_subject_of_a_glued_second_sentence():
+    # SE0__T2.K3: "I turned back the Red Dragon with her aggressive assault.  Me then swang at the Red Dragon with
+    # terrific strength but her sword whiffed harmlessly through the air."
+    from ak_engine.report.turn_report import _to_first_person
+
+    text = (
+        "Bouticca forced away the Red Dragon with her aggressive assault.Bouticca then swang at the Red Dragon with "
+        "terrific strength but her sword whiffed harmlessly through the air."
+    )
+    assert _to_first_person(text, "Bouticca") == (
+        "I forced away the Red Dragon with my aggressive assault.I then swang at the Red Dragon with "
+        "terrific strength but my sword whiffed harmlessly through the air."
+    )
+    assert _to_first_person("Bouticca moved. Then Bouticca swang at it with all his strength.", "Bouticca") == (
+        "I moved. Then I swang at it with all my strength."
+    )
+
+
+def test_a_first_person_verb_agrees_across_an_adverb():
+    from ak_engine.report.turn_report import _first_person_verbs
+
+    assert _first_person_verbs("The Red Dragon breathes, but I miraculously manages to evade it!") == (
+        "The Red Dragon breathes, but I miraculously manage to evade it!"
+    )
+
+
 def test_describe_random_encounter_combat_narrates_the_characters_own_death():
     result = RandomEncounterResult(1, _RANDOM_ENCOUNTER_HOME, terrain_roll_succeeded=True, combat_occurred=True, leader_died=True)
     rng = ScriptedRandom([0.1] * 10, choice_indices=[0, 0])
