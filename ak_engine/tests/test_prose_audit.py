@@ -79,8 +79,10 @@ def test_a_hero_tells_his_own_possessions_with_my():
         "I gathered my courage and my wits and entered the Uman."
     )
     assert _to_first_person("And so it was that Indra met her unseemly end.", "Indra").endswith("that I met my unseemly end.")
-    # somebody else's pronoun is left alone
-    assert _to_first_person("Indra swang at the Succubus but her sword whiffed.", "Indra") == "I swang at the Succubus but her sword whiffed."
+    # the writer's own blow: his sword (2026-12-16, SE0__T2.K3: "I swang at the Red Dragon but her sword whiffed")
+    assert _to_first_person("Indra swang at the Succubus but her sword whiffed.", "Indra") == "I swang at the Succubus but my sword whiffed."
+    # somebody else's pronoun is left alone (real letter: "Mbaba treacherously thrust at me but her sword whiffed")
+    assert _to_first_person("Mbaba treacherously thrust at Indra but her sword whiffed.", "Indra") == "Mbaba treacherously thrust at me but her sword whiffed."
 
 
 def test_verbs_agree_with_the_writers_i_in_his_own_letter():
