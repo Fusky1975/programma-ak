@@ -36,6 +36,9 @@ from ak_engine.models.treasure import Treasure
 class RumorContent(Enum):
     FEATURE_AND_MONSTER = "feature_and_monster"
     ITEM = "item"
+    # 2026-12-16: the real FRUMOR.X sentence always names both the guardian and the treasure ("occupied by the Banshee,
+    # who holds the Manual of Spying"): used whenever the feature has both.
+    FEATURE_MONSTER_AND_ITEM = "feature_monster_and_item"
 
 
 @dataclass(slots=True)
@@ -48,8 +51,8 @@ class Rumor:
     feature_id: int  # the real feature this rumor is actually about
     is_true: bool
     described_coord: HexCoord  # possibly false -- see turn/rumor.py
-    described_monster: Monster | None = None  # set when content is FEATURE_AND_MONSTER
-    described_treasure: Treasure | None = None  # set when content is ITEM
+    described_monster: Monster | None = None  # set when content is FEATURE_AND_MONSTER or FEATURE_MONSTER_AND_ITEM
+    described_treasure: Treasure | None = None  # set when content is ITEM or FEATURE_MONSTER_AND_ITEM
     # The phase of the plan in which the leader heard it ("P2"): the report tells a rumor in that phase only, not in
     # every phase of the turn. ``None`` (a rumor built by hand, e.g. in a test) is told wherever its leader appears.
     phase_label: str | None = None

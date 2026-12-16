@@ -7019,6 +7019,31 @@ def test_describe_rumor_renders_item_content():
     assert line == "Aldric heard of a feature in  $99:  a Dungeon (#1) is said to hold the Standard of Command."
 
 
+def test_describe_rumor_names_the_guardian_and_the_treasure_together_like_the_real_reports():
+    # SE3 reports: "occupied by the Banshee, who holds the Manual of Spying." / "where dwells the Centaur.  The Glade is
+    # reputed to contain the Holy Grail." / "occupied by the Troll.  They say that the Troll owns the Huge Hoard of Gold."
+    coord = HexCoord(9, 9)
+    state, feature = _rumor_state_with_feature(coord, treasure=Treasure.GOLD_HOARD_HUGE)
+    rumor = Rumor(
+        rumor_id=1,
+        kingdom_id=1,
+        leader_id=1,
+        source_action=ActionCode.EXPLORE,
+        content=RumorContent.FEATURE_MONSTER_AND_ITEM,
+        feature_id=feature.feature_id,
+        is_true=True,
+        described_coord=coord,
+        described_monster=Monster.ARCHER,
+        described_treasure=Treasure.GOLD_HOARD_HUGE,
+    )
+
+    lines = {describe_rumor(rumor, state, "Aldric", board_width=10, rng=random.Random(seed)) for seed in range(40)}
+
+    assert len(lines) >= 4  # the four FRUMOR.X sentences
+    assert all("the Renegade Archer" in line and "the Huge Hoard of Gold." in line for line in lines)
+    assert not any("the Hoard." in line for line in lines)
+
+
 @pytest.mark.parametrize(
     "treasure,name",
     [

@@ -15515,6 +15515,22 @@ _FRUMOR_ITEM_TEMPLATES: list[str] = [
 ]
 
 
+# The four FRUMOR.X sentences in full, naming the guardian *and* the treasure (2026-12-16, as the real reports do:
+# "occupied by the Banshee, who holds the Manual of Spying", "Ruins where dwells the Beholder.  The Desert Ruins is
+# reputed to contain the ...", "Starhaven (#701), occupied by the Troll.  They say that the Troll owns the ...").
+_FRUMOR_BOTH_TEMPLATES: list[str] = [
+    "{While carousing/Rdrinking with fellow/Rother adventurers/Rtravellers in a bar/Rtavern, }< heard {mention/Rtell "
+    "}of a{n interesting} feature in  $#:  & inhabited/Roccupied by the +, who guards/Rholds the \\.",
+    "{While }conversing/Rspeaking with {passing/Rfriendly }merchants/Radventurers, < heard/Rlearned a rumor about a "
+    "previously/Rheretofore unknown/Runheard_of § in  $#, held/Rinhabited by the +, who according to legend possesses "
+    "the \\.",
+    "< heard a rumor telling of a{ perilous} feature in  $#{ previously unknown to us},  & inhabited_by/Rwhere_dwells "
+    "the +.  The § is reputed to contain the \\.",
+    "{while }talking/Rspeaking to some {friendly }locals/Rfarmers, < heard a rumor about  & in  $#, "
+    "occupied/Rinhabited by the +.  They/RSome say/Rmaintain that the + {actually }owns the \\.",
+]
+
+
 def describe_rumor(rumor: Rumor, state: GameState, character_name: str, board_width: int, rng: random.Random) -> str:
     """Assembles the one-sentence Rumor narrative from an already-generated
     ``Rumor`` (``turn/rumor.py resolve_rumor_generation()``, Phase 243).
@@ -15562,7 +15578,11 @@ def describe_rumor(rumor: Rumor, state: GameState, character_name: str, board_wi
     feature = state.features[rumor.feature_id]
     feature_name = FEATURE_TYPE_NAMES[feature.kind]
     values = {"<": character_name, "&": feature_label(feature)}
-    if rumor.content is RumorContent.FEATURE_AND_MONSTER:
+    if rumor.content is RumorContent.FEATURE_MONSTER_AND_ITEM:
+        values["+"] = MONSTER_NAMES[rumor.described_monster]
+        values["\\"] = treasure_report_name(rumor.described_treasure)
+        variant = pick_variant(_FRUMOR_BOTH_TEMPLATES, rng)
+    elif rumor.content is RumorContent.FEATURE_AND_MONSTER:
         values["+"] = MONSTER_NAMES[rumor.described_monster]
         variant = pick_variant(_FRUMOR_MONSTER_TEMPLATES, rng)
     else:
