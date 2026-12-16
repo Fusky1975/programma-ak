@@ -4382,3 +4382,65 @@ def test_run_turn_does_not_carry_out_the_phases_of_a_leader_who_has_died():
     results = run_turn([TurnLeader(fallen, 1), TurnLeader(alive, 1)], state, board_width=BOARD_WIDTH, rng=ScriptedRandom([0.5] * 30))
 
     assert {r.leader_id for r in results if r.phase_label == "P1"} == {11}
+
+
+# ---------------------------------------------------------------------------
+# 2026-12-16 -- the Valhalla visitor's phases belong to the report of the Kingdom he served (SE0__T2.K5/K3): id 199 is
+# shared, and at the end of the turn the serving visitor leaves while a new one (of another Kingdom) takes the id.
+# ---------------------------------------------------------------------------
+
+
+def _valhalla_handover_state():
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Serving", Race.HUMAN, Alignment.GOOD, HexCoord(3, 3)))
+    state.add_kingdom(KingdomState(2, "Receiving", Race.HUMAN, Alignment.GOOD, HexCoord(6, 6)))
+    state.add_leader(LeaderState(10, kingdom_id=1, name="Aldric", location=HexCoord(3, 3), is_king=True))
+    state.add_leader(LeaderState(20, kingdom_id=2, name="Borin", location=HexCoord(6, 6), is_king=True))
+    state.add_leader(
+        LeaderState(11, kingdom_id=1, name="Turro", location=HexCoord(3, 4), skills=_skills_with(Ability.NECROMANCY, 1, 9))
+    )
+    state.add_leader(
+        LeaderState(
+            VALHALLA_VISITOR_LEADER_ID, kingdom_id=1, name="Kitralus", location=HexCoord(3, 4),
+            valhalla_active_turn=state.turn_number, valhalla_allowed_phase_count=5,
+            skills=_skills_with(Ability.NECROMANCY, skill=3, aptitude=9),
+        )
+    )
+    return state
+
+
+def test_valhalla_visitor_phases_are_stamped_and_told_in_the_report_of_the_kingdom_he_served():
+    from ak_engine.report.turn_report import compose_letter_report
+
+    state = _valhalla_handover_state()
+    turn_leaders = [
+        TurnLeader(_leader_with_phase(VALHALLA_VISITOR_LEADER_ID, "Kitralus", "P0", _practice_phase("P0", Ability.NECROMANCY)), 1),
+        TurnLeader(_leader_with_phase(11, "Turro", "P0", _practice_phase("P0", Ability.NECROMANCY)), 1),
+        TurnLeader(_leader_with_phase(20, "Borin", "P0", _cast_gate_angel_phase("P0")), 2),
+    ]
+    rng = ScriptedRandom([0.0] * 40, choice_indices=[0] * 10)
+
+    results = run_turn(turn_leaders, state, board_width=BOARD_WIDTH, rng=rng)
+
+    visitor_phases = [r for r in results if r.leader_id == VALHALLA_VISITOR_LEADER_ID and r.segment_index != -1]
+    assert visitor_phases and all(r.valhalla_kingdom_id == 1 for r in visitor_phases)
+    # The new visitor (Receiving's) took the id; Kitralus is remembered for the report only.
+    assert state.leaders[VALHALLA_VISITOR_LEADER_ID].kingdom_id == 2
+    assert state.valhalla_departed is not None and state.valhalla_departed.name == "Kitralus"
+
+    names = {Ability.NECROMANCY: "Necromancy"}
+    serving = "\n".join(compose_letter_report(results, state, 1, random.Random(5), ability_names=names))
+    receiving = "\n".join(compose_letter_report(results, state, 2, random.Random(5), ability_names=names))
+
+    # Turro's letter names his real tutor, and the visitor's own letter is there under his own name.
+    assert "Turro was instructed in the art of Necromancy by Kitralus." in serving
+    assert "From: Kitralus" in serving
+    assert VALHALLA_ROSTER[Alignment.GOOD][-1].name not in serving
+    # The visitor is not listed among the characters of the Kingdom he already left.
+    characters_section = serving.split("CHARACTERS")[1].split("ARMIES")[0]
+    assert "Kitralus" not in characters_section and "Turro" in characters_section
+    # The Kingdom that got the new visitor reads neither Kitralus's phases nor a letter of the newcomer...
+    assert "Kitralus" not in receiving
+    assert "From: " + state.leaders[VALHALLA_VISITOR_LEADER_ID].name not in receiving
+    # ...and the state is left as it was (the new visitor still holds the id after the report).
+    assert state.leaders[VALHALLA_VISITOR_LEADER_ID].kingdom_id == 2
