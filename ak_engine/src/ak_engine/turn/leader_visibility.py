@@ -93,7 +93,11 @@ def leader_location_known_to_kingdom(
     target = state.leaders.get(target_leader_id) or state.dead_leaders.get(target_leader_id)
     if target is None:
         return False
-    if target.kingdom_id == viewer_kingdom_id:
+    # A dead character no longer serves anybody (``LKing`` is ``noleader``): the viewer's own dead hero is listed like any
+    # other "stranger" buried in a province he knows (real SE3__T11.K1: "Teleko (72) 1601: buried in the Andrea Dora..." in
+    # the report of the King he served; user report SE0__T2.K3, Bouticca).
+    is_dead = target_leader_id not in state.leaders
+    if target.kingdom_id == viewer_kingdom_id and not is_dead:
         return False
 
     province = state.provinces.get(target.location)

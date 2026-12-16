@@ -152,6 +152,17 @@ def test_known_loc_resolves_a_dead_target_via_dead_leaders():
     assert leader_location_known_to_kingdom(state, 2, 1, orig_turn=1) is True
 
 
+def test_known_loc_lists_the_viewers_own_dead_hero_buried_in_a_province_he_owns():
+    # Real SE3__T11.K1: Teleko, a hero of that very King, appears as "Teleko (72) 1601: buried in the Andrea Dora..." the
+    # turn he died (SE0__T2.K3 user report: Bouticca killed in Moongard, a province of her King, was missing).
+    state = GameState()
+    state.provinces[HOME] = _province(HOME, owner=1)
+    state.add_leader(_leader(2, 1, HOME))
+    assert leader_location_known_to_kingdom(state, 2, 1, orig_turn=1) is False  # alive: in his own table, not a stranger
+    state.remove_leader(2)
+    assert leader_location_known_to_kingdom(state, 2, 1, orig_turn=1) is True
+
+
 def test_known_loc_false_for_an_unknown_leader_id():
     state = GameState()
     assert leader_location_known_to_kingdom(state, 999, 1, orig_turn=1) is False

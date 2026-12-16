@@ -4869,6 +4869,22 @@ def test_describe_random_encounter_combat_narrates_fire_arrow_shots_and_melee_sw
     ]
 
 
+def test_the_characters_report_lists_the_kings_own_dead_hero_as_buried():
+    # SE0__T2.K3: Bouticca died in Moongard (a province of her own King) and was missing from CHARACTERS; the real
+    # SE3__T11.K1 lists the King's own dead hero "buried in <province>" (a row like a stranger's).
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Testland", Race.HUMAN, Alignment.GOOD, HexCoord(0, 0)))
+    state.add_province(ProvinceState(HexCoord(0, 0), Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=1, name="Moongard"))
+    state.add_leader(LeaderState(1, 1, "Calabrimbor", HexCoord(0, 0), is_king=True))
+    state.add_leader(LeaderState(88, 1, "Bouticca", HexCoord(0, 0)))
+    state.remove_leader(88)
+
+    text = "\n".join(describe_characters_report(state, 1))
+
+    assert "Bouticca" in text
+    assert "buried in Moongard" in text
+
+
 def test_a_wandering_dragon_breathes_instead_of_firing_an_arrow():
     # SE0__T2.K3 (user report): "the Red Dragon fired an arrow at me" -- a dragon's missile is its breath.
     result = RandomEncounterResult(
