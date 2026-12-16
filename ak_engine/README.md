@@ -39576,3 +39576,13 @@ totale e i potenziali una colonna a destra rispetto alle righe degli altri eroi 
 potenziali è largo 3 e parte alla colonna 41, come l'indentazione delle altre righe), e il paragrafo "examined the X and
 discovered the following properties" mostrava i segnaposto "¶" (CHARACTERS non passa dal layout dei paragrafi). Ora
 la riga è allineata e i "¶" diventano testo normale con una riga vuota. Test in `test_turn_report.py`.
+
+## 2026-12-16 -- Le unità volanti attaccano la seconda linea nemica (Aquile su una riserva, report Re 5)
+
+Nella battaglia di Allosia (SE0__T2.K5) le Aquile "soared over the 29th Light Cavalry", un'armata in riserva, invece della
+28th Legion di seconda linea. La narrazione sceglieva l'ultima armata della colonna nemica (`enemy[-1]`), che con più
+di tre armate arriva fino alla riserva. Il regolamento ([7.2]: i non umanoidi attaccano le unità dietro la prima linea;
+"un'unità di seconda linea dovrebbe essere sempre al 100% quando un'unità aerea sta sorvolando ... l'unità in prima linea
+proprio davanti a lei") indica la seconda linea, la stessa che la regola di forza porta al 100%: ora la frase
+(`_AFly`/`_AFly2`, `_column_support_sentences()`) nomina la seconda armata della colonna nemica (la prima se la colonna
+ne ha una sola, come nei report reali). Il calcolo della forza non cambia. Test in `test_turn_report.py`.

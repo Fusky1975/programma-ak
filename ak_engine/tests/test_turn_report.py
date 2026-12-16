@@ -18211,7 +18211,7 @@ def test_the_unit_an_alignment_kings_title_made_fanatic_is_blessed_by_his_follow
     assert "League of Pagan Clerics" in text
 
 
-def test_flying_armies_soar_over_the_enemys_rearmost_army_and_attack_it():
+def test_flying_armies_soar_over_the_enemys_second_line_army_and_attack_it():
     state, report = _battle_with(
         [
             BattleUnit(ArmyType.GARRISON, 10.0, source_id=10),
@@ -18222,8 +18222,27 @@ def test_flying_armies_soar_over_the_enemys_rearmost_army_and_attack_it():
 
     text = " ".join(_narrate(state, report))
 
-    # `_AFly`/`_AFly2`; the target is the enemy column's last army (rear targeting, rulebook [7.2])
+    # `_AFly`/`_AFly2`; the target is the army behind the enemy's front one (rulebook [7.2])
     assert re.search(r"The 13th Eagles (soared over|swooped down on) the 21st Bowmen and attacked (them|without mercy)\.", text)
+
+
+def test_flying_armies_attack_the_second_line_even_when_the_enemy_column_is_deeper():
+    # SE0__T2.K5: the Eagles "soared over the 29th Light Cavalry" in the reserve; they attack the second line.
+    state, report = _battle_with(
+        [BattleUnit(ArmyType.GARRISON, 10.0, source_id=10), BattleUnit(ArmyType.EAGLE_WING, 5.0, source_id=13)],
+        [
+            BattleUnit(ArmyType.LEGION, 10.0, source_id=20),
+            BattleUnit(ArmyType.BOWMEN, 9.0, source_id=21),
+            BattleUnit(ArmyType.AXEMEN, 8.0, source_id=22),
+            BattleUnit(ArmyType.LEGION, 7.0, source_id=23),
+            BattleUnit(ArmyType.LT_CAVALRY, 6.0, source_id=24),
+        ],
+    )
+
+    text = " ".join(_narrate(state, report))
+
+    assert re.search(r"The 13th Eagles (soared over|swooped down on) the 21st Bowmen and attacked", text)
+    assert "24th Light Cavalry and attacked" not in text
 
 
 def test_a_rearward_land_army_outflanks_an_enemy_column_that_is_shorter():

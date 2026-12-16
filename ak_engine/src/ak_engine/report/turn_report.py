@@ -3502,16 +3502,20 @@ def _column_support_sentences(
     outflanks: bool = False,
 ) -> list[str]:
     """What the rest of a side's column does besides the front unit: an overflying army (Dragons, Eagles) "soared over"
-    the enemy's rearmost army and attacked it (``_AFly``), a sea one "swam underwater and attacked" (``_AUWater``),
+    the enemy's second-line army and attacked it (``_AFly``), a sea one "swam underwater and attacked" (``_AUWater``),
     and the rearward land armies, when the enemy column is shorter, of a side that really outflanked ([7.2]: more armies
     than the enemy and a battle line shorter than the terrain allows -- ``outflanks``) "outflanked the undermanned enemy"
     (``_AFlank``); on a terrain whose limit the line already reaches nobody outflanks."""
 
     own = column.attacker_units if side == "attacker" else column.defender_units
     enemy = column.defender_units if side == "attacker" else column.attacker_units
-    if not enemy or enemy[-1].source_id not in names:
+    # [7.2]: behind the enemy's first line the flyers attack the army just behind it -- the second line, the one the
+    # strength rule counts at 100% -- not the army at the very back (a column can reach into the reserve); a column of one
+    # has only its front army to fly over.
+    target_unit = enemy[1] if len(enemy) > 1 else enemy[0] if enemy else None
+    if target_unit is None or target_unit.source_id not in names:
         return []
-    target = names[enemy[-1].source_id]
+    target = names[target_unit.source_id]
     sentences: list[str] = []
     flankers: list[str] = []
     for depth, unit in enumerate(own):
