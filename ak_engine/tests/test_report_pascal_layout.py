@@ -330,6 +330,31 @@ def test_a_break_treat_is_the_first_news_of_the_action_report():
     assert news < thus  # before the King's own story is closed, not after it
 
 
+def test_an_ordinary_break_treat_is_told_after_thus_endeth_and_diplomacy_shows_the_war():
+    # SE3__T2.K1: the victims' BREAK.X lines come right after "Thus endeth the adventures of ..." and the DIPLOMACY of the
+    # very same report already lists the King at war (user ruling, 2026-12-16).
+    from ak_engine.parser.gw_world import DiplomaticRelation
+    from ak_engine.turn.diplomacy import set_relation
+
+    state, _ = _state_with_hero("Guerin", 18)
+    state.leaders[18].is_king = True
+    state.add_kingdom(KingdomState(2, "Borgia", Race.HUMAN, Alignment.GOOD, HexCoord(1, 0)))
+    state.add_leader(LeaderState(20, 2, "Borin", HexCoord(1, 0), is_king=True))
+    state.kingdoms_met.add(frozenset({1, 2}))
+    set_relation(state, 1, 2, DiplomaticRelation.ENEMY)  # what settle_end_of_turn_break_treats() has just done
+    state.diplomacy_end_notices = [(1, 2, DiplomaticRelation.NEUTRAL, DiplomaticRelation.ENEMY)]
+    state.diplomacy_notice_issuers = {frozenset({1, 2}): frozenset({2})}
+
+    report = compose_letter_report([], state, 1, _random.Random(1), pascal_layout=True)
+
+    thus = next(i for i, line in enumerate(report) if "Thus endeth" in line)
+    news = next(i for i, line in enumerate(report) if "Borin" in line and i > thus)
+    assert news > thus
+    diplomacy = next(i for i, line in enumerate(report) if line.startswith("DIPLOMACY"))
+    war = next(i for i, line in enumerate(report) if "foolishly at war" in line and i > diplomacy)
+    assert any(line.lstrip().startswith("Borin") for line in report[war : war + 5])
+
+
 # ---- stage 3 -------------------------------------------------------------
 
 from ak_engine.models.feature import Feature, FeatureType

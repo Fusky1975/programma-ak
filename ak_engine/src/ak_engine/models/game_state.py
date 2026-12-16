@@ -2030,6 +2030,12 @@ class GameState:
     diplomacy_relation_change_notices: list[tuple[int, int, DiplomaticRelation, DiplomaticRelation]] = field(
         default_factory=list
     )
+    # 2026-12-16 (user ruling) -- the same notices, but for an *ordinary* King's own Break Treat, which takes effect at
+    # the END of the turn it is ordered in (RULES.AK [8.3] "alla fine del turno"; the real SE3__T2.K1 tells it after
+    # "Thus endeth the adventures of ..." and its DIPLOMACY section already shows the war). ``turn/diplomacy.py
+    # settle_end_of_turn_break_treats()`` fills it; ``report/turn_report.py`` tells it at the end of the ACTION
+    # REPORT. Cleared at the start of ``run_turn()`` like ``diplomacy_relation_change_notices``.
+    diplomacy_end_notices: list[tuple[int, int, DiplomaticRelation, DiplomaticRelation]] = field(default_factory=list)
     # 2026-11-26 -- the "Furore Diplomatico" ("Scrittura gioco": two Allies more than three Alignment
     # positions apart may see their treaty break by itself). A furor that lands at the end of the turn is
     # parked in ``pending_break_treat_transitions`` like an ordinary Break Treat; this marks such a pending

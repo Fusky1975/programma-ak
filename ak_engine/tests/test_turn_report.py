@@ -20079,9 +20079,26 @@ def test_the_king_a_break_treat_hits_reads_the_breakers_own_words():
     state.diplomacy_relation_change_notices = [(1, 2, DiplomaticRelation.ALLIED, DiplomaticRelation.NEUTRAL)]
     state.diplomacy_notice_issuers = {frozenset({1, 2}): frozenset({1})}
 
-    assert describe_diplomacy_change_notices(state, 1) == []  # the breaker reads nothing about it
     (line,) = describe_diplomacy_change_notices(state, 2, random.Random(0))
     assert "Aldric (#1)" in line and "Borin" in line
+    # SE3__T10.K1: the breaker reads it too, as the one who informed the other King ("Borin (#2) has been informed by
+    # Aldric that his cooperation has become unnecessary ...")
+    (as_breaker,) = describe_diplomacy_change_notices(state, 1, random.Random(0))
+    assert "Borin (#2)" in as_breaker and "Aldric" in as_breaker and "Aldric (#1)" not in as_breaker
+
+
+def test_the_breaker_reads_both_real_forms_with_the_victims_pronoun():
+    # SE3__T10.K1 (the breaker's own report): "Uga-Buga Makumb notified Agesilao (#9) that our friendship has been
+    # rendered meaningless by Agesilao's outrageous provocations." / "Bradipo I (#2) has been informed by Uga-Buga
+    # Makumb that his cooperation has become unnecessary, ..."
+    state = _two_kings_state()
+    state.diplomacy_relation_change_notices = [(1, 2, DiplomaticRelation.NEUTRAL, DiplomaticRelation.ENEMY)]
+    state.diplomacy_notice_issuers = {frozenset({1, 2}): frozenset({1})}
+
+    lines = {describe_diplomacy_change_notices(state, 1, random.Random(seed))[0] for seed in range(16)}
+
+    assert any(line.startswith("Aldric ") and "Borin (#2) that our" in line and "by Borin's " in line for line in lines)
+    assert any(line.startswith("Borin (#2) has been ") and " by Aldric that his cooperation" in line for line in lines)
 
 
 def test_a_mutual_break_treat_is_read_by_both():
@@ -20089,8 +20106,9 @@ def test_a_mutual_break_treat_is_read_by_both():
     state.diplomacy_relation_change_notices = [(1, 2, DiplomaticRelation.ALLIED, DiplomaticRelation.ENEMY)]
     state.diplomacy_notice_issuers = {frozenset({1, 2}): frozenset({1, 2})}
 
-    assert len(describe_diplomacy_change_notices(state, 1, random.Random(0))) == 1
-    assert len(describe_diplomacy_change_notices(state, 2, random.Random(0))) == 1
+    # each reads the other's order and tells their own
+    assert len(describe_diplomacy_change_notices(state, 1, random.Random(0))) == 2
+    assert len(describe_diplomacy_change_notices(state, 2, random.Random(0))) == 2
 
 
 def test_the_benefits_text_stops_before_the_from_now_on_addendum():
