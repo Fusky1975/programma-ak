@@ -12185,7 +12185,7 @@ def test_describe_diplomacy_report_shows_treasury_when_treasurer_and_both_figure
     assert "taxbase" in entry  # both figures together
 
 
-def test_describe_diplomacy_report_treasurer_is_never_a_hero_so_the_king_keeps_the_treasury_line():
+def test_describe_diplomacy_report_treasurer_is_never_a_hero_so_the_king_keeps_the_treasury_view():
     # REPORTS.PAS ``Ofc_Pts``: Treasurer scores only for Kings (``IF ldran < nkings THEN pts:= lgold[ldran]``), so a Hero of
     # the same Kingdom (even with the lower character number) can no longer take the office from the King.
     state = _bordering_diplomacy_state()
@@ -12198,7 +12198,8 @@ def test_describe_diplomacy_report_treasurer_is_never_a_hero_so_the_king_keeps_t
     lines = describe_diplomacy_report(state, 1)
 
     entry = next(line for line in lines if line.startswith("Bertha"))
-    assert "999g in treasury" in entry
+    # the viewing King himself holds Treasurer, so he sees the OTHER Kingdom's treasury (Bertha's: 0g)
+    assert "0g in treasury" in entry
 
 
 def test_describe_diplomacy_report_alignment_sentence_for_a_met_heavenly_kingdom():
