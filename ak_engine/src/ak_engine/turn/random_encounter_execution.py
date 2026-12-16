@@ -135,6 +135,7 @@ from ak_engine.turn.random_encounter import (
     patrol_evades_via_diplomacy,
     random_encounter_gate_open,
     select_random_monster,
+    RENC_FACTOR_AFTER_SEARCH,
     terrain_roll,
 )
 from ak_engine.turn.search_execution import _apply_monster_duel_merit
@@ -339,6 +340,7 @@ def resolve_random_encounter(
     *,
     check_escort: bool,
     rng: random.Random,
+    chance_factor: float = 1.0,
 ) -> RandomEncounterResult | None:
     """The real per-attempt entry point. Returns ``None`` for the turn-
     number gate, a missing leader, or any of Phase 707's own silent
@@ -359,7 +361,7 @@ def resolve_random_encounter(
 
     province = state.provinces.get(coord)
     terrain = province.effective_terrain() if province is not None else Terrain.NO_TERRAIN
-    if not terrain_roll(terrain, rng):
+    if not terrain_roll(terrain, rng, chance_factor):
         return RandomEncounterResult(leader_id, coord, terrain_roll_succeeded=False)
 
     monster = select_random_monster(terrain, rng)
@@ -497,4 +499,5 @@ def dispatch_random_encounter_after_phase(
         leader.plan,
         check_escort=phase.action in _ESCORT_CHECKED_ACTIONS,
         rng=rng,
+        chance_factor=RENC_FACTOR_AFTER_SEARCH if phase.action is ActionCode.SEARCH else 1.0,
     )

@@ -21,6 +21,7 @@ from ak_engine.turn.random_encounter import (
     select_general_monster,
     select_humanoid_monster,
     select_random_monster,
+    RENC_FACTOR_AFTER_SEARCH,
     terrain_roll,
 )
 
@@ -55,6 +56,19 @@ def test_terrain_roll_succeeds_below_the_threshold():
 def test_terrain_roll_fails_at_the_threshold():
     # renc[PLAINS] = 10 -- a roll landing exactly at 10% fails (inclusive on the fail side).
     assert terrain_roll(Terrain.PLAINS, ScriptedRandom([0.10])) is False
+
+
+def test_terrain_roll_after_a_search_is_half_as_likely():
+    # User ruling 2026-12-16: renc x 0.5 after a Search -- PLAINS 10% -> 5%, MTNS 15% -> 7.5%, JUNGLE 25% -> 12.5%.
+    assert RENC_FACTOR_AFTER_SEARCH == 0.5
+    assert terrain_roll(Terrain.PLAINS, ScriptedRandom([0.049]), RENC_FACTOR_AFTER_SEARCH) is True
+    assert terrain_roll(Terrain.PLAINS, ScriptedRandom([0.05]), RENC_FACTOR_AFTER_SEARCH) is False
+    assert terrain_roll(Terrain.MTNS, ScriptedRandom([0.074]), RENC_FACTOR_AFTER_SEARCH) is True
+    assert terrain_roll(Terrain.MTNS, ScriptedRandom([0.076]), RENC_FACTOR_AFTER_SEARCH) is False
+    assert terrain_roll(Terrain.JUNGLE, ScriptedRandom([0.124]), RENC_FACTOR_AFTER_SEARCH) is True
+    assert terrain_roll(Terrain.JUNGLE, ScriptedRandom([0.126]), RENC_FACTOR_AFTER_SEARCH) is False
+    # the other actions keep the document's chance
+    assert terrain_roll(Terrain.PLAINS, ScriptedRandom([0.09])) is True
 
 
 def test_terrain_roll_never_succeeds_on_no_terrain():

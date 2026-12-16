@@ -592,7 +592,7 @@ def test_dispatch_random_encounter_after_phase_checks_escort_for_move_pursue_tra
         phase = PlanPhase("P0", action, 0)
         with patch("ak_engine.turn.random_encounter_execution.resolve_random_encounter") as mock_resolve:
             dispatch_random_encounter_after_phase(state, leader, phase, ScriptedRandom([]))
-        mock_resolve.assert_called_once_with(state, 1, HOME, leader.plan, check_escort=True, rng=ANY)
+        mock_resolve.assert_called_once_with(state, 1, HOME, leader.plan, check_escort=True, rng=ANY, chance_factor=1.0)
 
 
 def test_dispatch_random_encounter_after_phase_does_not_check_escort_for_explore_search():
@@ -605,4 +605,6 @@ def test_dispatch_random_encounter_after_phase_does_not_check_escort_for_explore
         phase = PlanPhase("P0", action, 0)
         with patch("ak_engine.turn.random_encounter_execution.resolve_random_encounter") as mock_resolve:
             dispatch_random_encounter_after_phase(state, leader, phase, ScriptedRandom([]))
-        mock_resolve.assert_called_once_with(state, 1, HOME, leader.plan, check_escort=False, rng=ANY)
+        mock_resolve.assert_called_once_with(
+            state, 1, HOME, leader.plan, check_escort=False, rng=ANY, chance_factor=0.5 if action is ActionCode.SEARCH else 1.0
+        )

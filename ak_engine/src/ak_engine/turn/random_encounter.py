@@ -154,13 +154,25 @@ _FORBIDDEN_PLAN_ACTIONS = frozenset(
 )
 
 
-def terrain_roll(terrain: Terrain, rng: random.Random) -> bool:
+# User ruling, 2026-12-16: a Search ends in a feature the hero has just gone into, not on the road, and a wandering monster
+# on top of the guardian was too frequent (SE0__T2.K3: a Red Dragon after talking to the Gold Dragon). The chance of the
+# terrain roll after a Search is half of the document's `renc` (CASUALENCOUNTER.md SS5 gives no distinction). Every other
+# triggering action keeps the document's chance.
+RENC_FACTOR_AFTER_SEARCH = 0.5
+
+
+def terrain_roll(terrain: Terrain, rng: random.Random, factor: float = 1.0) -> bool:
     """CASUALENCOUNTER.md SS5: ``Rand100 < renc[terrain]``. The fail
     boundary is inclusive on the high side -- with a threshold of 10,
-    the only successes are 0..9.
+    the only successes are 0..9. ``factor`` scales the threshold (``1.0``
+    is the document's chance; ``RENC_FACTOR_AFTER_SEARCH`` after a Search).
     """
 
-    return int(rng.random() * 100) < RENC_BY_TERRAIN.get(terrain, 0)
+    roll = rng.random() * 100
+    threshold = RENC_BY_TERRAIN.get(terrain, 0)
+    if factor == 1.0:
+        return int(roll) < threshold
+    return roll < threshold * factor
 
 
 def habitat_accepts(habitat_code: int, terrain: Terrain) -> bool:
