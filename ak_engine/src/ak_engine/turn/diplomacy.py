@@ -346,6 +346,11 @@ def apply_treat_orders(state: GameState) -> None:
         _note_orders(state, kingdom_a, kingdom_b, current, new_relation, a_break, b_break, a_treat, b_treat)
 
         if new_relation is current:
+            # an Evil/Undead King's Break Treat is an order of the start of the turn: its "no effect" note goes first
+            if break_driven and current is DiplomaticRelation.ENEMY and (
+                (a_break and _is_evil_or_undead(state, kingdom_a)) or (b_break and _is_evil_or_undead(state, kingdom_b))
+            ):
+                state.diplomacy_top_note_pairs.add(pair)
             continue
 
         # The notes of an order resolved at the START of the turn are told at the top of the report (an Evil/Undead Break
@@ -407,10 +412,16 @@ def _note_orders(
 ) -> None:
     """Records what became of each Treat of the pair, for its issuer's own report (``GameState.diplomacy_
     order_notes``): "already_allied" toward an Ally, "accepted" when the relation moves up, "refused" otherwise
-    (not reciprocated, or vetoed by a Break Treat). A Break Treat leaves no note here: the real reports tell it
-    to the King it hits (BREAK.X), see ``GameState.diplomacy_notice_issuers``."""
+    (not reciprocated, or vetoed by a Break Treat). A Break Treat that changes the relation leaves no note here: the
+    real reports tell it to both Kings (BREAK.X), see ``GameState.diplomacy_notice_issuers``. One against a King
+    already at war changes nothing and the original has no text for it: the issuer gets a "no_effect" note (a sentence
+    written for this project, 2026-12-16, at the user's request) so the order does not look ignored."""
 
     break_driven = a_break or b_break
+    if current is DiplomaticRelation.ENEMY:
+        for issuer, target, broke in ((kingdom_a, kingdom_b, a_break), (kingdom_b, kingdom_a, b_break)):
+            if broke:
+                state.diplomacy_order_notes.append((issuer, target, "no_effect"))
     for issuer, target, treated in ((kingdom_a, kingdom_b, a_treat), (kingdom_b, kingdom_a, b_treat)):
         if not treated:
             continue

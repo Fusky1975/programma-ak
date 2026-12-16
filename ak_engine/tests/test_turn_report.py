@@ -20061,6 +20061,15 @@ def test_the_issuer_reads_his_orders_and_the_target_reads_the_accepted_or_refuse
     assert describe_diplomacy_order_notes(state, 1, random.Random(0)) == []
 
 
+def test_a_break_treat_against_a_king_already_at_war_is_told_to_its_issuer_only():
+    state = _two_kings_state()
+    state.diplomacy_order_notes = [(1, 2, "no_effect")]
+
+    (line,) = describe_diplomacy_order_notes(state, 1, random.Random(0), end_of_turn=True)
+    assert line.startswith("Aldric ") and "Borin (#2)" in line and "already" in line
+    assert describe_diplomacy_order_notes(state, 2, random.Random(0), end_of_turn=True) == []
+
+
 def test_a_druids_treat_is_told_in_the_urged_form_to_both_kings():
     # "Agesilao (#9) urged Lord Babba Sissoko to improve diplomatic relations with his Kingdom ... accepted by Babba
     # Sissoko." / the issuer's own report: "... urged Borin (#2) to improve ..."

@@ -597,12 +597,23 @@ def test_orders_leave_a_note_for_their_issuer():
     assert state.diplomacy_order_notes == [(2, 1, "refused")]  # a Break Treat is told to its victim instead
 
 
-def test_a_break_treat_that_changes_nothing_leaves_no_note():
+def test_a_break_treat_against_a_king_already_at_war_leaves_a_no_effect_note_for_its_issuer():
     state = _state()
     set_relation(state, 1, 2, DiplomaticRelation.ENEMY)  # already at war
     state.break_treat_orders.add((1, 2))
     apply_treat_orders(state)
-    assert state.diplomacy_order_notes == []
+    assert state.diplomacy_order_notes == [(1, 2, "no_effect")]
+    assert state.diplomatic_relation(1, 2) is DiplomaticRelation.ENEMY
+    assert frozenset({1, 2}) not in state.diplomacy_top_note_pairs  # an ordinary King's order: told at the end
+
+
+def test_an_evil_kings_break_treat_against_an_enemy_is_told_at_the_top():
+    state = _state(alignment_a=Alignment.EVIL)
+    set_relation(state, 1, 2, DiplomaticRelation.ENEMY)
+    state.break_treat_orders.add((1, 2))
+    apply_treat_orders(state)
+    assert state.diplomacy_order_notes == [(1, 2, "no_effect")]
+    assert frozenset({1, 2}) in state.diplomacy_top_note_pairs
 
 
 def test_the_druids_one_sided_treat_is_accepted():
