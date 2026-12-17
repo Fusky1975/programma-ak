@@ -2722,10 +2722,10 @@ def _apply_tidal_wave_step(
     """One province's own worth of Tidal Wave destruction (Phase 704).
     At a Sea province (``land=False``): "every military unit... has a
     5% chance per level... of being destroyed (except for Whales and
-    Sea Folk, who just dive under the wave)" -- every army except
+    Mermen, who just dive under the wave)" -- every army except
     ``OVERFLIGHT_SEA`` (Whales/Mermen) is eligible. At the one land
     province the wave finally reaches (``land=True``): "effective
-    against Fleets, Sea Folk and Whales (only)... as they are washed
+    against Fleets, Mermen and Whales (only)... as they are washed
     ashore" -- only ``SEA_ARMY_TYPES`` (Fleet/Mermen/Whales) is
     eligible there, the exact opposite exemption. ``chance`` already
     floored at 0.0 by the caller; a zero chance still visits the

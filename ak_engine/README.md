@@ -39713,3 +39713,23 @@ schermata Diplomacy, salvataggio e riapertura a ogni turno) e con `run_turn()`:
   scrive Neutrale per ogni coppia senza rapporto (Alleati e guerre non si toccano), anche per i Regni creati dopo.
 - Nuovo `tests/test_diplomacy_war_and_peace.py` (neutrale che blocca, Break Treat ordinario che morde dal turno dopo,
   Malvagio/Non-Morto nello stesso turno, guerra e alleanza su molti turni).
+
+### 2026-12-17 -- Controllo del Talento Naval (regole, unità di mare, testi dei report)
+
+Verificato contro il regolamento ([4.1.3], [6.2], [7], tabella dell'esperienza) e i testi originali (`PROSE/SA.X2`, `SAL.X2`,
+`TACTICS.X2`, `CONQ.X`, report reali `SE3__T6.K9`): bonus di movimento in mare di 1 provincia per livello (solo Flotte,
+Balene, Tritoni; provato per i livelli 0-2), forza +20% per livello fino al 4 con il Talento Navale al posto del Tattico nelle
+province di mare e tetto oltre il livello 4 (SAL.X2), probabilità di unirsi agli altri invasori come la Marcia, Practice in
+Navale che addestra come la Tattica, esperienza di Navale per mosse in mare, Prendere/Lasciare unità navali e comando in
+battaglia di mare, Re Orchi con Navale che ricevono la Flotta, Ammiraglio (+1 per livello), "Congratulations ... Navigation" al
+livello 5 con il testo di SAL.X2 e l'Abilità Avanzata NAVAL LONG DEFEND.
+
+- **Corretto**: i testi di NAVAL LONG DEFEND ("The character must lead at least 1 Fleet, Mermen or Whale unit...") e
+  dell'Earthquake potenziato (onda di marea: "except for Whales and Mermen", "Fleets, Mermen and Whales (only)") dicevano
+  "Sea Folk"; l'originale (`SA.X2`, report reale `SE3__T6.K9`) dice **Mermen**. Corretti in `models/advanced_ability.py` e nel
+  commento di `turn/cast_execution.py`.
+- Nuovo `tests/test_naval_talent_report.py`: bonus di movimento per livello e, in un turno intero, la salita a Navale 5 con il
+  report che racconta "Congratulations! ... level 5 in Navigation", la nota di SAL.X2 e NAVAL LONG DEFEND con "Mermen".
+- **Da decidere (lasciato com'è)**: le tre Abilità Avanzate NAVAL_MASTERY_GREAT_15 del modello originale si sommano (+45%),
+  mentre qui un personaggio ne ha una sola (`max()` tra i livelli 10/15/20, +15% al massimo): sottostima dichiarata in
+  `turn/battle_orchestrator.py` (Phase 787), non toccata.
