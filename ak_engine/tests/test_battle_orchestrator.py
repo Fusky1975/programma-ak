@@ -6818,3 +6818,34 @@ def test_a_non_elephant_unit_has_no_elephant_roll():
     )
 
     assert all(u.elephant_roll is None for column in report.battle_result.columns for u in column.attacker_units + column.defender_units)
+
+
+def _beaten_army_without_retreat(kingdom_id, quality, seed):
+    from ak_engine.turn.battle_orchestrator import BattleReport, _retreat_or_disband
+
+    state = GameState()
+    state.add_army(ArmyState(77, kingdom_id, ArmyType.BOWMEN, quality, FIELD))
+    report = BattleReport(
+        battle_result=BattleResult(winner="attacker", columns=[]), conquered=False, province_coord=FIELD,
+        attacker_kingdom_id=1, defender_kingdom_id=kingdom_id,
+    )
+    _retreat_or_disband(state.armies[77], state, report, random.Random(seed), destination=None)
+    return state, report
+
+
+def test_half_of_an_independent_provinces_beaten_armies_are_paroled_and_half_become_mercenaries():
+    # User ruling 2026-12-17: not all of them become mercenary bands.
+    outcomes = [_beaten_army_without_retreat(None, Quality.AVERAGE, seed) for seed in range(400)]
+    paroled = sum(1 for state, report in outcomes if 77 in report.disbanded_army_ids and 77 not in state.armies)
+    mercenary = sum(1 for state, report in outcomes if 77 in report.mercenary_army_ids and state.armies[77].is_mercenary)
+
+    assert paroled + mercenary == 400
+    assert 150 <= paroled <= 250 and 150 <= mercenary <= 250
+
+
+def test_a_kingdoms_beaten_average_army_still_becomes_a_mercenary_band_and_a_green_independent_one_is_paroled():
+    for seed in range(40):
+        state, report = _beaten_army_without_retreat(2, Quality.AVERAGE, seed)
+        assert 77 in report.mercenary_army_ids and state.armies[77].is_mercenary
+        state, report = _beaten_army_without_retreat(None, Quality.GREEN, seed)
+        assert 77 in report.disbanded_army_ids and 77 not in state.armies

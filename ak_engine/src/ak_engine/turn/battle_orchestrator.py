@@ -1313,6 +1313,11 @@ def _roll_army_quality(army: ArmyState, report: BattleReport, rng: random.Random
     report.quality_changes[army.army_id] = QualityChange(old=old_real, new=new_real)
 
 
+# The share of an independent province's beaten, unable-to-retreat armies that is paroled into the population (the rest
+# become mercenary bands) -- see ``_retreat_or_disband``.
+INDEPENDENT_PAROLE_CHANCE = 0.5
+
+
 def _retreat_or_disband(
     army: ArmyState,
     state: GameState,
@@ -1359,7 +1364,17 @@ def _retreat_or_disband(
         report.retreat_destination_coord[army.army_id] = destination
         return
 
-    if army.quality in (Quality.GREEN, Quality.DEPLETED):
+    # User ruling 2026-12-17: of the beaten armies of an independent province that could not retreat and were not
+    # destroyed, half are paroled into the population and half become mercenary bands (until then all of them became
+    # mercenaries). Green and Depleted ones are paroled in any case, as for every other side.
+    independent_paroled = (
+        army.kingdom_id is None
+        and not army.is_mercenary
+        and not army.is_skeletal
+        and army.quality not in (Quality.GREEN, Quality.DEPLETED)
+        and rng.random() < INDEPENDENT_PAROLE_CHANCE
+    )
+    if army.quality in (Quality.GREEN, Quality.DEPLETED) or independent_paroled:
         if avoid_elimination:
             old_quality = army.quality
             army.quality = Quality.DEPLETED
