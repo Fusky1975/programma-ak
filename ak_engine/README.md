@@ -39683,3 +39683,13 @@ bersaglio tra i personaggi vivi e **rifiuta l'intero ordine**: nessuna armata vi
 "{X} could not leave army {n} to {eroe} because {eroe} was not in {Re}'s service nor an ally." per ogni armata.
 **Lasciato com'è (decisione utente), da decidere in futuro**: se invece, a Resurrection fallita, le armate debbano andare al
 Garrison Commander (cioè trattare "eroe morto o inesistente" come Leave alla guarnigione anziché come rifiuto).
+
+### 2026-12-17 -- Controllo Cancelliere (Esteemed High Chancellor) e Crystal Ball
+
+Verificato: la carica si assegna con i punti del Cancelliere (livelli Explorer/Spy/Sage, luoghi e invenzioni scoperti per
+primi, invenzioni ottenute con spionaggio) e durante un turno vale il titolare dell'ultimo turno (`titles_in_force`). Un CA CL
+(Cast Clairvoyance) del titolare **riesce sempre anche con Psychic 0**, **non consuma** un Cast d'azione del turno e aggiunge
+nel report "… used the Chancellor's Crystal Ball from which, in addition, … learned that <Regno> holds the offices and
+titles of …"; senza titolo il tiro normale resta (con Psychic 0 fallisce). L'editor mosse offre Clairvoyance con il bersaglio
+digitato/scelto e lo codifica come lo decodifica il motore. Nuovo `tests/test_chancellor_crystal_ball.py` (prova di un
+turno intero con `run_turn`, report, editor). Nessuna correzione al codice: tutto già funzionava.
