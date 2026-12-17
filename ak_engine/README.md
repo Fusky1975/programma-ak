@@ -39730,6 +39730,7 @@ livello 5 con il testo di SAL.X2 e l'Abilità Avanzata NAVAL LONG DEFEND.
   commento di `turn/cast_execution.py`.
 - Nuovo `tests/test_naval_talent_report.py`: bonus di movimento per livello e, in un turno intero, la salita a Navale 5 con il
   report che racconta "Congratulations! ... level 5 in Navigation", la nota di SAL.X2 e NAVAL LONG DEFEND con "Mermen".
-- **Da decidere (lasciato com'è)**: le tre Abilità Avanzate NAVAL_MASTERY_GREAT_15 del modello originale si sommano (+45%),
-  mentre qui un personaggio ne ha una sola (`max()` tra i livelli 10/15/20, +15% al massimo): sottostima dichiarata in
-  `turn/battle_orchestrator.py` (Phase 787), non toccata.
+- **Le tre Abilità NAVAL_MASTERY_GREAT_15 si sommano già** (+15% ciascuna, +45% con i tre slot sbloccati, ai livelli 7, 9 e 10 nel gioco 1): il modello conta gli
+  slot (`AdvancedAbilities`, `advanced_ability_count()`) e `_mastery_bonus_for()` somma `bonus * numero` dal 2026-11-26
+  (provato in `tests/test_advanced_ability_counts.py`). Il commento "sottostima accettata" in `turn/battle_orchestrator.py` era
+  rimasto vecchio ed è stato aggiornato; una prima versione di questa nota diceva per errore il contrario.
