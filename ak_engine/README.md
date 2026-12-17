@@ -39616,3 +39616,11 @@ gli altri personaggi in gioco e il pulsante "Transfer" (`leader_item_transfer`, 
 l'oggetto passa a un altro personaggio restando lo stesso (stesso numero, stesse cariche), invece di toglierlo qui e
 crearne uno nuovo là. Rifiuta un destinatario assente, uguale al proprietario o non in gioco, e un oggetto che il
 personaggio non ha. Test in `test_webapp_app.py`.
+
+## 2026-12-17 -- Personaggio resuscitato in corsa: il suo Piano Speciale d'Incontro vale subito
+
+Nel report SE0__T2.K1 Hume (morto a inizio turno, resuscitato in P2) incontrava una Mermaid in P3 e andava dritto a
+bow range senza tentare la fuga, anche se il suo Piano speciale d'incontro cominciava con FL. `run_turn()` decodificava i
+piani speciali una sola volta, prima di P0, solo per i personaggi allora in gioco: chi era morto e tornava durante il turno
+restava con il piano vuoto. Ora la decodifica (`_decode_standing_plans()`) viene ripetuta all'inizio di ogni fase per chi
+è rientrato in gioco nel frattempo. Test in `test_turn_processor.py`.

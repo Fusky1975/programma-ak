@@ -4475,3 +4475,27 @@ def test_what_the_commander_learns_in_a_forced_rebattle_is_filed_and_told_after_
     assert notes[0][0] == 10
     lines = describe_turn_results(entries, state, random.Random(3), ability_names=ABILITY_NAME)
     assert any("Tactics" in line and "Calabrimbor" in line for line in lines)
+
+
+def test_a_character_resurrected_during_the_turn_gets_his_special_encounter_plan_decoded_when_he_is_back():
+    # SE0__T2.K1: Hume (dead at the start of the turn, Resurrected in P2) met a Mermaid in P3 and ignored the Flee his plan
+    # opened with, because his plan was only decoded for the characters alive at the turn's start.
+    from test_cast_execution import _skills_with as _cast_skills
+
+    for seed in range(1, 60):
+        state = GameState()
+        state.add_kingdom(KingdomState(1, "Testia", Race.HUMAN, Alignment.GOOD, ORIGIN))
+        state.add_leader(LeaderState(10, 1, "Priest", ORIGIN, is_king=True, skills=_cast_skills(Ability.WHITE, 10)))
+        fallen = LeaderState(20, 1, "Hume", ORIGIN)
+        state.add_leader(fallen)
+        state.remove_leader(20)
+        cast = _cast_phase("P0", Spell.RESURRECTION, 20)
+        priest = _leader_with_phase(10, "Priest", "P0", cast)
+        hume = Leader(20, "Hume", ActionPlan(20, [PlanSegment(0, 0, (10, -1), {"P4": _wait_phase("P4")})]))
+
+        run_turn([TurnLeader(priest, 1), TurnLeader(hume, 1)], state, board_width=BOARD_WIDTH, rng=random.Random(seed))
+
+        if 20 in state.leaders:
+            assert state.leaders[20].special_encounter_plan == (SearchTactic(Maneuver.FLEE),)
+            return
+    raise AssertionError("the Resurrection never succeeded in 60 seeds")
