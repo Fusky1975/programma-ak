@@ -4534,21 +4534,85 @@ def test_cast_phase_reads_a_hand_typed_resurrection_target_number_when_the_dropd
     assert phases[0].extra == [2]
 
 
-def test_cast_phase_resurrection_nested_spy_order_is_rejected_cleanly_not_a_crash():
-    # Bug fix: the resurrected hero isn't in state.leaders yet at
-    # compose time (still a dead_leaders entry) -- picking Spy for
-    # their own nested P1 used to raise an unhandled KeyError instead
-    # of a clean InvalidComposedMovesError.
-    state = _state()
-    state.dead_leaders[2] = LeaderState(leader_id=2, kingdom_id=1, name="Dead Hero", location=HOME)
-    form = _cast_form(cast_spell=str(int(Spell.RESURRECTION)), cast_resurrection_target="2")
-    form[f"cast_nested_action_{KING_ID}_0_1"] = str(int(ActionCode.ASPY))
+def test_cast_phase_resurrection_nested_spy_and_recruit_orders_are_accepted():
+    # The hero to be resurrected is still a dead_leaders entry at compose time, but his own nested orders (Spy, Recruit) are
+    # read as if he were already alive: the player accepts that they fail if the Resurrection does.
+    for action, extra in (
+        (ActionCode.ASPY, {}),
+        (ActionCode.RECRUIT, {f"cast_nested_recruit_type_{KING_ID}_0_1_0": str(_ORDINAL_BY_ARMY_TYPE[ArmyType.BOWMEN])}),
+    ):
+        state = _state()
+        state.dead_leaders[2] = LeaderState(leader_id=2, kingdom_id=1, name="Dead Hero", location=HOME)
+        form = _cast_form(cast_spell=str(int(Spell.RESURRECTION)), cast_resurrection_target="2")
+        form[f"cast_nested_action_{KING_ID}_0_1"] = str(int(action))
+        form.update(extra)
 
-    try:
-        parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)
-        assert False, "expected InvalidComposedMovesError"
-    except InvalidComposedMovesError as exc:
-        assert "Spy" in str(exc)
+        phases = parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)
+
+        assert phases[0].nested_plan.segments[0].phases["P1"].action is action
+        assert 2 not in state.leaders  # the overlay is gone after the parse
+        assert 2 in state.dead_leaders
+
+
+def test_hire_nested_spy_and_recruit_orders_are_accepted():
+    for action, extra in (
+        (ActionCode.ASPY, {}),
+        (ActionCode.RECRUIT, {f"hire_nested_recruit_type_{KING_ID}_0_1_0": str(_ORDINAL_BY_ARMY_TYPE[ArmyType.BOWMEN])}),
+    ):
+        state = _state()
+        state.add_leader(LeaderState(leader_id=2, kingdom_id=None, name="Free Hero", location=HOME))
+        form = _all_defend_form(KING_ID)
+        form[f"action_{KING_ID}_0"] = str(int(ActionCode.HIRE))
+        form[f"hire_target_{KING_ID}_0"] = "2"
+        form[f"hire_gold_{KING_ID}_0"] = "3"
+        form[f"hire_nested_action_{KING_ID}_0_1"] = str(int(action))
+        form.update(extra)
+
+        phases = parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)
+
+        assert phases[0].nested_plan.segments[0].phases["P1"].action is action
+        assert state.leaders[2].kingdom_id is None  # the temporary re-homing is undone
+
+
+def test_charm_nested_spy_and_recruit_orders_are_accepted_and_the_hero_keeps_his_kingdom():
+    for action, extra in (
+        (ActionCode.ASPY, {}),
+        (ActionCode.RECRUIT, {f"cast_nested_recruit_type_{KING_ID}_0_1_0": str(_ORDINAL_BY_ARMY_TYPE[ArmyType.BOWMEN])}),
+    ):
+        state = _state()
+        state.add_kingdom(KingdomState(2, "Rivalia", Race.HUMAN, Alignment.EVIL, HexCoord(9, 9)))
+        state.add_leader(LeaderState(leader_id=2, kingdom_id=2, name="Rival Hero", location=HOME))
+        form = _cast_form(cast_spell=str(int(Spell.CHARM)), cast_charm_target="2")
+        form[f"cast_nested_action_{KING_ID}_0_1"] = str(int(action))
+        form.update(extra)
+
+        phases = parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)
+
+        assert phases[0].nested_plan.segments[0].phases["P1"].action is action
+        assert state.leaders[2].kingdom_id == 2
+
+
+def test_leave_phase_armies_to_a_hero_who_is_dead_hired_or_charmed_in_the_same_plan_are_accepted():
+    dead = _state()
+    dead.dead_leaders[2] = LeaderState(leader_id=2, kingdom_id=1, name="Dead Hero", location=HOME)
+    free = _state()
+    free.add_leader(LeaderState(leader_id=2, kingdom_id=None, name="Free Hero", location=HOME))
+    rival = _state()
+    rival.add_kingdom(KingdomState(2, "Rivalia", Race.HUMAN, Alignment.EVIL, HexCoord(9, 9)))
+    rival.add_leader(LeaderState(leader_id=2, kingdom_id=2, name="Rival Hero", location=HOME))
+    for state, form in (
+        (dead, _all_defend_form(KING_ID)),
+        (free, _all_defend_form(KING_ID)),
+        (rival, _cast_form(cast_spell=str(int(Spell.CHARM)), cast_charm_target_number="2")),
+    ):
+        state.add_army(ArmyState(50, 1, ArmyType.BOWMEN, Quality.AVERAGE, HOME, commanded_by=KING_ID))
+        form[f"action_{KING_ID}_1"] = str(int(ActionCode.LEAVE))
+        form[f"leave_target_number_{KING_ID}_1"] = "2"
+        form[f"leave_army_{KING_ID}_1_0"] = LEAVE_ALL_VALUE
+
+        phases = parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)
+
+        assert phases[1].extra[0] == 2
 
 
 def test_cast_phase_resurrection_target_must_be_eligible():
@@ -5502,3 +5566,44 @@ def test_the_nested_special_encounter_plan_survives_the_moves_file_round_trip():
 
     nested = reparsed.leaders[0].plan.segments[0].phases["P0"].nested_plan
     assert nested.segments[0].sp == (int(Maneuver.MELEE), -1)
+
+
+# -- Lenient mode: doubtful orders are saved as "no order" and reported ------------------------------------------------
+
+
+def test_lenient_parse_saves_a_bad_phase_as_no_order_and_reports_it_while_keeping_the_others():
+    state = _state()
+    form = _cast_form(cast_spell=str(int(Spell.CHARM)))  # P0: no Charm target
+    form[f"action_{KING_ID}_1"] = str(int(ActionCode.EXPLORE))
+    warnings: list[str] = []
+
+    phases = parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state, warnings=warnings)
+
+    assert len(phases) == 5
+    assert phases[0].action is ActionCode.WAIT
+    assert phases[1].action is ActionCode.EXPLORE
+    assert warnings == ["P0: choose a Charm target."]
+
+
+def test_strict_parse_still_raises_without_a_warnings_list():
+    form = _cast_form(cast_spell=str(int(Spell.CHARM)))
+
+    try:
+        parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=_state())
+        assert False, "expected InvalidComposedMovesError"
+    except InvalidComposedMovesError as exc:
+        assert "Charm target" in str(exc)
+
+
+def test_lenient_build_reports_each_warning_with_the_heroes_name_and_still_builds_the_kingdom():
+    state = _state()
+    king = state.leaders[KING_ID]
+    form = _cast_form(cast_spell=str(int(Spell.CHARM)))
+    warnings: list[str] = []
+
+    kingdom = build_composed_kingdom(
+        state, game_label="T", turn_number=1, kingdom_id=1, form=form, warnings=warnings
+    )
+
+    assert warnings == [f"{king.name} (#{KING_ID}) P0: choose a Charm target."]
+    assert kingdom.leaders[0].plan.segments[0].phases["P0"].action is ActionCode.WAIT

@@ -804,8 +804,19 @@
       fetch(form.action, { method: "POST", body: new URLSearchParams(new FormData(form)), headers: { "X-Requested-With": "fetch" } })
         .then(function (response) { return response.json(); })
         .then(function (data) {
-          if (data.ok) {
+          if (data.ok && !(data.warnings && data.warnings.length)) {
             window.location.href = data.redirect;
+            return;
+          }
+          if (data.ok) {
+            // Saved all the same, but some orders look wrong: they are saved as "no order" and listed here to check.
+            banner.textContent = "Moves saved, but check these orders (saved as no order): " + data.warnings.join(" | ");
+            banner.hidden = false;
+            var link = document.createElement("a");
+            link.href = data.redirect;
+            link.textContent = " Back to the turn page";
+            banner.appendChild(link);
+            banner.scrollIntoView({ behavior: "smooth", block: "start" });
             return;
           }
           banner.textContent = data.error;

@@ -39648,3 +39648,29 @@ l'acqua (non se il Druidismo del comandante la teneva in prima linea). Altriment
 (`_idle_rear_army_ids()` in `turn/battle_orchestrator.py`, parametro `engaged` di `roll_quality_change()`). Non
 cambiano gli altri passaggi, la probabilità di scendere e l'addestramento. Test in `test_aftermath.py` e
 `test_battle_orchestrator.py`.
+
+### 2026-12-17 -- Editor mosse GM: ordini di Reclutare/Spiare/Lasciare per eroi che entrano durante il turno
+
+Un eroe appena Assunto, Charmato o Resuscitato può ora ricevere nel piano annidato anche Recruit e Spy, e un Re (o un altro
+eroe) può dargli armate con Leave nelle fasi successive. Il giocatore accetta il rischio: se l'ordine che lo porta dentro
+fallisce, anche questi ordini falliscono in esecuzione.
+
+- `_parse_nested_plan`: durante la lettura degli ordini dell'eroe che entra, un eroe morto (Resurrection) viene reso visibile
+  in `state.leaders` con un overlay temporaneo (`ChainMap`) e un eroe di un altro Regno o indipendente (Charm/Hire) viene
+  temporaneamente riassegnato al Regno di chi lancia; alla fine lo stato è ripristinato.
+- `_parse_leave_target`: un numero di eroe digitato a mano è accettato se l'eroe è indipendente (Hire), morto (Resurrection)
+  o nominato come bersaglio di un Charm dello stesso piano; un eroe ostile qualsiasi resta rifiutato.
+
+### 2026-12-17 -- Editor mosse GM: le mosse si salvano anche con errori (avvisi al posto dei rifiuti)
+
+Richiesta: nessun vincolo alla creazione delle mosse; si salva comunque e si segnala ciò che sembra un errore, così chi
+inserisce le mosse controlla.
+
+- `parse_phase_inputs()` e `build_composed_kingdom()` accettano `warnings: list[str] | None`. Con la lista, una fase che non
+  si legge (bersaglio mancante, tipo sconosciuto, limiti Valhalla, ...) è salvata come "nessun ordine" (`WAIT`), il piano
+  speciale d'incontro non valido come il default Fuga e un voto non valido come "nessuna scheda"; ogni messaggio finisce in
+  `warnings` preceduto da "Nome (#id)". Senza lista il comportamento resta quello rigoroso (eccezione), per i chiamanti che
+  lo vogliono. Restano rifiuti veri solo i casi in cui non si può costruire il Regno (nessun Re, nessuna tabella abilità).
+- La route di salvataggio passa sempre la lista: via `fetch` risponde `{"ok": true, "redirect", "warnings": [...]}` e la
+  pagina mostra "Moves saved, but check these orders" con il link per tornare ai turni (senza JavaScript il redirect all'hub
+  porta lo stesso testo). Il modulo compilato è conservato com'è, quindi "Modify" riporta gli ordini dubbi da correggere.
