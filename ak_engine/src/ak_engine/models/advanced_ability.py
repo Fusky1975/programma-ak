@@ -804,7 +804,7 @@ ADVANCED_ABILITY_DESCRIPTION: dict[AdvancedAbility, str] = {
         "adjacent friendly sea province, then into the province under "
         "attack. Even if the province is 2 hexes away, only 1 "
         "movement point is used. The character must lead at least 1 "
-        "Fleet, Sea Folk or Whale unit to use this ability. Note: "
+        "Fleet, Mermen or Whale unit to use this ability. Note: "
         'with the "Move" command, you can\'t use this ability to '
         '"skip" a province.'
     ),
@@ -1242,12 +1242,12 @@ ADVANCED_ABILITY_DESCRIPTION: dict[AdvancedAbility, str] = {
         "on the ocean floor creates a humongous tidal wave. Every "
         "military unit in the province has a 5% chance per level of "
         "the spellcaster of being destroyed (except for Whales and "
-        "Sea Folk, who just dive under the wave). The tidal wave will "
+        "Mermen, who just dive under the wave). The tidal wave will "
         "continue on, moving generally in the opposite direction from "
         "the spellcaster, destroying units in sea provinces as it "
         "moves along (but weakening by 5% upon entering each new "
         "province). When it finally hits a land province, it will end "
-        "there, but will be effective against Fleets, Sea Folk and "
+        "there, but will be effective against Fleets, Mermen and "
         "Whales (only) in that province, as they are washed ashore "
         "and beached. If the wave hits the Ice Cap, it simply ends "
         "there."
