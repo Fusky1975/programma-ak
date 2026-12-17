@@ -629,14 +629,25 @@ def _run_turn_inner(
     # `turn_leaders` (or with no segments at all) is left untouched,
     # keeping whatever `LeaderState.special_encounter_plan` already
     # holds -- the safe `()` default for anyone never processed here.
-    for tl in turn_leaders:
-        leader_state = state.leaders.get(tl.leader.leader_id)
-        if leader_state is None or not tl.leader.plan.segments:
-            continue
-        leader_state.special_encounter_plan = tuple(decode_special_encounter_plan(tl.leader.plan.segments[0]))
+    sep_decoded_ids: set[int] = set()
+
+    def _decode_standing_plans() -> None:
+        for tl in turn_leaders:
+            leader_id = tl.leader.leader_id
+            leader_state = state.leaders.get(leader_id)
+            if leader_id in sep_decoded_ids or leader_state is None or not tl.leader.plan.segments:
+                continue
+            leader_state.special_encounter_plan = tuple(decode_special_encounter_plan(tl.leader.plan.segments[0]))
+            sep_decoded_ids.add(leader_id)
+
+    _decode_standing_plans()
 
     for phase_index, label in enumerate(PHASE_LABELS):
         XP_PHASE.set(label)  # the GM's experience log says in which phase each point was earned
+        # A character who was dead when the turn began and has been Resurrected since (SE0__T2.K1: Hume, brought back
+        # in P2, met a Mermaid in P3 and went straight to bow range, ignoring the Flee his own plan opened with)
+        # was never in ``state.leaders`` above: his plan is decoded as soon as he is back.
+        _decode_standing_plans()
         # [3.13]: a Practice skill/aptitude rise earned last phase (or,
         # carried across the turn boundary, last turn's own P4) takes
         # effect starting now -- before anything else this phase reads
