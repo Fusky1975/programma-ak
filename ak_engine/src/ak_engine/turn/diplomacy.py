@@ -256,6 +256,23 @@ def set_relation(
         state.allied_kingdoms.discard(pair)
 
 
+def ensure_neutral_relations(state: GameState) -> None:
+    """[8]: "Nel primo turno tutti i Re hanno tra loro rapporti di neutralità". A Kingdom pair with no relation written
+    at all reads Neutral in the reports (``GameState.diplomatic_relation()``), but the move block of [8.1] ("le loro
+    unità militari non attaccano quando ricevono l'ordine di muovere nelle province dell'altro") only looks at
+    *written* entries (``execute_move()``), so two Kings of a freshly created world -- or one who joined later -- could
+    march on each other at turn 1 and an Evil/Undead King's start-of-turn Break Treat would give no advantage over a
+    neutral neighbour. Called once at the start of each real turn (``orchestrator.process_turn()``): every pair of
+    Kingdoms with no relation yet becomes explicitly Neutral. Pairs already Allied, at war or Neutral are left alone."""
+
+    kingdom_ids = sorted(state.kingdoms)
+    for index, kingdom_a in enumerate(kingdom_ids):
+        for kingdom_b in kingdom_ids[index + 1 :]:
+            pair = frozenset({kingdom_a, kingdom_b})
+            if pair not in state.diplomatic_relations and pair not in state.allied_kingdoms:
+                state.diplomatic_relations[pair] = DiplomaticRelation.NEUTRAL
+
+
 def apply_treat_orders(state: GameState) -> None:
     """Resolves this turn's own Treat (``state.treat_permissions``) and
     Break Treat (``state.break_treat_orders``) orders into real

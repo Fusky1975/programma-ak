@@ -76,7 +76,7 @@ from ak_engine.report.turn_report import (
     record_wandering_world_events,
 )
 from ak_engine.turn.assassin_guild import resolve_pending_guild_assassination
-from ak_engine.turn.diplomacy import sync_treat_orders_from_kingdom_headers
+from ak_engine.turn.diplomacy import ensure_neutral_relations, sync_treat_orders_from_kingdom_headers
 from ak_engine.turn.emperor_election import ElectionCallOutcome, ElectionResult, process_election_turn
 from ak_engine.turn.final_standings import FinalStandingsReport, compose_final_standings_report
 from ak_engine.turn.kingdom_bridge import KingdomBridgeReport, sync_leaders_from_kingdom
@@ -281,6 +281,7 @@ def process_turn(
     # turn/diplomacy.py sync_treat_orders_from_kingdom_headers()'s own
     # docstring for why this has to happen here, not inside run_turn().
     sync_treat_orders_from_kingdom_headers(state, kingdom_headers)
+    ensure_neutral_relations(state)  # [8]: every pair starts Neutral, and Neutral blocks a march into the other's land
 
     # Everything the report recorders accumulate for "this turn" starts empty:
     # nothing else clears these lists, so without this a later turn's report
