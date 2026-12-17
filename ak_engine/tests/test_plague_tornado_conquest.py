@@ -55,7 +55,8 @@ def _play(spell: Spell, ability: Ability):
             [_leader(10, "Mage", "P0", cast), _leader(11, "Captain", "P1", _lmove_phase("P1", TARGET))],
             state, board_width=BOARD_WIDTH, rng=random.Random(seed),
         )
-        if not any(a.kingdom_id is None for a in state.armies.values()):
+        fought = any(getattr(r.result, "battle_report", None) is not None for r in results)
+        if not fought and not any(a.kingdom_id is None for a in state.armies.values()):
             rng = random.Random(1)
             record_battle_narratives(state, results, rng)
             letter = compose_letter_report(

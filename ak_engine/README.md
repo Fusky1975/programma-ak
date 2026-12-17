@@ -39586,3 +39586,14 @@ di tre armate arriva fino alla riserva. Il regolamento ([7.2]: i non umanoidi at
 proprio davanti a lei") indica la seconda linea, la stessa che la regola di forza porta al 100%: ora la frase
 (`_AFly`/`_AFly2`, `_column_support_sentences()`) nomina la seconda armata della colonna nemica (la prima se la colonna
 ne ha una sola, come nei report reali). Il calcolo della forza non cambia. Test in `test_turn_report.py`.
+
+## 2026-12-17 -- Province indipendenti: metà delle armate sconfitte che non possono ritirarsi viene congedata
+
+Dopo una battaglia contro un'armata indipendente (province senza Re), le unità sconfitte, non distrutte e senza via di
+ritirata diventavano tutte mercenarie (regola per qualità: Green/Depleted congedate, le altre mercenarie). Per decisione
+dell'utente (2026-12-17) ora il 50% delle armate indipendenti non-Green/Depleted viene "paroled into the general
+population" (`disbanded_army_ids`, frase `_BQUIT`) e il 50% diventa banda mercenaria (`INDEPENDENT_PAROLE_CHANCE` in
+`turn/battle_orchestrator.py`, tirato in `_retreat_or_disband()` solo per armate senza Regno, non mercenarie e non
+scheletriche). Gli eserciti dei Re sconfitti restano con la regola per qualità. Test in `test_battle_orchestrator.py`; il
+test `test_plague_tornado_conquest.py` ora sceglie un seed senza battaglia (con la nuova regola un seed con battaglia
+poteva lasciare lo stesso "nessun indipendente").
