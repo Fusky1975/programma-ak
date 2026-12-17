@@ -5436,3 +5436,69 @@ def test_a_deeper_nested_plan_for_a_hero_already_in_a_kings_service_is_still_com
     assert z_plan is not None and z_plan.segments[0].phases["P2"].action is ActionCode.EXPLORE
     assert state.leaders[3].kingdom_id == 1  # the composer's temporary kingdom swap never leaks
     assert state.leaders[2].kingdom_id is None
+
+
+# -- 2026-12-17: the Special Encounter Plan of a hero who joins during the turn (hired / charmed / resurrected) --------
+
+
+def _hire_form(*, nested_n: int | None = 1):
+    form = _all_defend_form(KING_ID)
+    form[f"action_{KING_ID}_0"] = str(int(ActionCode.HIRE))
+    form[f"hire_target_{KING_ID}_0"] = "2"
+    form[f"hire_gold_{KING_ID}_0"] = "2"
+    if nested_n is not None:
+        form[f"hire_nested_action_{KING_ID}_0_{nested_n}"] = str(int(ActionCode.WAIT))
+    return form
+
+
+def test_a_hired_heros_nested_plan_carries_the_special_encounter_plan_composed_for_him():
+    state = _state()
+    state.add_leader(LeaderState(leader_id=2, kingdom_id=None, name="Free Hero", location=HOME))
+    form = _hire_form()
+    form[f"hire_nested_nsep_tactic_{KING_ID}_0_0"] = str(int(Maneuver.MELEE))
+
+    phases = parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)
+
+    assert phases[0].nested_plan.segments[0].sp == (int(Maneuver.MELEE), -1)
+
+
+def test_a_hired_heros_special_encounter_plan_defaults_to_flee_when_left_alone():
+    state = _state()
+    state.add_leader(LeaderState(leader_id=2, kingdom_id=None, name="Free Hero", location=HOME))
+
+    phases = parse_phase_inputs(_hire_form(), KING_ID, board_width=BOARD_WIDTH, state=state)
+
+    assert phases[0].nested_plan.segments[0].sp == DEFAULT_SP
+
+
+def test_a_special_encounter_plan_alone_still_makes_a_nested_plan_with_one_idle_phase():
+    state = _state()
+    state.add_leader(LeaderState(leader_id=2, kingdom_id=None, name="Free Hero", location=HOME))
+    form = _hire_form(nested_n=None)
+    form[f"hire_nested_nsep_tactic_{KING_ID}_0_0"] = str(int(Maneuver.MELEE))
+
+    phases = parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)
+
+    segment = phases[0].nested_plan.segments[0]
+    assert segment.sp == (int(Maneuver.MELEE), -1)
+    assert [phase.action for phase in segment.phases.values()] == [ActionCode.WAIT]
+    # ...and nothing at all (no plan) while it is left at the default and no order is given
+    assert parse_phase_inputs(_hire_form(nested_n=None), KING_ID, board_width=BOARD_WIDTH, state=state)[0].nested_plan is None
+
+
+def test_the_nested_special_encounter_plan_survives_the_moves_file_round_trip():
+    state = _state()
+    state.add_leader(LeaderState(leader_id=2, kingdom_id=None, name="Free Hero", location=HOME))
+    form = _hire_form()
+    form[f"hire_nested_nsep_tactic_{KING_ID}_0_0"] = str(int(Maneuver.MELEE))
+
+    kingdom = build_composed_kingdom(state, game_label="Testia", turn_number=1, kingdom_id=1, form=form)
+    tmp = Path(tempfile.mktemp())
+    tmp.write_text(write_k1_moves_file(kingdom), encoding="utf-8")
+    try:
+        reparsed = parse_k1_moves_file(tmp)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+    nested = reparsed.leaders[0].plan.segments[0].phases["P0"].nested_plan
+    assert nested.segments[0].sp == (int(Maneuver.MELEE), -1)

@@ -39624,3 +39624,14 @@ bow range senza tentare la fuga, anche se il suo Piano speciale d'incontro comin
 piani speciali una sola volta, prima di P0, solo per i personaggi allora in gioco: chi era morto e tornava durante il turno
 restava con il piano vuoto. Ora la decodifica (`_decode_standing_plans()`) viene ripetuta all'inizio di ogni fase per chi
 è rientrato in gioco nel frattempo. Test in `test_turn_processor.py`.
+
+## 2026-12-17 -- Editor mosse GM: Piano speciale d'incontro per eroi assunti, charmati o resuscitati
+
+Nel compositore delle mosse, l'editor del piano annidato di un eroe che entra in gioco durante il turno (Hire, Charm,
+Resurrection, a qualunque profondità) ha ora in cima il suo Piano speciale d'incontro [5.10], composto come quello dei
+personaggi del roster (tattica, testo di Say, incantesimo, oggetto, oggetto da Give; slot aggiungibili/rimovibili). Campi
+`<prefisso>_nsep_tactic*_<capo>_<fase|percorso>_<slot>` (macro `nested_sep_row()` in `_nested_row.html`), riletti da
+`_parse_nested_plan()` con lo stesso parser del piano del roster (`_remap_nested_fields()` li rimappa su
+`sep_tactic*_<eroe>_0_<slot>`) e scritti in `PlanSegment.sp` del piano annidato, che il motore applica quando l'eroe entra
+in gioco. Lasciato com'è resta il piano predefinito (Flee); se il GM compone solo il piano senza ordini, il piano annidato
+porta una fase WAIT inerte (un segmento non può essere vuoto). Test in `test_moves_compose.py` e `test_webapp_app.py`.

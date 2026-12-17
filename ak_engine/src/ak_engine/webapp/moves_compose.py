@@ -4054,6 +4054,14 @@ def _remap_nested_fields(
             match = _deeper_key_pattern(field_prefix, outer_leader_id, outer_n, m).match(posted_key)
             if match is not None:
                 remapped[f"{match['chain']}_{match['base']}_{hero_id}_{m}_{match['tail']}"] = value
+    # The character's own standing Special Encounter Plan: posted once per editor, not per phase, as
+    # ``<field_prefix>_nsep_tactic<suffix>_<outer_leader_id>_<outer_n>_<slot>``; it is read by the same parser as a roster
+    # leader's own (``sep_tactic<suffix>_<hero_id>_0_<slot>``).
+    for slot in range(EXPANDABLE_TACTIC_SLOT_COUNT):
+        for suffix in _NESTED_TACTIC_SUB_SUFFIXES:
+            posted_key = f"{field_prefix}_nsep_tactic{suffix}_{outer_leader_id}_{outer_n}_{slot}"
+            if posted_key in form:
+                remapped[f"sep_tactic{suffix}_{hero_id}_0_{slot}"] = form[posted_key]
     return remapped
 
 
@@ -4122,6 +4130,9 @@ def _parse_nested_plan(
         hero.kingdom_id = hiring_leader.kingdom_id
     try:
         phase_inputs = parse_phase_inputs(remapped_form, hero_id, board_width=board_width, state=state)
+        # His own standing Special Encounter Plan (2026-12-17): composed like a roster leader's own; left alone it stays the
+        # default one. Told to the engine when he joins, so it counts from the phase after the Hire/Charm/Resurrection.
+        sep = _parse_special_encounter_plan(remapped_form, hero_id, state=state)
     finally:
         if joins_kingdom:
             hero.kingdom_id = None
@@ -4144,9 +4155,13 @@ def _parse_nested_plan(
             nested_plan=phase_input.nested_plan,
         )
     if not phases:
-        return None
+        if sep == DEFAULT_SP:
+            return None
+        # Only a plan for his encounters: a segment cannot be empty, so it carries one idle phase.
+        first = n + 1
+        phases = {f"P{first}": PlanPhase(label=f"P{first}", action=ActionCode.WAIT, obj=0, extra=[0])}
     nested_labels = sorted(int(label[1:]) for label in phases)
-    segment = PlanSegment(plan_start=nested_labels[0], plan_end=nested_labels[-1], sp=DEFAULT_SP, phases=phases)
+    segment = PlanSegment(plan_start=nested_labels[0], plan_end=nested_labels[-1], sp=sep, phases=phases)
     return ActionPlan(leader_id=hero_id, segments=[segment])
 
 

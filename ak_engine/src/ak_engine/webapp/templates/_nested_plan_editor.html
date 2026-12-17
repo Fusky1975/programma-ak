@@ -1,4 +1,4 @@
-{% from "_nested_row.html" import nested_row with context %}
+{% from "_nested_row.html" import nested_row, nested_sep_row with context %}
 <table class="data-table compose-nested-plan">
   <thead>
     <tr>
@@ -9,6 +9,7 @@
     </tr>
   </thead>
   <tbody>
+    {{ nested_sep_row(field_prefix, leader, outer_path) }}
     {% for nested_n in range(start + 1, 5) %}
       {{ nested_row(field_prefix, leader, outer_path, nested_n) }}
     {% endfor %}
