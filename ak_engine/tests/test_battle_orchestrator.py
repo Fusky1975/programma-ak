@@ -5327,7 +5327,7 @@ def test_fight_battle_winning_army_led_by_insufficient_druid_passes_the_penalty_
     # score = -4, threaded alongside formation_divisor as before.
     mock_roll.assert_called_once_with(
         Quality.ELITE, rng, is_winner=True, led_by_insufficient_druid=True, druid_fought_as=Quality.GREEN,
-        formation_divisor=1, score=-4,
+        formation_divisor=1, score=-4, engaged=True,
     )
 
 
@@ -6849,3 +6849,32 @@ def test_a_kingdoms_beaten_average_army_still_becomes_a_mercenary_band_and_a_gre
         assert 77 in report.mercenary_army_ids and state.armies[77].is_mercenary
         state, report = _beaten_army_without_retreat(None, Quality.GREEN, seed)
         assert 77 in report.disbanded_army_ids and 77 not in state.armies
+
+
+def test_idle_rear_armies_are_those_behind_the_front_that_neither_outflanked_nor_flew_over():
+    # User ruling 2026-12-17: a unit behind the front line is only in the running for a quality rise if it took part.
+    from ak_engine.turn.battle_line import BattleUnit
+    from ak_engine.turn.battle_orchestrator import _idle_rear_army_ids
+
+    def unit(army_type, source_id, **kwargs):
+        return BattleUnit(army_type, 5.0, source_id=source_id, **kwargs)
+
+    column = BattleColumnResult(
+        attacker_strength=1.0, defender_strength=1.0, bres=1, attacker_won=True, cluck_index=0,
+        attacker_units=[
+            unit(ArmyType.LEGION, 1),            # front line: never idle
+            unit(ArmyType.LEGION, 2),            # second line, depth 1 < len(enemy)=2: it did not outflank -> idle
+            unit(ArmyType.LEGION, 3),            # third line, depth 2 >= len(enemy): outflanks when its side may
+            unit(ArmyType.EAGLE_WING, 4),        # flying: attacks over the line
+            unit(ArmyType.EAGLE_WING, 5, druidic_rear_targeting_blocked=True),  # held on the front: idle
+        ],
+        defender_units=[unit(ArmyType.LEGION, 11), unit(ArmyType.LEGION, 12)],
+    )
+
+    without_outflank = _idle_rear_army_ids(BattleResult(columns=[column], winner="attacker", total_bres=1))
+    assert without_outflank == {2, 3, 5, 12}
+
+    with_outflank = _idle_rear_army_ids(
+        BattleResult(columns=[column], winner="attacker", total_bres=1, attacker_outflanked=True)
+    )
+    assert with_outflank == {2, 12}  # (the held-back flyer is past the end of the enemy column too)
