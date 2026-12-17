@@ -299,6 +299,16 @@
                 data-confirm="Permanently remove this item from {{ leader.name }}?">
             <button type="submit" class="danger">Remove</button>
           </form>
+          <form class="inline" method="post"
+                action="{{ url_for('leader_item_transfer', slug=meta.slug, leader_id=leader.leader_id, item_id=item.item_id) }}">
+            <select name="target_leader_id" aria-label="Give item #{{ item.item_id }} to" required>
+              <option value="">Give to&hellip;</option>
+              {% for other_id, other in state.leaders.items() if other_id != leader.leader_id %}
+                <option value="{{ other_id }}">{{ other.name }} (#{{ other_id }})</option>
+              {% endfor %}
+            </select>
+            <button type="submit">Transfer</button>
+          </form>
         </li>
       {% endfor %}
     </ul>

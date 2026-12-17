@@ -2491,6 +2491,33 @@ def create_app(games_root: Path | None = None) -> Flask:
         save_game(root, slug, state)
         return redirect(url_for("leader_edit", slug=slug, leader_id=leader_id))
 
+    @app.post("/games/<slug>/leaders/<int:leader_id>/items/<int:item_id>/transfer")
+    def leader_item_transfer(slug: str, leader_id: int, item_id: int):
+        """GM tool: hands an item one character holds over to another (the same item, same number and charges; unlike
+        removing it here and adding a new one there)."""
+
+        root: Path = app.config["GAMES_ROOT"]
+        try:
+            _, state = open_game(root, slug)
+        except GameNotFoundError:
+            return redirect(url_for("games_list", error="Game not found."))
+
+        def _error(message: str):
+            return redirect(url_for("leader_edit", slug=slug, leader_id=leader_id, error=message))
+
+        item = state.items.get(item_id)
+        if item is None or item.owner_leader_id != leader_id:
+            return _error("Item not found.")
+        try:
+            target_id = int(request.form.get("target_leader_id", ""))
+        except ValueError:
+            return _error("Please choose the character to give the item to.")
+        if target_id == leader_id or target_id not in state.leaders:
+            return _error("Please choose another character who is in the game.")
+        state.transfer_item(item_id, target_id)
+        save_game(root, slug, state)
+        return redirect(url_for("leader_edit", slug=slug, leader_id=leader_id))
+
     @app.post("/games/<slug>/leaders/<int:leader_id>/advanced-abilities/new")
     def leader_advanced_ability_create(slug: str, leader_id: int):
         root: Path = app.config["GAMES_ROOT"]

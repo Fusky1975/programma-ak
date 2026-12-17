@@ -10715,3 +10715,44 @@ def test_removing_the_saved_moves_also_forgets_the_composer_fields(tmp_path):
 
     page = client.get(f"/games/{meta.slug}/turns/1/compose?modify=1")
     assert b"nothing to modify" in page.data
+
+
+def test_leader_item_transfer_hands_the_same_item_to_another_character(tmp_path):
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+    client.post(f"/games/{meta.slug}/leaders/1/items/new", data={"treasure": "WAND_FIREBALL", "charges": "4"})
+    _, state = open_game(tmp_path, meta.slug)
+    item = state.items_held_by(1)[0]
+    other_id = next(leader_id for leader_id in state.leaders if leader_id != 1)
+
+    page = client.get(f"/games/{meta.slug}/leaders/1")
+    assert b"Transfer" in page.data
+
+    response = client.post(
+        f"/games/{meta.slug}/leaders/1/items/{item.item_id}/transfer",
+        data={"target_leader_id": str(other_id)},
+        follow_redirects=True,
+    )
+
+    assert response.status_code == 200
+    _, state = open_game(tmp_path, meta.slug)
+    assert state.items[item.item_id].owner_leader_id == other_id
+    assert state.items[item.item_id].charges == 4  # the same item, not a copy
+    assert not state.items_held_by(1)
+
+
+def test_leader_item_transfer_refuses_a_bad_target_or_somebody_elses_item(tmp_path):
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+    client.post(f"/games/{meta.slug}/leaders/1/items/new", data={"treasure": "GOLD_HOARD_HUGE"})
+    _, state = open_game(tmp_path, meta.slug)
+    item = state.items_held_by(1)[0]
+    other_id = next(leader_id for leader_id in state.leaders if leader_id != 1)
+
+    for target in ("", "abc", "1", "99999"):
+        client.post(f"/games/{meta.slug}/leaders/1/items/{item.item_id}/transfer", data={"target_leader_id": target})
+    # an item the character does not hold is not moved through his page
+    client.post(f"/games/{meta.slug}/leaders/{other_id}/items/{item.item_id}/transfer", data={"target_leader_id": "1"})
+
+    _, state = open_game(tmp_path, meta.slug)
+    assert state.items[item.item_id].owner_leader_id == 1
