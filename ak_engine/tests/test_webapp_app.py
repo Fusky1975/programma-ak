@@ -9841,17 +9841,20 @@ def _bad_charm_form(tmp_path, client, meta):
     return form, king
 
 
-def test_a_rejected_compose_save_over_fetch_answers_json_naming_the_hero(tmp_path):
+def test_a_doubtful_compose_save_over_fetch_is_saved_and_reports_a_warning_naming_the_hero(tmp_path):
     client = _client(tmp_path)
     meta = _game_with_world(tmp_path, client)
     form, king = _bad_charm_form(tmp_path, client, meta)
 
     response = client.post(f"/games/{meta.slug}/turns/1/compose", data=form, headers={"X-Requested-With": "fetch"})
 
-    assert response.status_code == 400
+    # Lenient: the moves are saved all the same (the doubtful order as "no order"), and the doubt is reported.
+    assert response.status_code == 200
     body = response.get_json()
-    assert body["ok"] is False and body["leader_id"] == king.leader_id
-    assert f"{king.name} (#{king.leader_id}) P0: choose a Charm target." == body["error"]
+    assert body["ok"] is True
+    assert body["warnings"] == [f"{king.name} (#{king.leader_id}) P0: choose a Charm target."]
+    saved = list((tmp_path / meta.slug).rglob("*.K1"))
+    assert saved, "the move file was written"
 
 
 def test_a_good_compose_save_over_fetch_answers_json_with_the_hub_to_go_to(tmp_path):
@@ -9865,17 +9868,18 @@ def test_a_good_compose_save_over_fetch_answers_json_with_the_hub_to_go_to(tmp_p
     )
 
     assert response.status_code == 200
-    assert response.get_json() == {"ok": True, "redirect": f"/games/{meta.slug}/turns"}
+    assert response.get_json() == {"ok": True, "redirect": f"/games/{meta.slug}/turns", "warnings": []}
 
 
-def test_a_plain_compose_post_still_redirects_with_the_error_in_the_query(tmp_path):
+def test_a_plain_compose_post_with_a_doubtful_order_saves_and_redirects_with_the_warning(tmp_path):
     client = _client(tmp_path)
     meta = _game_with_world(tmp_path, client)
     form, _ = _bad_charm_form(tmp_path, client, meta)
 
     response = client.post(f"/games/{meta.slug}/turns/1/compose", data=form)
 
-    assert response.status_code == 302 and "error=" in response.headers["Location"]
+    assert response.status_code == 302 and "Moves+saved" in response.headers["Location"]
+    assert "choose+a+Charm+target" in response.headers["Location"]
 
 
 def test_the_compose_page_saves_through_fetch_and_marks_each_heroes_heading(tmp_path):

@@ -3389,6 +3389,23 @@ def _parse_disband_targets(
     return army_ids
 
 
+def _is_a_hero_who_may_join(form: dict[str, str], leader_id: int, target_id: int, state: GameState) -> bool:
+    """Whether hero ``target_id`` is one who can join this Kingdom during the turn: an independent hero (Hire), a dead one
+    (Resurrection) or one this leader's own plan Charms."""
+
+    target = state.leaders.get(target_id)
+    if target is None:
+        return target_id in state.dead_leaders
+    if target.kingdom_id is None:
+        return True
+    for n in range(PHASE_COUNT):
+        for field_prefix in ("cast", "use_mi"):
+            for name in (f"{field_prefix}_charm_target_{leader_id}_{n}", f"{field_prefix}_charm_target_number_{leader_id}_{n}"):
+                if form.get(name, "").strip() == str(target_id):
+                    return True
+    return False
+
+
 def _parse_leave_target(form: dict[str, str], leader_id: int, n: int, *, phase_label: str, state: GameState) -> int:
     """Reads a Leave phase's own ``leave_target_<leader_id>_<n>`` field
     into the real ``obj`` encoding -- ``LEAVE_GARRISON_VALUE``/empty
@@ -3434,6 +3451,15 @@ def _parse_leave_target(form: dict[str, str], leader_id: int, n: int, *, phase_l
     _reject_no_leader_sentinel_collision(target_id, phase_label, "Leave")
     leader = state.leaders.get(leader_id)
     target_leader = state.leaders.get(target_id)
+    if (
+        leader is not None
+        and form.get(f"leave_target_number_{leader_id}_{n}", "").strip()
+        and _is_a_hero_who_may_join(form, leader_id, target_id, state)
+    ):
+        # A hero typed by hand who is about to join this Kingdom: an independent (to be Hired), one dead and waiting for a
+        # Resurrection, or one named by a Charm of this same plan. He may take the armies once the order that brings him in
+        # has run in an earlier phase (turn processing leaves them where they are if he is not yet one of the Kingdom's).
+        return target_id
     if leader is None or target_leader is None or not state.is_allied(leader.kingdom_id, target_leader.kingdom_id):
         raise InvalidComposedMovesError(
             f"{phase_label}: choose a Leave target that's this leader's own Kingdom or an ally's."
@@ -4123,9 +4149,19 @@ def _parse_nested_plan(
     remapped_form = _remap_nested_fields(form, field_prefix=field_prefix, outer_leader_id=leader_id, outer_n=n, hero_id=hero_id)
     # The newly hired Hero is, from the phase after the Hire, of the hiring leader's Kingdom: his own orders (a Leave to an
     # ally or to a Hero of that Kingdom, ...) are checked as such, not as an independent's.
+    # A hero who is not (yet) one of the leaders of the game -- one waiting for a Resurrection is in ``dead_leaders`` -- is
+    # seen as alive while his orders are checked (the same overlay the options bundle uses), or every order that looks him
+    # up (Recruit, Spy, Leave ...) would refuse him. And whoever joins -- hired (an independent), Charmed (another
+    # Kingdom's), Resurrected (his old Kingdom's) -- is seen as of the Kingdom he joins.
+    real_leaders = state.leaders
+    if hero_id not in state.leaders and hero_id in state.dead_leaders:
+        state.leaders = ChainMap({hero_id: state.dead_leaders[hero_id]}, real_leaders)
     hero = state.leaders.get(hero_id)
     hiring_leader = state.leaders.get(leader_id)
-    joins_kingdom = hero is not None and hero.kingdom_id is None and hiring_leader is not None
+    joins_kingdom = (
+        hero is not None and hiring_leader is not None and hero.kingdom_id != hiring_leader.kingdom_id
+    )
+    original_kingdom_id = hero.kingdom_id if hero is not None else None
     if joins_kingdom:
         hero.kingdom_id = hiring_leader.kingdom_id
     try:
@@ -4135,7 +4171,8 @@ def _parse_nested_plan(
         sep = _parse_special_encounter_plan(remapped_form, hero_id, state=state)
     finally:
         if joins_kingdom:
-            hero.kingdom_id = None
+            hero.kingdom_id = original_kingdom_id
+        state.leaders = real_leaders
     phases: dict[str, PlanPhase] = {}
     for nested_n in range(n + 1, PHASE_COUNT):
         phase_input = phase_inputs[nested_n]
@@ -4901,8 +4938,237 @@ def _parse_special_encounter_plan(form: dict[str, str], leader_id: int, *, state
     return tuple(tactics)
 
 
+def _parse_phase_at(
+    form: dict[str, str], leader_id: int, n: int, *, board_width: int, state: GameState
+) -> ComposedPhaseInput:
+    """Reads this leader's own phase ``n`` -- the body of ``parse_phase_inputs()``'s loop; see its docstring."""
+
+    action = _parse_action(form.get(f"action_{leader_id}_{n}", ""))
+    nested_plan: "ActionPlan | None" = None
+    if action is ActionCode.LMOVE:
+        obj = _parse_move_target(
+            _resolve_province_target_raw(
+                form,
+                primary_field=f"move_target_{leader_id}_{n}",
+                number_field=f"move_target_number_{leader_id}_{n}",
+            ),
+            board_width=board_width,
+            phase_label=f"P{n}",
+            state=state,
+        )
+        # Bug fix (2026-11-18, user-reported "MOVE doesn't work"):
+        # turn/plan_dispatch.py's own real dispatch always moves
+        # EVERY army this leader currently commands together
+        # (state.armies_commanded_by(leader_id), never a GM-chosen
+        # subset), and turn/move_execution.py execute_move() raises
+        # a plain ValueError if even one of them has no movement
+        # points left this gameturn -- confirmed correct,
+        # user-confirmed rule: a group moves together, so one
+        # genuinely spent-out member rightly stops the whole group.
+        # That ValueError used to be caught by plan_dispatch.py's
+        # own intentionally-broad per-phase handler and recorded as
+        # a silent `error`, never narrated (unlike the one real
+        # exception type this report does narrate,
+        # IllegalMoveFromContestedError) -- a King commanding a
+        # mixed force with one genuinely out-of-movement army used
+        # to save this Move order fine and then have it vanish
+        # completely during turn processing, with nothing anywhere
+        # to explain why. Checked here, at compose time, instead --
+        # the same "composer informs, engine enforces" rejection
+        # every other real Move/target precondition in this
+        # function already gets. NOT a freshly-Recruited unit's own
+        # doing, despite this bug's own original report -- that
+        # turned out to be a separate, now-fixed bug of its own
+        # (turn/recruit_execution.py used to seed a fresh levy with
+        # movement_points=0; user-confirmed, 2026-11-18: a fresh
+        # unit gets its full ARMY_TABLE speed, same as every other
+        # freshly-created ArmyState in this project).
+        immobile_army = next(
+            (army for army in state.armies_commanded_by(leader_id) if army.movement_points < 1), None
+        )
+        if immobile_army is not None:
+            raise InvalidComposedMovesError(
+                f"P{n}: this leader's own {ARMY_TYPE_NAME[immobile_army.army_type]} has no movement points "
+                "left this gameturn -- it already moved, or some other effect spent its movement. Leave "
+                "it behind (Leave order) or wait a turn."
+            )
+        extra: list[int | str] = []
+    elif action is ActionCode.DEFEND:
+        obj = _parse_defend_target(
+            _resolve_province_target_raw(
+                form,
+                primary_field=f"defend_target_{leader_id}_{n}",
+                number_field=f"defend_target_number_{leader_id}_{n}",
+            ),
+            board_width=board_width,
+            phase_label=f"P{n}",
+        )
+        extra = [0]
+    elif action is ActionCode.EXPLORE:
+        obj = 0
+        extra = []
+    elif action is ActionCode.SEARCH:
+        obj = _parse_search_feature(
+            form.get(f"search_feature_{leader_id}_{n}", ""), phase_label=f"P{n}", state=state
+        )
+        extra = [
+            0,
+            *_parse_search_tactics(
+                form,
+                leader_id,
+                n,
+                phase_label=f"P{n}",
+                state=state,
+                allow_give=True,
+                allow_fulfill_scout=True,
+                slot_count=EXPANDABLE_TACTIC_SLOT_COUNT,
+            ),
+        ]
+    elif action is ActionCode.RECRUIT:
+        typed_commander = form.get(f"recruit_target_number_{leader_id}_{n}", "").strip()
+        obj = _parse_recruit_target(
+            _resolve_target_raw(
+                form,
+                primary_field=f"recruit_target_{leader_id}_{n}",
+                number_field=f"recruit_target_number_{leader_id}_{n}",
+            ),
+            leader_id=leader_id,
+            phase_label=f"P{n}",
+            state=state,
+            require_co_location=not typed_commander,
+        )
+        extra = [0, *_parse_recruit_types(form, leader_id, n, phase_label=f"P{n}", state=state), -1]
+    elif action is ActionCode.DISBAND:
+        obj = 0
+        extra = [0, *_parse_disband_targets(form, leader_id, n, phase_label=f"P{n}", state=state), -1]
+    elif action is ActionCode.LEAVE:
+        obj = 0
+        target = _parse_leave_target(form, leader_id, n, phase_label=f"P{n}", state=state)
+        extra = [target, *_parse_leave_army_targets(form, leader_id, n, phase_label=f"P{n}", state=state), -1]
+    elif action is ActionCode.PICK_UP:
+        obj = 0
+        extra = [0, *_parse_pick_up_targets(form, leader_id, n, phase_label=f"P{n}", state=state), -1]
+    elif action is ActionCode.TRADE:
+        trade_recipient_id = _parse_trade_recipient(form, leader_id, n, phase_label=f"P{n}", state=state)
+        obj = _parse_trade_gift(
+            form, leader_id, n, phase_label=f"P{n}", state=state, recipient_id=trade_recipient_id
+        )
+        # 2026-11-06 bug fix: extra[0] ("tl", the generic per-action
+        # triple -- turn/trade_decode.py's own module docstring)
+        # has no real meaning for an ordinary Give, so this has
+        # always hardcoded a placeholder 0 -- the same convention
+        # Disband/Leave/Pick_Up/Explore use for their own unused
+        # obj/extra[0]. But turn/trade_decode.py rewrite_trade_as_
+        # secret_spell_cast() reads extra[0] == leader_id as "this
+        # Give is actually a self-targeted secret-spell Cast in
+        # disguise" -- a hardcoded 0 silently satisfies that for a
+        # King whose own leader_id is 0 (real: Kings import with
+        # leader_id == kingdom_id, and kingdoms are 0-indexed in
+        # this project's own original-format game data), turning
+        # an ordinary gift of an item in the 25-34 secret-spell
+        # ordinal range into a dropped gift and a bogus Cast. Any
+        # placeholder guaranteed to differ from this leader_id
+        # avoids the collision -- 1 only in that one exact case,
+        # 0 (unchanged) otherwise.
+        extra = [1 if leader_id == 0 else 0, trade_recipient_id]
+    elif action is ActionCode.PRACTICE:
+        obj = _parse_practice_ability(form.get(f"practice_ability_{leader_id}_{n}", ""), phase_label=f"P{n}")
+        extra = [0]
+    elif action is ActionCode.TRAIL:
+        obj = _parse_trail_target(form, leader_id, n, phase_label=f"P{n}", state=state)
+        extra = [0]
+    elif action is ActionCode.CHALLENGE:
+        obj = _parse_challenge_target(form, leader_id, n, phase_label=f"P{n}", state=state)
+        extra = [
+            0,
+            *_parse_search_tactics(
+                form,
+                leader_id,
+                n,
+                phase_label=f"P{n}",
+                state=state,
+                field_prefix="challenge_tactic",
+                allow_give=True,
+                slot_count=EXPANDABLE_TACTIC_SLOT_COUNT,
+            ),
+        ]
+    elif action is ActionCode.PURSUE:
+        obj = _parse_pursue_target(form, leader_id, n, phase_label=f"P{n}", state=state)
+        pursue_tactics = _parse_search_tactics(
+            form,
+            leader_id,
+            n,
+            phase_label=f"P{n}",
+            state=state,
+            field_prefix="pursue_tactic",
+            allow_give=True,
+            slot_count=EXPANDABLE_TACTIC_SLOT_COUNT,
+        )
+        # [3.16]: "Se l'inseguitore non comanda alcuna unità militare
+        # allora bisogna indicare un Piano d'Incontro" -- enforced
+        # here, at compose time, on this leader's own current army
+        # status (same compose-time-snapshot convention as every
+        # other Action's own precondition check in this module;
+        # turn-processing time remains the real arbiter if that
+        # status changes before this phase actually runs). No
+        # matching engine-side gate exists today (`turn/pursue_
+        # execution.py execute_pursue()` happily resolves an
+        # armyless, tactics-less Pursue as a silent peaceful catch-
+        # up) -- deliberately not retrofitted there this round, the
+        # same "this composer is what actually enforces it" choice
+        # already made for Hire's own 1-4 gold-offer range, so as
+        # not to retroactively reject the many already-existing,
+        # already-tested persistent-chase scenarios that rely on
+        # that permissive behavior.
+        if pursue_tactics == [-1] and not state.armies_commanded_by(leader_id):
+            raise InvalidComposedMovesError(
+                f"P{n}: an armyless Pursue needs an Encounter Plan -- add at least one tactic."
+            )
+        extra = [0, *pursue_tactics]
+    elif action is ActionCode.HIRE:
+        hero_id = _parse_hire_target(form, leader_id, n, phase_label=f"P{n}", state=state)
+        obj = hero_id
+        extra = [_parse_hire_gold_offer(form.get(f"hire_gold_{leader_id}_{n}", ""), phase_label=f"P{n}")]
+        nested_plan = _parse_nested_plan(
+            form, leader_id, n, phase_label=f"P{n}", field_prefix="hire_nested", hero_id=hero_id,
+            board_width=board_width, state=state,
+        )
+    elif action is ActionCode.FIRE:
+        obj = _parse_fire_target(form, leader_id, n, phase_label=f"P{n}", state=state)
+        extra = []
+    elif action is ActionCode.CAST:
+        obj, extra, cast_nested_hero_id = _parse_cast_phase(form, leader_id, n, phase_label=f"P{n}", state=state)
+        if cast_nested_hero_id is not None:
+            nested_plan = _parse_nested_plan(
+                form, leader_id, n, phase_label=f"P{n}", field_prefix="cast_nested", hero_id=cast_nested_hero_id,
+                board_width=board_width, state=state,
+            )
+    elif action is ActionCode.ASPY:
+        aspy_leader = state.leaders.get(leader_id)
+        if aspy_leader is None:
+            raise InvalidComposedMovesError(f"P{n}: Spy needs a leader who already exists this turn.")
+        obj = encode_hex_number(aspy_leader.location, board_width)
+        extra = [0]
+    elif action is ActionCode.USE_MI:
+        obj, extra, use_mi_nested_hero_id = _parse_use_mi_phase(form, leader_id, n, phase_label=f"P{n}", state=state)
+        if use_mi_nested_hero_id is not None:
+            nested_plan = _parse_nested_plan(
+                form, leader_id, n, phase_label=f"P{n}", field_prefix="use_mi_nested", hero_id=use_mi_nested_hero_id,
+                board_width=board_width, state=state,
+            )
+    else:
+        obj = _parse_int(form.get(f"obj_{leader_id}_{n}", "0") or "0", field_label=f"P{n} Object")
+        extra = _parse_extra(form.get(f"extra_{leader_id}_{n}", ""))
+    return ComposedPhaseInput(action=action, obj=obj, extra=extra, nested_plan=nested_plan)
+
+
 def parse_phase_inputs(
-    form: dict[str, str], leader_id: int, *, board_width: int, state: GameState
+    form: dict[str, str],
+    leader_id: int,
+    *,
+    board_width: int,
+    state: GameState,
+    warnings: list[str] | None = None,
 ) -> list[ComposedPhaseInput]:
     """Reads this one leader's own ``action_<leader_id>_<n>``/``obj_<leader_id>_<n>``/
     ``extra_<leader_id>_<n>`` form fields (``n`` in ``0..PHASE_COUNT-1``)
@@ -5015,224 +5281,20 @@ def parse_phase_inputs(
 
     phases: list[ComposedPhaseInput] = []
     for n in range(PHASE_COUNT):
-        action = _parse_action(form.get(f"action_{leader_id}_{n}", ""))
-        nested_plan: "ActionPlan | None" = None
-        if action is ActionCode.LMOVE:
-            obj = _parse_move_target(
-                _resolve_province_target_raw(
-                    form,
-                    primary_field=f"move_target_{leader_id}_{n}",
-                    number_field=f"move_target_number_{leader_id}_{n}",
-                ),
-                board_width=board_width,
-                phase_label=f"P{n}",
-                state=state,
-            )
-            # Bug fix (2026-11-18, user-reported "MOVE doesn't work"):
-            # turn/plan_dispatch.py's own real dispatch always moves
-            # EVERY army this leader currently commands together
-            # (state.armies_commanded_by(leader_id), never a GM-chosen
-            # subset), and turn/move_execution.py execute_move() raises
-            # a plain ValueError if even one of them has no movement
-            # points left this gameturn -- confirmed correct,
-            # user-confirmed rule: a group moves together, so one
-            # genuinely spent-out member rightly stops the whole group.
-            # That ValueError used to be caught by plan_dispatch.py's
-            # own intentionally-broad per-phase handler and recorded as
-            # a silent `error`, never narrated (unlike the one real
-            # exception type this report does narrate,
-            # IllegalMoveFromContestedError) -- a King commanding a
-            # mixed force with one genuinely out-of-movement army used
-            # to save this Move order fine and then have it vanish
-            # completely during turn processing, with nothing anywhere
-            # to explain why. Checked here, at compose time, instead --
-            # the same "composer informs, engine enforces" rejection
-            # every other real Move/target precondition in this
-            # function already gets. NOT a freshly-Recruited unit's own
-            # doing, despite this bug's own original report -- that
-            # turned out to be a separate, now-fixed bug of its own
-            # (turn/recruit_execution.py used to seed a fresh levy with
-            # movement_points=0; user-confirmed, 2026-11-18: a fresh
-            # unit gets its full ARMY_TABLE speed, same as every other
-            # freshly-created ArmyState in this project).
-            immobile_army = next(
-                (army for army in state.armies_commanded_by(leader_id) if army.movement_points < 1), None
-            )
-            if immobile_army is not None:
-                raise InvalidComposedMovesError(
-                    f"P{n}: this leader's own {ARMY_TYPE_NAME[immobile_army.army_type]} has no movement points "
-                    "left this gameturn -- it already moved, or some other effect spent its movement. Leave "
-                    "it behind (Leave order) or wait a turn."
-                )
-            extra: list[int | str] = []
-        elif action is ActionCode.DEFEND:
-            obj = _parse_defend_target(
-                _resolve_province_target_raw(
-                    form,
-                    primary_field=f"defend_target_{leader_id}_{n}",
-                    number_field=f"defend_target_number_{leader_id}_{n}",
-                ),
-                board_width=board_width,
-                phase_label=f"P{n}",
-            )
-            extra = [0]
-        elif action is ActionCode.EXPLORE:
-            obj = 0
-            extra = []
-        elif action is ActionCode.SEARCH:
-            obj = _parse_search_feature(
-                form.get(f"search_feature_{leader_id}_{n}", ""), phase_label=f"P{n}", state=state
-            )
-            extra = [
-                0,
-                *_parse_search_tactics(
-                    form,
-                    leader_id,
-                    n,
-                    phase_label=f"P{n}",
-                    state=state,
-                    allow_give=True,
-                    allow_fulfill_scout=True,
-                    slot_count=EXPANDABLE_TACTIC_SLOT_COUNT,
-                ),
-            ]
-        elif action is ActionCode.RECRUIT:
-            typed_commander = form.get(f"recruit_target_number_{leader_id}_{n}", "").strip()
-            obj = _parse_recruit_target(
-                _resolve_target_raw(
-                    form,
-                    primary_field=f"recruit_target_{leader_id}_{n}",
-                    number_field=f"recruit_target_number_{leader_id}_{n}",
-                ),
-                leader_id=leader_id,
-                phase_label=f"P{n}",
-                state=state,
-                require_co_location=not typed_commander,
-            )
-            extra = [0, *_parse_recruit_types(form, leader_id, n, phase_label=f"P{n}", state=state), -1]
-        elif action is ActionCode.DISBAND:
-            obj = 0
-            extra = [0, *_parse_disband_targets(form, leader_id, n, phase_label=f"P{n}", state=state), -1]
-        elif action is ActionCode.LEAVE:
-            obj = 0
-            target = _parse_leave_target(form, leader_id, n, phase_label=f"P{n}", state=state)
-            extra = [target, *_parse_leave_army_targets(form, leader_id, n, phase_label=f"P{n}", state=state), -1]
-        elif action is ActionCode.PICK_UP:
-            obj = 0
-            extra = [0, *_parse_pick_up_targets(form, leader_id, n, phase_label=f"P{n}", state=state), -1]
-        elif action is ActionCode.TRADE:
-            trade_recipient_id = _parse_trade_recipient(form, leader_id, n, phase_label=f"P{n}", state=state)
-            obj = _parse_trade_gift(
-                form, leader_id, n, phase_label=f"P{n}", state=state, recipient_id=trade_recipient_id
-            )
-            # 2026-11-06 bug fix: extra[0] ("tl", the generic per-action
-            # triple -- turn/trade_decode.py's own module docstring)
-            # has no real meaning for an ordinary Give, so this has
-            # always hardcoded a placeholder 0 -- the same convention
-            # Disband/Leave/Pick_Up/Explore use for their own unused
-            # obj/extra[0]. But turn/trade_decode.py rewrite_trade_as_
-            # secret_spell_cast() reads extra[0] == leader_id as "this
-            # Give is actually a self-targeted secret-spell Cast in
-            # disguise" -- a hardcoded 0 silently satisfies that for a
-            # King whose own leader_id is 0 (real: Kings import with
-            # leader_id == kingdom_id, and kingdoms are 0-indexed in
-            # this project's own original-format game data), turning
-            # an ordinary gift of an item in the 25-34 secret-spell
-            # ordinal range into a dropped gift and a bogus Cast. Any
-            # placeholder guaranteed to differ from this leader_id
-            # avoids the collision -- 1 only in that one exact case,
-            # 0 (unchanged) otherwise.
-            extra = [1 if leader_id == 0 else 0, trade_recipient_id]
-        elif action is ActionCode.PRACTICE:
-            obj = _parse_practice_ability(form.get(f"practice_ability_{leader_id}_{n}", ""), phase_label=f"P{n}")
-            extra = [0]
-        elif action is ActionCode.TRAIL:
-            obj = _parse_trail_target(form, leader_id, n, phase_label=f"P{n}", state=state)
-            extra = [0]
-        elif action is ActionCode.CHALLENGE:
-            obj = _parse_challenge_target(form, leader_id, n, phase_label=f"P{n}", state=state)
-            extra = [
-                0,
-                *_parse_search_tactics(
-                    form,
-                    leader_id,
-                    n,
-                    phase_label=f"P{n}",
-                    state=state,
-                    field_prefix="challenge_tactic",
-                    allow_give=True,
-                    slot_count=EXPANDABLE_TACTIC_SLOT_COUNT,
-                ),
-            ]
-        elif action is ActionCode.PURSUE:
-            obj = _parse_pursue_target(form, leader_id, n, phase_label=f"P{n}", state=state)
-            pursue_tactics = _parse_search_tactics(
-                form,
-                leader_id,
-                n,
-                phase_label=f"P{n}",
-                state=state,
-                field_prefix="pursue_tactic",
-                allow_give=True,
-                slot_count=EXPANDABLE_TACTIC_SLOT_COUNT,
-            )
-            # [3.16]: "Se l'inseguitore non comanda alcuna unità militare
-            # allora bisogna indicare un Piano d'Incontro" -- enforced
-            # here, at compose time, on this leader's own current army
-            # status (same compose-time-snapshot convention as every
-            # other Action's own precondition check in this module;
-            # turn-processing time remains the real arbiter if that
-            # status changes before this phase actually runs). No
-            # matching engine-side gate exists today (`turn/pursue_
-            # execution.py execute_pursue()` happily resolves an
-            # armyless, tactics-less Pursue as a silent peaceful catch-
-            # up) -- deliberately not retrofitted there this round, the
-            # same "this composer is what actually enforces it" choice
-            # already made for Hire's own 1-4 gold-offer range, so as
-            # not to retroactively reject the many already-existing,
-            # already-tested persistent-chase scenarios that rely on
-            # that permissive behavior.
-            if pursue_tactics == [-1] and not state.armies_commanded_by(leader_id):
-                raise InvalidComposedMovesError(
-                    f"P{n}: an armyless Pursue needs an Encounter Plan -- add at least one tactic."
-                )
-            extra = [0, *pursue_tactics]
-        elif action is ActionCode.HIRE:
-            hero_id = _parse_hire_target(form, leader_id, n, phase_label=f"P{n}", state=state)
-            obj = hero_id
-            extra = [_parse_hire_gold_offer(form.get(f"hire_gold_{leader_id}_{n}", ""), phase_label=f"P{n}")]
-            nested_plan = _parse_nested_plan(
-                form, leader_id, n, phase_label=f"P{n}", field_prefix="hire_nested", hero_id=hero_id,
-                board_width=board_width, state=state,
-            )
-        elif action is ActionCode.FIRE:
-            obj = _parse_fire_target(form, leader_id, n, phase_label=f"P{n}", state=state)
-            extra = []
-        elif action is ActionCode.CAST:
-            obj, extra, cast_nested_hero_id = _parse_cast_phase(form, leader_id, n, phase_label=f"P{n}", state=state)
-            if cast_nested_hero_id is not None:
-                nested_plan = _parse_nested_plan(
-                    form, leader_id, n, phase_label=f"P{n}", field_prefix="cast_nested", hero_id=cast_nested_hero_id,
-                    board_width=board_width, state=state,
-                )
-        elif action is ActionCode.ASPY:
-            aspy_leader = state.leaders.get(leader_id)
-            if aspy_leader is None:
-                raise InvalidComposedMovesError(f"P{n}: Spy needs a leader who already exists this turn.")
-            obj = encode_hex_number(aspy_leader.location, board_width)
-            extra = [0]
-        elif action is ActionCode.USE_MI:
-            obj, extra, use_mi_nested_hero_id = _parse_use_mi_phase(form, leader_id, n, phase_label=f"P{n}", state=state)
-            if use_mi_nested_hero_id is not None:
-                nested_plan = _parse_nested_plan(
-                    form, leader_id, n, phase_label=f"P{n}", field_prefix="use_mi_nested", hero_id=use_mi_nested_hero_id,
-                    board_width=board_width, state=state,
-                )
-        else:
-            obj = _parse_int(form.get(f"obj_{leader_id}_{n}", "0") or "0", field_label=f"P{n} Object")
-            extra = _parse_extra(form.get(f"extra_{leader_id}_{n}", ""))
-        phases.append(ComposedPhaseInput(action=action, obj=obj, extra=extra, nested_plan=nested_plan))
-    _check_valhalla_visitor_limits(phases, leader_id, state)
+        try:
+            phases.append(_parse_phase_at(form, leader_id, n, board_width=board_width, state=state))
+        except InvalidComposedMovesError as exc:
+            if warnings is None:
+                raise
+            # Lenient mode: what can't be read is saved as "no order" and reported, so the GM can check it.
+            warnings.append(str(exc))
+            phases.append(ComposedPhaseInput(action=ActionCode.WAIT, obj=0, extra=[0]))
+    try:
+        _check_valhalla_visitor_limits(phases, leader_id, state)
+    except InvalidComposedMovesError as exc:
+        if warnings is None:
+            raise
+        warnings.append(str(exc))
     return phases
 
 
@@ -5270,6 +5332,7 @@ def build_composed_kingdom(
     turn_number: int,
     kingdom_id: int,
     form: dict[str, str],
+    warnings: list[str] | None = None,
 ) -> Kingdom:
     """Builds the real ``Kingdom`` this Kingdom's composed-moves form
     describes -- one ``Leader``/``ActionPlan`` per ``kingdom_leaders_
@@ -5279,7 +5342,13 @@ def build_composed_kingdom(
     docstring's Special Encounter Plan section).
 
     Raises ``InvalidComposedMovesError`` if the King can't be identified
-    or any phase's own input doesn't parse.
+    or any phase's own input doesn't parse. With a ``warnings`` list the
+    composer is lenient (user-requested, 2026-12-17: "don't put constraints
+    on creating the moves, let them save even with errors, but report what
+    you think are errors"): whatever can't be read is saved as "no order"
+    (a Special Encounter Plan as the default Flee, the election header as
+    "no ballot") and its message is appended to ``warnings`` -- each
+    prefixed with the hero's name -- so whoever enters the moves checks it.
     """
 
     roster = kingdom_leaders_for_compose(state, kingdom_id)
@@ -5289,14 +5358,16 @@ def build_composed_kingdom(
 
     leaders: list[Leader] = []
     for leader_state in roster:
+        who = f"{leader_state.name} (#{leader_state.leader_id})"
+        leader_warnings: list[str] | None = [] if warnings is not None else None
         try:
-            phase_inputs = parse_phase_inputs(form, leader_state.leader_id, board_width=state.board_width, state=state)
+            phase_inputs = parse_phase_inputs(
+                form, leader_state.leader_id, board_width=state.board_width, state=state, warnings=leader_warnings
+            )
         except InvalidComposedMovesError as exc:
             if exc.leader_id is not None:
                 raise
-            raise InvalidComposedMovesError(
-                f"{leader_state.name} (#{leader_state.leader_id}) {exc}", leader_id=leader_state.leader_id
-            ) from exc
+            raise InvalidComposedMovesError(f"{who} {exc}", leader_id=leader_state.leader_id) from exc
         phases = {
             f"P{n}": PlanPhase(
                 label=f"P{n}",
@@ -5310,11 +5381,14 @@ def build_composed_kingdom(
         try:
             sp = _parse_special_encounter_plan(form, leader_state.leader_id, state=state)
         except InvalidComposedMovesError as exc:
-            if exc.leader_id is not None:
-                raise
-            raise InvalidComposedMovesError(
-                f"{leader_state.name} (#{leader_state.leader_id}) {exc}", leader_id=leader_state.leader_id
-            ) from exc
+            if leader_warnings is None:
+                if exc.leader_id is not None:
+                    raise
+                raise InvalidComposedMovesError(f"{who} {exc}", leader_id=leader_state.leader_id) from exc
+            leader_warnings.append(f"Special Encounter Plan: {exc}")
+            sp = DEFAULT_SP
+        if warnings is not None and leader_warnings:
+            warnings.extend(f"{who} {message}" for message in leader_warnings)
         segment = PlanSegment(plan_start=0, plan_end=PHASE_COUNT - 1, sp=sp, phases=phases)
         plan = ActionPlan(leader_id=leader_state.leader_id, segments=[segment])
         leaders.append(Leader(leader_id=leader_state.leader_id, name=leader_state.name, plan=plan))
@@ -5324,7 +5398,12 @@ def build_composed_kingdom(
         raise InvalidComposedMovesError(f"{king.name}: this King has no skill table on record yet.")
 
     header_fields = list(DEFAULT_HEADER_RAW_FIELDS)
-    header_fields[5] = parse_election_orders(form, state, kingdom_id)
+    try:
+        header_fields[5] = parse_election_orders(form, state, kingdom_id)
+    except InvalidComposedMovesError as exc:
+        if warnings is None:
+            raise
+        warnings.append(str(exc))
 
     return Kingdom(
         source_filename=compose_filename(game_label, turn_number, kingdom_id),

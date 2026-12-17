@@ -3921,9 +3921,16 @@ def create_app(games_root: Path | None = None) -> Flask:
             return redirect(url_for("turns_compose", slug=slug, kingdom_id=kingdom_id, error=message))
 
         game_label = meta.name.replace(" ", "_")
+        # Lenient: an order that doesn't look right is saved as "no order" and reported (warnings) rather than refused.
+        warnings: list[str] = []
         try:
             kingdom = build_composed_kingdom(
-                state, game_label=game_label, turn_number=state.turn_number, kingdom_id=kingdom_id, form=request.form
+                state,
+                game_label=game_label,
+                turn_number=state.turn_number,
+                kingdom_id=kingdom_id,
+                form=request.form,
+                warnings=warnings,
             )
             content = write_k1_moves_file(kingdom)
         except (InvalidComposedMovesError, K1WriteError) as exc:
@@ -3941,7 +3948,15 @@ def create_app(games_root: Path | None = None) -> Flask:
         # What was filled in is kept, for the hub's "Modify" button (saved after the file: saving it clears older fields).
         save_composed_form(game_dir(root, slug), state.turn_number, kingdom_id, request.form.to_dict())
         if wants_json:
-            return jsonify(ok=True, redirect=url_for("turns_hub", slug=slug))
+            return jsonify(ok=True, redirect=url_for("turns_hub", slug=slug), warnings=warnings)
+        if warnings:
+            return redirect(
+                url_for(
+                    "turns_hub",
+                    slug=slug,
+                    error="Moves saved, but check these orders (saved as no order): " + " | ".join(warnings),
+                )
+            )
         return redirect(url_for("turns_hub", slug=slug))
 
     @app.post("/games/<slug>/turns/process")
