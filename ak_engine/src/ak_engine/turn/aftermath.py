@@ -153,6 +153,11 @@ def quality_gain_merit_multiplier(score: int) -> float:
 
     return MERIT_MULTIPLIER.get(min(score, 0), 0.0)
 
+# User ruling 2026-12-17: the first step up (Average -> Veteran) was too hard to take, so its post-battle chance is a quarter
+# higher than the original formula gives (30% -> 37.5% in the front line, 15% -> 18.75% in the second, ...). Nothing else
+# changes: not the other steps, not the chance to fall, not training.
+AVERAGE_TO_VETERAN_BONUS = 1.25
+
 DRUID_LED_IMPROVE_MULTIPLIER: dict[Quality, float] = {
     Quality.GREEN: 0.60,
     Quality.DEPLETED: 0.20,
@@ -166,7 +171,10 @@ def improve_chance(quality: Quality, formation_divisor: int = FORMATION_DIVISOR[
 
     if quality == Quality.ELITE:
         return 0.0
-    return base_quality_change_percent(quality, formation_divisor) * quality_gain_merit_multiplier(score)
+    chance = base_quality_change_percent(quality, formation_divisor) * quality_gain_merit_multiplier(score)
+    if quality == Quality.AVERAGE:
+        chance *= AVERAGE_TO_VETERAN_BONUS
+    return chance
 
 
 def decline_chance(quality: Quality, formation_divisor: int = FORMATION_DIVISOR["front"]) -> float:

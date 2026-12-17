@@ -39635,3 +39635,11 @@ personaggi del roster (tattica, testo di Say, incantesimo, oggetto, oggetto da G
 `sep_tactic*_<eroe>_0_<slot>`) e scritti in `PlanSegment.sp` del piano annidato, che il motore applica quando l'eroe entra
 in gioco. Lasciato com'è resta il piano predefinito (Flee); se il GM compone solo il piano senza ordini, il piano annidato
 porta una fase WAIT inerte (un segmento non può essere vuoto). Test in `test_moves_compose.py` e `test_webapp_app.py`.
+
+## 2026-12-17 -- Un po' più facile diventare Veteran dopo una battaglia
+
+Per decisione dell'utente la probabilità post-battaglia di salire da Average a Veteran è aumentata di un quarto rispetto
+alla formula originale (`60 >> max(0, qualità + divisore - 2)`): 30% → 37,5% in prima linea, 15% → 18,75% in seconda,
+3% → 3,75% in terza (`AVERAGE_TO_VETERAN_BONUS = 1.25` in `turn/aftermath.py improve_chance()`, poi moltiplicata per il
+fattore di rendimento come prima). Non cambiano gli altri passaggi, la probabilità di scendere e l'addestramento in
+Tactics/Naval. Test in `test_aftermath.py`.
