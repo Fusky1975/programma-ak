@@ -39674,3 +39674,12 @@ inserisce le mosse controlla.
 - La route di salvataggio passa sempre la lista: via `fetch` risponde `{"ok": true, "redirect", "warnings": [...]}` e la
   pagina mostra "Moves saved, but check these orders" con il link per tornare ai turni (senza JavaScript il redirect all'hub
   porta lo stesso testo). Il modulo compilato è conservato com'è, quindi "Modify" riporta gli ordini dubbi da correggere.
+
+### 2026-12-17 -- Da decidere: Leave a un eroe morto la cui Resurrection fallisce
+
+Un eroe X ordina in fase 4 un Leave (anche ALL) a un eroe morto a inizio turno, che in fase 1 si tenta di resuscitare.
+Se la Resurrection riesce, il Leave funziona. Se fallisce, `_dispatch_leave()` (`turn/plan_dispatch.py`) non trova il
+bersaglio tra i personaggi vivi e **rifiuta l'intero ordine**: nessuna armata viene lasciata, restano a X, e il report dice
+"{X} could not leave army {n} to {eroe} because {eroe} was not in {Re}'s service nor an ally." per ogni armata.
+**Lasciato com'è (decisione utente), da decidere in futuro**: se invece, a Resurrection fallita, le armate debbano andare al
+Garrison Commander (cioè trattare "eroe morto o inesistente" come Leave alla guarnigione anziché come rifiuto).
