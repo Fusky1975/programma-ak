@@ -10756,3 +10756,23 @@ def test_leader_item_transfer_refuses_a_bad_target_or_somebody_elses_item(tmp_pa
 
     _, state = open_game(tmp_path, meta.slug)
     assert state.items[item.item_id].owner_leader_id == 1
+
+
+def test_nested_editors_offer_the_special_encounter_plan_of_the_joining_character(tmp_path):
+    # 2026-12-17: the plan of a hero hired / charmed / resurrected during the turn is composed on the same page, at
+    # every depth (the first level has it inline, a deeper one in the fragment).
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+
+    fragment = client.get(
+        f"/games/{meta.slug}/turns/1/compose/nested_editor"
+        "?prefix=hire_nested_hire_nested&leader_id=7&path=0_1&start=1"
+    ).data.decode()
+    assert 'name="hire_nested_hire_nested_nsep_tactic_7_0_1_0"' in fragment
+    assert 'name="hire_nested_hire_nested_nsep_tactic_say_7_0_1_0"' in fragment
+    assert 'name="hire_nested_hire_nested_nsep_tactic_give_item_7_0_1_0"' in fragment
+
+    page = client.get(f"/games/{meta.slug}/turns/1/compose").data.decode()
+    leader_id = 1
+    for prefix in ("hire_nested", "cast_nested", "use_mi_nested"):
+        assert f'name="{prefix}_nsep_tactic_{leader_id}_0_0"' in page, prefix

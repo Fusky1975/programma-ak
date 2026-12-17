@@ -3,6 +3,58 @@
    Resurrection open a further editor, to any depth the five phases allow -- render exactly the same markup.
    Field names: ``<field_prefix>_<base>_<leader_id>_<outer_n>_<nested_n>``; for a deeper level ``field_prefix`` grows by
    one ``<kind>_nested`` (kind = hire, cast or use_mi) and ``outer_n`` is the path ``<n>_<m>...`` of trigger phases. #}
+{% macro nested_sep_row(field_prefix, leader, outer_n) %}
+    <tr class="compose-nested-sep">
+      <td colspan="22">
+        <span class="hex-map-legend-note">
+          Special Encounter Plan [5.10] of this character (his standing posture when he is drawn into an Encounter he did not
+          order himself, wandering monsters included). Empty slots stop the list there; left empty it reads as the usual
+          default, Flee.
+        </span>
+        <table class="data-table compose-encounter-plan compose-tactic-plan">
+          <thead><tr><th>Tactic</th><th>Say text</th><th>Spell</th><th>Item</th><th>Give Item</th></tr></thead>
+          <tbody>
+            {% for slot in sep_tactic_slot_numbers %}
+              <tr{% if slot >= sep_default_visible_slot_count %} class="compose-tactic-extra-row" style="display:none"{% endif %}>
+                <td>
+                  <select class="compose-tactic-slot" name="{{ field_prefix }}_nsep_tactic_{{ leader.leader_id }}_{{ outer_n }}_{{ slot }}">
+                    <option value="">-- no tactic --</option>
+                    {% for value, label in sep_tactic_choices_by_slot[slot] %}
+                      <option value="{{ value }}">{{ label }}</option>
+                    {% endfor %}
+                  </select>
+                </td>
+                <td class="compose-tactic-say-cell">
+                  <input type="text" name="{{ field_prefix }}_nsep_tactic_say_{{ leader.leader_id }}_{{ outer_n }}_{{ slot }}" value="" size="24" maxlength="{{ say_text_max_length }}">
+                </td>
+                <td class="compose-tactic-cast-cell">
+                  <select name="{{ field_prefix }}_nsep_tactic_spell_{{ leader.leader_id }}_{{ outer_n }}_{{ slot }}">
+                    <option value="">-- choose a spell --</option>
+                    {% for value, label in spell_choices %}
+                      <option value="{{ value }}">{{ label }}</option>
+                    {% endfor %}
+                  </select>
+                </td>
+                <td class="compose-tactic-use-mi-cell">
+                  <select class="compose-nested-hero-field" data-hero-field="item" name="{{ field_prefix }}_nsep_tactic_item_{{ leader.leader_id }}_{{ outer_n }}_{{ slot }}">
+                    <option value="">-- choose an item --</option>
+                  </select>
+                </td>
+                <td class="compose-tactic-give-cell">
+                  <select class="compose-nested-hero-field" data-hero-field="give_item" name="{{ field_prefix }}_nsep_tactic_give_item_{{ leader.leader_id }}_{{ outer_n }}_{{ slot }}">
+                    <option value="">-- choose an item to Give --</option>
+                  </select>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        <button type="button" class="compose-tactic-add-row">+ Add tactic</button>
+        <button type="button" class="compose-tactic-remove-row">- Remove tactic</button>
+      </td>
+    </tr>
+{% endmacro %}
+
 {% macro nested_row(field_prefix, leader, outer_n, nested_n) %}
   <tr>
     <td>{{ phase_display_name[nested_n] }}</td>

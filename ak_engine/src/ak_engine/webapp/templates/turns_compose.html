@@ -96,7 +96,7 @@
      (/compose/nested_editor, _nested_plan_editor.html) -- X hires Y, Y hires Z,
      and so on, as far as the five phases allow. The macro itself now lives in
      _nested_row.html. #}
-  {% from "_nested_row.html" import nested_row with context %}
+  {% from "_nested_row.html" import nested_row, nested_sep_row with context %}
 
   <form method="post" id="compose-form" action="{{ url_for('turns_compose_save', slug=meta.slug, kingdom_id=kingdom_id) }}">
     <div id="compose-error" class="error-banner" role="alert" hidden></div>
@@ -565,6 +565,7 @@
                       </tr>
                     </thead>
                     <tbody>
+                      {{ nested_sep_row("hire_nested", leader, n) }}
                       {% for nested_n in range(n + 1, 5) %}
                         {{ nested_row("hire_nested", leader, n, nested_n) }}
                       {% endfor %}
@@ -668,6 +669,7 @@
                         </tr>
                       </thead>
                       <tbody>
+                        {{ nested_sep_row("cast_nested", leader, n) }}
                         {% for nested_n in range(n + 1, 5) %}
                           {{ nested_row("cast_nested", leader, n, nested_n) }}
                         {% endfor %}
@@ -760,6 +762,7 @@
                         </tr>
                       </thead>
                       <tbody>
+                        {{ nested_sep_row("use_mi_nested", leader, n) }}
                         {% for nested_n in range(n + 1, 5) %}
                           {{ nested_row("use_mi_nested", leader, n, nested_n) }}
                         {% endfor %}
@@ -1207,6 +1210,7 @@
     root.querySelectorAll(".compose-army-all-plan").forEach(updateArmyAllPlan);
     root.querySelectorAll(".compose-trade-gift").forEach(updateTradeGiftCell);
     root.querySelectorAll(".compose-encounter-plan").forEach(updateEncounterPlan);
+    root.querySelectorAll(".compose-tactic-slot").forEach(updateTacticSubCell);
     wireTacticAddRemoveButtons("compose-tactic-plan", "compose-tactic-add-row", "compose-tactic-remove-row", root);
   }
 
