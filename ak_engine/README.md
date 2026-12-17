@@ -39608,3 +39608,11 @@ Re o un altro eroe a cui l'avesse passato/rubato); resta al Re solo ciò che il 
 Quanto alla scelta del Re 5: a turno visita un allineamento (una volta ogni cinque turni, [10.3]) e tra i Re di quello
 stesso allineamento (qui due Neutrali, Turro e Fusky) la scelta è casuale, con precedenza a chi ha avuto meno visite.
 Test in `test_valhalla_execution.py`.
+
+## 2026-12-17 -- Interfaccia GM: passaggio di un oggetto da un personaggio a un altro
+
+Nella pagina di modifica di un personaggio ("Items Held") ogni oggetto ha ora, accanto a "Remove", un menu "Give to..." con
+gli altri personaggi in gioco e il pulsante "Transfer" (`leader_item_transfer`, `POST .../items/<id>/transfer`):
+l'oggetto passa a un altro personaggio restando lo stesso (stesso numero, stesse cariche), invece di toglierlo qui e
+crearne uno nuovo là. Rifiuta un destinatario assente, uguale al proprietario o non in gioco, e un oggetto che il
+personaggio non ha. Test in `test_webapp_app.py`.
