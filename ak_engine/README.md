@@ -39750,3 +39750,17 @@ Combined Arms, e la frase di confronto tattico di `TACTICS.X2` (`SAY.PAS _BTac`)
 - Nuovo `tests/test_tactical_talent_report.py`.
 - Lasciato com'è: la scala 1-9 di `battac` resta la differenza tra i livelli Tattici dei due comandanti (la formula originale non è
   stata ricostruita); la descrizione di ADAPT TACTICS TO TERRAIN ha "a character" minuscolo mentre `SA.X2` ha "A" (refuso originale).
+
+### 2026-12-17 -- Controllo del Talento Marcia e del suo report
+
+Verificato contro il regolamento ([4.1.2], TABELLA DELLA MARCIA, [6.2]) e i testi originali (`SA.X2`, `SAL.X2`, report reali): la
+tabella dei movimenti extra per livello e velocità base (velocità 1-2: 0,0,1,1,2; velocità 3+: 0,1,1,2,2; dal livello 5 vale la
+riga del 4), Aquile e Draghi non influenzati, l'unità che passa a un generale con Marcia più alta (si aggiunge solo la
+differenza), le probabilità di unificazione dei contingenti (stessa tabella), l'esperienza per le mosse di terra, il testo del
+livello 5 (`SAL.X2`) e le Abilità Avanzate (MARCH THROUGH FLOODS "Costs One MP", Cavalry, Infantry, Mastery) con i loro testi.
+
+Nessuna correzione al codice: tutto già funzionava. Nuovo `tests/test_march_talent_report.py` (tabella per tutti i livelli 0-5 e
+le due colonne di velocità, Aquile/Draghi, passaggio a un generale migliore, e in un turno intero la salita a Marcia 5 con il
+report "Congratulations ... level 5 in Marches", la nota di SAL.X2 e MARCH THROUGH FLOODS).
+Nota per chi legge i test: una mossa avanza di una provincia per fase (i punti movimento restano nel pool), quindi in un turno
+si attraversano al massimo cinque province anche con più punti movimento.
