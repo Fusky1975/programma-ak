@@ -370,13 +370,26 @@ def test_process_valhalla_departure_transfers_held_items_to_the_king():
     state.add_leader(LeaderState(1, 1, "King Foo", HOME, is_king=True))
     state.add_leader(LeaderState(VALHALLA_VISITOR_LEADER_ID, 1, "Visitor", HOME, valhalla_active_turn=1))
     fixed = state.add_item(Treasure.LEADERSHIP_HUMAN, VALHALLA_VISITOR_LEADER_ID)
+    state.leaders[VALHALLA_VISITOR_LEADER_ID].valhalla_fixed_item_id = fixed.item_id
     looted = state.add_item(Treasure.WAND_FIREBALL, VALHALLA_VISITOR_LEADER_ID)
 
     process_valhalla_departure(state)
 
-    assert state.items[fixed.item_id].owner_leader_id == 1
-    assert state.items[looted.item_id].owner_leader_id == 1
+    assert state.items[looted.item_id].owner_leader_id == 1  # what he captured goes to the King
+    assert fixed.item_id not in state.items  # the item he came with leaves with him (SE0__T2.K5: Holy Sword stayed)
     assert VALHALLA_VISITOR_LEADER_ID not in state.leaders
+
+
+def test_the_visitors_own_item_leaves_even_when_somebody_else_holds_it_by_then():
+    state = GameState()
+    state.add_leader(LeaderState(1, 1, "King Foo", HOME, is_king=True))
+    state.add_leader(LeaderState(VALHALLA_VISITOR_LEADER_ID, 1, "Visitor", HOME, valhalla_active_turn=1))
+    fixed = state.add_item(Treasure.LEADERSHIP_HUMAN, 1)  # stolen from him / handed over and now in the King's hands
+    state.leaders[VALHALLA_VISITOR_LEADER_ID].valhalla_fixed_item_id = fixed.item_id
+
+    process_valhalla_departure(state)
+
+    assert fixed.item_id not in state.items
 
 
 def test_process_valhalla_departure_drops_the_fixed_item_on_death():

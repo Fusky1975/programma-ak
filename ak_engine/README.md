@@ -39597,3 +39597,14 @@ population" (`disbanded_army_ids`, frase `_BQUIT`) e il 50% diventa banda mercen
 scheletriche). Gli eserciti dei Re sconfitti restano con la regola per qualità. Test in `test_battle_orchestrator.py`; il
 test `test_plague_tornado_conquest.py` ora sceglie un seed senza battaglia (con la nuova regola un seed con battaglia
 poteva lasciare lo stesso "nessun indipendente").
+
+## 2026-12-17 -- Valhalla: l'oggetto portato dal visitatore parte con lui (Holy Sword rimasta al Re 5)
+
+Nel report SE0__T2.K5 la Holy Sword di Kitralus compariva tra gli oggetti di Turro dopo la partenza del visitatore:
+`process_valhalla_departure()` passava al Re *tutti* gli oggetti in mano al visitatore, compreso quello con cui era
+arrivato, mentre l'annuncio della visita dice "the item will leave at the end of his stay with you". Ora l'oggetto fisso
+(`LeaderState.valhalla_fixed_item_id`) viene tolto dal gioco alla partenza, chiunque lo tenga in quel momento (anche il
+Re o un altro eroe a cui l'avesse passato/rubato); resta al Re solo ciò che il visitatore ha catturato durante la visita.
+Quanto alla scelta del Re 5: a turno visita un allineamento (una volta ogni cinque turni, [10.3]) e tra i Re di quello
+stesso allineamento (qui due Neutrali, Turro e Fusky) la scelta è casuale, con precedenza a chi ha avuto meno visite.
+Test in `test_valhalla_execution.py`.

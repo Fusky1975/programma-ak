@@ -602,6 +602,10 @@ def process_valhalla_departure(state: GameState, *, board_width: int | None = No
     visitor = state.leaders.get(VALHALLA_VISITOR_LEADER_ID)
     if visitor is not None and visitor.valhalla_active_turn == state.turn_number:
         _reassign_visitor_armies(state, visitor.kingdom_id, visitor.location, board_width)
+        # The magic item the visitor came with leaves at the end of his stay ("the item will leave at the end of his stay
+        # with you", the visit announcement), whoever holds it by then; only what he captured meanwhile is left to the King.
+        if visitor.valhalla_fixed_item_id is not None:
+            state.items.pop(visitor.valhalla_fixed_item_id, None)
         king = find_king_of_kingdom(state, visitor.kingdom_id)
         if king is not None:
             for item in state.items_held_by(VALHALLA_VISITOR_LEADER_ID):
