@@ -39693,3 +39693,23 @@ nel report "… used the Chancellor's Crystal Ball from which, in addition, … 
 titles of …"; senza titolo il tiro normale resta (con Psychic 0 fallisce). L'editor mosse offre Clairvoyance con il bersaglio
 digitato/scelto e lo codifica come lo decodifica il motore. Nuovo `tests/test_chancellor_crystal_ball.py` (prova di un
 turno intero con `run_turn`, report, editor). Nessuna correzione al codice: tutto già funzionava.
+
+### 2026-12-17 -- Controllo diplomazia: Treat, Break Treat, guerra e alleanza nei turni, con i rapporti iniziali
+
+Rifatto il controllo end-to-end ([8] del regolamento) con una partita vera dall'interfaccia GM (4 Re, 12 turni, ordini dalla
+schermata Diplomacy, salvataggio e riapertura a ogni turno) e con `run_turn()`:
+
+- **Treat reciproco** (Neutrale→Alleato, Guerra→Neutrale) e **Break Treat** (Alleato→Neutrale, Neutrale→Guerra, di un solo
+  gradino) scattano **a fine turno** e sono raccontati nel report di quel turno (dopo "Thus endeth ...", DIPLOMACY già
+  aggiornata); il **Break Treat di un Re Malvagio/Non-Morto** scatta **all'inizio del turno** (raccontato in testa) e
+  permette l'invasione nello stesso turno; il Treat reciproco con un Druido all'inizio del turno.
+- **Guerra e alleanza proseguono** turno dopo turno senza altri ordini: la guerra finisce solo con un Treat reciproco
+  (torna Neutrale, non Alleato), l'alleanza solo con un Break Treat di uno dei due (o con il Furore Diplomatico, se i due
+  Allineamenti distano più di tre posizioni).
+- **Trovato e corretto**: nei mondi nuovi le coppie di Regni non avevano alcun rapporto scritto. I report le davano
+  "neutrali", ma il blocco di [8.1] (le armate non attaccano marciando nella provincia di un Re neutrale) guarda solo i
+  rapporti scritti: al turno 1 i Re potevano quindi invadersi e il vantaggio del Break Treat Malvagio non esisteva.
+  `ensure_neutral_relations()` (`turn/diplomacy.py`), chiamata all'inizio di ogni turno reale (`orchestrator.process_turn()`),
+  scrive Neutrale per ogni coppia senza rapporto (Alleati e guerre non si toccano), anche per i Regni creati dopo.
+- Nuovo `tests/test_diplomacy_war_and_peace.py` (neutrale che blocca, Break Treat ordinario che morde dal turno dopo,
+  Malvagio/Non-Morto nello stesso turno, guerra e alleanza su molti turni).
