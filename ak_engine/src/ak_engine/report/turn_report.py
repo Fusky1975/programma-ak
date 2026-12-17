@@ -1924,15 +1924,26 @@ def render_tactical_comparison(
     rng: random.Random,
     *,
     is_sea: bool = False,
+    luck_index: int | None = None,
 ) -> str:
     """Renders TACTICS.X2's sentence comparing the two sides' Tactical
     ability (``SAY.PAS _BTac``). ``is_sea`` (Phase 74) resolves the "/S"
-    marker most variants carry. The "but/also" clause `_BTac` prefixes
-    this with (driven by a second unconfirmed replay value, ``batluck``)
-    is not reproduced here -- see module docstring.
+    marker most variants carry.
+
+    ``luck_index`` is the battle's own luck index (``BattleResult.bluck_index``, 1-17: below 9 favors the defender,
+    above 9 the attacker), SAY.PAS ``batluck``: ``_BTac`` opens its sentence with "but / on the other hand" when the
+    tactics favor the side the luck did not (``battac < 5`` with ``batluck > 9``, ``battac > 5`` with ``batluck < 9``)
+    and with "also / further," when both favor the same side. An even luck (9) or even tactics (5) take no connector
+    (2026-12-17: it was missing, the real reports have it: "Also, his wise tactical planning ...").
     """
 
     bucket = tactical_margin_bucket(attacker_tactical_ability, defender_tactical_ability)
+    connector = ""
+    if luck_index is not None:
+        if (bucket < 5 and luck_index > 9) or (bucket > 5 and luck_index < 9):
+            connector = render("but/Ron_the_other_hand ", {}, rng=rng)
+        elif (bucket < 5 and luck_index < 9) or (bucket > 5 and luck_index > 9):
+            connector = render("also/Rfurther, ", {}, rng=rng)
     values = {
         "<": attacker_name,
         "[": defender_name,
@@ -1940,7 +1951,7 @@ def render_tactical_comparison(
         ">": f"{attacker_name}'s",
         "]": f"{defender_name}'s",
     }
-    return render(_TACTICS_TEMPLATE[bucket], values, rng=rng, is_sea=is_sea)
+    return connector + render(_TACTICS_TEMPLATE[bucket], values, rng=rng, is_sea=is_sea)
 
 
 # HostAK/TP/PROSE/NEMESIS.X2, verbatim, keyed by the file's own 1-based
@@ -4154,6 +4165,7 @@ def describe_battle(
                 battle_report.defender_tactical_ability,
                 rng,
                 is_sea=is_sea,
+                luck_index=battle_report.battle_result.bluck_index,
             )
         )
     # `_BSpeech`, `_BRWeap`: the commander's Oratory speech and the leadership item that hypnotizes his own race.

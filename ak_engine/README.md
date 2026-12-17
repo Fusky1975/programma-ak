@@ -39734,3 +39734,19 @@ livello 5 con il testo di SAL.X2 e l'Abilità Avanzata NAVAL LONG DEFEND.
   slot (`AdvancedAbilities`, `advanced_ability_count()`) e `_mastery_bonus_for()` somma `bonus * numero` dal 2026-11-26
   (provato in `tests/test_advanced_ability_counts.py`). Il commento "sottostima accettata" in `turn/battle_orchestrator.py` era
   rimasto vecchio ed è stato aggiornato; una prima versione di questa nota diceva per errore il contrario.
+
+### 2026-12-17 -- Controllo del Talento Tattico e del suo report
+
+Verificato: +20% di forza per livello (tetto al 4, poi le Abilità Avanzate, testo di `SAL.X2`), il Talento Navale al suo posto nelle
+province di mare, Comandante Supremo (più contingenti, a parità il Tattico più alto), Practice in Tattica con Wargames Mastery,
+esperienza per comando in battaglia (15% da Comandante Supremo, 10% altrimenti), le Abilità Avanzate Tactical Mastery 10/15/20 e
+Combined Arms, e la frase di confronto tattico di `TACTICS.X2` (`SAY.PAS _BTac`).
+
+- **Corretto**: la frase di `TACTICS.X2` non portava il raccordo che il gioco originale le mette davanti: "**but / on the other
+  hand**" quando la tattica favorisce il lato opposto a quello favorito dalla fortuna (`battac < 5` con `batluck > 9`, o
+  `battac > 5` con `batluck < 9`), "**also / further,**" quando favoriscono lo stesso lato; nessun raccordo se la fortuna (9) o la
+  tattica (5) sono pari. I report reali lo hanno ("Also, his wise tactical planning ...", "On the other hand his clever tactical
+  planning ..."). `render_tactical_comparison()` ora riceve `luck_index` (`BattleResult.bluck_index`) e lo chiama `describe_battle()`.
+- Nuovo `tests/test_tactical_talent_report.py`.
+- Lasciato com'è: la scala 1-9 di `battac` resta la differenza tra i livelli Tattici dei due comandanti (la formula originale non è
+  stata ricostruita); la descrizione di ADAPT TACTICS TO TERRAIN ha "a character" minuscolo mentre `SA.X2` ha "A" (refuso originale).
