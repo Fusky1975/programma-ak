@@ -178,11 +178,9 @@ def test_improve_chance_scales_by_the_real_merit_multiplier():
 
 
 def test_the_average_to_veteran_step_is_a_quarter_easier_than_the_original_formula_and_only_that_step():
-    # User ruling 2026-12-17: 30% -> 37.5% in the front line, 15% -> 18.75% in the second, 3% -> 3.75% in the third.
+    # User ruling 2026-12-17: 30% -> 37.5% in the front line (the second and third line keep their 15% / 3%).
     front, second, third = FORMATION_DIVISOR["front"], FORMATION_DIVISOR["second"], FORMATION_DIVISOR["third"]
     assert improve_chance(Quality.AVERAGE, front) == pytest.approx(0.375)
-    assert improve_chance(Quality.AVERAGE, second) == pytest.approx(0.1875)
-    assert improve_chance(Quality.AVERAGE, third) == pytest.approx(0.0375)
     assert improve_chance(Quality.AVERAGE, front, score=-1) == pytest.approx(0.375 * 0.6)
     # every other step, and the chance to fall, are the original ones
     assert improve_chance(Quality.GREEN, front) == pytest.approx(0.60)
@@ -219,3 +217,15 @@ def test_roll_quality_change_threads_score_into_the_winner_roll():
 
     assert neutral_score == Quality.VETERAN
     assert low_score == Quality.AVERAGE
+
+
+def test_the_veteran_bonus_is_for_the_front_line_only_and_a_rear_unit_needs_to_have_taken_part():
+    # User ruling 2026-12-17: second / third line keep the original 15% / 3% (no bonus), and only if the unit took part
+    # (outflanked, or flew over / dived under the enemy's line); an idle one has no chance at all.
+    second, third = FORMATION_DIVISOR["second"], FORMATION_DIVISOR["third"]
+    assert improve_chance(Quality.AVERAGE, second) == pytest.approx(0.15)
+    assert improve_chance(Quality.AVERAGE, third) == pytest.approx(0.03)
+    assert improve_chance(Quality.AVERAGE, second, engaged=False) == 0.0
+    assert improve_chance(Quality.GREEN, third, engaged=False) == 0.0
+    # the front line never depends on it
+    assert improve_chance(Quality.AVERAGE, FORMATION_DIVISOR["front"], engaged=False) == pytest.approx(0.375)

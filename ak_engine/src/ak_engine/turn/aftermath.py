@@ -153,9 +153,9 @@ def quality_gain_merit_multiplier(score: int) -> float:
 
     return MERIT_MULTIPLIER.get(min(score, 0), 0.0)
 
-# User ruling 2026-12-17: the first step up (Average -> Veteran) was too hard to take, so its post-battle chance is a quarter
-# higher than the original formula gives (30% -> 37.5% in the front line, 15% -> 18.75% in the second, ...). Nothing else
-# changes: not the other steps, not the chance to fall, not training.
+# User ruling 2026-12-17: the first step up (Average -> Veteran) was too hard to take, so its post-battle chance in the front
+# line is a quarter higher than the original formula gives (30% -> 37.5%); the second and third line keep 15% and 3%. Nothing
+# else changes: not the other steps, not the chance to fall, not training.
 AVERAGE_TO_VETERAN_BONUS = 1.25
 
 DRUID_LED_IMPROVE_MULTIPLIER: dict[Quality, float] = {
@@ -164,15 +164,25 @@ DRUID_LED_IMPROVE_MULTIPLIER: dict[Quality, float] = {
 }
 
 
-def improve_chance(quality: Quality, formation_divisor: int = FORMATION_DIVISOR["front"], *, score: int = 0) -> float:
+def improve_chance(
+    quality: Quality, formation_divisor: int = FORMATION_DIVISOR["front"], *, score: int = 0, engaged: bool = True
+) -> float:
     """Chance to rise one quality level: `base_quality_change_percent`
     scaled by `quality_gain_merit_multiplier(score)` -- zero at Elite
-    ("Elite cannot gain"), regardless of `score`."""
+    ("Elite cannot gain"), regardless of `score`.
+
+    Two user rulings of 2026-12-17: the Average -> Veteran step is a quarter easier (``AVERAGE_TO_VETERAN_BONUS``), but only
+    in the front line -- the second and third line keep the original percentages; and a unit behind the front line is
+    only in the running for a rise if it really took part (``engaged``: it outflanked the enemy, or it is a flying army
+    that attacked over the enemy's line, or a sea one that attacked from under the water), otherwise it has no chance."""
 
     if quality == Quality.ELITE:
         return 0.0
+    in_front_line = formation_divisor == FORMATION_DIVISOR["front"]
+    if not in_front_line and not engaged:
+        return 0.0
     chance = base_quality_change_percent(quality, formation_divisor) * quality_gain_merit_multiplier(score)
-    if quality == Quality.AVERAGE:
+    if quality == Quality.AVERAGE and in_front_line:
         chance *= AVERAGE_TO_VETERAN_BONUS
     return chance
 
@@ -201,6 +211,7 @@ def roll_quality_change(
     druid_fought_as: Quality | None = None,
     formation_divisor: int = FORMATION_DIVISOR["front"],
     score: int = 0,
+    engaged: bool = True,
 ) -> Quality:
     """Roll this unit's post-battle quality change.
 
@@ -238,7 +249,7 @@ def roll_quality_change(
     """
 
     if is_winner:
-        chance = improve_chance(quality, formation_divisor, score=score)
+        chance = improve_chance(quality, formation_divisor, score=score, engaged=engaged)
         if led_by_insufficient_druid:
             # The rule is about the rank the unit *fought as*, not its base rank.
             fought_as = druid_fought_as if druid_fought_as is not None else quality
@@ -249,7 +260,7 @@ def roll_quality_change(
         return _step(quality, -1) if rng.random() < decline_chance(quality, formation_divisor) else quality
 
     decline = decline_chance(quality, formation_divisor)
-    improve = improve_chance(quality, formation_divisor, score=score)
+    improve = improve_chance(quality, formation_divisor, score=score, engaged=engaged)
     roll = rng.random()
     if roll < decline / 2:
         return _step(quality, -1)

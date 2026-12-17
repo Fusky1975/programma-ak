@@ -39636,10 +39636,15 @@ personaggi del roster (tattica, testo di Say, incantesimo, oggetto, oggetto da G
 in gioco. Lasciato com'è resta il piano predefinito (Flee); se il GM compone solo il piano senza ordini, il piano annidato
 porta una fase WAIT inerte (un segmento non può essere vuoto). Test in `test_moves_compose.py` e `test_webapp_app.py`.
 
-## 2026-12-17 -- Un po' più facile diventare Veteran dopo una battaglia
+## 2026-12-17 -- Un po' più facile diventare Veteran dopo una battaglia (solo prima linea) e retrovie solo se hanno combattuto
 
 Per decisione dell'utente la probabilità post-battaglia di salire da Average a Veteran è aumentata di un quarto rispetto
-alla formula originale (`60 >> max(0, qualità + divisore - 2)`): 30% → 37,5% in prima linea, 15% → 18,75% in seconda,
-3% → 3,75% in terza (`AVERAGE_TO_VETERAN_BONUS = 1.25` in `turn/aftermath.py improve_chance()`, poi moltiplicata per il
-fattore di rendimento come prima). Non cambiano gli altri passaggi, la probabilità di scendere e l'addestramento in
-Tactics/Naval. Test in `test_aftermath.py`.
+alla formula originale (`60 >> max(0, qualità + divisore - 2)`): 30% → 37,5%, **ma solo in prima linea**
+(`AVERAGE_TO_VETERAN_BONUS = 1.25` in `turn/aftermath.py improve_chance()`, poi moltiplicata per il fattore di
+rendimento come prima). Seconda e terza linea restano al 15% e al 3%, e **solo se l'unità ha preso parte alla battaglia**:
+ha fiancheggiato (il suo lato aveva il numero e una linea più corta del terreno, e sta oltre la fine della colonna
+nemica), oppure è un'unità volante che ha attaccato sorvolando la linea nemica, o navale che ha attaccato da sotto
+l'acqua (non se il Druidismo del comandante la teneva in prima linea). Altrimenti non ha alcuna possibilità di salire
+(`_idle_rear_army_ids()` in `turn/battle_orchestrator.py`, parametro `engaged` di `roll_quality_change()`). Non
+cambiano gli altri passaggi, la probabilità di scendere e l'addestramento. Test in `test_aftermath.py` e
+`test_battle_orchestrator.py`.

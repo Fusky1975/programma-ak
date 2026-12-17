@@ -196,7 +196,14 @@ from dataclasses import dataclass, field
 
 from ak_engine.models.advanced_ability import AdvancedAbility, advanced_ability_count
 from ak_engine.models.alignment import Alignment
-from ak_engine.models.army_type import ARMY_TABLE, MONSTROUS_ARMY_RACE, OVERFLIGHT_AIR, ArmyType, is_overflight_unit
+from ak_engine.models.army_type import (
+    ARMY_TABLE,
+    MONSTROUS_ARMY_RACE,
+    OVERFLIGHT_AIR,
+    ArmyType,
+    is_overflight_unit,
+    overflight_group,
+)
 from ak_engine.models.discovery import Discovery
 from ak_engine.models.enums import Ability, Maneuver
 from ak_engine.models.game_state import ArmyState, GameState, KingdomState, LeaderState, ProvinceState, RaceTitleTally
@@ -2804,6 +2811,29 @@ def _formation_divisor_for_depth(index: int) -> int:
     return FORMATION_DIVISOR["fourth_and_later"]
 
 
+def _idle_rear_army_ids(battle_result: BattleResult) -> set[int]:
+    """The armies standing behind the front line that took no part in the fight: neither outflanking the enemy (its side
+    had the numbers and a line shorter than the terrain allows, and it stands past the end of the enemy's column) nor a
+    flying / under-water army attacking over / under the enemy's line. They have no chance to rise in quality
+    (``turn/aftermath.py improve_chance()``, user ruling 2026-12-17)."""
+
+    idle: set[int] = set()
+    for column in battle_result.columns:
+        for own, enemy, outflanked in (
+            (column.attacker_units, column.defender_units, battle_result.attacker_outflanked),
+            (column.defender_units, column.attacker_units, battle_result.defender_outflanked),
+        ):
+            for depth, unit in enumerate(own):
+                if depth == 0 or unit.source_id is None:
+                    continue
+                if overflight_group(unit.army_type) is not None and not unit.druidic_rear_targeting_blocked:
+                    continue  # it attacks over / under the enemy's line (unless its commander's Druidism keeps it on the front)
+                if outflanked and depth >= len(enemy):
+                    continue
+                idle.add(unit.source_id)
+    return idle
+
+
 def _formation_divisors(battle_result: BattleResult) -> dict[int, int]:
     """Phase 372: every surviving-to-this-point army's own real
     formation depth, keyed by `army_id`, for `turn/aftermath.py
@@ -3940,6 +3970,7 @@ def fight_battle(
     # -- see _formation_divisors' own docstring for why this needed no
     # new state, just reading data this project already had.
     formation_divisor_by_army_id = _formation_divisors(battle_result)
+    idle_rear_army_ids = _idle_rear_army_ids(battle_result)
 
     # Phase 932: score= for roll_quality_change's own gain-side merit
     # multiplier -- see _qual_modfr_score_by_army_id's own docstring for
@@ -4076,6 +4107,7 @@ def fight_battle(
             _roll_army_quality(
                 army, report, rng, is_winner=True, led_by_insufficient_druid=led_by_insufficient_druid, druid_fought_as=druid_fought_as,
                 formation_divisor=formation_divisor, score=score,
+                engaged=army.army_id not in idle_rear_army_ids,
             )
             if attacker_turned_back:
                 destination = attacker_retreat_plan.destinations.get(army.army_id)
@@ -4121,7 +4153,7 @@ def fight_battle(
             _roll_army_quality(
                 army, report, rng, is_winner=False, retreated=False,
                 led_by_insufficient_druid=led_by_insufficient_druid, druid_fought_as=druid_fought_as, formation_divisor=formation_divisor,
-                score=score,
+                score=score, engaged=army.army_id not in idle_rear_army_ids,
             )
 
     for army in defender_armies:
@@ -4135,6 +4167,7 @@ def fight_battle(
             _roll_army_quality(
                 army, report, rng, is_winner=True, led_by_insufficient_druid=led_by_insufficient_druid, druid_fought_as=druid_fought_as,
                 formation_divisor=formation_divisor, score=score,
+                engaged=army.army_id not in idle_rear_army_ids,
             )
         elif defender_clean_swept and _whale_forced_retreat_applies(army, terrain):
             bounds = MapBounds(state.board_width, state.board_height)
@@ -4164,7 +4197,7 @@ def fight_battle(
             _roll_army_quality(
                 army, report, rng, is_winner=False, retreated=False,
                 led_by_insufficient_druid=led_by_insufficient_druid, druid_fought_as=druid_fought_as, formation_divisor=formation_divisor,
-                score=score,
+                score=score, engaged=army.army_id not in idle_rear_army_ids,
             )
 
     _move_retreating_commanders(state, attacker_retreat_plan, report)
