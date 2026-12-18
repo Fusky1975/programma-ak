@@ -1152,6 +1152,8 @@ processing can't tell the difference.
 
 from __future__ import annotations
 
+from contextvars import ContextVar
+
 import re
 from collections import ChainMap
 from dataclasses import dataclass
@@ -1175,7 +1177,7 @@ from ak_engine.models.map import TERRAIN_NAME, HexCoord, Terrain
 from ak_engine.models.monster import MONSTER_NAMES
 from ak_engine.models.office import Office
 from ak_engine.models.plan import ActionPlan, PlanPhase, PlanSegment
-from ak_engine.models.race import HUMANOID_RACES
+from ak_engine.models.race import HUMANOID_RACES, Race
 from ak_engine.models.treasure import (
     TREASURE_BOOK_ABILITY,
     TREASURE_CATEGORY,
@@ -1881,6 +1883,30 @@ def recruit_target_options(state: GameState, leader_id: int) -> list[tuple[str, 
     return options
 
 
+def _humanoid_race_that_fields(army_type: ArmyType) -> Race | None:
+    """A humanoid province race (Human, Elven, Dwarven, Orcish) that can recruit ``army_type``, if any: the ordinary land and
+    sea-going types, as opposed to the race-bound monsters."""
+
+    return next(
+        (race for race in Race if race in HUMANOID_RACES and is_army_type_compatible_with_race(army_type, race)), None
+    )
+
+
+def _race_that_fields(army_type: ArmyType) -> Race | None:
+    """A province race that can recruit ``army_type`` and that the Recruit dropdown offers it for wherever the leader starts
+    the turn: the six monstrous types always offered (their own race), and every type a humanoid province can field.
+    Werebeasts, Vampires and the like are race-bound and not offered (user list, 2026-12-15)."""
+
+    if army_type in ALWAYS_OFFERED_RECRUIT_TYPES:
+        return MONSTROUS_ARMY_RACE[army_type]
+    return _humanoid_race_that_fields(army_type)
+
+
+# Lenient composing (``parse_phase_inputs(..., warnings=[...])``): a check that depends on where the leader stands when the
+# turn starts -- while an earlier phase of his plan may well move him -- reports its doubt here instead of refusing the order.
+_SOFT_WARNINGS: ContextVar[list[str] | None] = ContextVar("compose_soft_warnings", default=None)
+
+
 # The monstrous types the Recruit dropdown always offers, wherever the leader stands when the turn starts: he may march into
 # a province of their race in an earlier phase of the same turn. (User request, 2026-12-15.)
 ALWAYS_OFFERED_RECRUIT_TYPES: frozenset[ArmyType] = frozenset(
@@ -1968,18 +1994,23 @@ def recruit_type_options(state: GameState, leader_id: int) -> list[tuple[str, st
         )
         if not is_army_type_compatible_with_race(army_type, province.race):
             if not mercenary_count:
-                if army_type in ALWAYS_OFFERED_RECRUIT_TYPES:
-                    # User request (2026-12-15): the leader may be about to march into a province of that race in an
-                    # earlier phase (the dropdown only knows where he stands when the turn starts), so these are always
-                    # offered. At turn processing the order fails with the usual "could find no soldiers" if the province
-                    # (or a mercenary band) cannot supply them.
-                    native_race = MONSTROUS_ARMY_RACE[army_type]
+                # User request (2026-12-15, widened 2026-12-18): the leader may march into a province of that race in an
+                # earlier phase (the dropdown only knows where he stands when the turn starts), so every costed type is
+                # offered, labelled with where it can be recruited. A leader who starts the turn at sea, or in a monster's
+                # province, used to see no land unit at all and could not even type a code (user report, 2026-12-18). At
+                # turn processing the order fails with the usual "could find no soldiers" if the province (or a mercenary
+                # band) cannot supply them.
+                native_race = _race_that_fields(army_type)
+                if native_race is not None:
                     cost = resolve_recruit(
                         army_type, native_race, is_home_province=False, is_native_to_province=True
                     ).gold_per_unit
-                    options.append(
-                        (str(ordinal), f"{ARMY_TYPE_NAME[army_type]} (only in a {native_race.name.title()} province, {cost} gold)")
+                    where = (
+                        f"a {native_race.name.title()} province"
+                        if army_type in ALWAYS_OFFERED_RECRUIT_TYPES
+                        else "a Human, Elven, Dwarven or Orcish province"
                     )
+                    options.append((str(ordinal), f"{ARMY_TYPE_NAME[army_type]} (only in {where}, {cost} gold)"))
                 continue
             # Bug fix (2026-11-18, user-reported): a mercenary band
             # whose own type isn't race-compatible with this province
@@ -3255,19 +3286,23 @@ def _parse_recruit_types(
                 for army in state.mercenaries_at(leader.location)
             )
         )
-        always_offered = army_type in ALWAYS_OFFERED_RECRUIT_TYPES
-        if (
-            army_type is None
-            or province is None
-            or army_type not in ARMY_TABLE
-            or not (race_compatible or mercenary_present or always_offered)
-        ):
-            # Defense in depth: every dropdown-offered ordinal is one
-            # recruit_type_options() already filtered to a real,
-            # costed, race-compatible-or-mercenary-present type at this
-            # leader's own current location, but a direct, tampered
-            # POST could still name any other real ArmyType ordinal.
+        offered_anywhere = army_type is not None and _race_that_fields(army_type) is not None
+        if army_type is None or province is None or army_type not in ARMY_TABLE:
+            # Defense in depth: a direct, tampered POST could name an ordinal that is no real, costed ArmyType.
             raise InvalidComposedMovesError(f"{phase_label}: recruit type slot {slot + 1} isn't a known army type.")
+        if not (race_compatible or mercenary_present):
+            soft = _SOFT_WARNINGS.get()
+            if soft is None and not offered_anywhere:
+                raise InvalidComposedMovesError(f"{phase_label}: recruit type slot {slot + 1} isn't a known army type.")
+            if soft is not None:
+                # Lenient composing: a real, costed type that the province where he starts the turn cannot field -- he may
+                # march elsewhere first -- is kept and reported, not turned into "no order".
+                where = f" at {province.name}" if getattr(province, "name", "") else ""
+                soft.append(
+                    f"{phase_label}: recruit type slot {slot + 1} ({ARMY_TYPE_NAME[army_type]}) cannot be recruited"
+                    f"{where}, where he stands when the turn starts -- fine if an earlier phase takes him to a province "
+                    "that can field it (or to a mercenary band of that type), otherwise the order finds no soldiers."
+                )
         ordinals.append(ordinal)
     if not ordinals:
         raise InvalidComposedMovesError(f"{phase_label}: choose at least one army type to Recruit.")
@@ -5280,15 +5315,20 @@ def parse_phase_inputs(
     """
 
     phases: list[ComposedPhaseInput] = []
-    for n in range(PHASE_COUNT):
-        try:
-            phases.append(_parse_phase_at(form, leader_id, n, board_width=board_width, state=state))
-        except InvalidComposedMovesError as exc:
-            if warnings is None:
-                raise
-            # Lenient mode: what can't be read is saved as "no order" and reported, so the GM can check it.
-            warnings.append(str(exc))
-            phases.append(ComposedPhaseInput(action=ActionCode.WAIT, obj=0, extra=[0]))
+    token = _SOFT_WARNINGS.set(warnings) if warnings is not None else None
+    try:
+        for n in range(PHASE_COUNT):
+            try:
+                phases.append(_parse_phase_at(form, leader_id, n, board_width=board_width, state=state))
+            except InvalidComposedMovesError as exc:
+                if warnings is None:
+                    raise
+                # Lenient mode: what can't be read is saved as "no order" and reported, so the GM can check it.
+                warnings.append(str(exc))
+                phases.append(ComposedPhaseInput(action=ActionCode.WAIT, obj=0, extra=[0]))
+    finally:
+        if token is not None:
+            _SOFT_WARNINGS.reset(token)
     try:
         _check_valhalla_visitor_limits(phases, leader_id, state)
     except InvalidComposedMovesError as exc:

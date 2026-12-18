@@ -39764,3 +39764,20 @@ le due colonne di velocità, Aquile/Draghi, passaggio a un generale migliore, e 
 report "Congratulations ... level 5 in Marches", la nota di SAL.X2 e MARCH THROUGH FLOODS).
 Nota per chi legge i test: una mossa avanza di una provincia per fase (i punti movimento restano nel pool), quindi in un turno
 si attraversano al massimo cinque province anche con più punti movimento.
+
+### 2026-12-18 -- Editor mosse GM: Recruit di un personaggio che parte il turno in mare o in una provincia di mostri
+
+Segnalazione: per il Re 3 il menù dell'ordine Recruit offriva solo Draghi, Aquile, Balene, Tritoni, Ent e Troll, e un codice scritto a
+mano ("GA", "LE", "LC", "BO") dava "recruit type slot N isn't a known army type", con l'ordine salvato come "nessun ordine".
+Causa: il menù e il controllo guardano la provincia in cui il personaggio si trova **all'inizio del turno**; in mare, o in una
+provincia di una razza che non può schierare unità di terra, nessun tipo di terra risultava reclutabile, anche se un ordine delle
+fasi precedenti lo porta a terra prima del Recruit.
+
+- `recruit_type_options()` offre ora, sempre, anche ogni tipo reclutabile da una provincia Umana/Elfica/Nanica/Orchesca (Garrison,
+  Legion, Bowmen, cavalleria, ...), con l'etichetta "(only in a Human, Elven, Dwarven or Orcish province, N gold)". Restano fuori i
+  tipi legati a una razza mostruosa non già nell'elenco (Bestie Mannare, Vampiri, ...).
+- `_parse_recruit_types()` accetta quei tipi anche se la provincia di partenza non li schiera. Salvando con avvisi (modalità
+  indulgente di 2026-12-17) un tipo reale ma non schierabile lì viene **mantenuto** e segnalato ("... cannot be recruited at
+  <provincia>, where he stands when the turn starts -- fine if an earlier phase takes him to a province that can field it ..."),
+  non più trasformato in "nessun ordine". Un tipo che non esiste resta un errore. Nuova `ContextVar` `_SOFT_WARNINGS` per i
+  controlli che dipendono dalla posizione di partenza.

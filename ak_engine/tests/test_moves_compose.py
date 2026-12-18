@@ -5607,3 +5607,57 @@ def test_lenient_build_reports_each_warning_with_the_heroes_name_and_still_build
 
     assert warnings == [f"{king.name} (#{KING_ID}) P0: choose a Charm target."]
     assert kingdom.leaders[0].plan.segments[0].phases["P0"].action is ActionCode.WAIT
+
+
+# -- Recruit by a leader who starts the turn somewhere that cannot field the types he means to recruit ------------------
+
+
+def _king_at_sea() -> GameState:
+    state = _state()
+    sea = HexCoord(7, 7)
+    state.add_province(ProvinceState(sea, Terrain.SEA, Race.MERMISH, name="Deep Blue"))
+    state.leaders[KING_ID].location = sea
+    return state
+
+
+def _recruit_form(**codes: str) -> dict[str, str]:
+    form = _all_defend_form(KING_ID)
+    form[f"action_{KING_ID}_0"] = str(int(ActionCode.RECRUIT))
+    for slot, code in codes.items():
+        form[f"recruit_type_code_{KING_ID}_0_{slot}"] = code
+    return form
+
+
+def test_recruit_dropdown_of_a_leader_at_sea_still_offers_the_land_types_labelled():
+    # User report, 2026-12-18: at sea the dropdown held only Dragons, Eagles, Whales, Mermen, Ents and Trolls, and a typed
+    # "GA"/"LE"/"BO" was refused: the leader marches ashore in an earlier phase.
+    options = dict(recruit_type_options(_king_at_sea(), KING_ID))
+
+    for army_type in (ArmyType.GARRISON, ArmyType.LEGION, ArmyType.BOWMEN, ArmyType.LT_CAVALRY):
+        label = options[str(_ORDINAL_BY_ARMY_TYPE[army_type])]
+        assert "only in a Human, Elven, Dwarven or Orcish province" in label
+    assert str(_ORDINAL_BY_ARMY_TYPE[ArmyType.WEREBEASTS]) not in options  # race-bound monsters stay out
+    assert str(_ORDINAL_BY_ARMY_TYPE[ArmyType.VAMPIRES]) not in options
+
+
+def test_a_typed_land_type_by_a_leader_at_sea_is_kept_and_reported_when_composing_leniently():
+    warnings: list[str] = []
+    form = _recruit_form(**{"0": "GA", "1": "LE", "2": "BO"})
+
+    phases = parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=_king_at_sea(), warnings=warnings)
+
+    assert phases[0].action is ActionCode.RECRUIT  # not turned into "no order"
+    assert [_ORDINAL_BY_ARMY_TYPE[t] for t in (ArmyType.GARRISON, ArmyType.LEGION, ArmyType.BOWMEN)] == phases[0].extra[1:4]
+    assert len(warnings) == 3 and all("cannot be recruited at Deep Blue" in message for message in warnings)
+
+
+def test_the_strict_parse_accepts_the_offered_land_types_for_a_leader_at_sea_but_still_refuses_race_bound_monsters():
+    form = _recruit_form(**{"0": "GA"})
+    assert parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=_king_at_sea())[0].action is ActionCode.RECRUIT
+
+    form = _recruit_form(**{"0": "WE"})  # Werebeasts
+    try:
+        parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=_king_at_sea())
+        assert False, "expected InvalidComposedMovesError"
+    except InvalidComposedMovesError as exc:
+        assert "isn't a known army type" in str(exc)
