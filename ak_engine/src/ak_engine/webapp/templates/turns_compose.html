@@ -341,6 +341,7 @@
                               <option value="{{ value }}">{{ label }}</option>
                             {% endfor %}
                           </select>
+                          or <input type="text" name="disband_target_number_{{ leader.leader_id }}_{{ n }}_{{ slot }}" placeholder="army #" size="6" title="the number of an army that is not here yet">
                         </td>
                       </tr>
                     {% endfor %}
@@ -366,6 +367,7 @@
                               <option value="{{ value }}">{{ label }}</option>
                             {% endfor %}
                           </select>
+                          or <input type="text" name="leave_army_number_{{ leader.leader_id }}_{{ n }}_{{ slot }}" placeholder="army #" size="6" title="the number of an army that is not here yet">
                         </td>
                       </tr>
                     {% endfor %}
@@ -385,6 +387,7 @@
                               <option value="{{ value }}">{{ label }}</option>
                             {% endfor %}
                           </select>
+                          or <input type="text" name="pick_up_target_number_{{ leader.leader_id }}_{{ n }}_{{ slot }}" placeholder="army #" size="6" title="the number of an army that is not here yet">
                         </td>
                       </tr>
                     {% endfor %}

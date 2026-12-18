@@ -39781,3 +39781,20 @@ fasi precedenti lo porta a terra prima del Recruit.
   <provincia>, where he stands when the turn starts -- fine if an earlier phase takes him to a province that can field it ..."),
   non più trasformato in "nessun ordine". Un tipo che non esiste resta un errore. Nuova `ContextVar` `_SOFT_WARNINGS` per i
   controlli che dipendono dalla posizione di partenza.
+
+### 2026-12-18 -- Editor mosse GM: Leave, Pick Up e Disband con armate che non sono "qui" a inizio turno
+
+Come per il Recruit (nota precedente), anche Leave, Pick Up e Disband guardavano solo dove si trova il personaggio **all'inizio del
+turno**: i menù elencano le armate di quella provincia, quindi un Pick Up di un'armata che si trova nella provincia dove un Move
+precedente porta il personaggio, o un Leave di un'armata raccolta prima con un altro Pick Up, non si potevano indicare per numero
+(restavano solo "ALL" o l'elenco di partenza).
+
+- Accanto a ogni menù di armata (Disband, Leave, Pick Up; anche nei piani annidati di Hire/Charm/Resurrection) c'è ora un campo
+  "army #": il numero dell'armata scritto a mano. Un'armata dello stesso Regno viene accettata anche se non è dove il personaggio
+  parte; nel salvataggio con avvisi si aggiunge "... army #N is at <provincia>, not where <eroe> stands when the turn starts --
+  fine if an earlier phase brings them together, otherwise the order skips it". L'armata di un altro Regno o inesistente resta un
+  errore; "ALL" non si può mescolare con un numero scritto a mano.
+- Trovato di passaggio: i campi del codice tipo del Recruit (`recruit_type_code`) dei piani annidati non venivano riportati
+  all'eroe (`_NESTED_SLOTTED_FIELD_TEMPLATES`), quindi un codice scritto a mano nel Recruit di un eroe appena assunto veniva
+  ignorato. Ora passano, come i nuovi campi "army #".
+- Il Leave a un eroe lontano aveva già il campo "hero #" e il controllo di alleanza senza vincoli di posizione.
