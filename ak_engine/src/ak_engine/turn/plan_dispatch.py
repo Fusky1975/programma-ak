@@ -385,6 +385,7 @@ it.
 from __future__ import annotations
 
 import random
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -1731,6 +1732,13 @@ def _dispatch_disband(phase: PlanPhase, state: GameState, leader_id: int) -> Arm
     return result
 
 
+# Independent lords who governed a province when the CURRENT phase began (``run_turn`` fills it at the top of every
+# phase). The rulebook resolves battles at the end of the phase ([7]) but this engine fights a Move's battle at once,
+# stripping the defeated lord of his garrison armies mid-phase: without this snapshot a Hire ordered later in the same
+# phase would see "a free Hero" and succeed, when [3.5] says "You can't Hire a Hero who rules his own province".
+PHASE_START_RULERS: ContextVar[frozenset[int]] = ContextVar("phase_start_rulers", default=frozenset())
+
+
 def _dispatch_hire(
     phase: PlanPhase, state: GameState, kingdom_id: int, leader_id: int, rng: random.Random | None = None
 ) -> HireExecutionResult:
@@ -1766,7 +1774,9 @@ def _dispatch_hire(
         # as a side effect -- that only works if the King happens to
         # have a kingdom_id set, which isn't guaranteed by is_king alone.
         return HireExecutionResult(request, hired=False, reason="cannot hire a King")
-    if hero.kingdom_id is None and state.armies_commanded_by(hero.leader_id):
+    if hero.kingdom_id is None and (
+        hero.leader_id in PHASE_START_RULERS.get() or state.armies_commanded_by(hero.leader_id)
+    ):
         # rulebook [3.5]: "Un Eroe che governa la propria provincia non può essere assoldato" -- an
         # independent lord governs his province through the armies he commands there (the model's
         # own convention, `worldgen/generate_new_game.py`); a lord whose province was conquered
