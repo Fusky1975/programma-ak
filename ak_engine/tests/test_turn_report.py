@@ -13873,6 +13873,24 @@ def test_stranger_descriptor_independent_lord_ruling_a_province_is_not_a_wanderi
     assert _stranger_descriptor(state, lord, viewer_kingdom_id=1) == ": a wandering Hero"
 
 
+def test_stranger_row_of_a_ruling_lord_has_no_hire_hint_but_a_free_hero_has():
+    state = GameState()
+    state.add_province(ProvinceState(HexCoord(5, 5), Terrain.PLAINS, Race.HUMAN, name="Huascaran"))
+    lord = LeaderState(9, None, "Dracona", HexCoord(5, 5), race=Race.HUMAN)
+    state.add_leader(lord)
+    state.add_army(ArmyState(50, None, ArmyType.GARRISON, Quality.GREEN, HexCoord(5, 5), commanded_by=9))
+    free = LeaderState(10, None, "Wanderer", HexCoord(5, 5), race=Race.HUMAN)
+    state.add_leader(free)
+
+    kw = dict(show_location=True, priest=None, tell_align_distance=2, viewer_kingdom_id=1, king=None)
+    lord_lines = _render_stranger_row(state, lord, **kw)
+    free_lines = _render_stranger_row(state, free, **kw)
+
+    assert "ruler of Huascaran" in lord_lines[0]
+    assert len(lord_lines) == 1  # [3.5]: a lord who rules his province can't be hired, so no "desires to enter" line
+    assert "desires to enter" in free_lines[1]
+
+
 def test_stranger_descriptor_dead_leader_falls_back_to_province_code_when_unnamed():
     state = GameState()
     state.add_kingdom(KingdomState(1, "Testland", Race.HUMAN, Alignment.NEUTRAL, HexCoord(0, 0)))
