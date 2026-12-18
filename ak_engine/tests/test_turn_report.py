@@ -13856,6 +13856,23 @@ def test_stranger_descriptor_dead_leader_shows_named_province():
     assert _stranger_descriptor(state, state.dead_leaders[9], viewer_kingdom_id=99) == ": buried in Ashford"
 
 
+def test_stranger_descriptor_independent_lord_ruling_a_province_is_not_a_wandering_hero():
+    """User ruling 2026-12-18 (playtest 0__: Dracona, who ruled Huascaran, appeared as "a wandering Hero")."""
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Testland", Race.HUMAN, Alignment.NEUTRAL, HexCoord(0, 0)))
+    state.add_province(ProvinceState(HexCoord(2, 2), Terrain.PLAINS, Race.HUMAN, name="Huascaran"))
+    lord = LeaderState(9, None, "Dracona", HexCoord(2, 2))
+    state.add_leader(lord)
+    state.add_army(ArmyState(50, None, ArmyType.GARRISON, Quality.GREEN, HexCoord(2, 2), commanded_by=9))
+    free = LeaderState(10, None, "Wanderer", HexCoord(2, 2))
+    state.add_leader(free)
+
+    assert _stranger_descriptor(state, lord, viewer_kingdom_id=1) == ": ruler of Huascaran"
+    assert _stranger_descriptor(state, free, viewer_kingdom_id=1) == ": a wandering Hero"
+    state.armies.pop(50)  # province conquered: he is a free Hero again
+    assert _stranger_descriptor(state, lord, viewer_kingdom_id=1) == ": a wandering Hero"
+
+
 def test_stranger_descriptor_dead_leader_falls_back_to_province_code_when_unnamed():
     state = GameState()
     state.add_kingdom(KingdomState(1, "Testland", Race.HUMAN, Alignment.NEUTRAL, HexCoord(0, 0)))

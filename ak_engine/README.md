@@ -39810,3 +39810,18 @@ fase. Dalla fase successiva è un eroe libero, come prima. Test: `tests/test_hir
 Nota: l'elenco "a wandering Hero" del T2 per un eroe che governa una provincia è come nell'originale (REPORTS.PAS elenca
 così ogni eroe senza Regno); non cambiato. Resta una decisione aperta più ampia: le battaglie di un Move si
 svolgono subito invece che a fine fase.
+
+## 2026-12-18 — Il signore di una provincia non è un "wandering Hero" (CHARACTERS)
+
+Decisione dell'utente (partita 0__, T2: Dracona governava Huascaran ma era elencato "a wandering Hero"): un eroe
+indipendente che governa una provincia (comanda le armate di guarnigione) compare ora nella tabella dei personaggi
+visti dagli altri Regni come "ruler of {provincia}" (`_stranger_descriptor`, massimo 26 caratteri). Se perde la
+provincia (nessuna armata) torna "a wandering Hero". Questo scavalca la lettura di REPORTS.PAS, che elenca così ogni
+eroe senza Regno. Test: `test_stranger_descriptor_independent_lord_ruling_a_province_is_not_a_wandering_hero`.
+
+## 2026-12-18 — Confermato: la battaglia di un Move si svolge subito (non più "da decidere")
+
+Decisione dell'utente: la battaglia di un Move si combatte nel momento in cui il Move viene eseguito, nell'ordine di
+iniziativa della fase, e non a fine fase come dice alla lettera [7]. Un generale che agisce prima conquista la
+provincia, chi agisce dopo trova la situazione già cambiata. Resta quindi com'è; l'unica eccezione è la guardia
+dell'Hire ([3.5], vedi nota precedente), che guarda chi governava la provincia a inizio fase.
