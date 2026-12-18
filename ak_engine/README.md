@@ -39828,3 +39828,12 @@ dell'Hire ([3.5], vedi nota precedente), che guarda chi governava la provincia a
 
 Aggiunta (stessa data): la riga "(who, we hear, desires to enter thy Majesty's service for N gold per annum)" non
 compare più sotto il signore che governa una provincia (non è assoldabile, [3.5]); resta per gli eroi liberi.
+
+## 2026-12-18 — Frase del Re che tenta l'Hire di un signore appena sconfitto
+
+Decisione dell'utente: se l'Hire è rifiutato perché l'eroe governava la provincia a inizio fase, ma una battaglia della
+stessa fase gli ha già tolto le armate, la lettera dice "X could not hire Y because he/she was defeated this season and
+is now hiding to recover his/her strength." (`_illegal_order_lines`). Se invece il signore comanda ancora le armate di
+guarnigione resta la frase di ILLEG.X2 "…because he rules his own province." Test in `tests/test_illegal_order_narration.py`.
+Precisazione dell'utente: il rifiuto "governa la propria provincia" vale solo per il comando HIRE; un Charm riuscito sullo
+stesso eroe lo recluta comunque. Il codice è già così, nessuna modifica al Charm.

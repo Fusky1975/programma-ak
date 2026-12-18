@@ -50,11 +50,27 @@ def test_a_refused_hire_says_why_in_the_original_words():
     for reason, text in (
         ("hero already in service", "Aldric could not hire Borin because he was already employed by King Aldric."),
         ("not co-located", "Aldric could not hire Borin because he was not in the same province."),
-        ("hero rules his own province", "Aldric could not hire Borin because he rules his own province."),
         ("insufficient treasury", "Aldric could not hire Borin because there wasn't enough gold to pay Borin."),
     ):
         result = HireExecutionResult(HireRequest(hero_id=32, gold_offer=2), hired=False, reason=reason)
         assert _lines(state, ActionCode.HIRE, result) == [text], reason
+
+
+def test_a_refused_hire_of_a_lord_who_rules_a_province_or_was_just_defeated():
+    from ak_engine.models.army_type import ArmyType
+    from ak_engine.models.game_state import ArmyState
+    from ak_engine.turn.combat import Quality
+
+    state = _state()
+    result = HireExecutionResult(HireRequest(hero_id=32, gold_offer=2), hired=False, reason="hero rules his own province")
+    # still commanding the garrison: he rules his own province
+    state.add_army(ArmyState(50, None, ArmyType.GARRISON, Quality.GREEN, HERE, commanded_by=32))
+    assert _lines(state, ActionCode.HIRE, result) == ["Aldric could not hire Borin because he rules his own province."]
+    # his province fell earlier in the same phase (user ruling 2026-12-18): defeated and hiding
+    state.armies.pop(50)
+    assert _lines(state, ActionCode.HIRE, result) == [
+        "Aldric could not hire Borin because he was defeated this season and is now hiding to recover his strength."
+    ]
 
 
 def test_a_refused_fire_says_why():
