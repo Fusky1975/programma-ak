@@ -39825,3 +39825,6 @@ Decisione dell'utente: la battaglia di un Move si combatte nel momento in cui il
 iniziativa della fase, e non a fine fase come dice alla lettera [7]. Un generale che agisce prima conquista la
 provincia, chi agisce dopo trova la situazione già cambiata. Resta quindi com'è; l'unica eccezione è la guardia
 dell'Hire ([3.5], vedi nota precedente), che guarda chi governava la provincia a inizio fase.
+
+Aggiunta (stessa data): la riga "(who, we hear, desires to enter thy Majesty's service for N gold per annum)" non
+compare più sotto il signore che governa una provincia (non è assoldabile, [3.5]); resta per gli eroi liberi.

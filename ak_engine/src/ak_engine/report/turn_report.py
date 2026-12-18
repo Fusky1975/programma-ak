@@ -18735,8 +18735,9 @@ def _render_stranger_row(
         ability_desc = _leader_ability_description(state, leader)[1:-1]
         lines = [f"{name:<14}{loc:>4}{descriptor}{ability_desc}"]
         if (
-            leader.kingdom_id is None or is_masquerading_double_agent
-        ) and leader.leader_id not in state.dead_leaders:
+            (leader.kingdom_id is None and not state.armies_commanded_by(leader.leader_id))
+            or is_masquerading_double_agent
+        ) and leader.leader_id not in state.dead_leaders:  # a lord ruling a province can't be hired ([3.5])
             hire_cost = leader_pay(state, leader, king)
             if hire_cost <= 3:
                 lines.append(
