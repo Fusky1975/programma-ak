@@ -18435,7 +18435,9 @@ def _leader_ability_description(state: GameState, leader: LeaderState) -> str:
 def _stranger_descriptor(state: GameState, target: LeaderState, *, viewer_kingdom_id: int) -> str:
     """The "as" descriptor string (`REPORTS.PAS Desc_Stranger`, Phase
     638), capped at 26 characters like the real `Delete(as,27,99)`:
-    a dead leader shows "buried in {province}"; a kingdomless leader
+    a dead leader shows "buried in {province}"; an independent lord who
+    governs a province shows "ruler of {province}" (user ruling
+    2026-12-18); any other kingdomless leader
     shows "a wandering Hero"; a King shows "a King character";
     otherwise "{their King's name}'s Hero". Only the real procedure's
     English branch is modeled (the `Company = Roland` French variant
@@ -18479,6 +18481,13 @@ def _stranger_descriptor(state: GameState, target: LeaderState, *, viewer_kingdo
         and AdvancedAbility.SPY_DOUBLE_AGENT in target.advanced_abilities
     ):
         descriptor = ": a wandering Hero"
+    elif target.kingdom_id is None and state.armies_commanded_by(target.leader_id):
+        # User ruling 2026-12-18 (playtest 0__, Dracona ruling Huascaran): an independent lord who governs a province
+        # (he commands its garrison armies, the model's convention) is no "wandering Hero", whatever REPORTS.PAS does
+        # with every Kingdom-less character.
+        province = state.provinces.get(target.location)
+        place = province.name if province is not None and province.name else province_code(target.location)
+        descriptor = f": ruler of {place}"
     elif target.kingdom_id is None:
         descriptor = ": a wandering Hero"
     elif target.is_king:

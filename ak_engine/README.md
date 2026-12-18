@@ -39798,3 +39798,30 @@ precedente porta il personaggio, o un Leave di un'armata raccolta prima con un a
   all'eroe (`_NESTED_SLOTTED_FIELD_TEMPLATES`), quindi un codice scritto a mano nel Recruit di un eroe appena assunto veniva
   ignorato. Ora passano, come i nuovi campi "army #".
 - Il Leave a un eroe lontano aveva già il campo "hero #" e il controllo di alleanza senza vincoli di posizione.
+
+## 2026-12-18 — Hire di un signore la cui provincia cade nella stessa fase
+
+Partita 0__, turno 3: il Re 6 conquistava Huascaran (Dracona governava la provincia) nella fase 1 e nella stessa fase un
+eroe del Re 4 riusciva ad assoldarlo. Causa: il motore combatte subito la battaglia di un Move (il regolamento [7] le
+risolve a fine fase), quindi il signore perdeva le armate di guarnigione prima dell'Hire e risultava un eroe libero.
+Ora `run_turn` fotografa a inizio di ogni fase gli eroi indipendenti che governano una provincia
+(`plan_dispatch.PHASE_START_RULERS`) e `_dispatch_hire` li rifiuta ("hero rules his own province", [3.5]) per tutta la
+fase. Dalla fase successiva è un eroe libero, come prima. Test: `tests/test_hire_ruler_same_phase.py`.
+Nota: l'elenco "a wandering Hero" del T2 per un eroe che governa una provincia è come nell'originale (REPORTS.PAS elenca
+così ogni eroe senza Regno); non cambiato. Resta una decisione aperta più ampia: le battaglie di un Move si
+svolgono subito invece che a fine fase.
+
+## 2026-12-18 — Il signore di una provincia non è un "wandering Hero" (CHARACTERS)
+
+Decisione dell'utente (partita 0__, T2: Dracona governava Huascaran ma era elencato "a wandering Hero"): un eroe
+indipendente che governa una provincia (comanda le armate di guarnigione) compare ora nella tabella dei personaggi
+visti dagli altri Regni come "ruler of {provincia}" (`_stranger_descriptor`, massimo 26 caratteri). Se perde la
+provincia (nessuna armata) torna "a wandering Hero". Questo scavalca la lettura di REPORTS.PAS, che elenca così ogni
+eroe senza Regno. Test: `test_stranger_descriptor_independent_lord_ruling_a_province_is_not_a_wandering_hero`.
+
+## 2026-12-18 — Confermato: la battaglia di un Move si svolge subito (non più "da decidere")
+
+Decisione dell'utente: la battaglia di un Move si combatte nel momento in cui il Move viene eseguito, nell'ordine di
+iniziativa della fase, e non a fine fase come dice alla lettera [7]. Un generale che agisce prima conquista la
+provincia, chi agisce dopo trova la situazione già cambiata. Resta quindi com'è; l'unica eccezione è la guardia
+dell'Hire ([3.5], vedi nota precedente), che guarda chi governava la provincia a inizio fase.

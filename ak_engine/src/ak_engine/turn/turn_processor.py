@@ -338,6 +338,7 @@ from ak_engine.turn.spy_cover import compute_cover_ability
 from ak_engine.turn.search_decode import decode_search_phase
 from ak_engine.turn.alternate_order import move_could_not_be_carried_out
 from ak_engine.turn.plan_dispatch import (
+    PHASE_START_RULERS,
     PhaseDispatchResult,
     _alternate_practice,
     _has_spy_super_sleuth,
@@ -476,6 +477,7 @@ def run_turn(
         province.report_terrain = None  # last turn's Part Sea/Flood no longer needs telling
     ledger_token = XP_LEDGER.set(state.experience_ledger)
     phase_token = XP_PHASE.set(None)
+    rulers_token = PHASE_START_RULERS.set(frozenset())
     try:
         return _run_turn_inner(
             turn_leaders, state, board_width=board_width, explorer_skill=explorer_skill, rng=rng
@@ -484,6 +486,7 @@ def run_turn(
         state.office_titles_frozen = False
         XP_LEDGER.reset(ledger_token)
         XP_PHASE.reset(phase_token)
+        PHASE_START_RULERS.reset(rulers_token)
 
 
 def _run_turn_inner(
@@ -644,6 +647,15 @@ def _run_turn_inner(
 
     for phase_index, label in enumerate(PHASE_LABELS):
         XP_PHASE.set(label)  # the GM's experience log says in which phase each point was earned
+        # Who governed a province at the start of this phase: a Hire in this phase can't take him even if a battle
+        # earlier in the same phase already stripped his armies ([3.5]; see ``PHASE_START_RULERS``).
+        PHASE_START_RULERS.set(
+            frozenset(
+                lid
+                for lid, ls in state.leaders.items()
+                if ls.kingdom_id is None and state.armies_commanded_by(lid)
+            )
+        )
         # A character who was dead when the turn began and has been Resurrected since (SE0__T2.K1: Hume, brought back
         # in P2, met a Mermaid in P3 and went straight to bow range, ignoring the Flee his own plan opened with)
         # was never in ``state.leaders`` above: his plan is decoded as soon as he is back.
