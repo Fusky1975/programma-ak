@@ -155,6 +155,7 @@
                 <select class="compose-army-all-slot compose-nested-hero-field" data-hero-field="disband_target" data-slot="{{ slot }}" name="{{ field_prefix }}_disband_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}_{{ slot }}">
                   <option value="">-- no army --</option>
                 </select>
+                          or <input type="text" name="{{ field_prefix }}_disband_target_number_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}_{{ slot }}" placeholder="army #" size="6" title="the number of an army that is not here yet">
               </td>
             </tr>
           {% endfor %}
@@ -175,6 +176,7 @@
                 <select class="compose-army-all-slot compose-nested-hero-field" data-hero-field="leave_army" data-slot="{{ slot }}" name="{{ field_prefix }}_leave_army_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}_{{ slot }}">
                   <option value="">-- no army --</option>
                 </select>
+                          or <input type="text" name="{{ field_prefix }}_leave_army_number_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}_{{ slot }}" placeholder="army #" size="6" title="the number of an army that is not here yet">
               </td>
             </tr>
           {% endfor %}
@@ -191,6 +193,7 @@
                 <select class="compose-army-all-slot compose-nested-hero-field" data-hero-field="pick_up_target" data-slot="{{ slot }}" name="{{ field_prefix }}_pick_up_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}_{{ slot }}">
                   <option value="">-- no army --</option>
                 </select>
+                          or <input type="text" name="{{ field_prefix }}_pick_up_target_number_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}_{{ slot }}" placeholder="army #" size="6" title="the number of an army that is not here yet">
               </td>
             </tr>
           {% endfor %}

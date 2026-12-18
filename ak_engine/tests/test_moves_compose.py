@@ -5661,3 +5661,99 @@ def test_the_strict_parse_accepts_the_offered_land_types_for_a_leader_at_sea_but
         assert False, "expected InvalidComposedMovesError"
     except InvalidComposedMovesError as exc:
         assert "isn't a known army type" in str(exc)
+
+
+# -- Disband / Leave / Pick Up of an army that is not where the leader starts the turn ----------------------------------
+
+
+FAR_PLACE = HexCoord(5, 5)
+
+
+def _state_with_a_far_army() -> GameState:
+    state = _state()
+    state.add_province(ProvinceState(FAR_PLACE, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=1, name="Faraway"))
+    state.add_kingdom(KingdomState(2, "Rivalia", Race.HUMAN, Alignment.EVIL, HexCoord(9, 9)))
+    state.add_army(ArmyState(60, 1, ArmyType.BOWMEN, Quality.AVERAGE, FAR_PLACE))  # unled, far from the King
+    state.add_army(ArmyState(61, 2, ArmyType.BOWMEN, Quality.AVERAGE, HOME))  # another Kingdom's
+    return state
+
+
+def _army_order_form(action: ActionCode, field: str, typed: str, *, number_field: str) -> dict[str, str]:
+    form = _all_defend_form(KING_ID)
+    form[f"action_{KING_ID}_0"] = str(int(action))
+    form[f"{number_field}_{KING_ID}_0_0"] = typed
+    return form
+
+
+@pytest.mark.parametrize(
+    "action, extra_field, number_field, expected_label",
+    [
+        (ActionCode.PICK_UP, "pick_up_target", "pick_up_target_number", "pick up"),
+        (ActionCode.LEAVE, "leave_army", "leave_army_number", "leave"),
+        (ActionCode.DISBAND, "disband_target", "disband_target_number", "disband"),
+    ],
+)
+def test_an_army_typed_by_hand_that_is_not_here_yet_is_kept_with_a_warning_when_composing_leniently(
+    action, extra_field, number_field, expected_label
+):
+    state = _state_with_a_far_army()
+    # Disband is a King's order over every army of the Kingdom, so use a Hero for this one.
+    leader_id = KING_ID
+    if action is ActionCode.DISBAND:
+        state.add_leader(LeaderState(leader_id=2, kingdom_id=1, name="Hero", location=HOME))
+        leader_id = 2
+    form = _all_defend_form(leader_id)
+    form[f"action_{leader_id}_0"] = str(int(action))
+    form[f"{number_field}_{leader_id}_0_0"] = "60"
+    warnings: list[str] = []
+
+    phases = parse_phase_inputs(form, leader_id, board_width=BOARD_WIDTH, state=state, warnings=warnings)
+
+    assert phases[0].action is action and 60 in phases[0].extra
+    assert len(warnings) == 1 and f"{expected_label} army slot 1 (army #60) is at Faraway" in warnings[0]
+
+
+def test_a_typed_army_is_accepted_by_the_strict_parse_but_another_kingdoms_army_is_not():
+    state = _state_with_a_far_army()
+    ok = _army_order_form(ActionCode.PICK_UP, "pick_up_target", "60", number_field="pick_up_target_number")
+    assert 60 in parse_phase_inputs(ok, KING_ID, board_width=BOARD_WIDTH, state=state)[0].extra
+
+    for foreign in ("61", "999"):
+        bad = _army_order_form(ActionCode.PICK_UP, "pick_up_target", foreign, number_field="pick_up_target_number")
+        try:
+            parse_phase_inputs(bad, KING_ID, board_width=BOARD_WIDTH, state=state)
+            assert False, "expected InvalidComposedMovesError"
+        except InvalidComposedMovesError as exc:
+            assert "isn't an army this leader can Pick Up" in str(exc)
+
+
+def test_all_cannot_be_mixed_with_a_typed_army_number():
+    state = _state_with_a_far_army()
+    form = _army_order_form(ActionCode.LEAVE, "leave_army", "60", number_field="leave_army_number")
+    form[f"leave_army_{KING_ID}_0_0"] = LEAVE_ALL_VALUE
+    form[f"leave_army_number_{KING_ID}_0_1"] = "60"
+
+    try:
+        parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)
+        assert False, "expected InvalidComposedMovesError"
+    except InvalidComposedMovesError as exc:
+        assert "'ALL' can't be combined" in str(exc)
+
+
+def test_the_new_army_number_fields_and_the_recruit_code_reach_a_nested_hero():
+    from ak_engine.webapp.moves_compose import _remap_nested_fields
+
+    form = {
+        "hire_nested_action_1_0_1": str(int(ActionCode.PICK_UP)),
+        "hire_nested_pick_up_target_number_1_0_1_0": "60",
+        "hire_nested_leave_army_number_1_0_1_2": "61",
+        "hire_nested_disband_target_number_1_0_1_1": "62",
+        "hire_nested_recruit_type_code_1_0_1_0": "GA",
+    }
+
+    remapped = _remap_nested_fields(form, field_prefix="hire_nested", outer_leader_id=1, outer_n=0, hero_id=7)
+
+    assert remapped["pick_up_target_number_7_1_0"] == "60"
+    assert remapped["leave_army_number_7_1_2"] == "61"
+    assert remapped["disband_target_number_7_1_1"] == "62"
+    assert remapped["recruit_type_code_7_1_0"] == "GA"

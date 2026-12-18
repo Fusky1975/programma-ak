@@ -3363,6 +3363,36 @@ def _reject_no_leader_sentinel_collision(target_id: int, phase_label: str, order
         )
 
 
+def _army_slot_raw(form: dict[str, str], dropdown_field: str, number_field: str) -> tuple[str, bool]:
+    """One army slot of a Disband / Leave / Pick Up order: the dropdown's choice, else the army number typed by hand next to it
+    (``(value, typed_by_hand)``). The dropdowns only list the armies standing where the leader stands when the turn starts,
+    while an earlier phase of his plan may bring him to others (or bring armies to him); the typed number is for those."""
+
+    chosen = form.get(dropdown_field, "")
+    if chosen:
+        return chosen, False
+    typed = form.get(number_field, "").strip()
+    return typed, bool(typed)
+
+
+def _typed_army_warning(
+    phase_label: str, order_label: str, slot: int, army: ArmyState, leader: LeaderState, state: GameState
+) -> None:
+    """Lenient composing: an army typed by hand that is not where the leader stands at the start of the turn is kept, with
+    a warning (an earlier phase may well bring them together)."""
+
+    soft = _SOFT_WARNINGS.get()
+    if soft is None:
+        return
+    province = state.provinces.get(army.location)
+    where = province.name if province is not None and getattr(province, "name", "") else f"({army.location.x}, {army.location.y})"
+    soft.append(
+        f"{phase_label}: {order_label} army slot {slot + 1} (army #{army.army_id}) is at {where}, not where "
+        f"{leader.name} stands when the turn starts -- fine if an earlier phase brings them together, otherwise the order "
+        "skips it."
+    )
+
+
 def _parse_disband_targets(
     form: dict[str, str], leader_id: int, n: int, *, phase_label: str, state: GameState
 ) -> list[int]:
@@ -3383,7 +3413,7 @@ def _parse_disband_targets(
     leader = state.leaders.get(leader_id)
     if form.get(f"disband_target_{leader_id}_{n}_0", "") == DISBAND_ALL_VALUE:
         for slot in range(1, DISBAND_SLOT_COUNT):
-            if form.get(f"disband_target_{leader_id}_{n}_{slot}", ""):
+            if form.get(f"disband_target_{leader_id}_{n}_{slot}", "") or form.get(f"disband_target_number_{leader_id}_{n}_{slot}", "").strip():
                 raise InvalidComposedMovesError(
                     f"{phase_label}: 'ALL' can't be combined with another army in the same order."
                 )
@@ -3392,7 +3422,9 @@ def _parse_disband_targets(
     army_ids: list[int] = []
     stopped_at: int | None = None
     for slot in range(DISBAND_SLOT_COUNT):
-        raw = form.get(f"disband_target_{leader_id}_{n}_{slot}", "")
+        raw, typed = _army_slot_raw(
+            form, f"disband_target_{leader_id}_{n}_{slot}", f"disband_target_number_{leader_id}_{n}_{slot}"
+        )
         if not raw:
             if stopped_at is None:
                 stopped_at = slot
@@ -3404,7 +3436,10 @@ def _parse_disband_targets(
             )
         army_id = _parse_int(raw, field_label=f"{phase_label} Disband target {slot + 1}")
         army = state.armies.get(army_id)
-        if (
+        if typed and army is not None and leader is not None and army.kingdom_id == leader.kingdom_id:
+            if not leader.is_king and army.location != leader.location:
+                _typed_army_warning(phase_label, "disband", slot, army, leader, state)
+        elif (
             army is None
             or leader is None
             or army.kingdom_id != leader.kingdom_id
@@ -3519,7 +3554,7 @@ def _parse_leave_army_targets(
     leader = state.leaders.get(leader_id)
     if form.get(f"leave_army_{leader_id}_{n}_0", "") == LEAVE_ALL_VALUE:
         for slot in range(1, LEAVE_SLOT_COUNT):
-            if form.get(f"leave_army_{leader_id}_{n}_{slot}", ""):
+            if form.get(f"leave_army_{leader_id}_{n}_{slot}", "") or form.get(f"leave_army_number_{leader_id}_{n}_{slot}", "").strip():
                 raise InvalidComposedMovesError(
                     f"{phase_label}: 'ALL' can't be combined with another army in the same order."
                 )
@@ -3528,7 +3563,7 @@ def _parse_leave_army_targets(
     army_ids: list[int] = []
     stopped_at: int | None = None
     for slot in range(LEAVE_SLOT_COUNT):
-        raw = form.get(f"leave_army_{leader_id}_{n}_{slot}", "")
+        raw, typed = _army_slot_raw(form, f"leave_army_{leader_id}_{n}_{slot}", f"leave_army_number_{leader_id}_{n}_{slot}")
         if not raw:
             if stopped_at is None:
                 stopped_at = slot
@@ -3540,7 +3575,11 @@ def _parse_leave_army_targets(
             )
         army_id = _parse_int(raw, field_label=f"{phase_label} Leave army {slot + 1}")
         army = state.armies.get(army_id)
-        if (
+        if typed and army is not None and leader is not None and army.kingdom_id == leader.kingdom_id:
+            # An army the leader will command by then (picked up, or marched along) or one standing where he will be.
+            if army.commanded_by != leader_id and not (army.commanded_by is None and army.location == leader.location):
+                _typed_army_warning(phase_label, "leave", slot, army, leader, state)
+        elif (
             army is None
             or leader is None
             or army.kingdom_id != leader.kingdom_id
@@ -3581,7 +3620,7 @@ def _parse_pick_up_targets(
     leader = state.leaders.get(leader_id)
     if form.get(f"pick_up_target_{leader_id}_{n}_0", "") == PICK_UP_ALL_VALUE:
         for slot in range(1, PICK_UP_SLOT_COUNT):
-            if form.get(f"pick_up_target_{leader_id}_{n}_{slot}", ""):
+            if form.get(f"pick_up_target_{leader_id}_{n}_{slot}", "") or form.get(f"pick_up_target_number_{leader_id}_{n}_{slot}", "").strip():
                 raise InvalidComposedMovesError(
                     f"{phase_label}: 'ALL' can't be combined with another army in the same order."
                 )
@@ -3590,7 +3629,9 @@ def _parse_pick_up_targets(
     army_ids: list[int] = []
     stopped_at: int | None = None
     for slot in range(PICK_UP_SLOT_COUNT):
-        raw = form.get(f"pick_up_target_{leader_id}_{n}_{slot}", "")
+        raw, typed = _army_slot_raw(
+            form, f"pick_up_target_{leader_id}_{n}_{slot}", f"pick_up_target_number_{leader_id}_{n}_{slot}"
+        )
         if not raw:
             if stopped_at is None:
                 stopped_at = slot
@@ -3602,7 +3643,10 @@ def _parse_pick_up_targets(
             )
         army_id = _parse_int(raw, field_label=f"{phase_label} Pick Up target {slot + 1}")
         army = state.armies.get(army_id)
-        if (
+        if typed and army is not None and leader is not None and army.kingdom_id == leader.kingdom_id:
+            if army.location != leader.location:
+                _typed_army_warning(phase_label, "pick up", slot, army, leader, state)
+        elif (
             army is None
             or leader is None
             or army.location != leader.location
@@ -4040,9 +4084,13 @@ _NESTED_PLAIN_FIELD_TEMPLATES: tuple[str, ...] = (
 # with its own real slot count.
 _NESTED_SLOTTED_FIELD_TEMPLATES: tuple[tuple[str, int], ...] = (
     ("recruit_type", RECRUIT_TYPE_SLOT_COUNT),
+    ("recruit_type_code", RECRUIT_TYPE_SLOT_COUNT),
     ("disband_target", DISBAND_SLOT_COUNT),
+    ("disband_target_number", DISBAND_SLOT_COUNT),
     ("leave_army", LEAVE_SLOT_COUNT),
+    ("leave_army_number", LEAVE_SLOT_COUNT),
     ("pick_up_target", PICK_UP_SLOT_COUNT),
+    ("pick_up_target_number", PICK_UP_SLOT_COUNT),
 )
 
 # Every Encounter Plan tactic-slot field's own field_prefix (Search's
