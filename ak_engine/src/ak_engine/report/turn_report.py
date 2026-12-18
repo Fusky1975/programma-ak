@@ -11576,6 +11576,13 @@ def _illegal_order_lines(entry: PhaseDispatchResult, state: GameState, who: str)
         if reason == "not co-located":
             return [f"{who} could not hire {hero} because {subject(hero_id)} was not in the same province."]
         if reason == "hero rules his own province":
+            if not state.armies_commanded_by(hero_id):
+                # User ruling 2026-12-18 (playtest 0__, Dracona): a lord whose province fell earlier in the same phase
+                # (he governed it when the phase began, so the Hire is refused, but a battle has since taken his armies).
+                return [
+                    f"{who} could not hire {hero} because {subject(hero_id)} was defeated this season and is now hiding"
+                    f" to recover {own(hero_id)} strength."
+                ]
             return [f"{who} could not hire {hero} because {subject(hero_id)} rules {own(hero_id)} own province."]
         if reason == "insufficient treasury":
             return [f"{who} could not hire {hero} because there wasn't enough gold to pay {hero}."]
