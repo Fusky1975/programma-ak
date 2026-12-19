@@ -20267,8 +20267,40 @@ def test_a_mutual_druidic_treat_is_told_at_the_top_of_the_report():
     state.diplomacy_order_notes = [(1, 2, "accepted"), (2, 1, "accepted")]
     state.diplomacy_top_note_pairs = {frozenset({1, 2})}
 
-    assert len(describe_diplomacy_order_notes(state, 1, random.Random(0))) == 2
+    # A mutual Treat is one treaty: told once (user ruling 2026-12-19), in the order of the King with the lower number.
+    (note,) = describe_diplomacy_order_notes(state, 1, random.Random(0))
+    assert note.startswith("Aldric ") and "accepted by Borin (#2)" in note
     assert describe_diplomacy_order_notes(state, 1, random.Random(0), end_of_turn=True) == []
+
+
+def test_a_mutual_treat_is_told_once_in_the_words_of_the_king_with_the_lower_number():
+    """Playtest 0__ T3, Fusky's report: "Mazinga (#4) proposed a treaty with Fusky's Kingdom ... last forever!  Fusky
+    proposed a treaty with Mazinga (#4)'s Kingdom ..." -- the same treaty told twice."""
+
+    state = _two_kings_state()
+    state.diplomacy_order_notes = [(2, 1, "accepted"), (1, 2, "accepted")]
+
+    (as_aldric,) = describe_diplomacy_order_notes(state, 1, random.Random(0), end_of_turn=True)
+    (as_borin,) = describe_diplomacy_order_notes(state, 2, random.Random(0), end_of_turn=True)
+
+    assert as_aldric.startswith("Aldric ") and "Borin (#2)" in as_aldric  # the order of King 1, read by King 1
+    assert as_borin.startswith("Aldric (#1) ")  # the same order, read by King 2
+
+
+def test_each_piece_of_treaty_news_is_a_paragraph_of_its_own():
+    from ak_engine.report.turn_report import _pascal_action_report_body
+
+    state = _two_kings_state()
+    body = _pascal_action_report_body(
+        [], state, 1, 10, random.Random(1), ability_names=None, board_width=None, valhalla_lines=[],
+        extra_story_lines=[], trailing_notice_lines=["First top news.", "Second top news."],
+        end_notice_lines=["First end news.", "Second end news."], finance_sentences=[],
+    )
+
+    for first, second in (("First top news.", "Second top news."), ("First end news.", "Second end news.")):
+        i = next(n for n, line in enumerate(body) if first in line)
+        j = next(n for n, line in enumerate(body) if second in line)
+        assert body[i + 1 : j] == [""]
 
 
 def test_the_furor_reaches_both_kings_in_the_real_form():

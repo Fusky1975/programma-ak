@@ -39848,3 +39848,11 @@ più i bonus di carica), non più il limite del singolo tipo; in una provincia a
 (niente doppio) e il limite è sempre di due unità per tipo, in qualsiasi provincia: nella provincia natale "Bowmen×3,
 LtCav×3" dà 2 Bowmen + 2 Light Cavalry; a Kerry (due tipi, tetto di 2 in tutto) "Fleet, Fleet" dà due Fleet, un terzo no. Le
 unità reclutate nelle province comuni restano Reclute e nella natale Medie. Test: `tests/test_recruit_execution.py`.
+## 2026-12-19 — Trattati: un Treat reciproco si racconta una volta; una notizia per capoverso
+
+Partita 0__ T3, report del Re 6: "Mazinga (#4) proposed a treaty with Fusky's Kingdom … last forever!  Fusky proposed a
+treaty with Mazinga (#4)'s Kingdom …" erano lo stesso trattato (Treat reciproco) raccontato due volte. Decisione dell'utente:
+si racconta una volta sola, con le parole dell'ordine del Re col numero più basso (`describe_diplomacy_order_notes` e le
+notizie del GIR, `record_diplomacy_world_events`); vale anche per il Treat reciproco di un Druido. Inoltre ogni notizia
+diplomatica dell'ACTION REPORT (in testa e dopo "Thus endeth…") ora è un capoverso a sé, separato da una riga vuota
+(`_pascal_action_report_body`). Test in `tests/test_turn_report.py`.
