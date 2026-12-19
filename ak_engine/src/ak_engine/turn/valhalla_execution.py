@@ -217,6 +217,10 @@ VALHALLA_VISITOR_RULES_UNREACHABLE_DEADLINE_LINE = (
 # same Kitralus came to Kings 5 and 6 at turns 1 and 3).
 FIXED_VISITOR_LAST_TURN = 2
 
+# The hero of the early turns, where the original always uses the final roster record: the user picked another one for the Good
+# alignment (2026-12-19, Arthur instead of Quintilian). An alignment not listed keeps the original's final record.
+EARLY_VISITOR_BY_ALIGNMENT: dict[Alignment, str] = {Alignment.GOOD: "Arthur"}
+
 
 def _select_visitor_template(
     state: GameState, alignment: Alignment, roster: tuple[ValhallaHero, ...], rng: random.Random
@@ -243,7 +247,9 @@ def _select_visitor_template(
     """
 
     if state.turn_number <= FIXED_VISITOR_LAST_TURN:
-        return roster[-1]
+        chosen_name = EARLY_VISITOR_BY_ALIGNMENT.get(alignment)
+        chosen = next((hero for hero in roster if hero.name == chosen_name), None)
+        return chosen if chosen is not None else roster[-1]
 
     n = len(roster)
     if n == 1:

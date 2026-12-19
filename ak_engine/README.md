@@ -39959,3 +39959,7 @@ L'originale (AKGEN) usa nei turni 1-5 sempre l'ultimo eroe dell'elenco dell'alli
 quindi nella partita 0__ lo stesso Kitralus è arrivato al Re 5 al turno 1 e al Re 6 al turno 3. Ora i turni 1 e 2 usano ancora
 l'ultimo eroe, dal turno 3 il visitatore viene sorteggiato con la rotazione già esistente (`FIXED_VISITOR_LAST_TURN = 2` in
 `turn/valhalla_execution.py`; nessun eroe si ripete finché non sono passati tutti). Test: `tests/test_valhalla_execution.py`.
+
+Scelta dell'utente (2026-12-19): per l'allineamento **Buono** l'eroe dei turni 1 e 2 è **Arthur** (Brave, Leadership Human, Melee 3) invece
+di Quintilian (`EARLY_VISITOR_BY_ALIGNMENT` in `turn/valhalla_execution.py`; gli altri allineamenti usano ancora l'ultimo eroe
+dell'elenco). Quintilian resta nell'elenco e compare dal turno 3 con la rotazione.
