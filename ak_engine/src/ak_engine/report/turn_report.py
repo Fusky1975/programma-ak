@@ -17271,8 +17271,13 @@ def describe_diplomacy_order_notes(
     the DIPLOMACY section. A Druidic King's order is told in the "urged ... to improve relations" form."""
 
     lines: list[str] = []
+    accepted_orders = {(a, b) for a, b, o in state.diplomacy_order_notes if o == "accepted"}
     for issuer, target, outcome in state.diplomacy_order_notes:
         if kingdom_id not in (issuer, target) or issuer not in state.kingdoms or target not in state.kingdoms:
+            continue
+        if outcome == "accepted" and (target, issuer) in accepted_orders and issuer > target:
+            # Two Kings who treated with each other made one treaty (user ruling 2026-12-19, playtest 0__ T3): it is told
+            # once, in the words of the order of the King with the lower number.
             continue
         if (frozenset({issuer, target}) not in state.diplomacy_top_note_pairs) != end_of_turn:
             continue
@@ -22987,9 +22992,12 @@ def record_diplomacy_world_events(state: GameState, rng: random.Random) -> None:
     (#4), degrading their diplomatic relations 1 level(s)!". Once per turn, after ``run_turn()``."""
 
     prefix = "In early winter, "
+    accepted_orders = {(a, b) for a, b, o in state.diplomacy_order_notes if o == "accepted"}
     for issuer, target, outcome in state.diplomacy_order_notes:
         if issuer not in state.kingdoms or target not in state.kingdoms or outcome not in ("accepted", "already_allied"):
             continue
+        if outcome == "accepted" and (target, issuer) in accepted_orders and issuer > target:
+            continue  # a mutual Treat is one treaty, told once (user ruling 2026-12-19)
         me = _kingdom_display_name(state, issuer)
         other = _kingdom_display_name(state, target)
         pronoun = _possessive_for(state, _king_leader_id(state, issuer))
@@ -24617,7 +24625,11 @@ def _pascal_action_report_body(
     # The diplomacy news (a Break Treat from an Evil or Undead King, who needs no delay) is the first thing of the report,
     # ahead of the King's own phases, as in the old program's reports (user report 2026-12-08).
     if trailing_notice_lines:
-        body.extend(_flow_prose_lines([_reflexive_for_all(line, possessives) for line in trailing_notice_lines], units))
+        # One paragraph for each piece of news (user ruling 2026-12-19).
+        for index, line in enumerate(trailing_notice_lines):
+            if index:
+                body.append("")
+            body.extend(_flow_prose_lines([_reflexive_for_all(line, possessives)], units))
         body.extend(["", ""])
     blocks = state.battle_blocks
     consumed: set[int] = set()
@@ -24662,7 +24674,10 @@ def _pascal_action_report_body(
     body.extend(["", ""])
     if end_notice_lines:
         # An ordinary King's own Break Treat, which takes effect at the end of the turn (SE3__T2.K1 tells it here).
-        body.extend(flow(end_notice_lines))
+        for index, line in enumerate(end_notice_lines):
+            if index:
+                body.append("")  # one paragraph for each piece of news (user ruling 2026-12-19)
+            body.extend(flow([line]))
         body.extend(["", ""])
     wanderer_lines = _wanderer_news_lines(state, kingdom_id)
     if wanderer_lines:
