@@ -39995,3 +39995,13 @@ degli altri 6 Re di allineamento) e quella dei Musketeers sono limitate alle uni
 cede il posto al titolo di allineamento; il report racconta una sola frase per unità. Prova su 150 battaglie × 3 scenari (Re Divino
 con Savior e Divine Archangel; Re Buono con Savior e Knights Hospitaller; Re Malvagio con Savior, Black Knights e Duellist): nessuna
 unità fanatica per due vie. Nessuna modifica al motore; il test fissa la regola: `tests/test_fanaticism_single_source.py`.
+
+## 2026-12-19 — Incantesimi e tiri d'arco bloccati da Spiritwrack / Hand of Death: ora raccontati
+
+Spiritwrack (e Hand of Death) impedisce alla vittima di lanciare incantesimi e tirare con l'arco ([4.2.1]); il motore lo applicava ma
+saltava i lanci in silenzio: nell'incontro di Cork con l'Elemental Sorceror (piano tipico: Ice Suspend, Fireball, mischia) i due
+incantesimi del mostro sparivano dal report. Ora ogni lancio bloccato produce un evento (`CombatCastEvent.blocked`, nei motori
+Search/guardiano e Challenge/Pursue/incontri casuali) e il report lo racconta con frasi scritte per il progetto (l'originale non ne
+ha: "X tried to cast a Fireball spell, but was too weakened in body and spirit to complete it." e due varianti); il tiro d'arco
+bloccato del personaggio ha il marcatore `blocked_shot` ("X reached for a bow, but the convulsions racking his body made it
+impossible to shoot."). Non coperto: il tiro d'arco bloccato di un mostro (resta silenzioso). Test: `tests/test_blocked_cast_report.py`.
