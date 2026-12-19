@@ -6718,7 +6718,9 @@ def render_explore_continued(
         "^B": "",
         "^E": "",
     }
-    return render(variant, values, rng=rng, is_sea=is_sea)
+    text = render(variant, values, rng=rng, is_sea=is_sea)
+    # "...while marching.^B100% of it has been explored" joins two sentences: the real reports have "marching.  100% of it".
+    return re.sub(r"([.!?])(?=[A-Z0-9])", r"\1  ", text)
 
 
 # HostAK/TP/SAY.PAS _LExpMax -- a single, real, hardcoded template (no
@@ -10826,6 +10828,9 @@ def describe_random_encounter_combat(
     else:
         if result.monster_fled:
             lines.append(render_monster_fled(opponent_name, character_name, rng))
+        elif getattr(result, "hero_fled", False):
+            # The hero's Flee worked: he left the monster behind and nothing was settled (user report SE0__T3.K1, Presto).
+            lines.append(render_character_fled(character_name, rng))
         elif result.winner == "a":
             # The wandering monster fell ("The Chimera dropped to the ground, fatally pierced.").
             if opponent_name in lava_victims:
@@ -15582,6 +15587,34 @@ _FRUMOR_BOTH_TEMPLATES: list[str] = [
 ]
 
 
+# A rumor about a quest says what the quest is about, not just "the Fulfilled Gods Quest" (user report SE0__T3.K1): the quest and what
+# a hero must do. Every quest item of a family (the quest itself, the thing to carry, its fulfilled token) names the same quest.
+_RUMOR_QUESTS: dict[str, tuple[str, str]] = {
+    "SNOW": ("Snowball Quest", "carry a snowball to the volcano"),
+    "SAPPH": ("Sapphire Quest", "carry a sapphire ring to the volcano"),
+    "LUCK": ("Penny Quest", "carry a lucky penny to a wishing well"),
+    "GODS": ("Gods Quest", "investigate the strange Gods"),
+    "MERMAID": ("Mermaid Quest", "carry an amulet to the mermaids"),
+    "RA": ("Riddle Quest", "guess the answers to the riddles"),
+    "KILL": ("Kill Quest", "kill a certain hero"),
+    "CONTRACT": ("Contract", "sell his soul"),
+}
+
+
+def _rumor_quest_phrase(treasure: Treasure) -> str | None:
+    """"a quest, the Gods Quest: a hero must investigate the strange Gods" for a quest item named in a rumor; ``None`` for a
+    real treasure."""
+
+    name = treasure.name
+    if not name.startswith("QUEST_"):
+        return None
+    for key in ("SNOW", "SAPPH", "LUCK", "GODS", "MERMAID", "RA", "KILL", "CONTRACT"):
+        if name.startswith(f"QUEST_{key}") and (key != "LUCK" or name.startswith("QUEST_LUCK") or name == "QUEST_LUCKY_PENNY"):
+            label, task = _RUMOR_QUESTS[key]
+            return f"a quest, the {label}: a hero must {task}"
+    return None
+
+
 def describe_rumor(rumor: Rumor, state: GameState, character_name: str, board_width: int, rng: random.Random) -> str:
     """Assembles the one-sentence Rumor narrative from an already-generated
     ``Rumor`` (``turn/rumor.py resolve_rumor_generation()``, Phase 243).
@@ -15639,6 +15672,11 @@ def describe_rumor(rumor: Rumor, state: GameState, character_name: str, board_wi
     else:
         values["\\"] = treasure_report_name(rumor.described_treasure)
         variant = pick_variant(_FRUMOR_ITEM_TEMPLATES, rng)
+
+    quest_phrase = _rumor_quest_phrase(rumor.described_treasure) if "\\" in values else None
+    if quest_phrase is not None:
+        variant = variant.replace("the \\", "\\")
+        values["\\"] = quest_phrase
 
     # 2026-11-27 (user): the real reports always name the province of a rumor ("a feature in Kalabo: a Maze"), even
     # one the Kingdom has never visited -- never "$51". The raw hex code is only a last resort for a province with
@@ -22990,29 +23028,13 @@ def record_uncontested_conquest_world_events(
 
 
 def record_diplomacy_world_events(state: GameState, rng: random.Random) -> None:
-    """The Treats and Diplomatic Furors of this turn, as news for the GENERAL INTELLIGENCE REPORT of every King who
-    has met the Kingdom concerned: "In early winter, Mugai (#3) treated with his ally Bradipo I (#2)." (real SE3
-    reports, the end-of-turn phase), "Mugai (#3) urged Giovanna (#7) to improve relations with his Kingdom ...", "a
-    diplomatic furor erupted between the Realms of Mugai (#3) (whose alliances are too incompatible) and Hokuto
+    """The Diplomatic Furors of this turn, as news for the GENERAL INTELLIGENCE REPORT of every King who has met the
+    Kingdom concerned: "a diplomatic furor erupted between the Realms of Mugai (#3) (whose alliances are too incompatible) and Hokuto
     (#4), degrading their diplomatic relations 1 level(s)!". Once per turn, after ``run_turn()``."""
 
     prefix = "In early winter, "
-    accepted_orders = {(a, b) for a, b, o in state.diplomacy_order_notes if o == "accepted"}
-    for issuer, target, outcome in state.diplomacy_order_notes:
-        if issuer not in state.kingdoms or target not in state.kingdoms or outcome not in ("accepted", "already_allied"):
-            continue
-        if outcome == "accepted" and (target, issuer) in accepted_orders and issuer > target:
-            continue  # a mutual Treat is one treaty, told once (user ruling 2026-12-19)
-        me = _kingdom_display_name(state, issuer)
-        other = _kingdom_display_name(state, target)
-        pronoun = _possessive_for(state, _king_leader_id(state, issuer))
-        if outcome == "accepted":
-            line = _tidy_sentences(
-                render_ally_proposed(me, other, rng, pronoun, druidic=state.kingdoms[issuer].alignment is Alignment.DRUID)
-            )
-        else:
-            line = _tidy_sentences(render_already_allied(me, other, rng, pronoun))
-        state.record_world_event(state.kingdoms[issuer].home_province, [prefix + line], kind="diplomacy", actor_kingdom_id=issuer)
+    # No Treat (nor Break Treat) of the other Kings is news here (user ruling 2026-12-19): a King reads his own Treats in his
+    # ACTION REPORT and the relation in DIPLOMACY, never those of the others.
     for kingdom_a, kingdom_b, levels in state.diplomacy_fury_notices:
         first, second = sorted((kingdom_a, kingdom_b), key=lambda k: (-_ally_count(state, k), k))
         line = render_diplomatic_furor(

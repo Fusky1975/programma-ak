@@ -39963,3 +39963,24 @@ l'ultimo eroe, dal turno 3 il visitatore viene sorteggiato con la rotazione già
 Scelta dell'utente (2026-12-19): per l'allineamento **Buono** l'eroe dei turni 1 e 2 è **Arthur** (Brave, Leadership Human, Melee 3) invece
 di Quintilian (`EARLY_VISITOR_BY_ALIGNMENT` in `turn/valhalla_execution.py`; gli altri allineamenti usano ancora l'ultimo eroe
 dell'elenco). Quintilian resta nell'elenco e compare dal turno 3 con la rotazione.
+
+## 2026-12-19 — Report del Re 1, turno 3 (partita 0__): refusi, fuga riuscita, quest nei rumor, niente Treat nel GIR
+
+Dal report SE0__T3.K1 dell'utente:
+
+- **Refuso "amd"** nella descrizione del Genie ("five magical abilities amd they may…"): era già nel testo originale (MONSTERS.X2 e i
+  report veri SE3); corretto in "and".
+- **"marching.100% of it…"**: mancava lo spazio dopo il punto nella frase di esplorazione parziale (COEXP.X); i report veri hanno
+  "marching.  100% of it has been explored to date." Ora c'è.
+- **Fuga riuscita in un incontro casuale** ("a Giant Wasp suddenly came at Presto like a bolt from the blue", poi niente): il
+  risultato (`RandomEncounterResult.hero_fled`) ora porta la fuga dell'eroe e il report la racconta con la frase di FLED.X
+  ("Presto fled from the combat.").
+- **Rumor su una quest** ("…is reputed to contain the The Fulfilled Gods Quest"): ora dice "a quest, the Gods Quest: a hero must
+  investigate the strange Gods" (e le analoghe per le altre quest), senza il doppio articolo.
+- **GENERAL INTELLIGENCE REPORT**: niente più Treat né Break Treat degli altri Re (`record_diplomacy_world_events` registra solo
+  i furori diplomatici). Ogni Re legge i propri Treat nel suo ACTION REPORT e la relazione nella sezione DIPLOMACY.
+- Chiarimenti (nessuna modifica): la "badgered by a boorish officer" è una delle 4 varianti dell'incontro con una pattuglia (PATENC.X),
+  solo scenografia; il Thunderbird del Divine Archangel ferma un'incursione di mostri con il 40% di probabilità, al massimo una
+  volta per turno in tutto il gioco, e il fatto è raccontato nel report del Re che possiede la provincia.
+
+Test: `tests/test_report_fixes_k1_t3.py`, `tests/test_turn_report.py` (GIR).

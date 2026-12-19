@@ -321,6 +321,7 @@ class RandomEncounterResult:
     winner: str | None = None  # "a" = leader, "b" = monster, None = inconclusive
     leader_died: bool = False
     monster_fled: bool = False  # the wandering monster ran away wounded (its plan's FLEE)
+    hero_fled: bool = False  # the hero got away from the monster (his plan's FLEE worked): nothing was settled
     gold_found: int = 0  # the monster's purse, paid into the hero's Kingdom treasury
     rescued_items: tuple[RescuedItem, ...] = ()  # legendary items of a fallen hero (turn/legendary_item_rescue.py)
     melee_swings: tuple[MeleeSwing, ...] = ()
@@ -464,6 +465,7 @@ def resolve_random_encounter(
         winner=outcome.winner,
         leader_died=leader_died,
         monster_fled=outcome.target_fled,
+        hero_fled=outcome.fled and outcome.winner is None,
         gold_found=gold_found,
         rescued_items=tuple(rescued),
         melee_swings=outcome.melee_swings,

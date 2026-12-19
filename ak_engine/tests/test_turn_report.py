@@ -3305,7 +3305,7 @@ def test_render_explore_continued_resolves_sea_marker():
     result = render_explore_continued("Aldric", "Greenfield", 60, rng, is_sea=True)
     assert result == (
         "while on the move, Aldric took an interest in the islands of "
-        "Greenfield, exploring some unknown areas.We have now explored "
+        "Greenfield, exploring some unknown areas.  We have now explored "
         "60% of Greenfield."
     )
 
@@ -20404,43 +20404,40 @@ def _diplomacy_gir_state() -> GameState:
     return state
 
 
-def test_a_treat_is_news_for_every_king_who_has_met_the_issuer():
+def test_a_treat_is_not_news_for_the_other_kings():
+    # User ruling 2026-12-19 (SE0__T3.K1): the Treats and Break Treats of the other Kings never go in the GENERAL INTELLIGENCE REPORT.
     from ak_engine.report.turn_report import describe_general_intelligence_report, record_diplomacy_world_events
 
     state = _diplomacy_gir_state()
-    state.diplomacy_order_notes = [(2, 3, "already_allied"), (2, 3, "refused")]
+    state.diplomacy_order_notes = [(2, 3, "already_allied"), (3, 2, "accepted"), (2, 3, "refused")]
 
     record_diplomacy_world_events(state, random.Random(0))
 
-    as_aldric = describe_general_intelligence_report(state, 1)
-    assert as_aldric[1] == "Kingdom of Borin (#2):"
-    assert as_aldric[2] == "In early winter, Borin (#2) treated with his ally Cedric (#3)."
+    assert describe_general_intelligence_report(state, 1) == ["GENERAL INTELLIGENCE REPORT", "None at present"]
     assert describe_general_intelligence_report(state, 2) == ["GENERAL INTELLIGENCE REPORT", "None at present"]
 
 
-def test_a_king_who_has_not_met_the_issuer_reads_nothing():
+def test_a_king_who_has_not_met_the_issuer_reads_no_furor():
     from ak_engine.report.turn_report import describe_general_intelligence_report, record_diplomacy_world_events
 
     state = _diplomacy_gir_state()
     state.kingdoms_met = {frozenset({2, 3})}
-    state.diplomacy_order_notes = [(2, 3, "already_allied")]
+    state.diplomacy_fury_notices = [(2, 3, 1)]
 
     record_diplomacy_world_events(state, random.Random(0))
 
     assert describe_general_intelligence_report(state, 1)[1] == "None at present"
 
 
-def test_a_new_alliance_and_a_furor_are_news_too():
+def test_a_furor_is_news_for_the_kings_who_met_them():
     from ak_engine.report.turn_report import describe_general_intelligence_report, record_diplomacy_world_events
 
     state = _diplomacy_gir_state()
-    state.diplomacy_order_notes = [(3, 2, "accepted")]
     state.diplomacy_fury_notices = [(2, 3, 1)]
 
     record_diplomacy_world_events(state, random.Random(0))
 
     text = " ".join(describe_general_intelligence_report(state, 1))
-    assert "Cedric (#3) urged Borin (#2) to improve" in text or "Cedric (#3) formally proposed" in text or "Cedric (#3) proposed" in text
     assert "a diplomatic furor erupted between the Realms of" in text and "(whose alliances are too incompatible)" in text
 
 
