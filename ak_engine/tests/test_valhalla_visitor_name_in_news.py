@@ -39,7 +39,7 @@ def _played_turn():
 
 
 def _letter(state, results) -> str:
-    return "\n".join(compose_letter_report(results, state, 3, random.Random(3), board_width=BOARD_WIDTH, ability_names=ABILITY_NAME))
+    return "\n".join(compose_letter_report(results, state, 3, random.Random(3), board_width=BOARD_WIDTH, ability_names=ABILITY_NAME, pascal_layout=True))
 
 
 def test_the_news_names_the_visitor_who_served_not_the_next_one():
@@ -54,3 +54,41 @@ def test_the_news_names_the_visitor_who_served_not_the_next_one():
     assert state.leaders[V].name == "NextGuest"  # put back afterwards
     letter = _letter(state, results)
     assert "OldGuest" in letter and "NextGuest" not in letter, letter[:2500]
+
+
+def test_a_leave_to_the_visitor_is_told_with_the_place_and_the_commander_of_the_moment():
+    """Playtest 0__ T3: "In spring, Isis left the ... with Calabrimbor in Darkwood" -- the armies she left with the visitor, in
+    the province she was in then; the report named the King (who got them when the visitor left) and the province she ended in."""
+
+    from ak_engine.models.enums import ActionCode
+    from ak_engine.models.plan import PlanPhase
+
+    state = GameState()
+    state.turn_number = 3
+    state.add_kingdom(KingdomState(3, "Calabria", Race.HUMAN, Alignment.GOOD, ORIGIN, treasury=50))
+    state.add_province(ProvinceState(ORIGIN, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=3, name="Goldleaf"))
+    state.add_province(ProvinceState(TARGET, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=3, name="Atacama"))
+    state.add_leader(LeaderState(3, 3, "Calabrimbor", ORIGIN, is_king=True))
+    state.add_leader(LeaderState(89, 3, "Isis", TARGET))
+    state.add_leader(LeaderState(V, 3, "OldGuest", TARGET, valhalla_active_turn=3, valhalla_allowed_phase_count=2))
+    state.add_army(ArmyState(102, 3, ArmyType.LT_CAVALRY, Quality.VETERAN, TARGET, commanded_by=89, movement_points=3))
+    isis_plan = ActionPlan(
+        89,
+        [
+            PlanSegment(
+                0,
+                0,
+                (),
+                {"P0": PlanPhase("P0", ActionCode.LEAVE, 0, [V, 255]), "P1": _lmove_phase("P1", ORIGIN)},
+            )
+        ],
+    )
+    results = run_turn([TurnLeader(Leader(89, "Isis", isis_plan), 3)], state, board_width=BOARD_WIDTH, rng=random.Random(2))
+    assert state.leaders[89].location == ORIGIN  # she has moved on by the end of the turn
+    state.leaders[V] = LeaderState(V, 4, "NextGuest", ORIGIN, valhalla_active_turn=4)  # the id belongs to the next visitor now
+
+    letter = _letter(state, results)
+
+    flat = " ".join(letter.split())
+    assert "dropped off the 102nd Light Cavalry in Atacama for OldGuest" in flat, flat[:3000]
+    assert "NextGuest" not in flat

@@ -39905,3 +39905,29 @@ include `turn_start/`, così da poter rigiocare un turno anche qui. Test: `tests
 La tabella di "Armies" ora ha la colonna **#** (il numero d'ordine dell'unità, quello dei report: "the 202nd Garrison") e la colonna
 **Commander** (nome e numero del comandante, "Garrison commander" se l'armata non ha capo, "leader #N (not in the game)" se il
 comandante non esiste più). Test: `tests/test_webapp_armies_list.py`.
+
+## 2026-12-19 — Leave/Pick Up/Recruit: luogo e comandante del momento (report Re 3 T3)
+
+Nel report SE0__T3.K3 la lettera di Isis diceva "In spring, Isis left the 144th, 172nd, 173rd and 196th Light Cavalry with
+Calabrimbor in Darkwood", mentre erano stati lasciati ad Atacama al visitor Quintilian (ordine "Leave a 199"). Il report è scritto
+a fine turno e leggeva: la provincia dalla posizione **finale** del personaggio (Darkwood) e il comandante dall'armata **a fine
+turno** (il Re, a cui il visitor aveva lasciato le armate partendo). Ora `ArmyListExecutionResult` registra al momento
+dell'ordine dove è stato eseguito (`location`) e chi comanda ogni armata (`new_commander_by_army`), e anche
+`RecruitExecutionResult.location`; Leave, Pick Up e Recruit li usano nel report. Test:
+`tests/test_valhalla_visitor_name_in_news.py::test_a_leave_to_the_visitor_is_told_with_the_place_and_the_commander_of_the_moment`.
+
+## 2026-12-19 — Valhalla: il visitor parte appena ha agito e lascia le armate (decisione dell'utente)
+
+Regola decisa dall'utente (report Re 3 T3, Quintilian): il visitor parte **alla fine della sua ultima fase, appena ha agito**, e
+dà **sempre** le sue armate al personaggio del suo Regno con il numero più basso presente nella provincia (il Re compreso); se non
+c'è nessuno, le armate restano nella provincia sotto il garrison commander (`commanded_by=None`). Niente più spostamento in una
+provincia vicina, niente scioglimento, niente eccezione "provincia del Regno → senza comandante".
+
+Prima la partenza era elaborata a fine turno: il Re (che nella stessa fase 2 si spostava a Goldleaf dopo che il visitor, con più
+iniziativa, aveva fatto la sua ultima azione) partiva senza le armate e queste restavano a nome del visitor. Ora
+`run_turn` calcola la fase dell'ultima azione contata del visitor (`_valhalla_last_action_phase`, con lo stesso budget di
+`_apply_valhalla_phase_budget`) e subito dopo l'ordine del visitor in quella fase chiama `depart_valhalla_visitor`
+(armate, oggetti al Re, id 199 libero): gli ordini successivi, anche della stessa fase, vedono già la nuova situazione. Le fasi
+seguenti del visitor non vengono più eseguite né raccontate. Se non ha alcuna azione contata (solo attese / nessuna azione) parte alla fine della sua ultima fase con un ordine (decisione dell'utente); se non ha nessun ordine, a fine turno.
+Test: `tests/test_valhalla_execution.py` (partenza), `tests/test_valhalla_budget_in_run_turn.py`
+(`test_the_visitor_leaves_right_after_his_last_action_and_the_king_inherits_his_armies`).

@@ -368,6 +368,7 @@ from ak_engine.turn.wandering_units import MercenaryQualityEvent, resolve_wander
 from ak_engine.turn.trail_decode import decode_trail_phase
 from ak_engine.turn.trail_execution import TrailExecutionResult, advance_trail
 from ak_engine.turn.valhalla_execution import (
+    depart_valhalla_visitor,
     finalize_gate_angel_visit,
     finalize_ordinary_valhalla_visit,
     process_valhalla_departure,
@@ -646,6 +647,7 @@ def _run_turn_inner(
     _decode_standing_plans()
 
     valhalla_budget: dict[str, int | bool] = {}  # actions the Valhalla visitor has used so far this turn
+    valhalla_leaves_after_phase = _valhalla_last_action_phase(state, turn_leaders)
     for phase_index, label in enumerate(PHASE_LABELS):
         XP_PHASE.set(label)  # the GM's experience log says in which phase each point was earned
         # Who governed a province at the start of this phase: a Hire in this phase can't take him even if a battle
@@ -974,6 +976,14 @@ def _run_turn_inner(
             units.append(((1, order_position), [index], lambda ix=index: _run_single_entry(ix)))
         for unit in _order_phase_units(units, _same_phase_dependency_edges(entries, state, board_width)):
             unit()
+            # The Valhalla visitor leaves as soon as he has made his last action (before the characters who act after him in
+            # this same phase), handing his armies to the lowest-numbered leader of his Kingdom who is with him.
+            if (
+                valhalla_leaves_after_phase == phase_index
+                and VALHALLA_VISITOR_LEADER_ID in state.leaders
+                and any(r.leader_id == VALHALLA_VISITOR_LEADER_ID and r.phase_label == label for r in results)
+            ):
+                depart_valhalla_visitor(state, state.leaders[VALHALLA_VISITOR_LEADER_ID], board_width=board_width)
 
 
         # Phase 670 -- rulebook's own Fall/Early-Winter-only guardian
@@ -987,7 +997,7 @@ def _run_turn_inner(
 
     # Leader id 199 is shared by every Valhalla visitor: the one who served this turn leaves (and another, of another Kingdom,
     # takes the id) in the tail below, so his phases are stamped now with the Kingdom they belong to.
-    serving_visitor = state.leaders.get(VALHALLA_VISITOR_LEADER_ID)
+    serving_visitor = state.leaders.get(VALHALLA_VISITOR_LEADER_ID) or state.valhalla_departed
     if serving_visitor is not None and serving_visitor.kingdom_id is not None:
         for entry in results:
             if entry.leader_id == VALHALLA_VISITOR_LEADER_ID and entry.segment_index != -1:
@@ -2504,6 +2514,8 @@ def _collect_phase_entries(
         leader_id = tl.leader.leader_id
         if leader_id in state.dead_leaders and leader_id not in state.leaders:
             continue  # he died earlier in the turn: his later phases are not carried out (and not told)
+        if leader_id == VALHALLA_VISITOR_LEADER_ID and leader_id not in state.leaders and state.valhalla_departed is not None:
+            continue  # the visitor has left (as soon as he had made his last action): nothing more of his is carried out
         for segment_index, segment in enumerate(tl.leader.plan.segments):
             phase = segment.phases.get(label)
             if phase is not None:
@@ -2512,6 +2524,33 @@ def _collect_phase_entries(
                     phase = _apply_valhalla_phase_budget(state, phase, valhalla_budget)
                 entries.append((tl, segment_index, phase))
     return _order_phase_entries_by_initiative(entries, state, board_width)
+
+
+def _valhalla_last_action_phase(state: GameState, turn_leaders: list[TurnLeader]) -> int | None:
+    """The index of the phase of the Valhalla visitor's last action of this turn -- the one he leaves right after ("will leave at
+    the end of the last phase [he] is scheduled to serve you", the visit announcement; user ruling 2026-12-19: as soon as he has
+    acted). With no counted action (only waits) it is his last phase with any order; ``None`` when there is no visitor this turn or he has no order at all (he then leaves at the end of the turn, i.e. after his last phase)."""
+
+    visitor = state.leaders.get(VALHALLA_VISITOR_LEADER_ID)
+    if visitor is None or visitor.valhalla_active_turn != state.turn_number:
+        return None
+    last: int | None = None
+    last_with_any_order: int | None = None  # fallback: no counted action at all (only waits / no-action orders)
+    budget: dict[str, int | bool] = {}
+    for index, label in enumerate(PHASE_LABELS):
+        for tl in turn_leaders:
+            if tl.leader.leader_id != VALHALLA_VISITOR_LEADER_ID or tl.kingdom_id != visitor.kingdom_id:
+                continue
+            for segment in tl.leader.plan.segments:
+                phase = segment.phases.get(label)
+                if phase is None:
+                    continue
+                last_with_any_order = index
+                before = int(budget.get("used", 0))
+                _apply_valhalla_phase_budget(state, phase, budget)
+                if int(budget.get("used", 0)) > before:
+                    last = index
+    return last if last is not None else last_with_any_order
 
 
 def _apply_valhalla_phase_budget(state: GameState, phase: PlanPhase, budget: dict[str, int | bool]) -> PlanPhase:

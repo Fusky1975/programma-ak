@@ -341,12 +341,8 @@ def test_process_valhalla_departure_hands_off_to_lowest_id_colocated_leader_with
 
 
 def test_process_valhalla_departure_never_hands_off_to_a_co_located_foreign_leader():
-    # Regression: "your lowest-numbered leader in the same province" (rule
-    # 5) must be scoped to the visitor's own host Kingdom -- a co-located
-    # leader of a DIFFERENT Kingdom (e.g. sharing the province during an
-    # active encounter) must never inherit command. Previously the
-    # co-located branch had no Kingdom filter at all, unlike the King
-    # branch and the adjacent-province branch right next to it.
+    # "the lowest-numbered leader of that Kingdom who is present": a leader of ANOTHER Kingdom in the same province never
+    # inherits command; with nobody of the Kingdom present the armies stay in the province under its garrison commander.
     state = GameState()
     state.add_leader(LeaderState(VALHALLA_VISITOR_LEADER_ID, 1, "Visitor", HOME, valhalla_active_turn=1))
     state.add_leader(LeaderState(2, 2, "Enemy Hero", HOME))
@@ -355,7 +351,8 @@ def test_process_valhalla_departure_never_hands_off_to_a_co_located_foreign_lead
     process_valhalla_departure(state)
 
     assert state.armies[9].commanded_by is None
-    assert state.armies[9].kingdom_id is None
+    assert state.armies[9].kingdom_id == 1
+    assert state.armies[9].location == HOME
 
 
 def test_process_valhalla_departure_prefers_a_same_kingdom_leader_over_a_lower_id_foreign_one():
@@ -370,10 +367,10 @@ def test_process_valhalla_departure_prefers_a_same_kingdom_leader_over_a_lower_i
     assert state.armies[9].commanded_by == 7
 
 
-def test_process_valhalla_departure_sends_the_armies_to_an_adjacent_owned_province_as_last_resort():
-    adjacent = HexCoord(4, 9)  # adjacent to HOME (3, 9) on the odd-r grid
+def test_process_valhalla_departure_never_moves_the_armies_to_a_neighbouring_province():
+    adjacent = HexCoord(4, 9)
     state = GameState()
-    state.add_province(ProvinceState(HOME, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=None))  # not the Kingdom's own
+    state.add_province(ProvinceState(HOME, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=None))
     state.add_province(ProvinceState(adjacent, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=1))
     state.add_leader(LeaderState(VALHALLA_VISITOR_LEADER_ID, 1, "Visitor", HOME, valhalla_active_turn=1))
     state.add_leader(LeaderState(5, 1, "Neighbor", adjacent))
@@ -381,13 +378,13 @@ def test_process_valhalla_departure_sends_the_armies_to_an_adjacent_owned_provin
 
     process_valhalla_departure(state)
 
-    # the armies move to the neighbouring owned province and are left there under its garrison commander
-    assert state.armies[9].location == adjacent
+    # user ruling 2026-12-19: nobody of the Kingdom present -> the armies stay where they are, under the garrison commander
+    assert state.armies[9].location == HOME
     assert state.armies[9].commanded_by is None
     assert state.armies[9].kingdom_id == 1
 
 
-def test_process_valhalla_departure_disbands_the_army_when_nobody_is_available():
+def test_process_valhalla_departure_keeps_the_army_when_nobody_is_available():
     state = GameState()
     state.add_leader(LeaderState(VALHALLA_VISITOR_LEADER_ID, 1, "Visitor", HOME, valhalla_active_turn=1))
     state.add_army(ArmyState(9, 1, ArmyType.BOWMEN, Quality.AVERAGE, HOME, commanded_by=VALHALLA_VISITOR_LEADER_ID))
@@ -395,7 +392,7 @@ def test_process_valhalla_departure_disbands_the_army_when_nobody_is_available()
     process_valhalla_departure(state)
 
     assert state.armies[9].commanded_by is None
-    assert state.armies[9].kingdom_id is None
+    assert state.armies[9].kingdom_id == 1
 
 
 def test_process_valhalla_departure_transfers_held_items_to_the_king():

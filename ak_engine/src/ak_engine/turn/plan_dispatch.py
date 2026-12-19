@@ -434,7 +434,7 @@ from ak_engine.turn.exploration import (
 from ak_engine.turn.hex_numbering import decode_hex_number, encode_hex_number
 from ak_engine.turn.hire_fire_decode import FireRequest, HireRequest, decode_fire_phase, decode_hire_phase
 from ak_engine.turn.hire_pay import RARE_ALIGNMENT_EXCEPTION_PAY, required_pay, roll_rare_alignment_exception
-from ak_engine.models.map import Terrain
+from ak_engine.models.map import HexCoord, Terrain
 from ak_engine.turn.leader_queries import find_king_of_kingdom, release_armies_to_garrison
 from ak_engine.turn.sea_transport import cargo_aboard
 from ak_engine.turn.battle_orchestrator import fight_battle, snapshot_army_types
@@ -589,6 +589,11 @@ class ArmyListExecutionResult:
     # order silently doing nothing. The reasons are the ``ARMY_ORDER_*`` codes below: ``report/turn_report.py`` words each
     # of them with the original's own ILLEG.X2 text.
     skipped_reasons: dict[int, str] = field(default_factory=dict)
+    # Where the order was carried out and who commanded each army once it was, as they were WHEN it was carried out: the report is
+    # written at the end of the turn, when the leader has moved on and a Valhalla visitor's armies have been handed over (playtest
+    # 0__ T3: Isis's Leave told "in Darkwood ... with Calabrimbor" for armies she left in Atacama with the visitor).
+    location: HexCoord | None = None
+    new_commander_by_army: dict[int, int | None] = field(default_factory=dict)
     # "Leave All" / "Pick Up All" / "Disband All" with no army to act on (the original's own "led no armies, so ... didn't
     # execute his order to ... All").
     nothing_to_do: bool = False
@@ -1432,6 +1437,8 @@ def _dispatch_leave(
     request = decode_army_list_phase(phase)
     acting_leader = state.leaders.get(leader_id)
     result = ArmyListExecutionResult(request=request)
+    if acting_leader is not None:
+        result.location = acting_leader.location
     if acting_leader is None:
         result.skipped.extend(request.army_ids)
         return result
@@ -1484,6 +1491,7 @@ def _dispatch_leave(
             _skeletal_army_returns_to_its_grave(state, army)
             continue
         army.commanded_by = request.target_leader_id
+        result.new_commander_by_army[army_id] = request.target_leader_id
         if target_leader is not None and target_leader.oratory_boosted_this_turn:
             hearten_army_with_oratory(state, army, rng or random.Random())  # joins a commander who already spoke
         if target_leader is not None and target_leader.mystic_winds_active:
@@ -1582,6 +1590,8 @@ def _dispatch_pick_up(
     request = decode_army_list_phase(phase)
     acting_leader = state.leaders.get(leader_id)
     result = ArmyListExecutionResult(request=request)
+    if acting_leader is not None:
+        result.location = acting_leader.location
     if acting_leader is None:
         result.skipped.extend(request.army_ids)
         return result
@@ -1624,6 +1634,7 @@ def _dispatch_pick_up(
             _skeletal_army_returns_to_its_grave(state, army)
             continue
         army.commanded_by = leader_id
+        result.new_commander_by_army[army_id] = leader_id
         if acting_leader.oratory_boosted_this_turn:
             hearten_army_with_oratory(state, army, rng or random.Random())  # joins a commander who already spoke
         if acting_leader.mystic_winds_active:
@@ -1681,6 +1692,8 @@ def _dispatch_disband(phase: PlanPhase, state: GameState, leader_id: int) -> Arm
     is_king = acting_leader is not None and acting_leader.is_king
 
     result = ArmyListExecutionResult(request=request)
+    if acting_leader is not None:
+        result.location = acting_leader.location
     if request.all_armies and not target_ids and acting_leader is not None:
         result.nothing_to_do = True
         return result
