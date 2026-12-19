@@ -39943,3 +39943,12 @@ codice attuale: il turno 2 era stato elaborato (16/12, 19:21) prima della PR #39
 parcheggiato e attivato all'inizio del turno dopo (notizia in testa); gli stessi ordini ripetuti al turno 3 hanno dato le note "senza
 effetto" in fondo. Dopo la PR #396 un Break normale è raccontato in fondo al report del turno in cui è dato. Test:
 `tests/test_break_treat_repeated_order.py` (ordine ripetuto dopo la guerra; Break rimasto in sospeso da un salvataggio vecchio).
+
+## 2026-12-19 — Practice insieme: mai tra reami in guerra (decisione dell'utente)
+
+Due personaggi nella stessa provincia che fanno Practice nello stesso Talento nella stessa fase si addestrano a vicenda (chi ha
+l'abilità più bassa può salire; in Tactics e Naval le armate vengono addestrate insieme). Prima non contava il reame: valeva anche
+tra Re in guerra. Ora (`turn_processor._add_to_practice_group`, `_practice_partners`) il gruppo si forma solo tra personaggi dello
+stesso reame o di reami alleati o neutrali; i reami in guerra restano in gruppi separati (ciascuno pratica per conto suo, con la
+probabilità del 5% da solo e nessun tutor) e un eroe senza reame non ha nemici. Con tre Re (1 e 2 alleati, 3 in guerra con
+entrambi) 1 e 2 si addestrano e 3 fa da solo. Test: `tests/test_practice_diplomacy.py`.
