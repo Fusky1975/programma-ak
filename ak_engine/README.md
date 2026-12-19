@@ -39935,3 +39935,11 @@ Test: `tests/test_valhalla_execution.py` (partenza), `tests/test_valhalla_budget
 Prova aggiunta (2026-12-19): visitor (iniziativa 32) e Re (iniziativa 8) insieme nella stessa provincia al turno 4 (2 azioni): Practice
 in fase 1; in fase 2 il visitor recluta 2 Legion per sé e parte, e il Re (che agisce dopo) le muove nella provincia vicina. Test:
 `tests/test_valhalla_budget_in_run_turn.py::test_the_visitors_recruited_armies_move_with_the_king_in_the_same_phase`.
+
+## 2026-12-19 — Break Treat del Re 3 (partita 0__, turno 3): notizie in testa e in fondo
+
+Nel report SE0__T3.K3 quattro righe di Break Treat stavano in testa e altre quattro ("already at war") in fondo. Non è un errore del
+codice attuale: il turno 2 era stato elaborato (16/12, 19:21) prima della PR #396 (21:21), quando un Break di un Re normale veniva
+parcheggiato e attivato all'inizio del turno dopo (notizia in testa); gli stessi ordini ripetuti al turno 3 hanno dato le note "senza
+effetto" in fondo. Dopo la PR #396 un Break normale è raccontato in fondo al report del turno in cui è dato. Test:
+`tests/test_break_treat_repeated_order.py` (ordine ripetuto dopo la guerra; Break rimasto in sospeso da un salvataggio vecchio).
