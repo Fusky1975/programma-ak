@@ -480,41 +480,14 @@ def finalize_ordinary_valhalla_visit(
 
 
 def _reassign_visitor_armies(state: GameState, kingdom_id: int, location, board_width: int) -> None:
-    """Phase 548 -- ``VALHALLA.txt`` rule 5: "Vahlalla visitor can lead
-    armies, but when Vahlalla visitor returns to Valhalla, the armies
-    will normally be left leaderless... transferred to your lowest-
-    numbered leader in the same province, or at last resort, the
-    garrison commander in an adjacent province owned by you. If no
-    leader is available, the armies will be disbanded." No existing
-    helper implements this chain (confirmed by research) -- this
-    project has no modeled "garrison commander" attribute at all
-    (``models/game_state.py ArmyState.commanded_by``'s own comment:
-    "an army may also be unled, under the rulebook's 'garrison
-    commander'" -- a concept, not a field), so "an adjacent province's
-    own garrison commander" is read the same honest way as ``LeaderState.
-    is_king``-first ordering below: the lowest-``leader_id`` same-
-    Kingdom leader physically present there. Rule 5's own King-first
-    wording isn't explicit, but every other departure rule already
-    routes to the King first (rule 2's item hand-off) -- reused here for
-    consistency rather than treating "lowest-numbered leader" as if it
-    always meant a non-King.
-    """
+    """The armies a leaving Valhalla visitor commands go, at once, to the lowest-numbered leader of his Kingdom who is in the
+    same province (the King too, if he is there); if nobody is, to the garrison commander of the province -- they stay where they
+    are, with no commander (user ruling 2026-12-19, playtest 0__ T3; the visit announcement's "normally left leaderless" and
+    "adjacent province" cases no longer apply). ``board_width`` is kept for the callers' sake."""
 
     armies = state.armies_commanded_by(VALHALLA_VISITOR_LEADER_ID)
     if not armies:
         return
-
-    # "the armies will normally be left leaderless in the province they are in" (user report 2026-12-19, playtest 0__ T3: the
-    # Valhalla visitor's armies went to the King wherever he was, leaving him with armies in two provinces): in a province the
-    # visitor's Kingdom owns they stay where they are, under the garrison commander.
-    province = state.provinces.get(location)
-    if province is not None and province.owner_kingdom_id == kingdom_id:
-        for army in armies:
-            army.commanded_by = None
-        return
-
-    # "If the visitor has the armies in a province you don't own, they will be transferred to your lowest-numbered leader in the
-    # same province" -- the King too, if he is there.
     co_located = sorted(
         (
             leader
@@ -523,28 +496,27 @@ def _reassign_visitor_armies(state: GameState, kingdom_id: int, location, board_
         ),
         key=lambda leader: leader.leader_id,
     )
-    if co_located:
-        for army in armies:
-            army.commanded_by = co_located[0].leader_id
-        return
-
-    # "... or at last resort, the garrison commander in an adjacent province owned by you": the armies go there, leaderless.
-    bounds = MapBounds(board_width, state.board_height)
-    for neighbor_coord in neighbors(location, bounds):
-        neighbor = state.provinces.get(neighbor_coord)
-        if neighbor is not None and neighbor.owner_kingdom_id == kingdom_id:
-            for army in armies:
-                army.location = neighbor_coord
-                army.commanded_by = None
-            return
-
-    # "If no leader is available, the armies will be disbanded" -- same mutation turn/plan_dispatch.py _dispatch_disband()
-    # itself performs.
+    new_commander_id = co_located[0].leader_id if co_located else None
     for army in armies:
-        if army.is_skeletal:
-            state.skeletal_orphans[army.army_id] = army.kingdom_id
-        army.kingdom_id = None
-        army.commanded_by = None
+        army.commanded_by = new_commander_id
+
+
+def depart_valhalla_visitor(state: GameState, visitor, *, board_width: int | None = None) -> None:
+    """The visitor leaves now: his armies are handed over, the magic item he came with goes, what he captured is left to the King,
+    and leader id 199 is free for the next one (``state.valhalla_departed`` keeps him for the reports)."""
+
+    board_width = board_width if board_width is not None else state.board_width
+    _reassign_visitor_armies(state, visitor.kingdom_id, visitor.location, board_width)
+    # The magic item the visitor came with leaves at the end of his stay ("the item will leave at the end of his stay
+    # with you", the visit announcement), whoever holds it by then; only what he captured meanwhile is left to the King.
+    if visitor.valhalla_fixed_item_id is not None:
+        state.items.pop(visitor.valhalla_fixed_item_id, None)
+    king = find_king_of_kingdom(state, visitor.kingdom_id)
+    if king is not None:
+        for item in state.items_held_by(VALHALLA_VISITOR_LEADER_ID):
+            state.transfer_item(item.item_id, king.leader_id)
+    state.valhalla_departed = visitor
+    del state.leaders[VALHALLA_VISITOR_LEADER_ID]
 
 
 def process_valhalla_departure(state: GameState, *, board_width: int | None = None) -> None:
@@ -592,17 +564,7 @@ def process_valhalla_departure(state: GameState, *, board_width: int | None = No
     board_width = board_width if board_width is not None else state.board_width
     visitor = state.leaders.get(VALHALLA_VISITOR_LEADER_ID)
     if visitor is not None and visitor.valhalla_active_turn == state.turn_number:
-        _reassign_visitor_armies(state, visitor.kingdom_id, visitor.location, board_width)
-        # The magic item the visitor came with leaves at the end of his stay ("the item will leave at the end of his stay
-        # with you", the visit announcement), whoever holds it by then; only what he captured meanwhile is left to the King.
-        if visitor.valhalla_fixed_item_id is not None:
-            state.items.pop(visitor.valhalla_fixed_item_id, None)
-        king = find_king_of_kingdom(state, visitor.kingdom_id)
-        if king is not None:
-            for item in state.items_held_by(VALHALLA_VISITOR_LEADER_ID):
-                state.transfer_item(item.item_id, king.leader_id)
-        state.valhalla_departed = visitor
-        del state.leaders[VALHALLA_VISITOR_LEADER_ID]
+        depart_valhalla_visitor(state, visitor, board_width=board_width)
         return
 
     dead = state.dead_leaders.get(VALHALLA_VISITOR_LEADER_ID)

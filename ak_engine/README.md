@@ -39916,7 +39916,18 @@ dell'ordine dove è stato eseguito (`location`) e chi comanda ogni armata (`new_
 `RecruitExecutionResult.location`; Leave, Pick Up e Recruit li usano nel report. Test:
 `tests/test_valhalla_visitor_name_in_news.py::test_a_leave_to_the_visitor_is_told_with_the_place_and_the_commander_of_the_moment`.
 
-**Da decidere** (domanda all'utente): il visitor "se ne va alla fine dell'ultima fase in cui è previsto che serva" (annuncio della
-visita), ma il motore elabora la partenza a fine turno. Con la regola attuale (armate senza comandante se la provincia è del Regno,
-altrimenti al personaggio col numero più basso presente) le armate del visitor ad Atacama restano là, senza comandante: il Re si era
-già spostato a Goldleaf nella stessa fase 2 in cui Quintilian ha fatto la sua ultima azione.
+## 2026-12-19 — Valhalla: il visitor parte appena ha agito e lascia le armate (decisione dell'utente)
+
+Regola decisa dall'utente (report Re 3 T3, Quintilian): il visitor parte **alla fine della sua ultima fase, appena ha agito**, e
+dà **sempre** le sue armate al personaggio del suo Regno con il numero più basso presente nella provincia (il Re compreso); se non
+c'è nessuno, le armate restano nella provincia sotto il garrison commander (`commanded_by=None`). Niente più spostamento in una
+provincia vicina, niente scioglimento, niente eccezione "provincia del Regno → senza comandante".
+
+Prima la partenza era elaborata a fine turno: il Re (che nella stessa fase 2 si spostava a Goldleaf dopo che il visitor, con più
+iniziativa, aveva fatto la sua ultima azione) partiva senza le armate e queste restavano a nome del visitor. Ora
+`run_turn` calcola la fase dell'ultima azione contata del visitor (`_valhalla_last_action_phase`, con lo stesso budget di
+`_apply_valhalla_phase_budget`) e subito dopo l'ordine del visitor in quella fase chiama `depart_valhalla_visitor`
+(armate, oggetti al Re, id 199 libero): gli ordini successivi, anche della stessa fase, vedono già la nuova situazione. Le fasi
+seguenti del visitor non vengono più eseguite né raccontate. Se non ha alcuna azione contata parte a fine turno come prima.
+Test: `tests/test_valhalla_execution.py` (partenza), `tests/test_valhalla_budget_in_run_turn.py`
+(`test_the_visitor_leaves_right_after_his_last_action_and_the_king_inherits_his_armies`).
