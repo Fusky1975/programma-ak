@@ -162,6 +162,8 @@ from ak_engine.webapp.turn_processing import (
     load_turn_xk_file,
     process_and_save_current_turn,
     processed_turn_numbers,
+    replay_last_processed_turn,
+    replayable_turn_number,
     remove_uploaded_move_file,
     save_composed_form,
     save_uploaded_move_file,
@@ -3394,6 +3396,7 @@ def create_app(games_root: Path | None = None) -> Flask:
                 if load_composed_form(directory, state.turn_number, kingdom_id) is not None
             },
             processed_turns=processed_turn_numbers(directory),
+            replayable_turn=replayable_turn_number(directory, state),
             pending_heirs={
                 kingdom_id: heir
                 for kingdom_id in state.kingdoms
@@ -3971,6 +3974,22 @@ def create_app(games_root: Path | None = None) -> Flask:
         processed_turn_number = state.turn_number
         process_and_save_current_turn(root, slug, state, game_dir(root, slug))
         return redirect(url_for("turn_report_list", slug=slug, turn_number=processed_turn_number))
+
+    @app.post("/games/<slug>/turns/replay")
+    def turns_replay(slug: str):
+        """Puts the game back to how it was before the last processed turn, so the GM can change that turn's moves and process
+        it again (the reports of the discarded run are removed)."""
+
+        root: Path = app.config["GAMES_ROOT"]
+        try:
+            meta, state = open_game(root, slug)
+        except GameNotFoundError:
+            return redirect(url_for("games_list", error="Game not found."))
+        try:
+            replay_last_processed_turn(root, slug, state, game_dir(root, slug))
+        except ValueError as error:
+            return redirect(url_for("turns_hub", slug=slug, error=f"Nothing to replay: {error}."))
+        return redirect(url_for("turns_hub", slug=slug))
 
     @app.get("/games/<slug>/turns/<int:turn_number>/report")
     def turn_report_list(slug: str, turn_number: int):

@@ -116,6 +116,17 @@
   </form>
 </div>
 
+{% if replayable_turn %}
+<div class="panel" style="border-left: 6px solid var(--phase-turns);">
+  <h2>Replay Turn {{ replayable_turn }}</h2>
+  <p class="hex-map-legend-note">Puts the game back to how it was before Turn {{ replayable_turn }} was processed and discards that turn's reports. Its moves stay as they were (you can change them first with Modify), then process the turn again. Random events will be drawn again.</p>
+  <form method="post" action="{{ url_for('turns_replay', slug=meta.slug) }}"
+        data-confirm="Replay Turn {{ replayable_turn }}? The game goes back to the start of that turn and its reports are discarded.">
+    <button type="submit">Replay Turn {{ replayable_turn }}</button>
+  </form>
+</div>
+{% endif %}
+
 {% if processed_turns %}
 <div class="panel" style="border-left: 6px solid var(--phase-turns);">
   <h2>Past Turn Reports</h2>
