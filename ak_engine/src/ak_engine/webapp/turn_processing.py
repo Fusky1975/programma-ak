@@ -421,6 +421,17 @@ def format_turn_processing_log(results: list[PhaseDispatchResult], state: GameSt
     if not results:
         lines.append("No orders were dispatched this turn (no Kingdom had a real move file, or no leader had any).")
         return lines
+    # Leader id 199 is shared by every Valhalla visitor: the log names the one who acted this turn (the GM's log of playtest 0__ T3
+    # told Quintilian's orders as "Fusky / Kitralus", the next visitor, who had taken the id by then).
+    from ak_engine.orchestrator import _serving_visitor_in_place
+
+    with _serving_visitor_in_place(state):
+        lines.extend(_format_turn_processing_log_body(results, state))
+    return lines
+
+
+def _format_turn_processing_log_body(results: list[PhaseDispatchResult], state: GameState) -> list[str]:
+    lines: list[str] = []
     lines.extend(_experience_start_lines(state))
     ledger = list(state.experience_ledger)
     for entry in results:

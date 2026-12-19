@@ -645,6 +645,7 @@ def _run_turn_inner(
 
     _decode_standing_plans()
 
+    valhalla_budget: dict[str, int | bool] = {}  # actions the Valhalla visitor has used so far this turn
     for phase_index, label in enumerate(PHASE_LABELS):
         XP_PHASE.set(label)  # the GM's experience log says in which phase each point was earned
         # Who governed a province at the start of this phase: a Hire in this phase can't take him even if a battle
@@ -668,7 +669,11 @@ def _run_turn_inner(
         commit_pending_skill_advancements(state, PHASE_LABELS[phase_index - 1] if phase_index > 0 else None)
 
         if phase_index > 0:
-            results.extend(_dispatch_contested_rebattles(state, rng))
+            rebattles = _dispatch_contested_rebattles(state, rng)
+            for rebattle in rebattles:
+                if hasattr(rebattle.result, "rebattle_after_phase"):
+                    rebattle.result.rebattle_after_phase = phase_index - 1
+            results.extend(rebattles)
             newly_infected = resolve_plague_spread(state, rng, bounds)
             results.extend(
                 PhaseDispatchResult(
@@ -677,7 +682,7 @@ def _run_turn_inner(
                 for coord in newly_infected
             )
 
-        entries = _collect_phase_entries(turn_leaders, label, state, board_width)
+        entries = _collect_phase_entries(turn_leaders, label, state, board_width, valhalla_budget)
         # A leader still mid-chase (Pursue/Trail, or a Move chase toward
         # a non-adjacent target) has this phase's own order preempted
         # entirely -- see "PERSISTENT PURSUE/TRAIL CHASE"/"PERSISTENT
@@ -2488,7 +2493,11 @@ def _dispatch_multi_practice(
 
 
 def _collect_phase_entries(
-    turn_leaders: list[TurnLeader], label: str, state: GameState, board_width: int | None = None
+    turn_leaders: list[TurnLeader],
+    label: str,
+    state: GameState,
+    board_width: int | None = None,
+    valhalla_budget: dict[str, int | bool] | None = None,
 ) -> list[tuple[TurnLeader, int, PlanPhase]]:
     entries = []
     for tl in turn_leaders:
@@ -2498,8 +2507,33 @@ def _collect_phase_entries(
         for segment_index, segment in enumerate(tl.leader.plan.segments):
             phase = segment.phases.get(label)
             if phase is not None:
-                entries.append((tl, segment_index, apply_sickness(state, tl.leader.leader_id, phase)))
+                phase = apply_sickness(state, tl.leader.leader_id, phase)
+                if valhalla_budget is not None and leader_id == VALHALLA_VISITOR_LEADER_ID:
+                    phase = _apply_valhalla_phase_budget(state, phase, valhalla_budget)
+                entries.append((tl, segment_index, phase))
     return _order_phase_entries_by_initiative(entries, state, board_width)
+
+
+def _apply_valhalla_phase_budget(state: GameState, phase: PlanPhase, budget: dict[str, int | bool]) -> PlanPhase:
+    """The Valhalla visitor's own limit on the actions of his visit (``VALHALLA.txt``: one action in turns 1-2, two in turns 3-4,
+    ... five from turn 9 on; at most one of them a Practice), applied phase by phase as the turn goes on: an order beyond the
+    allowance is not carried out. ``turn/plan_dispatch.py run_leader_plan()`` applies the same rule when it walks a whole plan,
+    but ``run_turn()`` dispatches phase by phase and used to skip it (playtest 0__ T3: Quintilian, with two actions, fought a battle
+    in his fifth phase).  Waiting and no-action orders do not count."""
+
+    visitor = state.leaders.get(VALHALLA_VISITOR_LEADER_ID)
+    if visitor is None or visitor.valhalla_active_turn != state.turn_number:
+        return phase
+    if phase.action in (ActionCode.WAIT, ActionCode.NO_ACTION, ActionCode.MOVE_ABORT):
+        return phase
+    allowed = visitor.valhalla_allowed_phase_count or 0
+    is_extra_practice = phase.action is ActionCode.PRACTICE and bool(budget.get("practice"))
+    if int(budget.get("used", 0)) >= allowed or is_extra_practice:
+        return PlanPhase(phase.label, ActionCode.NO_ACTION, None, [])
+    budget["used"] = int(budget.get("used", 0)) + 1
+    if phase.action is ActionCode.PRACTICE:
+        budget["practice"] = True
+    return phase
 
 
 def _same_side(state: GameState, kingdom_a: int, kingdom_b: int) -> bool:

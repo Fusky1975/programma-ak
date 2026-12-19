@@ -342,6 +342,9 @@ class BattleReport:
     # victorious, turned back ("The leaderless attacking armies turned back", SAY.PAS ``_LNLRet``).
     leaderless_attackers_turned_back: bool = False
     quality_changes: dict[int, QualityChange] = field(default_factory=dict)
+    # For a forced rebattle of a contested province (told in no leader's letter): the phase whose story it follows, i.e. the one
+    # before the phase it was fought at the start of -- so the King's report tells it where it happened, not at the very end.
+    rebattle_after_phase: int | None = None
     attacker_commander_leader_id: int | None = None
     defender_commander_leader_id: int | None = None
     duel_loser_side: str | None = None  # "attacker" / "defender" / None if no duel occurred
