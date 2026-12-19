@@ -1368,13 +1368,44 @@ def test_home_province_levies_two_per_type_and_two_garrison_all_average():
 
 def test_another_humanoid_province_levies_one_per_type_and_one_garrison_all_green():
     state = _two_slot_state(home=False)
-    request = RecruitRequest(None, [ArmyType.BOWMEN] * 2 + [ArmyType.LT_CAVALRY] * 2 + [ArmyType.GARRISON] * 2)
+    request = RecruitRequest(None, [ArmyType.BOWMEN, ArmyType.LT_CAVALRY] * 2 + [ArmyType.GARRISON] * 2)
 
     result = execute_recruit(state, 1, LEADER_ID, request)
 
     counts = {t: sum(1 for u in result.recruited if u.army_type is t) for t in (ArmyType.BOWMEN, ArmyType.LT_CAVALRY, ArmyType.GARRISON)}
     assert counts == {ArmyType.BOWMEN: 1, ArmyType.LT_CAVALRY: 1, ArmyType.GARRISON: 1}
     assert all(state.armies[u.army_id].quality is Quality.GREEN for u in result.recruited)
+
+
+def test_a_two_type_province_lets_two_units_of_the_same_type_be_levied_at_the_ordinary_price():
+    """User ruling 2026-12-18/19 (playtest 0__, Kerry: Bowmen and Fleet, one Fleet only): in a province with two types two
+    units may be recruited even of the same type, each at the ordinary price; never more than two in all."""
+
+    state = _two_slot_state(home=False)
+    result = execute_recruit(state, 1, LEADER_ID, RecruitRequest(None, [ArmyType.LT_CAVALRY] * 3))
+
+    assert [u.army_type for u in result.recruited] == [ArmyType.LT_CAVALRY] * 2
+    assert result.recruited[0].gold_paid == result.recruited[1].gold_paid
+    assert result.limit_blocked == [ArmyType.LT_CAVALRY]
+
+
+def test_the_home_province_never_gives_more_than_two_of_a_type():
+    state = _two_slot_state(home=True)
+    request = RecruitRequest(None, [ArmyType.BOWMEN] * 3)
+
+    result = execute_recruit(state, 1, LEADER_ID, request)
+
+    assert [u.army_type for u in result.recruited] == [ArmyType.BOWMEN] * 2
+    assert result.limit_blocked == [ArmyType.BOWMEN]
+
+
+def test_a_one_type_province_still_levies_a_single_unit():
+    state = _two_slot_state(home=False)
+    state.provinces[LOCATION].recruit_type_2 = None
+    result = execute_recruit(state, 1, LEADER_ID, RecruitRequest(None, [ArmyType.BOWMEN] * 2))
+
+    assert [u.army_type for u in result.recruited] == [ArmyType.BOWMEN]
+    assert result.limit_blocked == [ArmyType.BOWMEN]
 
 
 def test_a_non_humanoid_province_levies_one_per_type_green_and_no_garrison():

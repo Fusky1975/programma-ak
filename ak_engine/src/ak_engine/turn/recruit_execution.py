@@ -282,6 +282,7 @@ from ak_engine.turn.discovery_effects import effective_skill_level
 from ak_engine.turn.office_holder import resolve_office_holder
 from ak_engine.turn.recruit import (
     IncompatibleRaceError,
+    HOME_PROVINCE_RECRUIT_LIMIT,
     NonNativeTypeNotYetOwnedError,
     is_army_type_compatible_with_race,
     resolve_recruit,
@@ -398,10 +399,15 @@ def _levy_slot_available(
     the per-type limit applies."""
 
     already = province.recruited_this_turn.get(army_type, 0)
-    if is_native and already >= per_type_limit + office_bonus:
-        return False
     if army_type in _OWN_ALLOWANCE_TYPES or province.recruit_type_1 is None:
+        if is_native and already >= per_type_limit + office_bonus:
+            return False
         return is_native or army_type in _OWN_ALLOWANCE_TYPES
+    # User ruling 2026-12-19: a native type never exceeds two units a turn, in any province -- even where the type's own
+    # allowance is one (a province with two types may give both units to the same one, at the ordinary price); the shared
+    # total below keeps an ordinary province at two units overall.
+    if is_native and already >= max(per_type_limit, HOME_PROVINCE_RECRUIT_LIMIT) + office_bonus:
+        return False
     native_types = {t for t in (province.recruit_type_1, province.recruit_type_2) if t is not None}
     shared_total = sum(n for t, n in province.recruited_this_turn.items() if t not in _OWN_ALLOWANCE_TYPES)
     return shared_total < per_type_limit * len(native_types) + (office_bonus if is_native else 0)
