@@ -267,7 +267,7 @@ from ak_engine.turn.army_race import record_native_army_races
 from ak_engine.models.advanced_ability import AdvancedAbility
 from ak_engine.models.army_type import ARMY_TABLE, BASE_STRENGTH, GARRISON_DEFENSE_STRENGTH, ArmyType
 from ak_engine.models.enums import Ability, ActionCode
-from ak_engine.models.game_state import GameState
+from ak_engine.models.game_state import DiplomaticRelation, GameState
 from ak_engine.turn.legendary_item_rescue import deliver_squire_items
 from ak_engine.turn.combat import Quality
 from ak_engine.models.leader import Leader
@@ -849,12 +849,12 @@ def _run_turn_inner(
                 ability = decode_practice_phase(phase).ability
                 practice_keys[index] = (leader_state.location, ability)
 
-        practice_groups: dict[tuple[HexCoord, Ability | int], list[int]] = {}
+        practice_groups: dict[tuple[HexCoord, Ability | int], list[list[int]]] = {}
         for index, key in practice_keys.items():
-            practice_groups.setdefault(key, []).append(index)
+            _add_to_practice_group(practice_groups.setdefault(key, []), index, entries, state)
 
         multi_practice_groups: list[tuple[Ability | int, list[int]]] = [
-            (key[1], indices) for key, indices in practice_groups.items() if len(indices) >= 2
+            (key[1], indices) for key, subgroups in practice_groups.items() for indices in subgroups if len(indices) >= 2
         ]
 
         encounter_targets: dict[int, int] = {}
@@ -2500,6 +2500,34 @@ def _dispatch_multi_practice(
         PhaseDispatchResult(tl.leader.leader_id, segment_index, phase.label, phase.action, outcome, None)
         for (tl, segment_index, phase), outcome in zip(movers, outcomes)
     ]
+
+
+def _practice_partners(state: GameState, kingdom_a: int | None, kingdom_b: int | None) -> bool:
+    """Two characters may practise together (one tutoring the other, their armies trained together) when they serve the same
+    Kingdom or Kingdoms that are Allied or Neutral to each other; never Kingdoms at war (user ruling 2026-12-19). A character
+    of no Kingdom (an independent hero) has no enemy."""
+
+    if kingdom_a is None or kingdom_b is None or kingdom_a == kingdom_b:
+        return True
+    return state.diplomatic_relation(kingdom_a, kingdom_b) is not DiplomaticRelation.ENEMY
+
+
+def _add_to_practice_group(
+    subgroups: list[list[int]], index: int, entries: list[tuple[TurnLeader, int, PlanPhase]], state: GameState
+) -> None:
+    """Puts the practising entry ``index`` into the first group of its province and Talent whose members are all its partners
+    (``_practice_partners``), or starts a new one: Kings at war practising in the same place do not train each other."""
+
+    def kingdom_of(i: int) -> int | None:
+        leader_state = state.leaders.get(entries[i][0].leader.leader_id)
+        return leader_state.kingdom_id if leader_state is not None else None
+
+    mine = kingdom_of(index)
+    for group in subgroups:
+        if all(_practice_partners(state, mine, kingdom_of(other)) for other in group):
+            group.append(index)
+            return
+    subgroups.append([index])
 
 
 def _collect_phase_entries(
