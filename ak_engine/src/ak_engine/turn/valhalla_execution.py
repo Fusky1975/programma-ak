@@ -213,12 +213,17 @@ VALHALLA_VISITOR_RULES_UNREACHABLE_DEADLINE_LINE = (
 )
 
 
+# The original AKGEN uses the final roster record for turns 1-5; the draw starts at turn 3 here (user ruling 2026-12-19: the
+# same Kitralus came to Kings 5 and 6 at turns 1 and 3).
+FIXED_VISITOR_LAST_TURN = 2
+
+
 def _select_visitor_template(
     state: GameState, alignment: Alignment, roster: tuple[ValhallaHero, ...], rng: random.Random
 ) -> ValhallaHero:
     """AKGEN's own confirmed ``visitor_selection`` (Phase 386, replacing
     the earlier ``rng.choice(roster)`` placeholder): "turns 1-5 always
-    [use the] final roster record" -- confirmed by name, not just shape:
+    [use the] final roster record" (here only turns 1-2, ``FIXED_VISITOR_LAST_TURN``: user ruling 2026-12-19) -- confirmed by name, not just shape:
     every one of this project's own 5 ``VALHALLA_ROSTER`` alignment
     lists already ends with exactly the hero the source's own
     ``distributed_defaults`` names for that alignment (Good/Quintilian,
@@ -237,7 +242,7 @@ def _select_visitor_template(
     in an otherwise exactly-confirmed algorithm shape.
     """
 
-    if state.turn_number <= 5:
+    if state.turn_number <= FIXED_VISITOR_LAST_TURN:
         return roster[-1]
 
     n = len(roster)

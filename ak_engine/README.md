@@ -39952,3 +39952,10 @@ tra Re in guerra. Ora (`turn_processor._add_to_practice_group`, `_practice_partn
 stesso reame o di reami alleati o neutrali; i reami in guerra restano in gruppi separati (ciascuno pratica per conto suo, con la
 probabilità del 5% da solo e nessun tutor) e un eroe senza reame non ha nemici. Con tre Re (1 e 2 alleati, 3 in guerra con
 entrambi) 1 e 2 si addestrano e 3 fa da solo. Test: `tests/test_practice_diplomacy.py`.
+
+## 2026-12-19 — Valhalla: il sorteggio del visitatore parte dal turno 3 (decisione dell'utente)
+
+L'originale (AKGEN) usa nei turni 1-5 sempre l'ultimo eroe dell'elenco dell'allineamento (Neutrale: Kitralus, Buono: Quintilian, ...),
+quindi nella partita 0__ lo stesso Kitralus è arrivato al Re 5 al turno 1 e al Re 6 al turno 3. Ora i turni 1 e 2 usano ancora
+l'ultimo eroe, dal turno 3 il visitatore viene sorteggiato con la rotazione già esistente (`FIXED_VISITOR_LAST_TURN = 2` in
+`turn/valhalla_execution.py`; nessun eroe si ripete finché non sono passati tutti). Test: `tests/test_valhalla_execution.py`.

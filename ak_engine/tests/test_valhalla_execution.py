@@ -243,12 +243,31 @@ _SMALL_ROSTER = tuple(
 )
 
 
-def test_select_visitor_template_uses_the_final_roster_record_for_turns_1_through_5():
+def test_select_visitor_template_uses_the_final_roster_record_for_turns_1_and_2():
     state = GameState()
-    for turn in range(1, 6):
+    for turn in (1, 2):
         state.turn_number = turn
         template = _select_visitor_template(state, Alignment.GOOD, VALHALLA_ROSTER[Alignment.GOOD], ScriptedRandom([]))
         assert template is VALHALLA_ROSTER[Alignment.GOOD][-1]
+
+
+def test_select_visitor_template_draws_from_turn_3_on():
+    """User ruling 2026-12-19: the same Kitralus came to two Kings at turns 1 and 3; the draw now starts at turn 3."""
+
+    roster = VALHALLA_ROSTER[Alignment.NEUTRAL]
+    names = set()
+    for seed in range(30):
+        state = GameState()
+        state.turn_number = 3
+        names.add(_select_visitor_template(state, Alignment.NEUTRAL, roster, random.Random(seed)).name)
+    assert len(names) > 5  # not always the final record
+
+    state = GameState()
+    state.turn_number = 3
+    rng = random.Random(7)
+    picks = {_select_visitor_template(state, Alignment.NEUTRAL, roster, rng).name for _ in range(len(roster))}
+    state.turn_number = 5
+    assert len(picks) > 1  # successive visits are not the same hero
 
 
 def test_select_visitor_template_cycles_through_the_full_roster_before_repeating():

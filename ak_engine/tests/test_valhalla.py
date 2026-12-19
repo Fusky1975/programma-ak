@@ -220,7 +220,7 @@ def test_confirmed_roster_duplicate_slot_counts_match_the_real_raw_catalog():
 
 def test_confirmed_roster_final_entry_per_alignment_is_unchanged_by_the_duplicate_fix():
     # turn/valhalla_execution.py _select_visitor_template()'s own
-    # turns-1-5 default always reads roster[-1] -- the new duplicate
+    # turns-1-2 default always reads roster[-1] -- the new duplicate
     # entries must never have been appended after it.
     assert VALHALLA_ROSTER[Alignment.GOOD][-1].name == "Quintilian"
     assert VALHALLA_ROSTER[Alignment.DRUID][-1].name == "Bo"
