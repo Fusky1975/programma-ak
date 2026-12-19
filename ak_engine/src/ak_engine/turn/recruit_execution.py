@@ -399,12 +399,28 @@ def _levy_slot_available(
 
     already = province.recruited_this_turn.get(army_type, 0)
     if is_native and already >= per_type_limit + office_bonus:
-        return False
-    if army_type in _OWN_ALLOWANCE_TYPES or province.recruit_type_1 is None:
+        # Past the per-type allowance: only the shared total below can still admit it (user ruling 2026-12-18: in a
+        # two-type province two units of the same type may be levied; see ``_is_extra_native_levy`` for the price).
+        if army_type in _OWN_ALLOWANCE_TYPES or province.recruit_type_1 is None:
+            return False
+    elif army_type in _OWN_ALLOWANCE_TYPES or province.recruit_type_1 is None:
         return is_native or army_type in _OWN_ALLOWANCE_TYPES
     native_types = {t for t in (province.recruit_type_1, province.recruit_type_2) if t is not None}
     shared_total = sum(n for t, n in province.recruited_this_turn.items() if t not in _OWN_ALLOWANCE_TYPES)
     return shared_total < per_type_limit * len(native_types) + (office_bonus if is_native else 0)
+
+
+def _is_extra_native_levy(province: ProvinceState, army_type: ArmyType, per_type_limit: int, is_native: bool, office_bonus: int) -> bool:
+    """A native type levied past its own per-type allowance (taken from the province's shared total, [3.4]'s "se ne sono
+    previsti due tipi, allora se ne possono reclutare due"): it costs double, like the rulebook's example of the home
+    province where "quattro unità di un unico tipo, di cui due a prezzo doppio"."""
+
+    return (
+        is_native
+        and army_type not in _OWN_ALLOWANCE_TYPES
+        and province.recruit_type_1 is not None
+        and province.recruited_this_turn.get(army_type, 0) >= per_type_limit + office_bonus
+    )
 
 
 def _leader_holds_office(state: GameState, office: Office, leader_id: int) -> bool:
@@ -701,6 +717,10 @@ def execute_recruit(state: GameState, kingdom_id: int, leader_id: int, request: 
         # Staff's own -1) -- the ally fee (a separate real surcharge for
         # recruiting in someone else's territory) still applies on top.
         gold_per_unit = 1 if mercenary is not None and leader_is_neutral_king else resolution.gold_per_unit
+        if mercenary is None and _is_extra_native_levy(
+            province, army_type, resolution.max_units, is_native, wingman_bonus + marshal_bonus + admiral_bonus
+        ):
+            gold_per_unit *= 2
         unit_cost = gold_per_unit + resolution.ally_fee_per_unit
         if kingdom.treasury < unit_cost:
             result.gold_blocked.append(army_type)

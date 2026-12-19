@@ -39837,3 +39837,15 @@ is now hiding to recover his/her strength." (`_illegal_order_lines`). Se invece 
 guarnigione resta la frase di ILLEG.X2 "…because he rules his own province." Test in `tests/test_illegal_order_narration.py`.
 Precisazione dell'utente: il rifiuto "governa la propria provincia" vale solo per il comando HIRE; un Charm riuscito sullo
 stesso eroe lo recluta comunque. Il codice è già così, nessuna modifica al Charm.
+
+## 2026-12-18 — Recruit: in una provincia con due tipi si possono reclutare due unità anche dello stesso tipo
+
+Partita 0__, T3 Re 6: a Kerry (Bowmen + Fleet) il generale ordinava 2 Fleet e ne otteneva una ("provincial maximum").
+Decisione dell'utente: sì, in una provincia con due tipi se ne possono reclutare due anche dello stesso tipo. Ora il tetto è
+quello condiviso della provincia (limite per tipo × numero di tipi nativi: 1×2 in una provincia comune, 2×2 nella natale,
+più i bonus di carica), non più il limite del singolo tipo; in una provincia a un solo tipo resta una sola unità
+(`_levy_slot_available`, `recruit_execution.py`). **Inferenza mia, da confermare**: l'unità oltre il limite del proprio tipo
+costa il doppio, come nell'esempio del regolamento [3.4] ("quattro unità di un unico tipo, di cui due a prezzo doppio");
+le unità reclutate nelle province comuni restano Reclute e nella natale Medie. Cambia anche l'ordine di precedenza: in un
+ordine "B B B L L L" nella natale si ottengono 3 Bowmen + 1 Light Cavalry (4 in tutto) invece di 2+2. Test:
+`tests/test_recruit_execution.py` (due unità dello stesso tipo, la seconda a prezzo doppio; un solo tipo = una unità).

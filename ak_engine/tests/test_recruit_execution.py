@@ -345,8 +345,10 @@ def test_former_home_province_now_allied_allows_four_units_two_per_type():
 
     result = execute_recruit(state, kingdom_id=1, leader_id=LEADER_ID, request=request)
 
+    # four units in all (user ruling 2026-12-18: the pool is shared by the two types, so in this order three Bowmen and
+    # one Light Cavalry), the rest refused
     assert len(result.recruited) == 4
-    assert result.limit_blocked == [ArmyType.BOWMEN, ArmyType.LT_CAVALRY]
+    assert result.limit_blocked == [ArmyType.LT_CAVALRY, ArmyType.LT_CAVALRY]
     assert all(state.armies[unit.army_id].quality is Quality.AVERAGE for unit in result.recruited)
 
 
@@ -1357,7 +1359,10 @@ def _two_slot_state(*, home: bool, race: Race = Race.HUMAN) -> GameState:
 
 def test_home_province_levies_two_per_type_and_two_garrison_all_average():
     state = _two_slot_state(home=True)
-    request = RecruitRequest(None, [ArmyType.BOWMEN] * 3 + [ArmyType.LT_CAVALRY] * 3 + [ArmyType.GARRISON] * 3)
+    # Interleaved so that each type gets its own two: the shared pool of four is then spent evenly.
+    request = RecruitRequest(
+        None, [ArmyType.BOWMEN, ArmyType.LT_CAVALRY] * 3 + [ArmyType.GARRISON] * 3
+    )
 
     result = execute_recruit(state, 1, LEADER_ID, request)
 
@@ -1368,13 +1373,37 @@ def test_home_province_levies_two_per_type_and_two_garrison_all_average():
 
 def test_another_humanoid_province_levies_one_per_type_and_one_garrison_all_green():
     state = _two_slot_state(home=False)
-    request = RecruitRequest(None, [ArmyType.BOWMEN] * 2 + [ArmyType.LT_CAVALRY] * 2 + [ArmyType.GARRISON] * 2)
+    request = RecruitRequest(None, [ArmyType.BOWMEN, ArmyType.LT_CAVALRY] * 2 + [ArmyType.GARRISON] * 2)
 
     result = execute_recruit(state, 1, LEADER_ID, request)
 
     counts = {t: sum(1 for u in result.recruited if u.army_type is t) for t in (ArmyType.BOWMEN, ArmyType.LT_CAVALRY, ArmyType.GARRISON)}
     assert counts == {ArmyType.BOWMEN: 1, ArmyType.LT_CAVALRY: 1, ArmyType.GARRISON: 1}
     assert all(state.armies[u.army_id].quality is Quality.GREEN for u in result.recruited)
+
+
+def test_a_two_type_province_lets_two_units_of_the_same_type_be_levied_the_second_at_double_price():
+    """User ruling 2026-12-18 (playtest 0__, Kerry: Bowmen and Fleet, one Fleet only): in a province with two types two
+    units may be recruited even of the same type -- the pool of a province is its per-type allowance times its types. The
+    unit past the type's own allowance costs double ([3.4]'s home-province example: "quattro unità di un unico tipo, di cui
+    due a prezzo doppio"). A third one is refused."""
+
+    state = _two_slot_state(home=False)
+    result = execute_recruit(state, 1, LEADER_ID, RecruitRequest(None, [ArmyType.LT_CAVALRY] * 3))
+
+    assert [u.army_type for u in result.recruited] == [ArmyType.LT_CAVALRY] * 2
+    first, second = result.recruited
+    assert second.gold_paid == 2 * first.gold_paid
+    assert result.limit_blocked == [ArmyType.LT_CAVALRY]
+
+
+def test_a_one_type_province_still_levies_a_single_unit():
+    state = _two_slot_state(home=False)
+    state.provinces[LOCATION].recruit_type_2 = None
+    result = execute_recruit(state, 1, LEADER_ID, RecruitRequest(None, [ArmyType.BOWMEN] * 2))
+
+    assert [u.army_type for u in result.recruited] == [ArmyType.BOWMEN]
+    assert result.limit_blocked == [ArmyType.BOWMEN]
 
 
 def test_a_non_humanoid_province_levies_one_per_type_green_and_no_garrison():
