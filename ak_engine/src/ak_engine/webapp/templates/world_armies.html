@@ -11,9 +11,11 @@
     <table class="data-table">
       <thead>
         <tr>
+          <th>#</th>
           <th>Type</th>
           <th>Quality</th>
           <th>Kingdom</th>
+          <th>Commander</th>
           <th>Location</th>
           <th></th>
         </tr>
@@ -21,9 +23,19 @@
       <tbody>
         {% for army in armies %}
           <tr>
+            <td>{{ army.army_id }}</td>
             <td>{{ army.army_type|display_name }}</td>
             <td>{{ army.quality|display_name }}</td>
             <td>{{ state.kingdoms[army.kingdom_id].name if army.kingdom_id in state.kingdoms else 'Unowned' }}</td>
+            <td>
+              {% if army.commanded_by is none %}
+                <span class="empty-state">Garrison commander</span>
+              {% elif army.commanded_by in state.leaders %}
+                {{ state.leaders[army.commanded_by].name }} (#{{ army.commanded_by }})
+              {% else %}
+                <span class="empty-state">leader #{{ army.commanded_by }} (not in the game)</span>
+              {% endif %}
+            </td>
             <td>({{ army.location.x }}, {{ army.location.y }})</td>
             <td><a class="button" href="{{ url_for('army_edit', slug=meta.slug, army_id=army.army_id) }}">Edit</a></td>
           </tr>

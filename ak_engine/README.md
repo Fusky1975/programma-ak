@@ -39898,3 +39898,9 @@ playtest 0__ era impossibile). Ora `process_and_save_current_turn` salva lo stat
 mosse del turno restano (si possono cambiare con Modify) e si rielabora. Vale solo per l'ultimo turno elaborato e solo se
 l'istantanea esiste (non per i turni elaborati prima di questa modifica). I tiri casuali saranno diversi. Il pacchetto di debug
 include `turn_start/`, così da poter rigiocare un turno anche qui. Test: `tests/test_webapp_replay_turn.py`.
+
+## 2026-12-19 — GM, lista Armies: numero d'ordine e comandante
+
+La tabella di "Armies" ora ha la colonna **#** (il numero d'ordine dell'unità, quello dei report: "the 202nd Garrison") e la colonna
+**Commander** (nome e numero del comandante, "Garrison commander" se l'armata non ha capo, "leader #N (not in the game)" se il
+comandante non esiste più). Test: `tests/test_webapp_armies_list.py`.
