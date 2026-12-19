@@ -63,7 +63,7 @@ def test_finalize_returns_none_when_the_win_is_from_a_previous_turn():
 
 def test_finalize_spawns_a_leader_with_the_fixed_visitor_id():
     # GameState.turn_number defaults to 1 -- Phase 386: turns 1-5 always
-    # pick the roster's own final record (Quintilian for GOOD), no rng consumed.
+    # pick the early hero (Arthur for GOOD), no rng consumed.
     state = _state_with_winner()
     rng = ScriptedRandom([])
 
@@ -73,14 +73,14 @@ def test_finalize_spawns_a_leader_with_the_fixed_visitor_id():
     assert visitor.leader_id == VALHALLA_VISITOR_LEADER_ID
     assert state.leaders[VALHALLA_VISITOR_LEADER_ID] is visitor
     assert visitor.kingdom_id == 1
-    assert visitor.name == VALHALLA_ROSTER[Alignment.GOOD][-1].name
+    assert visitor.name == "Arthur"
 
 
 def test_a_visitor_of_high_skills_holds_the_advanced_abilities_of_the_levels_he_reached():
     # user report 2026-12-08: Dietrich (Tactical 6, March 9) had no Special Abilities listed in CHARACTERS
     from ak_engine.models.enums import Ability
 
-    state = _state_with_winner()
+    state = _state_with_winner(due_alignment=Alignment.EVIL)
     state.turn_number = 1
 
     visitor = finalize_gate_angel_visit(state, ScriptedRandom([]))
@@ -88,7 +88,7 @@ def test_a_visitor_of_high_skills_holds_the_advanced_abilities_of_the_levels_he_
     assert visitor is not None and visitor.skills is not None
     levels = {ability: visitor.skills.pair_for_ability(ability)[0] for ability in Ability}
     reached = [ability for ability, level in levels.items() if level >= 5]
-    assert reached  # the roster's final GOOD record is a high-skilled hero
+    assert reached  # the roster's final EVIL record (Dietrich) is a high-skilled hero
     assert len(visitor.advanced_abilities) > 0
 
 
@@ -216,7 +216,7 @@ def test_finalize_leaves_the_fixed_item_id_unset_when_the_heros_item_is_unresolv
 def test_finalize_copies_the_heros_skills_temper_alignment_and_race():
     state = _state_with_winner()
     rng = ScriptedRandom([])
-    template = VALHALLA_ROSTER[Alignment.GOOD][-1]
+    template = next(hero for hero in VALHALLA_ROSTER[Alignment.GOOD] if hero.name == "Arthur")
 
     visitor = finalize_gate_angel_visit(state, rng)
 
@@ -243,12 +243,42 @@ _SMALL_ROSTER = tuple(
 )
 
 
-def test_select_visitor_template_uses_the_final_roster_record_for_turns_1_through_5():
+def test_select_visitor_template_uses_the_final_roster_record_for_turns_1_and_2():
     state = GameState()
-    for turn in range(1, 6):
+    for turn in (1, 2):
+        state.turn_number = turn
+        for alignment in (Alignment.DRUID, Alignment.NEUTRAL, Alignment.PAGAN, Alignment.EVIL):
+            template = _select_visitor_template(state, alignment, VALHALLA_ROSTER[alignment], ScriptedRandom([]))
+            assert template is VALHALLA_ROSTER[alignment][-1]
+
+
+def test_the_good_visitor_of_turns_1_and_2_is_arthur():
+    """User choice 2026-12-19: Arthur (Leadership Human) instead of Quintilian."""
+
+    state = GameState()
+    for turn in (1, 2):
         state.turn_number = turn
         template = _select_visitor_template(state, Alignment.GOOD, VALHALLA_ROSTER[Alignment.GOOD], ScriptedRandom([]))
-        assert template is VALHALLA_ROSTER[Alignment.GOOD][-1]
+        assert template.name == "Arthur"
+
+
+def test_select_visitor_template_draws_from_turn_3_on():
+    """User ruling 2026-12-19: the same Kitralus came to two Kings at turns 1 and 3; the draw now starts at turn 3."""
+
+    roster = VALHALLA_ROSTER[Alignment.NEUTRAL]
+    names = set()
+    for seed in range(30):
+        state = GameState()
+        state.turn_number = 3
+        names.add(_select_visitor_template(state, Alignment.NEUTRAL, roster, random.Random(seed)).name)
+    assert len(names) > 5  # not always the final record
+
+    state = GameState()
+    state.turn_number = 3
+    rng = random.Random(7)
+    picks = {_select_visitor_template(state, Alignment.NEUTRAL, roster, rng).name for _ in range(len(roster))}
+    state.turn_number = 5
+    assert len(picks) > 1  # successive visits are not the same hero
 
 
 def test_select_visitor_template_cycles_through_the_full_roster_before_repeating():

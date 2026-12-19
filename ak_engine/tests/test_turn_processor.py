@@ -3367,7 +3367,7 @@ def test_run_turn_spawns_a_valhalla_visitor_after_a_successful_gate_angel_cast()
     assert visit_results[0].leader_id == VALHALLA_VISITOR_LEADER_ID
     assert visit_results[0].action is None
     assert visitor.leader_id == VALHALLA_VISITOR_LEADER_ID
-    assert visitor.name == VALHALLA_ROSTER[Alignment.GOOD][-1].name
+    assert visitor.name == "Arthur"
     assert state.leaders[VALHALLA_VISITOR_LEADER_ID] is visitor
     # Spawned beside kingdom 1's own King (leader 10), per the rulebook.
     assert visitor.location == HexCoord(3, 3)

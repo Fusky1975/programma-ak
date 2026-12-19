@@ -213,12 +213,21 @@ VALHALLA_VISITOR_RULES_UNREACHABLE_DEADLINE_LINE = (
 )
 
 
+# The original AKGEN uses the final roster record for turns 1-5; the draw starts at turn 3 here (user ruling 2026-12-19: the
+# same Kitralus came to Kings 5 and 6 at turns 1 and 3).
+FIXED_VISITOR_LAST_TURN = 2
+
+# The hero of the early turns, where the original always uses the final roster record: the user picked another one for the Good
+# alignment (2026-12-19, Arthur instead of Quintilian). An alignment not listed keeps the original's final record.
+EARLY_VISITOR_BY_ALIGNMENT: dict[Alignment, str] = {Alignment.GOOD: "Arthur"}
+
+
 def _select_visitor_template(
     state: GameState, alignment: Alignment, roster: tuple[ValhallaHero, ...], rng: random.Random
 ) -> ValhallaHero:
     """AKGEN's own confirmed ``visitor_selection`` (Phase 386, replacing
     the earlier ``rng.choice(roster)`` placeholder): "turns 1-5 always
-    [use the] final roster record" -- confirmed by name, not just shape:
+    [use the] final roster record" (here only turns 1-2, ``FIXED_VISITOR_LAST_TURN``: user ruling 2026-12-19) -- confirmed by name, not just shape:
     every one of this project's own 5 ``VALHALLA_ROSTER`` alignment
     lists already ends with exactly the hero the source's own
     ``distributed_defaults`` names for that alignment (Good/Quintilian,
@@ -237,8 +246,10 @@ def _select_visitor_template(
     in an otherwise exactly-confirmed algorithm shape.
     """
 
-    if state.turn_number <= 5:
-        return roster[-1]
+    if state.turn_number <= FIXED_VISITOR_LAST_TURN:
+        chosen_name = EARLY_VISITOR_BY_ALIGNMENT.get(alignment)
+        chosen = next((hero for hero in roster if hero.name == chosen_name), None)
+        return chosen if chosen is not None else roster[-1]
 
     n = len(roster)
     if n == 1:
