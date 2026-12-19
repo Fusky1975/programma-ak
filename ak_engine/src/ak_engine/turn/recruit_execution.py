@@ -275,6 +275,7 @@ from ak_engine.models.advanced_ability import AdvancedAbility
 from ak_engine.models.army_type import ARMY_TABLE, OVERFLIGHT_AIR, SEA_ARMY_TYPES, ArmyType, is_land_army
 from ak_engine.models.enums import Ability
 from ak_engine.models.game_state import ArmyState, GameState, ProvinceState
+from ak_engine.models.map import HexCoord
 from ak_engine.models.office import Office
 from ak_engine.models.race import HUMANOID_RACES
 from ak_engine.turn.combat import Quality
@@ -327,6 +328,8 @@ class RecruitedUnit:
 @dataclass(slots=True)
 class RecruitExecutionResult:
     request: RecruitRequest
+    # Where the leader was when he recruited (the report is written when the turn is over and he may have moved on).
+    location: HexCoord | None = None
     recruited: list[RecruitedUnit] = field(default_factory=list)
     limit_blocked: list[ArmyType] = field(default_factory=list)
     gold_blocked: list[ArmyType] = field(default_factory=list)
@@ -496,6 +499,7 @@ def execute_recruit(state: GameState, kingdom_id: int, leader_id: int, request: 
     is_former_home_province_now_allied = at_own_former_home and in_ally_territory
 
     result = RecruitExecutionResult(request=request)
+    result.location = location
 
     # [3.4]: "In order for you to Recruit in your ally's territory, he MUST issue a 'Treat' order" --
     # a levy from his populace; mercenaries "can be Recruited in any province by any character"

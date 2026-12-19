@@ -9406,7 +9406,9 @@ def describe_leave(
         army = state.armies.get(army_id)
         if army is None:
             continue
-        commander_name = _leader_name(state, army.commanded_by)
+        # who took the army when the order was carried out (not who has it when the turn is over)
+        commander_id = result.new_commander_by_army.get(army_id, army.commanded_by)
+        commander_name = _leader_name(state, commander_id)
         if commander_name is None:
             commander_name = _unled_army_commander_name(province)
         by_commander.setdefault(commander_name, []).append(army_id)
@@ -12904,7 +12906,7 @@ def describe_turn_results(
             # location()`'s own alive-or-dead fallback (Phase 612),
             # mirroring the identical fix already applied to Pursue/
             # Challenge/Trail below.
-            province = state.provinces.get(_leader_location(state, entry.leader_id))
+            province = state.provinces.get(entry.result.location or _leader_location(state, entry.leader_id))
             if province is None:
                 continue
             lines.extend(
@@ -12916,7 +12918,7 @@ def describe_turn_results(
             # above -- a real, successful Leave's own narration was
             # silently dropped whenever the acting leader died later the
             # same turn.
-            province = state.provinces.get(_leader_location(state, entry.leader_id))
+            province = state.provinces.get(entry.result.location or _leader_location(state, entry.leader_id))
             if province is None:
                 continue
             lines.extend(describe_leave(entry.result, state, leader_name=caster_name, province=province, rng=rng, leader_id=entry.leader_id))
@@ -12924,7 +12926,7 @@ def describe_turn_results(
         elif entry.action is ActionCode.PICK_UP and isinstance(entry.result, ArmyListExecutionResult):
             # Phase 827 bug fix: same alive-or-dead fallback as Recruit
             # above.
-            province = state.provinces.get(_leader_location(state, entry.leader_id))
+            province = state.provinces.get(entry.result.location or _leader_location(state, entry.leader_id))
             if province is None:
                 continue
             lines.extend(describe_pick_up(entry.result, state, leader_name=caster_name, province=province, rng=rng, leader_id=entry.leader_id))

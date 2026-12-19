@@ -39905,3 +39905,18 @@ include `turn_start/`, così da poter rigiocare un turno anche qui. Test: `tests
 La tabella di "Armies" ora ha la colonna **#** (il numero d'ordine dell'unità, quello dei report: "the 202nd Garrison") e la colonna
 **Commander** (nome e numero del comandante, "Garrison commander" se l'armata non ha capo, "leader #N (not in the game)" se il
 comandante non esiste più). Test: `tests/test_webapp_armies_list.py`.
+
+## 2026-12-19 — Leave/Pick Up/Recruit: luogo e comandante del momento (report Re 3 T3)
+
+Nel report SE0__T3.K3 la lettera di Isis diceva "In spring, Isis left the 144th, 172nd, 173rd and 196th Light Cavalry with
+Calabrimbor in Darkwood", mentre erano stati lasciati ad Atacama al visitor Quintilian (ordine "Leave a 199"). Il report è scritto
+a fine turno e leggeva: la provincia dalla posizione **finale** del personaggio (Darkwood) e il comandante dall'armata **a fine
+turno** (il Re, a cui il visitor aveva lasciato le armate partendo). Ora `ArmyListExecutionResult` registra al momento
+dell'ordine dove è stato eseguito (`location`) e chi comanda ogni armata (`new_commander_by_army`), e anche
+`RecruitExecutionResult.location`; Leave, Pick Up e Recruit li usano nel report. Test:
+`tests/test_valhalla_visitor_name_in_news.py::test_a_leave_to_the_visitor_is_told_with_the_place_and_the_commander_of_the_moment`.
+
+**Da decidere** (domanda all'utente): il visitor "se ne va alla fine dell'ultima fase in cui è previsto che serva" (annuncio della
+visita), ma il motore elabora la partenza a fine turno. Con la regola attuale (armate senza comandante se la provincia è del Regno,
+altrimenti al personaggio col numero più basso presente) le armate del visitor ad Atacama restano là, senza comandante: il Re si era
+già spostato a Goldleaf nella stessa fase 2 in cui Quintilian ha fatto la sua ultima azione.
