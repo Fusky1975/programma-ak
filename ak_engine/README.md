@@ -40005,3 +40005,24 @@ Search/guardiano e Challenge/Pursue/incontri casuali) e il report lo racconta co
 ha: "X tried to cast a Fireball spell, but was too weakened in body and spirit to complete it." e due varianti); il tiro d'arco
 bloccato del personaggio ha il marcatore `blocked_shot` ("X reached for a bow, but the convulsions racking his body made it
 impossible to shoot."). Non coperto: il tiro d'arco bloccato di un mostro (resta silenzioso). Test: `tests/test_blocked_cast_report.py`.
+
+## 2026-12-19 — Mirror Image Phantasm: l'immagine è della vittima e il suo combattimento si racconta (partita 0__, T3, Re 4, Alain)
+
+Nel report del Re 4 l'Illusionista Rinnegato lanciava Mirror Image e il report diceva "an illusion of Renegade Illusionist sprang
+into existence" e poi niente, fino all'Invisibility; Alain moriva con solo 2+5 danni raccontati. Cosa era successo (e cosa mancava):
+
+- **Testo sbagliato**: l'immagine è quella dell'**avversario** (regolamento [4.2.4]: "un'immagine riflessa del suo avversario";
+  report veri SE3__T6.K6 "a second illusion of Isis", SE3__T7.K7 "an image of Drake"). Il report usava il lanciatore
+  (`_SELF_TARGET_NOTE_SPELLS`): ora "an image of Alain sprang into existence".
+- **Il combattimento dell'illusione non era raccontato**: il motore faceva già combattere l'illusione (copia di Alain) contro
+  Alain, round per round, mentre l'illusionista "rimane a concentrarsi" ([4.2.4]), ma gli scambi di colpi e la fine
+  (Alain ne dubita, l'illusione si dissolve, o vince e "switched targets and now attacked its master") non finivano nel report.
+  Gli 8 danni dell'illusione su Alain (più i 5 dell'illusionista) spiegano la morte di un eroe che ha 10 punti ferita ("tutti gli
+  Eroi hanno 10 Punti Ferita", salvo la furia dei Berserk che ne aggiunge da 1 a 4). Ora `resolve_mirror_image_duel(log=...)`
+  registra ogni round e la conclusione (`CombatCastEvent.illusion_log`) e il report li racconta (`describe_illusion_log`),
+  con le frasi dei report veri e `_LMDisb`, `_LMDiss`, `_LMSwAtI` di SAY.PAS.
+- **Il mostro senza "the"** nelle righe di lancio degli incontri casuali ("Renegade Illusionist cast…", "Renegade Illusionist's
+  hands"): ora "the Renegade Illusionist … her hands".
+- Psychic Blast: lo lancia l'illusionista (non l'illusione), stordisce Alain e gli dà da 2 a 5 round di attacco in più.
+
+Test: `tests/test_mirror_image_report.py`.

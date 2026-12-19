@@ -677,6 +677,7 @@ from ak_engine.models.item import ItemInstance
 from ak_engine.models.treasure import TREASURE_CATEGORY, TREASURE_NAME, TREASURE_WAND_SPELL, Treasure, TreasureCategory
 from ak_engine.turn.challenge_execution import (
     COMBAT_CAST_DETAIL,
+    COMBAT_CAST_ILLUSION_LOG,
     CombatCastEvent,
     augur_profile_for_leader,
     augur_profile_for_monster_side,
@@ -3482,6 +3483,7 @@ def _resolve_search_encounter_body(
             # always a monster, which can never hold an Advanced Ability),
             # so the bonus applies to whichever role `leader` is playing.
             leader_has_detect_illusions = AdvancedAbility.DETECT_ILLUSIONS_TALENT in leader.advanced_abilities
+            illusion_log: list = []
             duel_result = resolve_mirror_image_duel(
                 caster,
                 target,
@@ -3491,7 +3493,9 @@ def _resolve_search_encounter_body(
                 opponent_disbelief_bonus=opponent_disbelief_bonus,
                 opponent_has_detect_illusions=(not caster_is_leader) and leader_has_detect_illusions,
                 caster_has_detect_illusions=caster_is_leader and leader_has_detect_illusions,
+                log=illusion_log,
             )
+            COMBAT_CAST_ILLUSION_LOG.set(tuple(illusion_log))
             if duel_result.winner == "a":
                 # The caster disbelieves/slays their own illusion and
                 # finishes off the already-mentally-slain opponent.
@@ -3768,6 +3772,7 @@ def _resolve_search_encounter_body(
         successes_before, fizzles_before = len(cast_success_spells), len(fizzled_spells)
         target_hit_points, caster_hit_points = target.hit_points, caster.hit_points
         COMBAT_CAST_DETAIL.set("")
+        COMBAT_CAST_ILLUSION_LOG.set(())
         outcome = _resolve_cast_tactic_inner(
             tactic, caster_is_leader=caster_is_leader, is_first_tactic=is_first_tactic, forced_level=forced_level,
         )
@@ -3786,6 +3791,7 @@ def _resolve_search_encounter_body(
                     max(0, target_hit_points - target.hit_points), max(0, caster_hit_points - caster.hit_points),
                     outcome=cast_outcome, healed=max(0, caster.hit_points - caster_hit_points),
                     detail=COMBAT_CAST_DETAIL.get(),
+                    illusion_log=COMBAT_CAST_ILLUSION_LOG.get(),
                 )
             )
         elif len(fizzled_spells) > fizzles_before:
