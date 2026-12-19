@@ -21540,9 +21540,12 @@ def record_battle_narratives(state: GameState, results: list[PhaseDispatchResult
             block_lines = _battle_narrative_lines(
                 state, phase_label, battle_report, rng, "attacker", author_leader_id=real_leader
             )
+        block_phase_label = phase_label
+        if phase_label == "forced-rebattle" and battle_report.rebattle_after_phase is not None:
+            block_phase_label = f"P{battle_report.rebattle_after_phase}"  # told right after the phase it follows
         state.battle_blocks.append(
             BattleBlock(
-                id(battle_report), phase_label, real_leader, attacker_id, defender_id, block_lines, defender_lines,
+                id(battle_report), block_phase_label, real_leader, attacker_id, defender_id, block_lines, defender_lines,
                 attacker_lines if block_lines is not attacker_lines else None,
             )
         )

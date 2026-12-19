@@ -504,56 +504,47 @@ def _reassign_visitor_armies(state: GameState, kingdom_id: int, location, board_
     if not armies:
         return
 
-    king = find_king_of_kingdom(state, kingdom_id)
-    new_commander_id = king.leader_id if king is not None else None
-
-    if new_commander_id is None:
-        # Phase (bug fix): "your lowest-numbered leader in the same
-        # province" -- this must be scoped to `kingdom_id`, the same way
-        # the King branch above and the adjacent-province branch below
-        # already are. Without this filter, a co-located leader of ANY
-        # Kingdom (including a hostile one sharing the province during an
-        # active encounter) could inherit command of the departing
-        # visitor's armies, leaving `army.kingdom_id` (still `kingdom_id`)
-        # and `army.commanded_by`'s own real owner permanently
-        # inconsistent -- reproduced directly: a co-located foreign leader
-        # with no same-Kingdom leader present ended up commanding an army
-        # whose own `kingdom_id` never changed to match.
-        co_located = sorted(
-            (
-                leader
-                for leader in state.leaders_at(location)
-                if leader.leader_id != VALHALLA_VISITOR_LEADER_ID and leader.kingdom_id == kingdom_id
-            ),
-            key=lambda leader: leader.leader_id,
-        )
-        if co_located:
-            new_commander_id = co_located[0].leader_id
-
-    if new_commander_id is None:
-        bounds = MapBounds(board_width, state.board_height)
-        for neighbor_coord in neighbors(location, bounds):
-            province = state.provinces.get(neighbor_coord)
-            if province is None or province.owner_kingdom_id != kingdom_id:
-                continue
-            candidates = sorted(
-                (leader for leader in state.leaders_at(neighbor_coord) if leader.kingdom_id == kingdom_id),
-                key=lambda leader: leader.leader_id,
-            )
-            if candidates:
-                new_commander_id = candidates[0].leader_id
-                break
-
-    for army in armies:
-        if new_commander_id is not None:
-            army.commanded_by = new_commander_id
-        else:
-            # "the armies will be disbanded" -- same mutation turn/
-            # plan_dispatch.py _dispatch_disband() itself performs.
-            if army.is_skeletal:
-                state.skeletal_orphans[army.army_id] = army.kingdom_id
-            army.kingdom_id = None
+    # "the armies will normally be left leaderless in the province they are in" (user report 2026-12-19, playtest 0__ T3: the
+    # Valhalla visitor's armies went to the King wherever he was, leaving him with armies in two provinces): in a province the
+    # visitor's Kingdom owns they stay where they are, under the garrison commander.
+    province = state.provinces.get(location)
+    if province is not None and province.owner_kingdom_id == kingdom_id:
+        for army in armies:
             army.commanded_by = None
+        return
+
+    # "If the visitor has the armies in a province you don't own, they will be transferred to your lowest-numbered leader in the
+    # same province" -- the King too, if he is there.
+    co_located = sorted(
+        (
+            leader
+            for leader in state.leaders_at(location)
+            if leader.leader_id != VALHALLA_VISITOR_LEADER_ID and leader.kingdom_id == kingdom_id
+        ),
+        key=lambda leader: leader.leader_id,
+    )
+    if co_located:
+        for army in armies:
+            army.commanded_by = co_located[0].leader_id
+        return
+
+    # "... or at last resort, the garrison commander in an adjacent province owned by you": the armies go there, leaderless.
+    bounds = MapBounds(board_width, state.board_height)
+    for neighbor_coord in neighbors(location, bounds):
+        neighbor = state.provinces.get(neighbor_coord)
+        if neighbor is not None and neighbor.owner_kingdom_id == kingdom_id:
+            for army in armies:
+                army.location = neighbor_coord
+                army.commanded_by = None
+            return
+
+    # "If no leader is available, the armies will be disbanded" -- same mutation turn/plan_dispatch.py _dispatch_disband()
+    # itself performs.
+    for army in armies:
+        if army.is_skeletal:
+            state.skeletal_orphans[army.army_id] = army.kingdom_id
+        army.kingdom_id = None
+        army.commanded_by = None
 
 
 def process_valhalla_departure(state: GameState, *, board_width: int | None = None) -> None:

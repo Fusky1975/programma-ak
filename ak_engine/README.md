@@ -39856,3 +39856,35 @@ si racconta una volta sola, con le parole dell'ordine del Re col numero più bas
 notizie del GIR, `record_diplomacy_world_events`); vale anche per il Treat reciproco di un Druido. Inoltre ogni notizia
 diplomatica dell'ACTION REPORT (in testa e dopo "Thus endeth…") ora è un capoverso a sé, separato da una riga vuota
 (`_pascal_action_report_body`). Test in `tests/test_turn_report.py`.
+
+## 2026-12-19 — Valhalla: nome del visitor nelle notizie e armate lasciate dal visitor (report Re 3, T3)
+
+Report SE0__T3.K3: "Kitralus (#199) was in command of the invading armies" per una battaglia di Quintilian (il visitor del Re 3),
+e il Re 3 con armate in due province diverse. Due cause, riprodotte con il motore:
+1. **Nome**: l'id 199 è condiviso da tutti i visitor; a fine turno chi ha servito se n'è andato e l'id passa al successivo (di
+   un altro Regno), ma le notizie del turno (battaglie, GIR) erano scritte dopo e leggevano il nome del successivo.
+   `orchestrator._serving_visitor_in_place` rimette al suo posto il visitor che ha agito mentre si scrivono le notizie del turno
+   (le lettere dei Re erano già a posto, `compose_letter_report`).
+2. **Armate del visitor alla partenza** (`valhalla_execution._reassign_visitor_armies`): andavano sempre al Re, ovunque fosse.
+   Ora come dice l'annuncio della visita: in una provincia del suo Regno restano dove sono, senza comandante ("normalmente
+   lasciate senza capo nella provincia"); altrimenti passano al personaggio del Regno col numero più basso nella stessa
+   provincia (il Re solo se c'è); in ultima istanza si spostano in una provincia adiacente del Regno sotto il comandante di
+   guarnigione; se non c'è nulla, sono sciolte. Test: `tests/test_valhalla_visitor_name_in_news.py`, `tests/test_valhalla_execution.py`.
+Verificato senza modifiche: il Move di fase 4 "further than his army could move" è giusto, i punti movimento valgono per
+l'intero turno (come nei report veri, ILLMOVE.X 3), e quelli della fase 2 erano già stati spesi.
+
+Aggiunta (stessa data) -- **il limite di azioni del visitor valeva solo in `run_leader_plan()`**: `run_turn()` esegue le fasi una
+per volta e non lo applicava, quindi un visitor con due azioni poteva farne di più (nel playtest 0__ T3 Quintilian non l'ha fatto: ha avuto due azioni e poi ordini "nessuna azione"; la battaglia di Atacama era un nuovo scontro forzato, vedi sotto). Ora
+`_collect_phase_entries` conta le azioni del visitor fase per fase (`_apply_valhalla_phase_budget`; Wait/No Action non contano,
+al massimo una Practice) e quelle oltre il limite diventano "nessun ordine". Test: `tests/test_valhalla_budget_in_run_turn.py`.
+
+Dal pacchetto di debug 0__ T3 (turno 3 del Re 3):
+- **La battaglia di Atacama non è di fase 5**: è lo scontro forzato (`forced-rebattle`) di una provincia rimasta contesa dal turno 2,
+  combattuto all'inizio della fase 2 (dopo il Practice di fase 1); il comandante era Quintilian (id 199), il miglior tattico
+  presente. Il report la raccontava in coda alla storia del Re perché l'ultimo "forced-rebattle" non ha una fase: ora il suo
+  blocco è raccontato subito dopo la fase che lo precede (`BattleReport.rebattle_after_phase`).
+- **Punti movimento**: lo scontro forzato costa 1 punto più 1 per la conquista (come nell'esempio di [7.6]); poi l'ingresso a
+  Goldleaf, provincia senza padrone, costa 2 (conquista, [7.7]): 4 punti contro i 3 di una Legione con March 2. Il rifiuto del
+  Move di fase 4 è quindi giusto.
+- Il log GM nominava Quintilian come "Fusky / Kitralus" (id 199 già passato al visitor successivo): ora usa il visitor che ha agito
+  (`format_turn_processing_log`).

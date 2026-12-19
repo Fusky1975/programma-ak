@@ -44,11 +44,14 @@ per kingdom.
 
 from __future__ import annotations
 
+import contextlib
+
 import random
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from ak_engine.models.enums import ABILITY_NAME
+from ak_engine.models.valhalla import VALHALLA_VISITOR_LEADER_ID
 from ak_engine.models.game_state import GameState
 from ak_engine.models.kingdom import KingdomMoveHeader
 from ak_engine.parser.k1_moves import parse_k1_moves_file
@@ -143,6 +146,25 @@ def _out_of_the_game_lines() -> list[str]:
         "commands them any more, and no further reports will be sent to thee.",
         "",
     ]
+
+
+@contextlib.contextmanager
+def _serving_visitor_in_place(state: GameState):
+    """Puts the Valhalla visitor who served this turn back under leader id 199 while the world news of the turn is written."""
+
+    departed = state.valhalla_departed
+    if departed is None:
+        yield
+        return
+    present = state.leaders.get(VALHALLA_VISITOR_LEADER_ID)
+    state.leaders[VALHALLA_VISITOR_LEADER_ID] = departed
+    try:
+        yield
+    finally:
+        if present is not None:
+            state.leaders[VALHALLA_VISITOR_LEADER_ID] = present
+        else:
+            state.leaders.pop(VALHALLA_VISITOR_LEADER_ID, None)
 
 
 def process_turn(
@@ -350,39 +372,43 @@ def process_turn(
     # Phase 711 -- same once-per-turn requirement as its sibling above;
     # populates the two involved Kingdoms' own ACTION REPORT narrative
     # (state.battle_narratives_by_kingdom), not GENERAL INTELLIGENCE.
-    record_battle_narratives(state, results, rng)
-    # Phase 736 -- same once-per-turn requirement; populates state.world_
-    # events from state.sunk_cargo_events (recorded live during battle
-    # resolution above, at each of the 4 real fight_battle() call sites).
-    record_sunk_cargo_world_events(state, rng)
-    # Phase 713 -- same once-per-turn requirement; populates both the
-    # blackmailer's and the victim's own ACTION REPORT (state.
-    # blackmail_narratives_by_kingdom), not GENERAL INTELLIGENCE.
-    record_blackmail_narratives(state, results, rng)
-    # What a thief took from a Kingdom (Treasury Raid gold, bandit/pirate loot) is told to the victim, with the amount.
-    record_theft_victim_notices(state, results, rng)
-    record_spell_world_events(state, results, rng, board_width=board_width)
-    record_plague_spread_world_events(state, results, rng)
-    record_move_world_events(state, results, rng)
-    gir_announced: set[int] = set()  # who the GIR has already named with his "(#id)" this turn
-    record_ordinary_move_world_events(state, results, rng, gir_announced)
-    record_exploration_world_events(state, results, rng, gir_announced)
-    record_encounter_world_events(state, results, rng, gir_announced)
-    record_recruit_world_events(state, results, rng, gir_announced)
-    record_practice_drill_world_events(state, results, rng, gir_announced)
-    record_low_severity_world_events(state, results, rng, gir_announced)
-    record_illusory_fog_foreign_entry_world_events(state, results, rng)
-    record_battle_world_events(state, results, rng, gir_announced)
-    record_uncontested_conquest_world_events(state, results, rng, gir_announced)
-    # Phase 781 -- same once-per-turn requirement as its siblings above;
-    # populates state.world_events from the wandering relocations `turn/
-    # turn_processor.py run_turn()`'s own end-of-turn tail appended.
-    record_wandering_world_events(state, results, rng)
-    # The Treats and Diplomatic Furors of the turn: news for every King who has met the Kingdom concerned.
-    record_diplomacy_world_events(state, rng)
-    # 2026-11-24 -- same once-per-turn requirement; populates the owning Kingdom's own ACTION REPORT
-    # (state.mercenary_quality_notices_by_kingdom) with each free mercenary band's quality change.
-    record_mercenary_quality_narratives(state, results, rng)
+    # Leader id 199 is shared by every Valhalla visitor: the one who served this turn has left by now and the id belongs to
+    # the next one. The news of the turn is told with the name of the one who really acted (user report 2026-12-19:
+    # "Kitralus (#199) was in command of the invading armies" in the report of the Kingdom served by Quintilian).
+    with _serving_visitor_in_place(state):
+        record_battle_narratives(state, results, rng)
+        # Phase 736 -- same once-per-turn requirement; populates state.world_
+        # events from state.sunk_cargo_events (recorded live during battle
+        # resolution above, at each of the 4 real fight_battle() call sites).
+        record_sunk_cargo_world_events(state, rng)
+        # Phase 713 -- same once-per-turn requirement; populates both the
+        # blackmailer's and the victim's own ACTION REPORT (state.
+        # blackmail_narratives_by_kingdom), not GENERAL INTELLIGENCE.
+        record_blackmail_narratives(state, results, rng)
+        # What a thief took from a Kingdom (Treasury Raid gold, bandit/pirate loot) is told to the victim, with the amount.
+        record_theft_victim_notices(state, results, rng)
+        record_spell_world_events(state, results, rng, board_width=board_width)
+        record_plague_spread_world_events(state, results, rng)
+        record_move_world_events(state, results, rng)
+        gir_announced: set[int] = set()  # who the GIR has already named with his "(#id)" this turn
+        record_ordinary_move_world_events(state, results, rng, gir_announced)
+        record_exploration_world_events(state, results, rng, gir_announced)
+        record_encounter_world_events(state, results, rng, gir_announced)
+        record_recruit_world_events(state, results, rng, gir_announced)
+        record_practice_drill_world_events(state, results, rng, gir_announced)
+        record_low_severity_world_events(state, results, rng, gir_announced)
+        record_illusory_fog_foreign_entry_world_events(state, results, rng)
+        record_battle_world_events(state, results, rng, gir_announced)
+        record_uncontested_conquest_world_events(state, results, rng, gir_announced)
+        # Phase 781 -- same once-per-turn requirement as its siblings above;
+        # populates state.world_events from the wandering relocations `turn/
+        # turn_processor.py run_turn()`'s own end-of-turn tail appended.
+        record_wandering_world_events(state, results, rng)
+        # The Treats and Diplomatic Furors of the turn: news for every King who has met the Kingdom concerned.
+        record_diplomacy_world_events(state, rng)
+        # 2026-11-24 -- same once-per-turn requirement; populates the owning Kingdom's own ACTION REPORT
+        # (state.mercenary_quality_notices_by_kingdom) with each free mercenary band's quality change.
+        record_mercenary_quality_narratives(state, results, rng)
     # Phase 872 -- same once-per-turn requirement as every recorder
     # above (`turn/world_events.py record_kingdom_contacts()`'s own
     # docstring: "must be called once per turn"), but genuinely never
