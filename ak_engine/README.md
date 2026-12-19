@@ -39844,8 +39844,7 @@ Partita 0__, T3 Re 6: a Kerry (Bowmen + Fleet) il generale ordinava 2 Fleet e ne
 Decisione dell'utente: sì, in una provincia con due tipi se ne possono reclutare due anche dello stesso tipo. Ora il tetto è
 quello condiviso della provincia (limite per tipo × numero di tipi nativi: 1×2 in una provincia comune, 2×2 nella natale,
 più i bonus di carica), non più il limite del singolo tipo; in una provincia a un solo tipo resta una sola unità
-(`_levy_slot_available`, `recruit_execution.py`). **Inferenza mia, da confermare**: l'unità oltre il limite del proprio tipo
-costa il doppio, come nell'esempio del regolamento [3.4] ("quattro unità di un unico tipo, di cui due a prezzo doppio");
-le unità reclutate nelle province comuni restano Reclute e nella natale Medie. Cambia anche l'ordine di precedenza: in un
-ordine "B B B L L L" nella natale si ottengono 3 Bowmen + 1 Light Cavalry (4 in tutto) invece di 2+2. Test:
-`tests/test_recruit_execution.py` (due unità dello stesso tipo, la seconda a prezzo doppio; un solo tipo = una unità).
+(`_levy_slot_available`, `recruit_execution.py`). **Chiarimenti dell'utente (2026-12-19)**: il prezzo è quello ordinario
+(niente doppio) e il limite è sempre di due unità per tipo, in qualsiasi provincia: nella provincia natale "Bowmen×3,
+LtCav×3" dà 2 Bowmen + 2 Light Cavalry; a Kerry (due tipi, tetto di 2 in tutto) "Fleet, Fleet" dà due Fleet, un terzo no. Le
+unità reclutate nelle province comuni restano Reclute e nella natale Medie. Test: `tests/test_recruit_execution.py`.
