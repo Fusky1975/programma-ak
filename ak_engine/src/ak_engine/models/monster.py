@@ -559,7 +559,7 @@ MONSTER_DESCRIPTION: dict[Monster, str] = {
     Monster.WITCH: 'The Witch is a horribly ugly hag capable of strong and evil magic.',
     Monster.DRYAD: 'The Dryad is a weak female tree spite who makes her home in the forested wilderness.She usually prefers to be left alone.',
     Monster.CENTAUR: 'Wood-Elves say that the Centaur is a cross-breed, with the body of a man and the trunk and legs of a horse.He is a good archer and is usually friendly.',
-    Monster.GENIE: 'Legend-keepers revere the Genie as a good, powerful spirit capable of such magical feats as flying, using some of the five magical abilities amd they may sometimes even grant a wish.',
+    Monster.GENIE: 'Legend-keepers revere the Genie as a good, powerful spirit capable of such magical feats as flying, using some of the five magical abilities and they may sometimes even grant a wish.',
     Monster.GOLEM: 'Magic-users all know that the Golem is a powerful mechanical monster animated by the magic of a sorcerer who may or may not be still alive.',
     Monster.GARGOYLE: 'The Gargoyle is an ugly and evil winged humanoid monster.It is extremely vicious and cruel.',
     Monster.BASILISK: 'The Basilisk is a strong, 8-legged reptilian monster with the power to turn a man to stone with its baleful glare.',
