@@ -39931,3 +39931,7 @@ iniziativa, aveva fatto la sua ultima azione) partiva senza le armate e queste r
 seguenti del visitor non vengono più eseguite né raccontate. Se non ha alcuna azione contata (solo attese / nessuna azione) parte alla fine della sua ultima fase con un ordine (decisione dell'utente); se non ha nessun ordine, a fine turno.
 Test: `tests/test_valhalla_execution.py` (partenza), `tests/test_valhalla_budget_in_run_turn.py`
 (`test_the_visitor_leaves_right_after_his_last_action_and_the_king_inherits_his_armies`).
+
+Prova aggiunta (2026-12-19): visitor (iniziativa 32) e Re (iniziativa 8) insieme nella stessa provincia al turno 4 (2 azioni): Practice
+in fase 1; in fase 2 il visitor recluta 2 Legion per sé e parte, e il Re (che agisce dopo) le muove nella provincia vicina. Test:
+`tests/test_valhalla_budget_in_run_turn.py::test_the_visitors_recruited_armies_move_with_the_king_in_the_same_phase`.

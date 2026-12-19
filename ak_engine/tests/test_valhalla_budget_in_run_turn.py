@@ -9,13 +9,14 @@ from test_turn_processor import BOARD_WIDTH, ORIGIN, TARGET, _lmove_phase
 
 from ak_engine.models.enums import Ability, ActionCode
 from ak_engine.models.alignment import Alignment
-from ak_engine.models.army_type import ArmyType
+from ak_engine.models.army_type import ARMY_TYPE_BY_ORDINAL, ArmyType
 from ak_engine.models.game_state import ArmyState, GameState, KingdomState, LeaderState, ProvinceState
 from ak_engine.models.leader import Leader
 from ak_engine.models.map import Terrain
 from ak_engine.models.plan import ActionPlan, PlanPhase, PlanSegment
 from ak_engine.models.race import Race
 from ak_engine.models.valhalla import VALHALLA_VISITOR_LEADER_ID as V
+from ak_engine.turn import turn_processor
 from ak_engine.turn.combat import Quality
 from ak_engine.turn.turn_processor import TurnLeader, run_turn
 
@@ -126,3 +127,41 @@ def test_a_visitor_with_only_waits_leaves_at_the_end_of_his_last_phase_with_an_o
 
     assert state.valhalla_departed is not None and state.valhalla_departed.name == "Guest"
     assert state.armies[102].commanded_by == 3 and state.armies[102].location == TARGET
+
+
+def test_the_visitors_recruited_armies_move_with_the_king_in_the_same_phase(monkeypatch):
+    """Visitor (initiative 32) and King (8) start together in turn 4 (2 actions): Practice in phase 1; in phase 2 the visitor recruits
+    two Legions for himself and leaves, so the King, who acts after him, moves them to the next province."""
+
+    monkeypatch.setattr(turn_processor, "character_initiative", lambda _state, leader: {6: 8, V: 32}.get(leader.leader_id, 0))
+    state = GameState()
+    state.turn_number = 4
+    state.add_kingdom(KingdomState(6, "Sesto", Race.HUMAN, Alignment.GOOD, ORIGIN, treasury=200))
+    home = ProvinceState(ORIGIN, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=6)
+    home.recruit_type_1 = ArmyType.LEGION
+    home.recruit_type_2 = ArmyType.BOWMEN
+    state.add_province(home)
+    state.add_province(ProvinceState(TARGET, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=6))
+    state.add_leader(LeaderState(6, 6, "King", ORIGIN, is_king=True))
+    state.add_leader(LeaderState(V, 6, "Guest", ORIGIN, valhalla_active_turn=4, valhalla_allowed_phase_count=2))
+    practice = lambda label: PlanPhase(label, ActionCode.PRACTICE, Ability.DRUID.value, [0])
+    legion = next(ordinal for ordinal, kind in ARMY_TYPE_BY_ORDINAL.items() if kind is ArmyType.LEGION)
+    king_plan = ActionPlan(6, [PlanSegment(0, 0, (), {"P0": practice("P0"), "P1": _lmove_phase("P1", TARGET)})])
+    visitor_plan = ActionPlan(
+        V, [PlanSegment(0, 0, (), {"P0": practice("P0"), "P1": PlanPhase("P1", ActionCode.RECRUIT, V, [0, legion, legion, -1])})]
+    )
+
+    results = run_turn(
+        [TurnLeader(Leader(6, "King", king_plan), 6), TurnLeader(Leader(V, "Guest", visitor_plan), 6)],
+        state,
+        board_width=BOARD_WIDTH,
+        rng=random.Random(2),
+    )
+
+    order = [(r.leader_id, r.phase_label) for r in results if r.phase_label in ("P0", "P1")]
+    assert order == [(V, "P0"), (6, "P0"), (V, "P1"), (6, "P1")]
+    legions = [army for army in state.armies.values() if army.army_type is ArmyType.LEGION]
+    assert len(legions) == 2
+    assert all(army.commanded_by == 6 and army.location == TARGET for army in legions)
+    assert state.leaders[6].location == TARGET
+    assert state.valhalla_departed is not None and state.valhalla_departed.name == "Guest"
