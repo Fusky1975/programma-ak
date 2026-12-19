@@ -39856,3 +39856,19 @@ si racconta una volta sola, con le parole dell'ordine del Re col numero più bas
 notizie del GIR, `record_diplomacy_world_events`); vale anche per il Treat reciproco di un Druido. Inoltre ogni notizia
 diplomatica dell'ACTION REPORT (in testa e dopo "Thus endeth…") ora è un capoverso a sé, separato da una riga vuota
 (`_pascal_action_report_body`). Test in `tests/test_turn_report.py`.
+
+## 2026-12-19 — Valhalla: nome del visitor nelle notizie e armate lasciate dal visitor (report Re 3, T3)
+
+Report SE0__T3.K3: "Kitralus (#199) was in command of the invading armies" per una battaglia di Quintilian (il visitor del Re 3),
+e il Re 3 con armate in due province diverse. Due cause, riprodotte con il motore:
+1. **Nome**: l'id 199 è condiviso da tutti i visitor; a fine turno chi ha servito se n'è andato e l'id passa al successivo (di
+   un altro Regno), ma le notizie del turno (battaglie, GIR) erano scritte dopo e leggevano il nome del successivo.
+   `orchestrator._serving_visitor_in_place` rimette al suo posto il visitor che ha agito mentre si scrivono le notizie del turno
+   (le lettere dei Re erano già a posto, `compose_letter_report`).
+2. **Armate del visitor alla partenza** (`valhalla_execution._reassign_visitor_armies`): andavano sempre al Re, ovunque fosse.
+   Ora come dice l'annuncio della visita: in una provincia del suo Regno restano dove sono, senza comandante ("normalmente
+   lasciate senza capo nella provincia"); altrimenti passano al personaggio del Regno col numero più basso nella stessa
+   provincia (il Re solo se c'è); in ultima istanza si spostano in una provincia adiacente del Regno sotto il comandante di
+   guarnigione; se non c'è nulla, sono sciolte. Test: `tests/test_valhalla_visitor_name_in_news.py`, `tests/test_valhalla_execution.py`.
+Verificato senza modifiche: il Move di fase 4 "further than his army could move" è giusto, i punti movimento valgono per
+l'intero turno (come nei report veri, ILLMOVE.X 3), e quelli della fase 2 erano già stati spesi.
