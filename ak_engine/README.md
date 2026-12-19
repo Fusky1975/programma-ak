@@ -39883,9 +39883,10 @@ Dal pacchetto di debug 0__ T3 (turno 3 del Re 3):
   combattuto all'inizio della fase 2 (dopo il Practice di fase 1); il comandante era Quintilian (id 199), il miglior tattico
   presente. Il report la raccontava in coda alla storia del Re perché l'ultimo "forced-rebattle" non ha una fase: ora il suo
   blocco è raccontato subito dopo la fase che lo precede (`BattleReport.rebattle_after_phase`).
-- **Punti movimento**: lo scontro forzato costa 1 punto più 1 per la conquista (come nell'esempio di [7.6]); poi l'ingresso a
-  Goldleaf, provincia senza padrone, costa 2 (conquista, [7.7]): 4 punti contro i 3 di una Legione con March 2. Il rifiuto del
-  Move di fase 4 è quindi giusto.
+- **Punti movimento** (corretto il 2026-12-19: la prima versione di questa nota diceva che Goldleaf era senza padrone, ma era già
+  del Re 3 dal turno 2 e costa 1): lo scontro forzato costa 1 punto più 1 per la conquista (come nell'esempio di [7.6]), poi
+  l'ingresso a Goldleaf ne costa 1: 3 punti in tutto, esattamente i 3 di una Legione con March 2 (2 + 1 della tabella [4.12]).
+  Restano 0 punti, quindi il Move di fase 4 è giustamente rifiutato (per un solo punto).
 - Il log GM nominava Quintilian come "Fusky / Kitralus" (id 199 già passato al visitor successivo): ora usa il visitor che ha agito
   (`format_turn_processing_log`).
 
