@@ -39984,3 +39984,14 @@ Dal report SE0__T3.K1 dell'utente:
   volta per turno in tutto il gioco, e il fatto è raccontato nel report del Re che possiede la provincia.
 
 Test: `tests/test_report_fixes_k1_t3.py`, `tests/test_turn_report.py` (GIR).
+
+## 2026-12-19 — Controllo: un'unità diventa fanatica una volta sola (cariche di razza, cariche di allineamento, Duellist)
+
+Controllo richiesto dall'utente: il fanatismo delle cariche minori di razza (Savior of Humankind e simili) non deve sommarsi a quello
+dell'allineamento del Regno né a quello delle cariche di allineamento (Thunderbird del Divine Archangel, Knights Hospitaller, ...) o
+del Duellist. Nel codice (`battle_orchestrator._build_battle_units`, `battle_resolution._apply_alignment_king_bonus/_apply_duellist_bonus`):
+il tiro di fanatismo di razza è fatto solo se l'unità non è già fanatica per l'allineamento; la scelta casuale del Thunderbird (o
+degli altri 6 Re di allineamento) e quella dei Musketeers sono limitate alle unità di prima linea **non** già fanatiche; il Duellist
+cede il posto al titolo di allineamento; il report racconta una sola frase per unità. Prova su 150 battaglie × 3 scenari (Re Divino
+con Savior e Divine Archangel; Re Buono con Savior e Knights Hospitaller; Re Malvagio con Savior, Black Knights e Duellist): nessuna
+unità fanatica per due vie. Nessuna modifica al motore; il test fissa la regola: `tests/test_fanaticism_single_source.py`.
