@@ -3757,6 +3757,14 @@ def _resolve_search_encounter_body(
             )
         caster = leader_combatant if caster_is_leader else monster_combatant
         target = monster_combatant if caster_is_leader else leader_combatant
+        side, other = ("leader", "monster") if caster_is_leader else ("monster", "leader")
+        if caster.blocked_from_cast:
+            # Spiritwrack / Hand of Death: the victim cannot cast. Nothing happens, but the report tells that he tried.
+            try:
+                cast_events.append(CombatCastEvent(side, other, Spell(tactic.sub_object), False, blocked=True))
+            except (ValueError, TypeError):
+                pass
+            return None
         successes_before, fizzles_before = len(cast_success_spells), len(fizzled_spells)
         target_hit_points, caster_hit_points = target.hit_points, caster.hit_points
         COMBAT_CAST_DETAIL.set("")
@@ -5314,6 +5322,7 @@ def _resolve_search_encounter_body(
                 _mark("skip_shot", "a")
                 continue  # [5.0]: only spells or Melee are usable in the melee zone
             if leader_combatant.blocked_from_archery:
+                _mark("blocked_shot", "a")  # the report tells that he reached for the bow in vain
                 continue
             combat_attempted = True
             # Phase 719: AdvancedAbility.LONG_RANGE_ARCHERY -- "may now use

@@ -6427,6 +6427,26 @@ def render_spell_disrupted(character_name: str) -> str:
     return f"{character_name}'s spell was disrupted by the event."
 
 
+# A caster under Spiritwrack / Hand of Death "cannot cast spells" (rulebook [4.2.1]): the original has no sentence for the attempt,
+# these are written for this project (user request 2026-12-19, SE0__T? Cork against the Elemental Sorceror).
+_SPELL_BLOCKED_TEMPLATES: list[str] = [
+    "< tried to cast a ~ spell, but was too weakened in body and spirit to complete it.",
+    "< began to incant a ~ spell, but the convulsions racking > body made it impossible.",
+    "Racked by spasms, < could not cast the ~ spell.",
+]
+
+
+def render_shot_blocked(character_name: str) -> str:
+    """The Spiritwrack / Hand of Death victim who reaches for the bow ("cannot shoot with a bow")."""
+
+    return f"{character_name} reached for a bow, but the convulsions racking {_own(character_name)} body made it impossible to shoot."
+
+
+def render_spell_blocked(character_name: str, spell_name: str, rng: random.Random) -> str:
+    variant = pick_variant(_SPELL_BLOCKED_TEMPLATES, rng)
+    return render(variant, {"<": character_name, ">": _own(character_name), "~": spell_name}, rng=rng)
+
+
 def render_spell_fizzled_in_combat(character_name: str, spell_name: str, rng: random.Random) -> str:
     """Renders SBUNGLE.X's sentence for a personal-combat Cast that just
     fizzles, no validity reason involved (Phase 603).
@@ -10557,6 +10577,8 @@ def _describe_encounter_combat_lines(
                 caster_label, target_label = (b_name, a_name) if getattr(event, "by_target", False) else (a_name, b_name)
                 if getattr(event, "disrupted", False):
                     lines.append(render_spell_disrupted(caster_label))
+                elif getattr(event, "blocked", False):
+                    lines.append(render_spell_blocked(caster_label, SPELL_NAME[event.spell], rng))
                 elif event.succeeded:
                     cast_line = render_combat_spell_cast(
                         caster_label, target_label, event.spell, event.damage_dealt, rng, is_sea=is_sea,
@@ -10638,6 +10660,9 @@ def _describe_encounter_combat_lines(
             elif kind == "skip_shot":
                 mover, other = (a_name, b_name) if side == "a" else (b_name, a_name)
                 lines.append(f"{mover} could not fire a bow because {other} was too close.")
+            elif kind == "blocked_shot":
+                shooter = a_name if side == "a" else b_name
+                lines.append(render_shot_blocked(shooter))
         _tell_swings(len(result.melee_swings))
         _tell_casts(len(cast_events))
         _tell_channels(len(result.hand_of_death_channels))
@@ -10717,6 +10742,8 @@ def describe_random_encounter_combat(
             # In the order they were cast.
             if getattr(event, "disrupted", False):
                 lines.append(render_spell_disrupted(event.caster_name))
+            elif getattr(event, "blocked", False):
+                lines.append(render_spell_blocked(event.caster_name, SPELL_NAME[event.spell], rng))
             elif event.succeeded:
                 cast_line = render_combat_spell_cast(
                     event.caster_name, event.target_name, event.spell, event.damage_dealt, rng, is_sea=is_sea,
@@ -10807,6 +10834,8 @@ def describe_random_encounter_combat(
                     lines.append(render_move_to_melee_range(mover, rng, is_sea=is_sea))
             elif kind == "skip_shot":
                 lines.append(f"{character_name} could not fire a bow because {opponent_name} was too close.")
+            elif kind == "blocked_shot":
+                lines.append(render_shot_blocked(character_name))
         _tell_swings(len(result.melee_swings))
         _tell_casts(len(result.cast_events))
         _tell_shots(len(result.fire_arrow_shots))
@@ -16534,6 +16563,8 @@ def _describe_search_lines(
                     continue
                 if getattr(event, "disrupted", False):
                     lines.append(render_spell_disrupted(caster_name))
+                elif getattr(event, "blocked", False):
+                    lines.append(render_spell_blocked(caster_name, SPELL_NAME[event.spell], rng))
                 elif event.succeeded:
                     cast_line = render_combat_spell_cast(
                         caster_name, target_name, event.spell, event.damage_dealt, rng, is_sea=is_sea,
@@ -16683,6 +16714,8 @@ def _describe_search_lines(
                     lines.append(render_move_to_melee_range(mover, rng, is_sea=is_sea))
             elif kind == "skip_shot":
                 lines.append(f"{character_name} could not fire a bow because {foe} was too close.")
+            elif kind == "blocked_shot":
+                lines.append(render_shot_blocked(character_name))
         _tell_swings(len(result.melee_swings))
         _tell_casts(len(result.cast_events))
         _tell_aborts()

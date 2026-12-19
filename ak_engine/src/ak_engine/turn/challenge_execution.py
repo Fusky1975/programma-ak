@@ -990,6 +990,15 @@ def _resolve_personal_combat_cast(
         return _resolve_personal_combat_cast_inner(
             caster, caster_leader, target, target_leader, tactic, state, rng, **kwargs
         )
+    if caster.blocked_from_cast and caster_leader is not None:
+        try:
+            blocked_spell = Spell(tactic.sub_object)
+        except (ValueError, TypeError):
+            return None
+        cast_events.append(
+            CombatCastEvent(caster.name, target.name, blocked_spell, False, by_target=bool(kwargs.get("is_defensive")), blocked=True)
+        )
+        return None
     successes = kwargs.get("cast_successes")
     fizzles = kwargs.get("fizzled_spells")
     successes_before = len(successes) if successes is not None else 0
@@ -2107,6 +2116,9 @@ class CombatCastEvent:
     by_target: bool = False
     # The damage taken just before dissolved the spell the character was about to cast ([5.1]); ``succeeded`` is False.
     disrupted: bool = False
+    # The caster tried to cast but a Spiritwrack / Hand of Death had taken the power to cast from him ("La vittima non può
+    # lanciare incantesimi"): nothing happens, and the report says that he tried; ``succeeded`` is False.
+    blocked: bool = False
     # What the five secret combat spells did, for the report (they have no Pascal text): how the fight went for the
     # caster -- "won" (the target is dead), "lost" (the caster is), "fled", "" (it goes on) --, the hit points a Words
     # of Healing gave back, and ``detail`` (the demon that answered a Gate Demon, "refused" when it would not fight, the
@@ -3127,6 +3139,7 @@ def resolve_challenge_combat(
             # Archery's own eligibility so a blocked caster can't reach
             # that branch either.
             if caster.blocked_from_archery:
+                _mark("blocked_shot", "a")  # the report tells that he reached for the bow in vain
                 continue
             # Phase 700: AdvancedAbility.LONG_RANGE_ARCHERY -- "may now
             # use the Fire tactic at Spell Range, with half the normal
