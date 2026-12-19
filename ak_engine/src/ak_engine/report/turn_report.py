@@ -6442,6 +6442,45 @@ def render_shot_blocked(character_name: str) -> str:
     return f"{character_name} reached for a bow, but the convulsions racking {_own(character_name)} body made it impossible to shoot."
 
 
+def describe_illusion_log(log, caster_name: str, target_name: str, rng: random.Random) -> list[str]:
+    """What a Mirror Image Phantasm did after it sprang into existence, as the real reports tell it (SE3__T6.K8, SE3__T7.K7): the
+    illusion of the victim rushes into melee and trades blows with him while the caster concentrates, then the victim
+    disbelieves it (``_LMDisb``), it dissipates (``_LMDiss``) or, if it won, it turns on its master (``_LMSwAtI``)."""
+
+    if not log:
+        return []
+
+    def capitalized(text: str) -> str:
+        return text[:1].upper() + text[1:]
+
+    illusion = rng.choice((f"the illusion of {target_name}", f"the mirror image of {target_name}", f"the mirror illusion of {target_name}"))
+    lines = [capitalized(rng.choice((f"{illusion} rushed into melee combat.", f"{illusion} charged into melee range.")))]
+    for entry in log:
+        kind = entry[0]
+        if kind == "round":
+            stage, swings = entry[1], entry[2]
+            first, second = (illusion, target_name) if stage == 1 else (caster_name, illusion)
+            for swing in swings:
+                attacker, defender = (first, second) if swing.attacker == "a" else (second, first)
+                line = render_melee_attack(attacker, defender, melee_attack_method(rng, None), rng)
+                line += (
+                    render_attack_hit(defender, swing.damage, rng)
+                    if swing.hit
+                    else render_attack_missed(attacker, defender, melee_weapon_noun(None), rng)
+                )
+                lines.append(_tidy_sentences(line))
+        elif entry[1] == "disbelieved":
+            lines.append(f"{target_name} disbelieved {illusion} and it {rng.choice(('gradually ', ''))}faded away.")
+        elif entry[1] == "caster_disbelieved":
+            lines.append(f"{caster_name} disbelieved {illusion} and it {rng.choice(('gradually ', ''))}faded away.")
+        elif entry[1] == "illusion_destroyed":
+            lines.append(rng.choice(("The illusion dissipated and was no more.", "The illusion faded away and was dispelled.")))
+        elif entry[1] == "opponent_down":
+            lines.append(capitalized(render_mortally_wounded(target_name, rng)))
+            lines.append("The illusion switched targets and now attacked its master.")
+    return lines
+
+
 def render_spell_blocked(character_name: str, spell_name: str, rng: random.Random) -> str:
     variant = pick_variant(_SPELL_BLOCKED_TEMPLATES, rng)
     return render(variant, {"<": character_name, ">": _own(character_name), "~": spell_name}, rng=rng)
@@ -7184,8 +7223,9 @@ def render_cast_no_treasure(character_name: str, spell_name: str, rng: random.Ra
 # The two Personal-Combat spells that simply hurt: real reports tell their cast as the opening (CCAST.X) and the hit
 # ("Garin let fly a Fireball spell and scored 11 damage points on the Giant Eagle.").
 _DAMAGE_COMBAT_SPELLS = frozenset({Spell.FIREBALL, Spell.TELEK_STORM})
-# The spells whose SPNOTE.X2 text speaks about the caster himself ("[" is the caster: "an image of [ sprang into being").
-_SELF_TARGET_NOTE_SPELLS = frozenset({Spell.MIRROR_IMAGE})
+# The spells whose SPNOTE.X2 text speaks about the caster himself ("[" is the caster). None: Mirror Image makes an image of the
+# OPPONENT ("a second illusion of Isis sprang into existence", SE3__T6.K6: the illusion of the victim, not of the caster).
+_SELF_TARGET_NOTE_SPELLS: frozenset[Spell] = frozenset()
 
 
 # SAY.PAS lines for the secret spells' outcomes in a personal combat. The spells themselves have no SPNOTE.X2 note, but
@@ -10587,6 +10627,7 @@ def _describe_encounter_combat_lines(
                     )
                     if cast_line:
                         lines.append(cast_line)
+                    lines.extend(describe_illusion_log(getattr(event, "illusion_log", ()), caster_label, target_label, rng))
                     if _cast_starts_blows(event):
                         _tell_demon_swings()
                 else:
@@ -10737,25 +10778,31 @@ def describe_random_encounter_combat(
     lines: list[str] = []
     done = {"cast": 0, "shot": 0, "swing": 0}
 
+    def _who(name: str) -> str:
+        # The combatants carry the plain species name ("Renegade Illusionist"); the story calls the monster "the ...".
+        return opponent_name if result.monster is not None and name == MONSTER_NAMES.get(result.monster) else name
+
     def _tell_casts(upto: int) -> None:
         for event in result.cast_events[done["cast"]:upto]:
+            caster, target = _who(event.caster_name), _who(event.target_name)
             # In the order they were cast.
             if getattr(event, "disrupted", False):
-                lines.append(render_spell_disrupted(event.caster_name))
+                lines.append(render_spell_disrupted(caster))
             elif getattr(event, "blocked", False):
-                lines.append(render_spell_blocked(event.caster_name, SPELL_NAME[event.spell], rng))
+                lines.append(render_spell_blocked(caster, SPELL_NAME[event.spell], rng))
             elif event.succeeded:
                 cast_line = render_combat_spell_cast(
-                    event.caster_name, event.target_name, event.spell, event.damage_dealt, rng, is_sea=is_sea,
+                    caster, target, event.spell, event.damage_dealt, rng, is_sea=is_sea,
                     outcome=getattr(event, "outcome", ""), healed=getattr(event, "healed", 0),
                     detail=getattr(event, "detail", ""),
                 )
                 if cast_line:
                     lines.append(cast_line)
+                lines.extend(describe_illusion_log(getattr(event, "illusion_log", ()), caster, target, rng))
                 if _cast_starts_blows(event):
                     _tell_demon_swings()
             else:
-                lines.append(render_spell_fizzled_in_combat(event.caster_name, SPELL_NAME[event.spell], rng))
+                lines.append(render_spell_fizzled_in_combat(caster, SPELL_NAME[event.spell], rng))
         done["cast"] = max(done["cast"], upto)
 
     monster_ranged = MONSTER_RANGED_WEAPON.get(result.monster) if result.monster is not None else None
@@ -16573,6 +16620,7 @@ def _describe_search_lines(
                     )
                     if cast_line:
                         lines.append(cast_line)
+                    lines.extend(describe_illusion_log(getattr(event, "illusion_log", ()), caster_name, target_name, rng))
                     if _cast_starts_blows(event):
                         _tell_demon_swings()
                 else:

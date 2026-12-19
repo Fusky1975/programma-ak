@@ -5517,8 +5517,14 @@ def resolve_mirror_image_duel(
     opponent_has_detect_illusions: bool = False,
     caster_has_detect_illusions: bool = False,
     max_rounds: int = 1000,
+    log: list | None = None,
 ) -> EncounterCombatResult:
-    """The full two-stage outcome tree quoted in the module docstring's
+    """``log`` (optional) collects what the report must tell, in order: ``("round", stage, swings)`` for every melee round
+    (stage 1: ``a`` is the illusion, ``b`` the opponent; stage 2: ``a`` the caster, ``b`` the illusion) and
+    ``("end", reason)`` with reason ``disbelieved`` / ``illusion_destroyed`` / ``opponent_down`` (the illusion turns on its
+    master) / ``caster_disbelieved`` / ``caster_down``.
+
+    The full two-stage outcome tree quoted in the module docstring's
     Phase 187 addendum, now actually executed rather than just
     catalogued.
 
@@ -5612,12 +5618,20 @@ def resolve_mirror_image_duel(
     for round_number in range(1, max_rounds + 1):
         total_rounds = round_number
         if resolve_mirror_image_disbelief(base_chance, skill_level, rng):
+            if log is not None:
+                log.append(("end", "disbelieved"))
             return EncounterCombatResult(winner=None, rounds=total_rounds)
-        resolve_one_melee_round(illusion, opponent, rng, round_number=round_number)
+        round_outcome = resolve_one_melee_round(illusion, opponent, rng, round_number=round_number)
+        if log is not None:
+            log.append(("round", 1, round_outcome.swings))
         if illusion.hit_points <= 0:
+            if log is not None:
+                log.append(("end", "illusion_destroyed"))
             return EncounterCombatResult(winner=None, rounds=total_rounds)
         if opponent.hit_points <= 0:
             stage1_resolved = True
+            if log is not None:
+                log.append(("end", "opponent_down"))
             break
     if not stage1_resolved:
         return EncounterCombatResult(winner=None, rounds=total_rounds)
@@ -5628,11 +5642,19 @@ def resolve_mirror_image_duel(
     for _ in range(1, max_rounds + 1):
         total_rounds += 1
         if resolve_mirror_image_disbelief(master_chance, skill_level, rng):
+            if log is not None:
+                log.append(("end", "caster_disbelieved"))
             return EncounterCombatResult(winner="a", rounds=total_rounds)
-        resolve_one_melee_round(caster, illusion, rng, round_number=total_rounds)
+        round_outcome = resolve_one_melee_round(caster, illusion, rng, round_number=total_rounds)
+        if log is not None:
+            log.append(("round", 2, round_outcome.swings))
         if illusion.hit_points <= 0:
+            if log is not None:
+                log.append(("end", "illusion_destroyed"))
             return EncounterCombatResult(winner="a", rounds=total_rounds)
         if caster.hit_points <= 0:
+            if log is not None:
+                log.append(("end", "caster_down"))
             return EncounterCombatResult(winner="b", rounds=total_rounds)
     return EncounterCombatResult(winner=None, rounds=total_rounds)
 

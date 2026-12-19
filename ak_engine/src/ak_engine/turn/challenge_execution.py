@@ -1005,6 +1005,7 @@ def _resolve_personal_combat_cast(
     fizzles_before = len(fizzles) if fizzles is not None else 0
     target_hit_points, caster_hit_points = target.hit_points, caster.hit_points
     COMBAT_CAST_DETAIL.set("")
+    COMBAT_CAST_ILLUSION_LOG.set(())
     result = _resolve_personal_combat_cast_inner(
         caster, caster_leader, target, target_leader, tactic, state, rng, **kwargs
     )
@@ -1021,6 +1022,7 @@ def _resolve_personal_combat_cast(
                 outcome={"a": "won", "b": "lost", "fled": "fled"}.get(result, ""),
                 healed=max(0, caster.hit_points - caster_hit_points),
                 detail=COMBAT_CAST_DETAIL.get(),
+                illusion_log=COMBAT_CAST_ILLUSION_LOG.get(),
             )
         )
     elif fizzles is not None and len(fizzles) > fizzles_before:
@@ -1726,6 +1728,7 @@ def _resolve_personal_combat_cast_inner(
         # can be a real leader (or None for a Duel-side garrison
         # commander, which can never hold an Advanced Ability), so each
         # is checked against its own LeaderState directly.
+        illusion_log: list = []
         duel_result = resolve_mirror_image_duel(
             caster,
             target,
@@ -1737,7 +1740,9 @@ def _resolve_personal_combat_cast_inner(
                 target_leader is not None and AdvancedAbility.DETECT_ILLUSIONS_TALENT in target_leader.advanced_abilities
             ),
             caster_has_detect_illusions=AdvancedAbility.DETECT_ILLUSIONS_TALENT in caster_leader.advanced_abilities,
+            log=illusion_log,
         )
+        COMBAT_CAST_ILLUSION_LOG.set(tuple(illusion_log))
         if duel_result.winner == "a":
             return "a"
         if duel_result.winner == "b":
@@ -2119,6 +2124,8 @@ class CombatCastEvent:
     # The caster tried to cast but a Spiritwrack / Hand of Death had taken the power to cast from him ("La vittima non può
     # lanciare incantesimi"): nothing happens, and the report says that he tried; ``succeeded`` is False.
     blocked: bool = False
+    # Mirror Image: what the illusion and the victim did to each other (see ``resolve_mirror_image_duel()``'s ``log``).
+    illusion_log: tuple = ()
     # What the five secret combat spells did, for the report (they have no Pascal text): how the fight went for the
     # caster -- "won" (the target is dead), "lost" (the caster is), "fled", "" (it goes on) --, the hit points a Words
     # of Healing gave back, and ``detail`` (the demon that answered a Gate Demon, "refused" when it would not fight, the
@@ -2135,6 +2142,8 @@ class CombatCastEvent:
 # Set by the combat-spell resolvers for the report (see ``CombatCastEvent.detail``); read and cleared by the wrapper that
 # builds the event.
 COMBAT_CAST_DETAIL: ContextVar[str] = ContextVar("combat_cast_detail", default="")
+# The Mirror Image duel's own log (``resolve_mirror_image_duel(log=...)``), handed to the event the same way.
+COMBAT_CAST_ILLUSION_LOG: ContextVar[tuple] = ContextVar("combat_cast_illusion_log", default=())
 
 
 @dataclass(slots=True)
