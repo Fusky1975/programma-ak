@@ -39928,6 +39928,6 @@ iniziativa, aveva fatto la sua ultima azione) partiva senza le armate e queste r
 `run_turn` calcola la fase dell'ultima azione contata del visitor (`_valhalla_last_action_phase`, con lo stesso budget di
 `_apply_valhalla_phase_budget`) e subito dopo l'ordine del visitor in quella fase chiama `depart_valhalla_visitor`
 (armate, oggetti al Re, id 199 libero): gli ordini successivi, anche della stessa fase, vedono già la nuova situazione. Le fasi
-seguenti del visitor non vengono più eseguite né raccontate. Se non ha alcuna azione contata parte a fine turno come prima.
+seguenti del visitor non vengono più eseguite né raccontate. Se non ha alcuna azione contata (solo attese / nessuna azione) parte alla fine della sua ultima fase con un ordine (decisione dell'utente); se non ha nessun ordine, a fine turno.
 Test: `tests/test_valhalla_execution.py` (partenza), `tests/test_valhalla_budget_in_run_turn.py`
 (`test_the_visitor_leaves_right_after_his_last_action_and_the_king_inherits_his_armies`).

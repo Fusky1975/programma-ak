@@ -101,3 +101,28 @@ def test_the_visitor_leaves_right_after_his_last_action_and_the_king_inherits_hi
     assert state.armies[102].commanded_by == 3
     assert state.armies[102].location == TARGET, "the King moved the armies the visitor had left him"
     assert [r.valhalla_kingdom_id for r in results if r.leader_id == V and r.segment_index != -1] == [3]
+
+
+def test_a_visitor_with_only_waits_leaves_at_the_end_of_his_last_phase_with_an_order():
+    """User ruling 2026-12-19: with no counted action he leaves at the end of his last phase (the last one with an order)."""
+
+    state = GameState()
+    state.turn_number = 3
+    state.add_kingdom(KingdomState(3, "Calabria", Race.HUMAN, Alignment.GOOD, ORIGIN, treasury=50))
+    state.add_province(ProvinceState(ORIGIN, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=3))
+    state.add_province(ProvinceState(TARGET, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=3))
+    state.add_leader(LeaderState(3, 3, "King", ORIGIN, is_king=True))
+    state.add_leader(LeaderState(V, 3, "Guest", ORIGIN, valhalla_active_turn=3, valhalla_allowed_phase_count=1))
+    state.add_army(ArmyState(102, 3, ArmyType.LT_CAVALRY, Quality.VETERAN, ORIGIN, commanded_by=V, movement_points=20))
+    visitor_plan = ActionPlan(V, [PlanSegment(0, 0, (), {"P0": PlanPhase("P0", ActionCode.WAIT, None, [])})])
+    king_plan = ActionPlan(3, [PlanSegment(0, 0, (), {"P1": _lmove_phase("P1", TARGET)})])
+
+    run_turn(
+        [TurnLeader(Leader(V, "Guest", visitor_plan), 3), TurnLeader(Leader(3, "King", king_plan), 3)],
+        state,
+        board_width=BOARD_WIDTH,
+        rng=random.Random(2),
+    )
+
+    assert state.valhalla_departed is not None and state.valhalla_departed.name == "Guest"
+    assert state.armies[102].commanded_by == 3 and state.armies[102].location == TARGET

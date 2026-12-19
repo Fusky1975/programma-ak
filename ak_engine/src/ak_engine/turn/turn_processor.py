@@ -2529,12 +2529,13 @@ def _collect_phase_entries(
 def _valhalla_last_action_phase(state: GameState, turn_leaders: list[TurnLeader]) -> int | None:
     """The index of the phase of the Valhalla visitor's last action of this turn -- the one he leaves right after ("will leave at
     the end of the last phase [he] is scheduled to serve you", the visit announcement; user ruling 2026-12-19: as soon as he has
-    acted). ``None`` when there is no visitor this turn or he has no action to carry out (he then leaves at the end of the turn)."""
+    acted). With no counted action (only waits) it is his last phase with any order; ``None`` when there is no visitor this turn or he has no order at all (he then leaves at the end of the turn, i.e. after his last phase)."""
 
     visitor = state.leaders.get(VALHALLA_VISITOR_LEADER_ID)
     if visitor is None or visitor.valhalla_active_turn != state.turn_number:
         return None
     last: int | None = None
+    last_with_any_order: int | None = None  # fallback: no counted action at all (only waits / no-action orders)
     budget: dict[str, int | bool] = {}
     for index, label in enumerate(PHASE_LABELS):
         for tl in turn_leaders:
@@ -2544,11 +2545,12 @@ def _valhalla_last_action_phase(state: GameState, turn_leaders: list[TurnLeader]
                 phase = segment.phases.get(label)
                 if phase is None:
                     continue
+                last_with_any_order = index
                 before = int(budget.get("used", 0))
                 _apply_valhalla_phase_budget(state, phase, budget)
                 if int(budget.get("used", 0)) > before:
                     last = index
-    return last
+    return last if last is not None else last_with_any_order
 
 
 def _apply_valhalla_phase_budget(state: GameState, phase: PlanPhase, budget: dict[str, int | bool]) -> PlanPhase:
