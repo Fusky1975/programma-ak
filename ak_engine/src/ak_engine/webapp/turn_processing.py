@@ -12,6 +12,7 @@ same screen, until the game ends.
 from __future__ import annotations
 
 import json
+import shutil
 import struct
 import warnings
 from dataclasses import dataclass
@@ -27,6 +28,7 @@ from ak_engine.orchestrator import TurnOutcome, process_turn
 from ak_engine.parser.errors import K1ParseError
 from ak_engine.parser.k1_moves import parse_k1_moves_file
 from ak_engine.parser.xk_world_writer import write_xk_world
+from ak_engine.persistence import load_game_state, save_game_state
 from ak_engine.turn.plan_dispatch import PhaseDispatchResult
 from ak_engine.webapp.games import save_game
 from ak_engine.webapp.xk_reports import XKExportError, build_xk_worlds_for_all_kingdoms
@@ -576,9 +578,54 @@ def process_and_save_current_turn(root: Path, slug: str, state: GameState, one_g
     order_file_paths = list(
         uploaded_move_files(one_game_dir, processed_turn_number, state.kingdoms.keys()).values()
     )
+    save_turn_start_snapshot(one_game_dir, processed_turn_number, state)  # so the GM can replay this turn
     outcome = process_turn(state, order_file_paths)
     save_turn_reports(one_game_dir, processed_turn_number, outcome.letter_reports)
     save_turn_xk_files(one_game_dir, processed_turn_number, state)
     save_turn_processing_log(one_game_dir, processed_turn_number, outcome.results, state)
     save_game(root, slug, state)
     return outcome
+
+
+# -- Replaying the last processed turn -----------------------------------------------------------------------------------------
+#
+# ``state.pkl`` holds only the live state, so a processed turn could not be played again (user report 2026-12-19: the fixes made
+# after reading the turn-3 reports could not be tried on that turn). The state as it was when a turn was *about to be
+# processed* is therefore saved under ``turn_start/turn_<N>.pkl``; the GM can put the game back to it (the moves of the turn are
+# still on disk, and can be changed first) and process the turn again.
+
+TURN_START_DIRNAME = "turn_start"
+
+
+def turn_start_snapshot_path(one_game_dir: Path, turn_number: int) -> Path:
+    return one_game_dir / TURN_START_DIRNAME / f"turn_{turn_number}.pkl"
+
+
+def save_turn_start_snapshot(one_game_dir: Path, turn_number: int, state: GameState) -> None:
+    path = turn_start_snapshot_path(one_game_dir, turn_number)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    save_game_state(state, path)
+
+
+def replayable_turn_number(one_game_dir: Path, state: GameState) -> int | None:
+    """The turn the GM can play again: the one processed last, provided its starting state was saved (a turn processed before
+    this feature existed has none). Only the last one: a turn before it would leave later turns standing on a changed past."""
+
+    last = state.turn_number - 1
+    if last < 1 or not turn_start_snapshot_path(one_game_dir, last).is_file():
+        return None
+    return last
+
+
+def replay_last_processed_turn(root: Path, slug: str, state: GameState, one_game_dir: Path) -> int:
+    """Puts the game back to the state it had before the last processed turn, and removes that turn's reports, XK files and
+    processing log. The turn's moves (uploaded or composed) stay as they were. Returns the turn number to process again.
+    Raises ``ValueError`` when there is nothing to replay."""
+
+    turn_number = replayable_turn_number(one_game_dir, state)
+    if turn_number is None:
+        raise ValueError("no processed turn can be replayed (its starting state was not saved)")
+    restored = load_game_state(turn_start_snapshot_path(one_game_dir, turn_number))
+    shutil.rmtree(turn_reports_dir(one_game_dir, turn_number), ignore_errors=True)
+    save_game(root, slug, restored)
+    return turn_number

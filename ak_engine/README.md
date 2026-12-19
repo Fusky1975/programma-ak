@@ -39888,3 +39888,13 @@ Dal pacchetto di debug 0__ T3 (turno 3 del Re 3):
   Move di fase 4 è quindi giusto.
 - Il log GM nominava Quintilian come "Fusky / Kitralus" (id 199 già passato al visitor successivo): ora usa il visitor che ha agito
   (`format_turn_processing_log`).
+
+## 2026-12-19 — GM: "Replay Turn N" (rigiocare l'ultimo turno elaborato)
+
+`state.pkl` tiene solo lo stato attuale, quindi un turno elaborato non si poteva rigiocare (provare le correzioni sul turno 3 del
+playtest 0__ era impossibile). Ora `process_and_save_current_turn` salva lo stato d'inizio turno in `turn_start/turn_<N>.pkl`
+(`save_turn_start_snapshot`) e nell'hub dei turni compare il pannello **Replay Turn N** (`POST /games/<slug>/turns/replay`,
+`replay_last_processed_turn`): rimette la partita a com'era prima di quel turno e cancella i suoi report, i file XK e il log; le
+mosse del turno restano (si possono cambiare con Modify) e si rielabora. Vale solo per l'ultimo turno elaborato e solo se
+l'istantanea esiste (non per i turni elaborati prima di questa modifica). I tiri casuali saranno diversi. Il pacchetto di debug
+include `turn_start/`, così da poter rigiocare un turno anche qui. Test: `tests/test_webapp_replay_turn.py`.
