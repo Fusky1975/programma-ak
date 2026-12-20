@@ -1025,6 +1025,12 @@ class RaceTitleTally:
     front_line_battles_lost_points: int = 0
 
 
+# Discovery.ANALYTICAL_PSYCHOLOGY: why a Search / Challenge / Pursue / Patrol of a charmed hero is refused (user ruling 2026-12-20:
+# the protected hero never starts a Search or an Encounter order of his own; an Encounter another hero starts against him is
+# not stopped).
+ANALYTICAL_PSYCHOLOGY_REFUSAL = "protected by Analytical Psychology -- a charmed character never risks combat"
+
+
 @dataclass(slots=True)
 class LeaderState:
     leader_id: int

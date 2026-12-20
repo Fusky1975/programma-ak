@@ -13,7 +13,7 @@ from ak_engine.models.army_type import ArmyType
 from ak_engine.models.discovery import Discovery
 from ak_engine.models.enums import Ability, Maneuver, Spell
 from ak_engine.models.feature import Feature, FeatureType
-from ak_engine.models.game_state import ArmyState, GameState, KingdomState, LeaderState, ProvinceState
+from ak_engine.models.game_state import ANALYTICAL_PSYCHOLOGY_REFUSAL, ArmyState, GameState, KingdomState, LeaderState, ProvinceState
 from ak_engine.models.game_type import GameType
 from ak_engine.models.kingdom import SkillTable
 from ak_engine.models.magic_feature import MagicFeature
@@ -133,7 +133,7 @@ def test_execute_search_rejected_for_a_leader_protected_by_analytical_psychology
     result = execute_search(state, LEADER_ID, request, random.Random(0))
 
     assert result.accepted is False
-    assert result.reason == "protected by Analytical Psychology -- a charmed character never Searches"
+    assert result.reason == ANALYTICAL_PSYCHOLOGY_REFUSAL
     assert result.combat_resolved is False
 
 

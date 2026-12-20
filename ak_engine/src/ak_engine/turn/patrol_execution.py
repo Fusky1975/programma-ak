@@ -132,7 +132,7 @@ from ak_engine.models.advanced_ability import AdvancedAbility
 from ak_engine.models.treasure import Treasure
 from ak_engine.models.alignment import Alignment
 from ak_engine.models.enums import Ability, Spell
-from ak_engine.models.game_state import GameState, LeaderState
+from ak_engine.models.game_state import ANALYTICAL_PSYCHOLOGY_REFUSAL, GameState, LeaderState
 from ak_engine.models.office import Office
 from ak_engine.models.race import HUMANOID_RACES
 from ak_engine.models.temper import Temper
@@ -439,6 +439,9 @@ def execute_patrol(
     docstring). See module docstring for what isn't modeled and why.
     """
 
+    patroller_state = state.leaders.get(patroller_leader_id)
+    if patroller_state is not None and patroller_state.analytical_psychology_revert_kingdom_id is not None:
+        return PatrolExecutionResult(intercepted=False, reason=ANALYTICAL_PSYCHOLOGY_REFUSAL)  # a charmed hero does not patrol
     rng = rng if rng is not None else random.Random()
     bounds = MapBounds(board_width, board_height)
 
