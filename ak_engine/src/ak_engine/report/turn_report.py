@@ -6444,10 +6444,23 @@ def render_shot_blocked(character_name: str) -> str:
     return f"{character_name} reached for a bow, but the convulsions racking {_own(character_name)} body made it impossible to shoot."
 
 
-def describe_illusion_log(log, caster_name: str, target_name: str, rng: random.Random) -> list[str]:
-    """What a Mirror Image Phantasm did after it sprang into existence, as the real reports tell it (SE3__T6.K8, SE3__T7.K7): the
-    illusion of the victim rushes into melee and trades blows with him while the caster concentrates, then the victim
-    disbelieves it (``_LMDisb``), it dissipates (``_LMDiss``) or, if it won, it turns on its master (``_LMSwAtI``)."""
+# SAY.PAS, the Mirror Image sentences (RUMORS 3129-3135 and 3137): "<" is who speaks, "[" the other, "]" the possessive of "[1".
+_LMDISB_TEMPLATE = "< disbelieved [ and it {gradually }faded_away/Rdisappeared."
+_LMDISS_TEMPLATE = "the illusion dissipated/Rfaded_away and was no_more/Rdispelled."
+_LMSWATI_TEMPLATE = "the illusion/Rimage switched targets/Ropponents and now attacked/Rturned_on its {former }master."
+_LREVIVE_TEMPLATE = "< revived/Rrecovered from the illusion/Rtrance-state of {mental }death."
+_LSLIT_TEMPLATE = "< slew/Rkilled [ while [1 was in ] unconscious state."
+
+
+def describe_illusion_log(log, caster_name: str, target_name: str, rng: random.Random, *, is_sea: bool = False) -> list[str]:
+    """What a Mirror Image Phantasm did after it sprang into existence, as the real reports tell it (SE3__T6.K6, SE3__T6.K8,
+    SE3__T7.K7): the illusion of the victim closes to melee and trades blows with him while the caster concentrates (only if
+    the victim does not disbelieve it at once: "Drake disbelieved the illusion of Drake and it faded away."), then the victim
+    disbelieves it (``_LMDisb``), it dissipates (``_LMDiss``) or, if it won, it turns on its master (``_LMSwAtI``) and the
+    caster, in a trance, fights it ("The mirror image of the Giant Praying Mantis charged into melee range."): when he
+    disbelieves or beats it he finishes the monster that lies mentally dead (``_LSlit``, "I killed the Giant Praying Mantis
+    while the Giant Praying Mantis was in its unconscious state."); when it wins, the illusion fades and the real monster
+    revives (``_LRevive``) to kill him. The illusion is named a new way each time, as the real reports do."""
 
     if not log:
         return []
@@ -6455,13 +6468,24 @@ def describe_illusion_log(log, caster_name: str, target_name: str, rng: random.R
     def capitalized(text: str) -> str:
         return text[:1].upper() + text[1:]
 
-    illusion = rng.choice((f"the illusion of {target_name}", f"the mirror image of {target_name}", f"the mirror illusion of {target_name}"))
-    lines = [capitalized(rng.choice((f"{illusion} rushed into melee combat.", f"{illusion} charged into melee range.")))]
+    def illusion() -> str:
+        return rng.choice(
+            (
+                f"the illusion of {target_name}", f"the image of {target_name}", f"the mirror image of {target_name}",
+                f"the mirror illusion of {target_name}",
+            )
+        )
+
+    lines: list[str] = []
+    if any(entry[0] == "round" and entry[1] == 1 for entry in log):
+        lines.append(capitalized(render_move_to_melee_range(illusion(), rng, is_sea=is_sea)))
+    in_trance = False
     for entry in log:
         kind = entry[0]
         if kind == "round":
             stage, swings = entry[1], entry[2]
-            first, second = (illusion, target_name) if stage == 1 else (caster_name, illusion)
+            image = illusion()
+            first, second = (image, target_name) if stage == 1 else (caster_name, image)
             for swing in swings:
                 attacker, defender = (first, second) if swing.attacker == "a" else (second, first)
                 line = render_melee_attack(attacker, defender, melee_attack_method(rng, None), rng)
@@ -6470,16 +6494,33 @@ def describe_illusion_log(log, caster_name: str, target_name: str, rng: random.R
                     if swing.hit
                     else render_attack_missed(attacker, defender, melee_weapon_noun(None), rng)
                 )
-                lines.append(_tidy_sentences(line))
-        elif entry[1] == "disbelieved":
-            lines.append(f"{target_name} disbelieved {illusion} and it {rng.choice(('gradually ', ''))}faded away.")
-        elif entry[1] == "caster_disbelieved":
-            lines.append(f"{caster_name} disbelieved {illusion} and it {rng.choice(('gradually ', ''))}faded away.")
-        elif entry[1] == "illusion_destroyed":
-            lines.append(rng.choice(("The illusion dissipated and was no more.", "The illusion faded away and was dispelled.")))
-        elif entry[1] == "opponent_down":
+                lines.append(capitalized(_tidy_sentences(line)))
+            continue
+        reason = entry[1]
+        if reason == "disbelieved":
+            lines.append(capitalized(render(_LMDISB_TEMPLATE, {"<": target_name, "[": illusion()}, rng=rng)))
+        elif reason == "caster_disbelieved":
+            lines.append(capitalized(render(_LMDISB_TEMPLATE, {"<": caster_name, "[": illusion()}, rng=rng)))
+        elif reason == "illusion_destroyed":
+            lines.append(capitalized(render(_LMDISS_TEMPLATE, {}, rng=rng)))
+        elif reason == "opponent_down":
             lines.append(capitalized(render_mortally_wounded(target_name, rng)))
-            lines.append("The illusion switched targets and now attacked its master.")
+            lines.append(capitalized(render(_LMSWATI_TEMPLATE, {}, rng=rng)))
+            lines.append(capitalized(render_move_to_melee_range(illusion(), rng, is_sea=is_sea)))
+            in_trance = True
+        elif reason == "caster_down":
+            lines.append(capitalized(render(_LMDISS_TEMPLATE, {}, rng=rng)))
+            lines.append(capitalized(render(_LREVIVE_TEMPLATE, {"<": target_name}, rng=rng)))
+        if in_trance and reason in ("caster_disbelieved", "illusion_destroyed"):
+            lines.append(
+                capitalized(
+                    render(
+                        _LSLIT_TEMPLATE,
+                        {"<": caster_name, "[": target_name, "[1": target_name, "]": _own(target_name)},
+                        rng=rng,
+                    )
+                )
+            )
     return lines
 
 
