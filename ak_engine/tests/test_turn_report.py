@@ -18885,6 +18885,7 @@ def test_a_foreign_leaders_random_encounter_is_news_with_its_season():
 
     state, battle_coord, _watcher = _gir_battle_state()
     state.provinces[battle_coord].owner_kingdom_id = 2
+    state.leaders[11].kingdom_id = 3  # (a leader of the reader's own is no news to him)
     result = RandomEncounterResult(11, battle_coord, terrain_roll_succeeded=True, monster=Monster.GO_DRAGON, evaded_via_sense_danger=True)
     results = [PhaseDispatchResult(leader_id=11, segment_index=0, phase_label="P3", action=None, result=result, error=None)]
 
@@ -18898,7 +18899,7 @@ def test_a_foreign_leaders_random_encounter_is_news_with_its_season():
     assert not any("Tlazolteotl" in line for line in describe_general_intelligence_report(state, 2))  # his own province
 
 
-def test_a_failed_random_encounter_roll_is_news_too():
+def test_a_failed_random_encounter_roll_is_no_news():
     from ak_engine.turn.random_encounter_execution import RandomEncounterResult
 
     state, battle_coord, _watcher = _gir_battle_state()
@@ -18907,7 +18908,7 @@ def test_a_failed_random_encounter_roll_is_news_too():
 
     record_encounter_world_events(state, results, random.Random(4))
 
-    assert len(state.world_events) == 1 and state.world_events[0].lines[0].startswith("In spring, ")
+    assert state.world_events == []  # "encountered no wandering monster" is not news (2026-12-20)
 
 
 # -- Phase 711: record_battle_narratives --------------------------------------

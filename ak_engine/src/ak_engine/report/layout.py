@@ -39,6 +39,8 @@ _SPACE_RUN = re.compile(r" {2,}")
 # lower-case word of two or more letters right after it, so "e.g." and the like are left alone.
 _RUN_ON_LOWER = re.compile(r"(?<=[a-z])([.!?])([a-z]{2})")
 _ENDS_SENTENCE = re.compile(r"[.!?][\"')]?$")
+# YAK.PAS Spread: "From Adele:  In early summer, ..." -- the spy's name is followed by two spaces, like a sentence end.
+_FROM_SPY = re.compile(r"\b(From [^:.\n]{1,40}): (?=[A-Z])")
 
 
 def normalize_sentences(text: str) -> str:
@@ -49,7 +51,7 @@ def normalize_sentences(text: str) -> str:
     text = _RUN_ON_LOWER.sub(lambda m: f"{m.group(1)}  {m.group(2)[0].upper()}{m.group(2)[1:]}", text)
     text = _SENTENCE_END.sub(r"\1  ", text)
     text = _SPACE_AFTER_SENTENCE.sub(r"\1  ", text)
-    return text
+    return _FROM_SPY.sub(r"\1:  ", text)
 
 
 def protect_units(text: str, units: Iterable[str]) -> str:
@@ -142,6 +144,8 @@ def looks_like_prose(line: str) -> bool:
         return False
     if len(line.split()) < _PROSE_LINE_MIN_WORDS:
         return False
+    if line.startswith("From "):
+        line = re.sub(r"^(From [^:.\n]{1,40}):  (?=[A-Z])", r"\1: ", line)
     return _PROSE_GAP.search(line.rstrip()) is None
 
 
