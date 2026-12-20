@@ -38,9 +38,9 @@ def test_the_log_is_told_with_the_illusion_of_the_victim_and_his_disbelief():
     lines = describe_illusion_log(log, "the Renegade Illusionist", "Alain", random.Random(1))
 
     text = " ".join(lines)
-    assert "of Alain" in text and "rushed into melee" in text or "charged into melee" in text
+    assert "of Alain" in text and "melee" in lines[0]
     assert "4 " in text  # the illusion's blow on Alain
-    assert "Alain disbelieved" in text and "faded away" in text
+    assert "Alain disbelieved" in text and ("faded away" in text or "disappeared" in text)
 
 
 def test_an_illusion_that_beats_the_victim_turns_on_its_master():
@@ -48,7 +48,7 @@ def test_an_illusion_that_beats_the_victim_turns_on_its_master():
 
     text = " ".join(describe_illusion_log(log, "Gladstone", "Isis", random.Random(2)))
 
-    assert "switched targets and now attacked its master" in text
+    assert "master" in text and "switched" in text
     assert "Gladstone disbelieved" in text
 
 
@@ -85,6 +85,44 @@ def test_a_wandering_illusionist_mirror_image_is_told_end_to_end():
     text = " ".join(lines)
 
     assert "of Alain sprang into existence" in text  # the victim's image, not the illusionist's
-    assert any(word in text for word in ("rushed into melee", "charged into melee"))
-    assert "Alain disbelieved" in text or "switched targets" in text or "dissipated" in text
+    assert "melee" in text
+    assert "Alain disbelieved" in text or "switched" in text or "dissipated" in text
     assert "the Renegade Illusionist cast" in text or "the Renegade Illusionist chanted" in text  # "the" before the monster
+
+
+def test_an_immediate_disbelief_tells_no_rush_into_melee():
+    """SE3__T7.K7: "Drake disbelieved the image of Drake and it faded away." with no round fought first."""
+
+    lines = describe_illusion_log((("end", "disbelieved"),), "the Renegade Illusionist", "Drake", random.Random(1))
+
+    assert len(lines) == 1 and lines[0].startswith("Drake disbelieved") and "of Drake" in lines[0]
+
+
+def test_the_illusion_that_won_is_fought_again_by_the_caster_and_the_monster_is_finished():
+    """SE3__T6.K8: stage 2 opens with the image closing in, and the caster kills the monster lying "in its unconscious state"."""
+
+    log = (
+        ("round", 1, (MeleeSwing("a", True, 9),)), ("end", "opponent_down"),
+        ("round", 2, (MeleeSwing("a", True, 3),)), ("end", "illusion_destroyed"),
+    )
+    for seed in range(20):
+        lines = describe_illusion_log(log, "Gladstone", "the Giant Praying Mantis", random.Random(seed))
+        text = " ".join(lines)
+        assert lines[0].startswith(("The ", "the ")) and "melee" in lines[0]
+        assert any("master" in line or "opponents" in line or "targets" in line for line in lines)
+        stage_two_intro = [line for line in lines if "melee" in line]
+        assert len(stage_two_intro) == 2, lines  # one rush per stage
+        assert "unconscious state" in lines[-1] and lines[-1].startswith("Gladstone ") and "the Giant Praying Mantis" in lines[-1], text
+        assert all(line[:1].isupper() for line in lines), lines
+
+
+def test_a_caster_who_goes_down_sees_the_illusion_fade_and_the_monster_revive():
+    log = (
+        ("round", 1, (MeleeSwing("a", True, 9),)), ("end", "opponent_down"),
+        ("round", 2, (MeleeSwing("b", True, 9),)), ("end", "caster_down"),
+    )
+    for seed in range(20):
+        lines = describe_illusion_log(log, "Gladstone", "Isis", random.Random(seed))
+        assert "revived" in lines[-1] or "recovered" in lines[-1], lines
+        assert "Isis" in lines[-1] and "death" in lines[-1]
+        assert not any("unconscious state" in line for line in lines)

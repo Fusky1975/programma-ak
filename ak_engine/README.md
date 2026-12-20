@@ -40152,3 +40152,14 @@ Regola proposta (project-original, da confermare con l'utente prima di scriverla
   range. The Mermaid could do nothing in her stunned state."), oggi invece raccontati tutti prima dei colpi.
 - *Test da scrivere*: Steal dopo un lancio bloccato → nessun oggetto/oro, `_LSFroz` nel report, il bersaglio esce dal ghiaccio al terzo round;
   Steal dopo un lancio che ha solo rallentato → Steal normale.
+
+### 2026-12-20 — Mirror Image Phantasm: prosa allineata ai report veri
+
+Controllate le regole (tabella intelligenza 120/100/80/60/40/20 meno 15% per livello, stadio 2 con +25%, finale "il fantasma perde → il lanciatore finisce il mostro stordito"): il motore è già conforme al regolamento. Corretta la prosa di `describe_illusion_log` secondo `SE3__T6.K6/T6.K8/T7.K7` e le frasi SAY.PAS (`_LMDisb`, `_LMDiss`, `_LMSwAtI`, `_LRevive`, `_LSlit`):
+- nessuna frase "rushed into melee" se la vittima non crede subito all'illusione prima di qualunque round;
+- il nome dell'illusione cambia a ogni uso ("the illusion/image/mirror image/mirror illusion of X"), fisso dentro uno stadio;
+- all'inizio dello stadio 2 l'immagine "closed to melee range" contro il lanciatore (come in T6.K8);
+- dopo la vittoria del lanciatore sullo stadio 2: "X killed Y while Y was in its unconscious state" (`_LSlit`);
+- se il lanciatore cade (`caster_down`): l'illusione svanisce e il mostro "revived from the illusion of mental death" (`_LRevive`);
+- `_LMDisb` usa anche "disappeared".
+Test in `tests/test_mirror_image_report.py`.
