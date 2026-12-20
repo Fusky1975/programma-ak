@@ -10923,7 +10923,7 @@ def describe_random_encounter_combat(
 
 
 def describe_random_encounter(
-    result: RandomEncounterResult, state: GameState, character_name: str, rng: random.Random
+    result: RandomEncounterResult, state: GameState, character_name: str, rng: random.Random, *, summary_only: bool = False
 ) -> list[str]:
     """Phase 709 -- the top-level composer for a random-encounter result
     (`turn/random_encounter_execution.py`, Phase 707/708). Narrates
@@ -10939,10 +10939,14 @@ def describe_random_encounter(
     sentence of its own -- no distinct `_L`-code survives for it (it
     enters the same unbuilt avoidance branch) -- only the encounter's
     own opening narrates.
+
+    ``summary_only`` (the GENERAL INTELLIGENCE REPORT of the others): only the fact of the meeting -- "a Renegade
+    Necromancer unexpectedly came at Saladin" -- not the weapon drawn, the blows, the spells or the loot; and
+    nothing at all when no monster turned up (user ruling 2026-12-20: "solo le azioni, non i dettagli").
     """
 
     if not result.terrain_roll_succeeded:
-        return [render_random_encounter_failure(character_name, rng)]
+        return [] if summary_only else [render_random_encounter_failure(character_name, rng)]
 
     province = state.provinces.get(result.coord)
     is_sea = province is not None and province.terrain_for_report() is Terrain.SEA
@@ -10952,12 +10956,14 @@ def describe_random_encounter(
     # _LWield sits between the "During my travels, " prefix and the meeting itself (real report: "During my travels, I
     # wielded my Sword Excalibur.  I was stopped by a local patrol.").
     wielded = result.wielded_weapons[0]
-    if wielded is not None:
+    if wielded is not None and not summary_only:
         lines.append(intro + render_weapon_wielded(character_name, wielded, rng))
         intro = ""
     if result.is_patrol:
         king_name = _random_encounter_king_name(state, result.coord)
         lines.append(intro + render_patrol_encounter(character_name, king_name, rng))
+        if summary_only:
+            return lines
         if result.evaded_via_diplomacy:
             lines.append(render_patrol_release(character_name, king_name, rng))
             return lines
@@ -10970,7 +10976,7 @@ def describe_random_encounter(
             intro + render_wandering_encounter(character_name, _indefinite(bare_name or "wandering monster"), rng, is_sea=is_sea)
         )
 
-    if result.evaded_via_sense_danger:
+    if result.evaded_via_sense_danger or summary_only:
         return lines
 
     with combat_pronouns(_combat_possessives(state, result.leader_id, character_name, result.monster, opponent_name, rng)):
@@ -16260,6 +16266,7 @@ def describe_search(
     rng: random.Random,
     is_sea: bool = False,
     leader_id: int | None = None,
+    summary_only: bool = False,
 ) -> list[str]:
     """``_describe_search_lines`` with the pronouns of the duel with the guardian ("The Succubus assailed Hokuto but
     her sword whiffed"): the character's by ``leader_id``, the monster's by its species."""
@@ -16269,7 +16276,7 @@ def describe_search(
     with combat_pronouns(_combat_possessives(state, leader_id, character_name, monster, f"the {monster_name}", rng)):
         return _describe_search_lines(
             result, state=state, character_name=character_name, feature_name=feature_name, rng=rng, is_sea=is_sea,
-            leader_id=leader_id,
+            leader_id=leader_id, summary_only=summary_only,
         )
 
 
@@ -16303,6 +16310,7 @@ def _describe_search_lines(
     rng: random.Random,
     is_sea: bool = False,
     leader_id: int | None = None,
+    summary_only: bool = False,
 ) -> list[str]:
     """Assembles Search's own turn-report lines from an already-computed
     ``SearchExecutionResult`` (``turn/search_execution.py
@@ -16439,7 +16447,7 @@ def _describe_search_lines(
     if not result.scouted_dead_guardian_feature and result.guardian_monster is not None:
         # After the opening the real reports say what the hero drew ("I drew out my Holy Sword.") and that he met the
         # guardian (ENCO.X, "I encountered the Troll.").
-        if result.wielded_weapon is not None:
+        if result.wielded_weapon is not None and not summary_only:
             lines.append(render_weapon_wielded(character_name, result.wielded_weapon, rng))
         # ENCO.X has a single, fixed sentence: no variant is drawn for it.
         lines.append(
@@ -16449,6 +16457,10 @@ def _describe_search_lines(
                 rng=rng,
             )
         )
+    if summary_only:
+        # GENERAL INTELLIGENCE REPORT of the others: that the place was approached and who guarded it, not the blows,
+        # the spells, the loot (user ruling 2026-12-20).
+        return lines
     if result.quest_fulfilled is not None:
         lines.extend(
             render_guardian_quest_fulfilled(
@@ -22811,7 +22823,7 @@ def record_exploration_world_events(
             sentence = render_explore_already_maxed(name, province_name, rng)
         else:
             sentence = render_explore_progress(name, province_name, result.new_percent, rng, is_sea=is_sea)
-        state.record_world_event(coord, [prefix + sentence], phase=entry.phase_label)
+        state.record_world_event(coord, [prefix + sentence], phase=entry.phase_label, leader_id=entry.leader_id)
         for feature in result.discovered_features:
             state.record_world_event(
                 feature.coord,
@@ -22839,7 +22851,7 @@ def record_encounter_world_events(
             name = _gir_name(state, entry.leader_id, announced)
             if name is None:
                 continue
-            lines = describe_random_encounter(result, state, name, rng)
+            lines = describe_random_encounter(result, state, name, rng, summary_only=True)
         elif entry.action is ActionCode.SEARCH and isinstance(result, SearchExecutionResult):
             request = result.request
             feature = state.features.get(request.feature_id) if request is not None else None
@@ -22853,7 +22865,7 @@ def record_encounter_world_events(
             is_sea = province is not None and province.terrain_for_report() is Terrain.SEA
             lines = describe_search(
                 result, state=state, character_name=name, feature_name=FEATURE_TYPE_NAMES[feature.kind], rng=rng,
-                is_sea=is_sea, leader_id=entry.leader_id,
+                is_sea=is_sea, leader_id=entry.leader_id, summary_only=True,
             )
         else:
             continue
@@ -23489,6 +23501,9 @@ def describe_general_intelligence_report(
             and _clairvoyant_caster(state, kingdom_id, event) is None
         ):
             continue
+        news_leader = state.leaders.get(event.leader_id) if getattr(event, "leader_id", None) is not None else None
+        if news_leader is not None and news_leader.kingdom_id == kingdom_id and view != "only":
+            continue  # the reader's own character: it is in his own letters, not news of others
         sections = getattr(event, "section_kingdom_ids", ())
         if not sections:
             province = state.provinces.get(event.coord)

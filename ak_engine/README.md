@@ -40026,3 +40026,20 @@ into existence" e poi niente, fino all'Invisibility; Alain moriva con solo 2+5 d
 - Psychic Blast: lo lancia l'illusionista (non l'illusione), stordisce Alain e gli dà da 2 a 5 round di attacco in più.
 
 Test: `tests/test_mirror_image_report.py`.
+
+### 2026-12-20 — GENERAL INTELLIGENCE REPORT: solo le azioni, mai i propri eroi
+
+Dal report del Re 4 (turno 3, partita 0__):
+
+- **Ricerche e incontri casuali degli altri**: nel GIR si racconta solo l'azione ("Cork (#2) approached the Maze…" +
+  "Cork (#2) encountered the Elemental Sorceror."), senza arma sguainata, incantesimi, colpi, bottino e oro
+  (`describe_search(summary_only=True)`, `describe_random_encounter(summary_only=True)`); un incontro casuale senza
+  mostro ("encountered no wandering monster") non è più una notizia. Decisione dell'utente: nei report originali
+  l'incontro era raccontato colpo per colpo, qui si è scelto di no.
+- **I propri eroi non sono notizie**: Dreux, Dracona, Loviatar e Drago sono eroi del Re 4 e comparivano sotto "Kingdom of
+  Fusky" perché la sezione è la provincia (Huascaran, conquistata da Fusky) e il GIR non escludeva gli eventi dei
+  personaggi del lettore. Ora `record_exploration_world_events` registra anche `leader_id` e il GIR salta ogni evento
+  (non "only" di battaglia) il cui personaggio appartiene al lettore.
+- **"From Dracona:"** resta (Dracona era capo dei difensori nella battaglia di Huascaran ed è ora un eroe del Re 4: è
+  lui che porta la notizia), ma ora il paragrafo è impaginato come gli altri: due spazi dopo il nome della spia, rientro
+  di due spazi e ritorno a capo (`layout._FROM_SPY`).
