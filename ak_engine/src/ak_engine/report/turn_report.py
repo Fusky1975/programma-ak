@@ -7411,6 +7411,11 @@ def render_combat_spell_cast(
             # interlacing strands of magic, which proved useless in the underwater environs of the Loch." (SE3__T7.K9)
             return opening + f", which proved useless in the underwater environs of the {place_name or 'sea'}."
         if damage_dealt > 0:
+            if detail == "submarine_enhanced":
+                # AK.OVR 0x7B95: against a submarine monster the Enhanced Elemental Combat is credited first (_SANote 43), and the
+                # Fireball then works as against any other ("by <'s enhanced Elemental powers,", the same opener as Ice Suspension).
+                hit = render_attack_hit(target_name, damage_dealt, rng).lstrip().removeprefix("and ")
+                return opening + f". By {caster_name}'s enhanced Elemental powers, {caster_name} {hit}"
             told = opening + render_attack_hit(target_name, damage_dealt, rng)
             if spell is Spell.TELEK_STORM and damage_taken > 0 and outcome != "won":
                 # SAY.PAS _LTsColl, AK.OVR 0x67A2: only when the fight goes on after the victim's damage, "Some fragments
