@@ -3224,6 +3224,8 @@ def _resolve_search_encounter_body(
 
         if spell is Spell.TELEK_STORM:
             target_is_immune = target_is_monster and monster_species in SUBMARINE_MONSTERS
+            if target_is_immune:
+                COMBAT_CAST_DETAIL.set("submarine")  # SPNOTE.X2: "..., which proved useless in the underwater environs of the &."
             target.hit_points -= spell_damage_after_armor(
                 roll_telekinetic_storm_victim_damage(rng, target_is_immune=target_is_immune), target
             )
@@ -3331,6 +3333,8 @@ def _resolve_search_encounter_body(
             # monster, which has no Kingdom) and their own Kingdom
             # holds it.
             target_has_asbestos_clothing = target_kingdom is not None and Discovery.ASBESTOS_CLOTHING in target_kingdom.discoveries
+            if target_is_immune:
+                COMBAT_CAST_DETAIL.set("submarine")
             target.hit_points -= spell_damage_after_armor(
                 roll_fireball_damage(
                     level, rng, target_is_immune=target_is_immune, target_has_asbestos_clothing=target_has_asbestos_clothing

@@ -40093,3 +40093,18 @@ the Gryphon prepared to renew its attack."); se è il ghiaccio dice `_LBIce` ("s
 - Invariato (decisione dell'utente): il caso "bloccato" resta una vittoria immediata; il sequestro degli oggetti non portati (`_LSFroz`)
   non è modellato.
 Test: `tests/test_ice_suspension_report.py`, `tests/test_stun_rounds_report.py`.
+
+### 2026-12-20 — Telekinetic Storm (e Fireball sott'acqua): controllo e prosa mancante
+
+**Funzionamento (verificato, invariato):** 4–16 danni alla vittima (senza scala di livello), al lanciatore 4–16 in mischia, 2–8 a
+portata d'arco, 1–4 a portata d'incantesimo; inefficace contro i mostri sottomarini; il caso del doppio KO resta deciso (muore prima
+il bersaglio). Letto in AK.OVR 0x679D: il lanciatore subisce il contraccolpo **solo se dopo il danno alla vittima il combattimento
+continua** (se la vittima muore, niente), e il risultato pratico coincide con la regola esistente.
+
+**Prosa mancante (certa, dai report veri SE3__T9.K6, T7.K9, T8.K2, T6.K6 e da SAY.PAS `_LTsColl` / SPNOTE.X2):**
+- il contraccolpo: dopo il danno alla vittima, "Some fragments zipped towards me and inflicted 2 damage points." / "Some objects flew
+  towards Isis and scored on her, inflicting 3 points of damage."; non si racconta se la vittima è morta (SE3__T7.K8, T9.K7);
+- il mostro sottomarino: ", which proved useless in the underwater environs of the Loch." (prima: "but the spell seemed ineffective
+  against X"), anche per la Fireball (stessa nota SPNOTE.X2); il luogo è il nome del luogo speciale quando c'è
+  (`CombatCastEvent.detail = "submarine"`).
+Test: `tests/test_telekinetic_report.py`.

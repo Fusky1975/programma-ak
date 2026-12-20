@@ -7324,6 +7324,10 @@ def _cast_starts_blows(event) -> bool:
     )
 
 
+# SAY.PAS _LTsColl: the objects of the storm that hit the caster too.
+_TELEK_COLLATERAL_TEMPLATE = "some {small }fragments/Robjects flew/Rzipped towards ["
+
+
 def render_combat_spell_cast(
     caster_name: str,
     target_name: str,
@@ -7335,6 +7339,8 @@ def render_combat_spell_cast(
     outcome: str = "",
     healed: int = 0,
     detail: str = "",
+    damage_taken: int = 0,
+    place_name: str | None = None,
 ) -> str:
     """A spell that took effect in a personal combat, as the real reports tell it: the CCAST.X opening ("Lifting his
     hands high in the air, Teleko cast a Spiritwrack spell") followed by what it did -- the hit for Fireball and
@@ -7358,8 +7364,19 @@ def render_combat_spell_cast(
     if secret is not None:
         return opening + secret
     if spell in _DAMAGE_COMBAT_SPELLS:
+        if detail == "submarine":
+            # SPNOTE.X2 (Fireball and Telekinetic Storm): "Casting a Telekinetic Storm spell, I directed scintillating,
+            # interlacing strands of magic, which proved useless in the underwater environs of the Loch." (SE3__T7.K9)
+            return opening + f", which proved useless in the underwater environs of the {place_name or 'sea'}."
         if damage_dealt > 0:
-            return opening + render_attack_hit(target_name, damage_dealt, rng)
+            told = opening + render_attack_hit(target_name, damage_dealt, rng)
+            if spell is Spell.TELEK_STORM and damage_taken > 0 and outcome != "won":
+                # SAY.PAS _LTsColl, AK.OVR 0x67A2: only when the fight goes on after the victim's damage, "Some fragments
+                # zipped towards me and inflicted 2 damage points." (SE3__T9.K6); the caster's damage is 4-16 / 2-8 / 1-4.
+                told += "  " + _capitalized(render(_TELEK_COLLATERAL_TEMPLATE, {"[": caster_name}, rng=rng)) + render_attack_hit(
+                    caster_name, damage_taken, rng
+                )
+            return told
         return opening + f", but the spell seemed ineffective against {target_name}."
     if spell is Spell.KILL_ENEMY and detail == "backfired":
         # _LSIBers (AK.OVR 0x7DD3): the coin toss went against the caster, or the victim cannot be killed.
@@ -10698,7 +10715,7 @@ def _describe_encounter_combat_lines(
                     cast_line = render_combat_spell_cast(
                         caster_label, target_label, event.spell, event.damage_dealt, rng, is_sea=is_sea,
                         outcome=getattr(event, "outcome", ""), healed=getattr(event, "healed", 0),
-                        detail=getattr(event, "detail", ""),
+                        detail=getattr(event, "detail", ""), damage_taken=getattr(event, "damage_taken", 0),
                     )
                     if cast_line:
                         lines.append(cast_line)
@@ -10871,7 +10888,7 @@ def describe_random_encounter_combat(
                 cast_line = render_combat_spell_cast(
                     caster, target, event.spell, event.damage_dealt, rng, is_sea=is_sea,
                     outcome=getattr(event, "outcome", ""), healed=getattr(event, "healed", 0),
-                    detail=getattr(event, "detail", ""),
+                    detail=getattr(event, "detail", ""), damage_taken=getattr(event, "damage_taken", 0),
                 )
                 if cast_line:
                     lines.append(cast_line)
@@ -16707,7 +16724,7 @@ def _describe_search_lines(
                     cast_line = render_combat_spell_cast(
                         caster_name, target_name, event.spell, event.damage_dealt, rng, is_sea=is_sea,
                         outcome=getattr(event, "outcome", ""), healed=getattr(event, "healed", 0),
-                        detail=getattr(event, "detail", ""),
+                        detail=getattr(event, "detail", ""), damage_taken=getattr(event, "damage_taken", 0), place_name=feature_name,
                     )
                     if cast_line:
                         lines.append(cast_line)

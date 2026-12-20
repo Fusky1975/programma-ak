@@ -1564,6 +1564,8 @@ def _resolve_personal_combat_cast_inner(
 
     if spell is Spell.TELEK_STORM:
         telek_immune = target_monster in SUBMARINE_MONSTERS
+        if telek_immune:
+            COMBAT_CAST_DETAIL.set("submarine")  # SPNOTE.X2: ", which proved useless in the underwater environs of the &."
         target.hit_points -= spell_damage_after_armor(
             roll_telekinetic_storm_victim_damage(rng, target_is_immune=telek_immune), target
         )
@@ -1630,6 +1632,8 @@ def _resolve_personal_combat_cast_inner(
         fireball_immune = target_monster in SUBMARINE_MONSTERS and (
             AdvancedAbility.ENHANCED_COMBAT_EL_SPELLS not in caster_leader.advanced_abilities
         )
+        if fireball_immune:
+            COMBAT_CAST_DETAIL.set("submarine")
         target.hit_points -= spell_damage_after_armor(
             roll_fireball_damage(
                 level, rng, target_is_immune=fireball_immune, target_has_asbestos_clothing=target_has_asbestos_clothing
