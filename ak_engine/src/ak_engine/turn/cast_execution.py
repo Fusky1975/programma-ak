@@ -2278,6 +2278,14 @@ def _caster_is_divine_king(state: GameState, caster: LeaderState) -> bool:
     return kingdom is not None and kingdom.alignment is Alignment.DIVINE
 
 
+def _note_king_raised_by_stranger(state: GameState, king: LeaderState, caster: LeaderState) -> None:
+    """A King raised by a character of another Kingdom: his own Kingdom is told who did it ("King X was resurrected by Y of the
+    realm of Z", user ruling 2026-12-20; the original has no such sentence, since there the caster always owns the one raised)."""
+
+    if king.kingdom_id is not None and caster.kingdom_id != king.kingdom_id:
+        state.king_resurrection_events.append((king.leader_id, caster.leader_id, caster.kingdom_id))
+
+
 def _execute_resurrection(
     state: GameState,
     kingdom_id: int,
@@ -2379,6 +2387,7 @@ def _execute_resurrection(
             return CastExecutionResult(request, applied=False, reason=reason)
         del state.dead_leaders[request.target]
         state.leaders[request.target] = old_king
+        _note_king_raised_by_stranger(state, old_king, caster)
         caster.merit_tally.resurrection_bless_casts += 1
         return CastExecutionResult(request, applied=True)
 
@@ -2421,6 +2430,7 @@ def _execute_resurrection(
         del state.dead_leaders[request.target]
         state.pending_king_successions.discard(request.target)
         state.leaders[request.target] = target
+        _note_king_raised_by_stranger(state, target, caster)
         home = state.kingdoms.get(target.kingdom_id)
         if home is not None and home.out_of_game:
             home.out_of_game = False

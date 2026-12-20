@@ -237,3 +237,25 @@ def test_the_letter_of_a_priest_who_raised_a_king_through_his_heir_tells_it():
     letter = _letter(state, Spell.RESURRECTION, 78)
     assert "Old King was resurrected by the spell cast by Caster." in letter
     assert state.leaders[78].kingdom_id == 2 and state.leaders[78].is_king
+
+
+def test_a_king_raised_by_another_kingdom_is_told_who_did_it():
+    # User ruling 2026-12-20: "King X was resurrected by Y of the realm of Z." -- to the King's own Kingdom only.
+    from ak_engine.report.turn_report import describe_king_raised_by_stranger
+    from ak_engine.turn.cast_execution import execute_cast
+
+    state = _dead_king_state(heir_installed=True, caster_kingdom=1)
+    assert execute_cast(state, 1, CASTER_ID, CastRequest(Spell.RESURRECTION, 78), random.Random(1)).applied
+
+    [line] = describe_king_raised_by_stranger(state, 2)
+    assert line.startswith("King Old King was resurrected by Caster of the realm of ") and line.endswith(".")
+    assert describe_king_raised_by_stranger(state, 1) == []
+
+
+def test_a_king_raised_by_his_own_kingdom_needs_no_such_sentence():
+    from ak_engine.report.turn_report import describe_king_raised_by_stranger
+    from ak_engine.turn.cast_execution import execute_cast
+
+    state = _dead_king_state(heir_installed=True, caster_kingdom=2)
+    assert execute_cast(state, 2, CASTER_ID, CastRequest(Spell.RESURRECTION, 78), random.Random(1)).applied
+    assert describe_king_raised_by_stranger(state, 2) == []

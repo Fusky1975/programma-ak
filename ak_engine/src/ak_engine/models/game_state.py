@@ -2376,6 +2376,10 @@ class GameState:
     # A protected Charm (Analytical Psychology) that wore off at the end of the turn: (hero, the Kingdom that held him under the
     # spell, the Kingdom he went back to). The original says "< loyally returned to [, the Charm spell having worn off." (`_LPsych`).
     charm_wear_off_events: list[tuple[int, int | None, int]] = field(default_factory=list)
+    # A King raised from the dead by a character of ANOTHER Kingdom (through his Royal Heir, or in the turn he died): (the King, the
+    # caster, the caster's Kingdom). No original sentence: the King's own Kingdom is told "King X was resurrected by Y of the
+    # realm of Z" (user ruling 2026-12-20).
+    king_resurrection_events: list[tuple[int, int, int | None]] = field(default_factory=list)
     # Two summoning spells (Mirror Image, Gate Demon, Gate Angel, Illusory Hero) that met in an
     # encounter and dissolved each other: (first caster's name, spell, second caster's name,
     # spell, the Kingdoms of the characters involved). Narrated in those Kingdoms' ACTION REPORT.
@@ -2999,6 +3003,7 @@ class GameState:
         self.skeletal_orphans.clear()
         self.skeletal_grave_events.clear()
         self.charm_wear_off_events.clear()
+        self.king_resurrection_events.clear()
         self.summon_nullifications.clear()
 
     def spy_watched(self, kingdom_id: int, coord: HexCoord, phase: str) -> bool:
