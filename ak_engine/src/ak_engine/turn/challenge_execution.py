@@ -1508,13 +1508,18 @@ def _resolve_personal_combat_cast_inner(
         # Extending target_is_undead_or_anti_holy itself (rather than a
         # separate flag) widens both downstream effects it drives --
         # the higher hit-chance-reduction rate and the bonus damage roll.
+        naturally_vulnerable = target_leader is not None and target_leader.alignment in (Alignment.UNDEAD, Alignment.ANTI_HOLY)
         target_is_undead_or_anti_holy = target_leader is not None and (
-            target_leader.alignment in (Alignment.UNDEAD, Alignment.ANTI_HOLY)
+            naturally_vulnerable
             or (
                 target_leader.alignment is Alignment.EVIL
                 and AdvancedAbility.ENHANCED_HOLY_SYMBOL in caster_leader.advanced_abilities
             )
         )
+        if target_is_undead_or_anti_holy:
+            # _LVuln ("the spell caused [ to moan in excruciating pain"), told after the cast; when only the Enhanced Holy
+            # Symbol makes the target vulnerable the original adds _SANote 31, "By <'s special Advanced White Magic powers,".
+            COMBAT_CAST_DETAIL.set("vulnerable" if naturally_vulnerable else "vulnerable_enhanced")
         caster.defensive_hit_multiplier *= holy_symbol_hit_chance(
             1.0, level, target_is_undead_or_anti_holy=target_is_undead_or_anti_holy
         )

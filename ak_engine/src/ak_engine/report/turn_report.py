@@ -7375,9 +7375,32 @@ def render_combat_spell_cast(
         "<": caster_name, "<2": caster_name, "[": victim, "[1": victim, "]": f"{victim}'s", ">": _own(caster_name),
     }
     text = render(note, values, rng=rng, is_sea=is_sea)
-    if text.startswith("."):
-        return opening + ". " + text[1:].lstrip()
-    return opening + text
+    told = opening + ". " + text[1:].lstrip() if text.startswith(".") else opening + text
+    if spell is Spell.HOLY_SYMBOL and detail.startswith("vulnerable"):
+        told += "  " + render_holy_symbol_vulnerable(caster_name, target_name, damage_dealt, detail == "vulnerable_enhanced", rng)
+    return told
+
+
+# SAY.PAS _LVuln -- what a Holy Symbol does to an Undead or Anti-Holy target (or an Evil one for the Enhanced Holy Symbol):
+# "The spell caused the Vampire to moan in excruciating agony and damaged the Vampire, scoring 8 damage points." (SE3__T6.K1),
+# "The spell made the Ice Devil moan in excruciating pain and walloped the Ice Devil with 9 damage points." (SE3__T11.K7).
+# The hit clause is ANDINFL.X's. With the Enhanced Holy Symbol alone (the target not being Undead or Anti-Holy) AK.OVR 0x73CF
+# tells SANOTE.X2 31 first: "By Giovanna's special Advanced White Magic powers, the spell caused Teleko to moan in excruciating
+# pain and inflicted 11 damage points." (SE3__T11.K7, T7.K7, T10.K1).
+_VULNERABLE_TEMPLATE = "the spell caused_[_to/Rmade_[ moan/Rshriek in {excruciating }pain/Ragony"
+_ENHANCED_HOLY_SYMBOL_NOTE = "by <'s special Advanced White Magic powers,_"
+
+
+def render_holy_symbol_vulnerable(
+    caster_name: str, target_name: str, damage: int, enhanced: bool, rng: random.Random
+) -> str:
+    """``_LVuln`` (+ ``_SANote`` 31 when ``enhanced``) and the damage clause, as one sentence."""
+
+    sentence = render(_VULNERABLE_TEMPLATE, {"[": target_name}, rng=rng)
+    if enhanced:
+        sentence = render(_ENHANCED_HOLY_SYMBOL_NOTE, {"<": caster_name}, rng=rng).rstrip() + " " + sentence
+    sentence = sentence[:1].upper() + sentence[1:]
+    return sentence + (render_attack_hit(target_name, damage, rng) if damage > 0 else ".")
 
 
 # HostAK/TP/PROSE/FLAMEREL.X -- the Flaming Scimitar's own 5%
