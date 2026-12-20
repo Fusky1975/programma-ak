@@ -19747,6 +19747,8 @@ def describe_armies_report(state: GameState, kingdom_id: int) -> list[str]:
         previous_coord: HexCoord | None = None
         for army in owned:
             if army.location != previous_coord:
+                if previous_coord is not None:
+                    lines.append("")  # blank line between the armies of one province and the next (user-requested)
                 previous_coord = army.location
                 province_index = 0
             province_field, province_index = _army_row_province_field(state, army.location, province_index)

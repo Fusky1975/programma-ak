@@ -40163,3 +40163,7 @@ Controllate le regole (tabella intelligenza 120/100/80/60/40/20 meno 15% per liv
 - se il lanciatore cade (`caster_down`): l'illusione svanisce e il mostro "revived from the illusion of mental death" (`_LRevive`);
 - `_LMDisb` usa anche "disappeared".
 Test in `tests/test_mirror_image_report.py`.
+
+### 2026-12-20 — ARMIES: riga vuota tra le armate di province diverse
+
+Nella sezione ARMIES del report, tra l'ultima armata di una provincia e la prima della successiva c'è ora una riga vuota (richiesta dell'utente). La lista dei mercenari non cambia.

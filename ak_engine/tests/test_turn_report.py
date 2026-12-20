@@ -11386,6 +11386,7 @@ def test_describe_armies_report_sorts_multiple_armies_by_location_then_id():
         _ARMIES_COLUMN_HEADER,
         "",
         "Capital City      Garrison       1st Bowmen            Human  Average  Veteran",
+        "",  # blank line between the armies of different provinces
         "Second Province   Garrison       2nd Axemen            Human  Average  Average",
     ]
 
