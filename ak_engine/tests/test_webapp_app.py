@@ -10897,3 +10897,30 @@ def test_a_call_for_vote_without_the_share_needed_is_allowed_and_the_report_says
         assert re.search(r"Note: Kings owning \d+% of the world's tax base called for an election\.", text)
         assert "No vote for World Emperor will be held next turn." in text
         assert "a vote for World Emperor will be held this turn" not in text
+
+
+def test_the_report_of_the_vote_turn_tells_the_election_the_coronation_and_ranks_every_king(tmp_path):
+    # The turn the Emperor is elected: ELECTION REPORT (every ballot), IMPERIAL OFFICE REPORT ("The world has finally been united
+    # under the rule of one Emperor"), the alignment reduction and the FINAL STANDINGS with the points of every King -- in the
+    # report of every Kingdom, in that very turn (REPORTS.PAS prints the standings as soon as ``emp < No_King``).
+    from ak_engine.webapp.turn_processing import load_turn_report
+
+    client, meta, compose, process = _endgame_game(tmp_path)
+    compose(1, election_call="yes")
+    compose(2)
+    compose(3)
+    process()
+    for kingdom_id in (1, 2, 3):
+        compose(kingdom_id, election_vote_for="1")
+    process()
+
+    _, state = open_game(tmp_path, meta.slug)
+    assert state.emperor_kingdom_id == 1
+    for kingdom_id in (1, 2, 3):
+        text = "\n".join(load_turn_report(game_dir(tmp_path, meta.slug), 2, kingdom_id))
+        assert "ELECTION REPORT" in text and "A vote was held this turn" in text
+        assert "The world has finally been united under the rule of one Emperor" in text and "owe their allegiance to Aldric" in text
+        assert "FINAL STANDINGS" in text and "ALIGNMENT REDUCTION" in text
+        standings = [line for line in text.splitlines() if re.match(r"(Aldric|Elara|Borga)\s+\w+\s+\w+\s+\d\s+[\d.]+\s+\d+\s+\d+", line)]
+        assert len(standings) == 3  # one row for every King, with rank, points, tax base and treasury
+        assert standings[0].startswith("Aldric") and standings[0].split()[3] == "1"
