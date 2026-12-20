@@ -40122,6 +40122,11 @@ Letto in AK.OVR 0x83AF (certo):
 Prima il ramo era una vittoria sul posto e l'oggetto restava nel feature. Ora: `CombatCastEvent.items` porta l'oggetto sequestrato
 (`feature.treasure` passa al lanciatore), `Combatant.ice_bonus_rounds`, `ICE_SUSPENSION_FROZEN_BONUS_ROUNDS`; il vecchio flag
 `SearchExecutionResult.ice_suspend_immobilized` è stato tolto e la frase `_LShIce` in coda a una Search non c'è più (è nel racconto
-del lancio). Il sequestro vale per il guardiano di un luogo speciale (Search); un mostro errante non ha un tesoro. Non modellato: `_LSFroz`
-(un Steal contro chi è congelato non riesce, "what he carried was frozen in with him").
+del lancio). Il sequestro vale per il guardiano di un luogo speciale (Search); un mostro errante non ha un tesoro. `_LSFroz` ("could not take the X because what
+he carried was frozen in with him") **non è modellato perché nell'originale non si può mai raggiungere** (verificato 2026-12-20): il
+suo unico punto di stampa (AK.EXE 0x128B0, nella routine che trasferisce gli oggetti) viene raggiunto solo se il tiro per ogni oggetto
+fallisce e il messaggio è `G_ISpoils`, ma il sequestro dell'Ice Suspension chiama la routine con probabilità 100%; lo Steal non ha alcun
+controllo sullo stato "congelato" (il campo -0x19E si legge solo per il tiro di fuga). Una prima versione di questa nota diceva, per mia
+inferenza dal testo, che comparisse per uno Steal contro un bloccato: non è così. Anche `T_ISpoils` ("While X was locked in his frosty
+prison, Y searched for treasure.", il caso di un eroe bloccato) non è mai stampato.
 Test: `tests/test_search_execution.py`, `tests/test_challenge_execution.py`, `tests/test_ice_suspension_report.py`.
