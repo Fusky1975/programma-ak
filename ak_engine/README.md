@@ -40130,3 +40130,25 @@ controllo sullo stato "congelato" (il campo -0x19E si legge solo per il tiro di 
 inferenza dal testo, che comparisse per uno Steal contro un bloccato: non è così. Anche `T_ISpoils` ("While X was locked in his frosty
 prison, Y searched for treasure.", il caso di un eroe bloccato) non è mai stampato.
 Test: `tests/test_search_execution.py`, `tests/test_challenge_execution.py`, `tests/test_ice_suspension_report.py`.
+
+### Lavoro futuro (non fatto, deciso dall'utente il 2026-12-20): Steal contro un bersaglio nel ghiaccio — regola nostra, non dell'originale
+
+Stato: **nessuna regola**. Nell'originale `_LSFroz` ("< could not take the \ because what [1 carried was frozen in with [.",
+SAY.PAS) non si può mai stampare (vedi la nota di sopra su AK.EXE 0x128B0) e lo Steal non controlla il ghiaccio: l'utente ha scelto di
+**lasciare così** e di documentare qui l'idea per un lavoro successivo, se la si vorrà.
+
+Regola proposta (project-original, da confermare con l'utente prima di scriverla):
+- *Quando*: un Steal del lanciatore (Challenge/Pursue contro un eroe, Search contro un guardiano) si risolve mentre il bersaglio è ancora nel
+  ghiaccio, cioè dopo un Ice Suspension "bloccato" (`Combatant.ice_bonus_rounds > 0`, i tre round di `ICE_SUSPENSION_FROZEN_BONUS_ROUNDS`).
+- *Effetto*: lo Steal non prende nulla (niente oro né oggetti: "ciò che porta è congelato con lui"; un guardiano ha già perso il suo oggetto
+  magico per il sequestro, `CombatCastEvent.items`); la frase è `_LSFroz` con `\` = l'oggetto che avrebbe preso (renderer già pronto:
+  `render_ice_steal_blocked(character_name, target_name, item_names, rng)`, mai chiamato). Il tentativo costa il round, come ogni altra
+  tattica.
+- *Problema architetturale* (perché non è banale): i round gratuiti dell'Ice Suspension sono oggi consumati **subito** dopo il lancio
+  (`_consume_bonus_attacks()` in `turn/challenge_execution.py` e `turn/search_execution.py`), quindi quando arriva la tattica Steal il
+  bersaglio "è già uscito dal ghiaccio". Per applicare la regola bisognerebbe lasciare i round gratuiti pendenti e consumarli tattica per
+  tattica: lo Steal ne spenderebbe uno (con `_LSFroz`), gli altri resterebbero colpi gratuiti di mischia o la fuga automatica. È lo stesso
+  cambiamento che servirebbe per raccontare i round persi intercalati alle mosse del lanciatore (come nei report veri, "I moved to bow
+  range. The Mermaid could do nothing in her stunned state."), oggi invece raccontati tutti prima dei colpi.
+- *Test da scrivere*: Steal dopo un lancio bloccato → nessun oggetto/oro, `_LSFroz` nel report, il bersaglio esce dal ghiaccio al terzo round;
+  Steal dopo un lancio che ha solo rallentato → Steal normale.
