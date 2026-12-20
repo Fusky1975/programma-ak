@@ -305,6 +305,24 @@ def create_king(
     return KingCreationResult(applied=True)
 
 
+def set_heir_without_talents(
+    state: GameState, heir_leader_id: int, *, name: str | None, temper: Temper, sex: Sex
+) -> KingCreationResult:
+    """The Royal Heir takes a new Temper and Sex (and a name, if one is given) but NO Talents ([2.1]: "Attenzione: se si intende
+    resuscitare non bisogna dare alcun talento all'Erede. Possono essere scelti anche un nuovo Temperamento e Sesso"). He stays
+    an unfinalized Heir -- ``is_royal_heir`` still set, skills untouched, ``Total_USkill`` still under 7 -- so a Resurrection
+    cast on him still brings the dead King back; the new King can be created later with ``create_king()``."""
+
+    heir = state.leaders.get(heir_leader_id)
+    if heir is None or not heir.is_royal_heir:
+        return KingCreationResult(applied=False, reason="not a Royal Heir")
+    if name:
+        heir.name = name
+    heir.temper = temper
+    heir.sex = sex
+    return KingCreationResult(applied=True)
+
+
 # -- A new player takes over a Kingdom that is out of the game ------------------------------------------------------------
 
 NEW_PLAYER_ALIGNMENT_STEPS = 2

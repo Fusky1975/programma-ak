@@ -128,7 +128,7 @@
       <p class="hex-map-legend-note">Kings: {% for number, label in election.candidates %}#{{ number }} {{ label }}{% if not loop.last %}; {% endif %}{% endfor %}</p>
     </details>
     {% for leader in roster %}
-      <h3 id="compose-leader-{{ leader.leader_id }}">{{ leader.name }}{% if leader.is_king %} (King){% endif %}</h3>
+      <h3 id="compose-leader-{{ leader.leader_id }}">{{ leader.name }} (#{{ leader.leader_id }}){% if leader.is_king %} (King){% endif %}</h3>
       {% if leader.valhalla_active_turn is not none %}
         <p class="hex-map-legend-note">Visiting from Valhalla: only {{ leader.valhalla_allowed_phase_count }} phase(s) may carry an order this turn (the others stay "no order"), and at most one of them may be Practice.</p>
       {% endif %}

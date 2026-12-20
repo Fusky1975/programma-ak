@@ -241,7 +241,7 @@
   <form method="post" action="{{ url_for('leader_finalize_royal_heir', slug=meta.slug, leader_id=leader.leader_id) }}">
     <p>
       <label for="heir_name">New King's Name</label><br>
-      <input type="text" id="heir_name" name="name" required>
+      <input type="text" id="heir_name" name="name">
     </p>
 
     <p>
@@ -281,6 +281,9 @@
         {% endfor %}
       </tbody>
     </table>
+
+    <p><label><input type="checkbox" name="no_talents"> Assign no Talents (keep the Heir so the dead King can still be resurrected)</label><br>
+      <span class="hex-map-legend-note">Rulebook [2.1]: to resurrect the King the Heir must get no Talent. With this box only the chosen Temper and Sex (and the name, if written) are set; the points above are ignored and the Heir can be finalized later. The name is required only when the Talents are assigned.</span></p>
 
     <button type="submit">Finalize Royal Heir Into New King</button>
   </form>

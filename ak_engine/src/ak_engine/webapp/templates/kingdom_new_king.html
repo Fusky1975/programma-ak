@@ -16,7 +16,7 @@
   <form method="post" action="{{ url_for('kingdom_new_king_create', slug=meta.slug, kingdom_id=kingdom.kingdom_id) }}">
     <div class="inline">
       <label for="name">New King's Name</label>
-      <input type="text" id="name" name="name" required>
+      <input type="text" id="name" name="name">
 
       <label for="sex">Sex</label>
       <select id="sex" name="sex" required>
@@ -51,6 +51,11 @@
         {% endfor %}
       </tbody>
     </table>
+
+    <p><label><input type="checkbox" name="no_talents"> Non assegnare talenti (per poter resuscitare il vecchio Re)</label><br>
+      <span class="hex-map-legend-note">Rulebook [2.1]: se si intende resuscitare il Re, all'Erede non va dato alcun Talento. Con questa casella
+      l'Erede prende solo il Temperamento e il Sesso scelti (e il nome, se lo scrivi), i punti qui sopra sono ignorati e
+      "Crea il nuovo Re" resta disponibile per quando vorrai assegnare i talenti. Il nome è obbligatorio solo se assegni i talenti.</span></p>
 
     <button type="submit">Crea il nuovo Re</button>
   </form>
