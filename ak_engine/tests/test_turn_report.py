@@ -9846,36 +9846,6 @@ def test_describe_search_renders_a_fizzled_monster_cast_using_the_guardians_own_
 # -- immobilized's own docstring for why only this one branch is captured.
 
 
-def test_describe_search_ice_suspend_immobilized_guardian_renders_before_win():
-    result = SearchExecutionResult(
-        accepted=True, combat_resolved=True, winner="leader", feature_looted=False, ice_suspend_immobilized=True
-    )
-    rng = ScriptedRandom([0.1] * 10, choice_indices=[0])
-
-    lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
-
-    assert lines == [
-        "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
-        "the guardian was immobilized by the shell of ice.",
-    ]
-
-
-def test_describe_search_ice_suspend_immobilized_leader_renders_before_mortal_wound():
-    result = SearchExecutionResult(
-        accepted=True, combat_resolved=True, winner="monster", leader_killed=True, ice_suspend_immobilized=True
-    )
-    rng = ScriptedRandom([0.1] * 20, choice_indices=[0, 0, 0, 0, 0])
-
-    lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
-
-    assert lines == [
-        "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
-        "Aldric was immobilized by the shell of ice.",
-        "Aldric was mortally wounded.",
-        "and so it was that Aldric met Aldric's unseemly end.",
-    ]
-
-
 def test_describe_search_ice_suspend_immobilized_false_renders_no_extra_line():
     # Non-regression: the default (every pre-Phase-855 fixture) renders
     # nothing extra -- same shape as test_describe_search_leader_won_

@@ -7341,6 +7341,7 @@ def render_combat_spell_cast(
     detail: str = "",
     damage_taken: int = 0,
     place_name: str | None = None,
+    items: tuple = (),
 ) -> str:
     """A spell that took effect in a personal combat, as the real reports tell it: the CCAST.X opening ("Lifting his
     hands high in the air, Teleko cast a Spiritwrack spell") followed by what it did -- the hit for Fireball and
@@ -7359,7 +7360,7 @@ def render_combat_spell_cast(
     if spell is Spell.INVISIBILITY and detail == "already_invisible":
         return opening + f", but the spell had no effect, for {caster_name} was already invisible."
     if spell is Spell.ICE_SUSPEND and detail.startswith("ice_"):
-        return opening + _ice_suspension_told(caster_name, target_name, damage_dealt, detail, rng)
+        return opening + _ice_suspension_told(caster_name, target_name, damage_dealt, detail, rng, items=items, is_sea=is_sea)
     secret = _secret_combat_spell_outcome(spell, caster_name, target_name, outcome, healed, detail)
     if secret is not None:
         return opening + secret
@@ -7431,7 +7432,18 @@ def _capitalized(sentence: str) -> str:
     return sentence[:1].upper() + sentence[1:]
 
 
-def _ice_suspension_told(caster_name: str, target_name: str, damage: int, detail: str, rng: random.Random) -> str:
+# SAY.PAS G_ISpoils: the magic item a frozen guardian's caster takes at once.
+_ICE_SPOILS_TEMPLATE = "< walked/Sswam over to a glittering {pile/Rstash of }treasure and secured/Rnabbed the ^L\\."
+
+
+def render_ice_spoils(caster_name: str, item_names: list[str], rng: random.Random, *, is_sea: bool = False) -> str:
+    return render(_ICE_SPOILS_TEMPLATE, {"<": caster_name}, rng=rng, is_sea=is_sea, lists={"\\": item_names})
+
+
+def _ice_suspension_told(
+    caster_name: str, target_name: str, damage: int, detail: str, rng: random.Random, *, items: tuple = (),
+    is_sea: bool = False,
+) -> str:
     """What follows the cast opening of an Ice Suspension (AK.OVR 0x80FE): a target that is nearly immaterial "glides through
     the ice" (``_LIceGh``, no shell: the note of the spell is not told); otherwise the shell forms (SPNOTE.X2) and then,
     by the target: a flying monster crashes (``_LIceCr``, real report SE3__T10.K1: "a shell of ice formed around the Gryphon.
@@ -7454,7 +7466,11 @@ def _ice_suspension_told(caster_name: str, target_name: str, damage: int, detail
     if kind == "ice_slowed":
         return text + "  " + _capitalized(render_ice_suspend_failed_to_hold(target_name, rng))
     if kind == "ice_frozen":
-        return text + "  " + _capitalized(render_ice_immobilized(target_name, rng))
+        told = text + "  " + _capitalized(render_ice_immobilized(target_name, rng))
+        if items:
+            names = [TREASURE_NAME[item] for item in items]
+            told += "  " + _capitalized(render_ice_spoils(caster_name, names, rng, is_sea=is_sea))
+        return told + "  " + _capitalized(render_ice_wait_for_melt(caster_name, target_name, rng))
     return text
 
 
@@ -10715,7 +10731,7 @@ def _describe_encounter_combat_lines(
                     cast_line = render_combat_spell_cast(
                         caster_label, target_label, event.spell, event.damage_dealt, rng, is_sea=is_sea,
                         outcome=getattr(event, "outcome", ""), healed=getattr(event, "healed", 0),
-                        detail=getattr(event, "detail", ""), damage_taken=getattr(event, "damage_taken", 0),
+                        detail=getattr(event, "detail", ""), damage_taken=getattr(event, "damage_taken", 0), items=getattr(event, "items", ()),
                     )
                     if cast_line:
                         lines.append(cast_line)
@@ -10888,7 +10904,7 @@ def describe_random_encounter_combat(
                 cast_line = render_combat_spell_cast(
                     caster, target, event.spell, event.damage_dealt, rng, is_sea=is_sea,
                     outcome=getattr(event, "outcome", ""), healed=getattr(event, "healed", 0),
-                    detail=getattr(event, "detail", ""), damage_taken=getattr(event, "damage_taken", 0),
+                    detail=getattr(event, "detail", ""), damage_taken=getattr(event, "damage_taken", 0), items=getattr(event, "items", ()),
                 )
                 if cast_line:
                     lines.append(cast_line)
@@ -16724,7 +16740,7 @@ def _describe_search_lines(
                     cast_line = render_combat_spell_cast(
                         caster_name, target_name, event.spell, event.damage_dealt, rng, is_sea=is_sea,
                         outcome=getattr(event, "outcome", ""), healed=getattr(event, "healed", 0),
-                        detail=getattr(event, "detail", ""), damage_taken=getattr(event, "damage_taken", 0), place_name=feature_name,
+                        detail=getattr(event, "detail", ""), damage_taken=getattr(event, "damage_taken", 0), place_name=feature_name, items=getattr(event, "items", ()),
                     )
                     if cast_line:
                         lines.append(cast_line)
@@ -16885,17 +16901,6 @@ def _describe_search_lines(
         _tell_shots(len(result.fire_arrow_shots))
         _tell_squeeze()
         _tell_swings(len(result.melee_swings))
-
-    # Phase 855 (SAY.PAS _LShIce): Ice Suspend's own "fully frozen"
-    # branch always simplifies to an immediate win (turn/encounter.py's
-    # own Phase 189 addendum) -- render the real narration for *why*,
-    # before any fatal-death lines below. The frozen side is whichever
-    # side didn't win this encounter.
-    if result.ice_suspend_immobilized and not any(
-        str(getattr(event, "detail", "")).startswith("ice_frozen") for event in result.cast_events
-    ):
-        frozen_name = foe if result.winner == "leader" else character_name
-        lines.append(render_ice_immobilized(frozen_name, rng))
 
     if result.monster_fled:
         lines.append(render_monster_fled(foe, character_name, rng))

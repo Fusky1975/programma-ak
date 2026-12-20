@@ -105,3 +105,42 @@ def test_a_wandering_gryphon_in_a_random_encounter_crashes_with_the_same_words()
     (event,) = events
     assert event.detail == "ice_flying" and event.damage_dealt >= 5
     assert caster.bonus_unanswered_attacks == caster.stun_bonus_rounds and 1 <= caster.stun_bonus_rounds <= 3
+
+
+def test_a_frozen_guardian_is_told_with_the_seized_item_and_the_wait():
+    from ak_engine.models.treasure import Treasure
+
+    line = render_combat_spell_cast(
+        "Garin", "the Troll", Spell.ICE_SUSPEND, 0, random.Random(3), detail="ice_frozen", items=(Treasure.WAND_RESURRECTION,)
+    )
+    assert "treasure" in line and "Resurrection" in line and "waited for the ice to melt" in line
+    assert line.index("treasure") < line.index("waited")  # _LShIce, then G_ISpoils, then _LWMelt
+    hero = render_combat_spell_cast("Garin", "Alain", Spell.ICE_SUSPEND, 0, random.Random(3), detail="ice_frozen")
+    assert "treasure" not in hero and "waited for the ice to melt" in hero
+
+
+def test_a_frozen_hero_loses_three_rounds_and_nothing_is_seized():
+    from test_challenge_execution import _leader_combatant
+
+    from ak_engine.models.enums import Maneuver
+    from ak_engine.turn.challenge_execution import CombatCastEvent, _resolve_personal_combat_cast
+    from ak_engine.turn.search_decode import SearchTactic
+
+    state = _base_state()
+    caster_leader = LeaderState(1, kingdom_id=1, name="Garin", location=FIELD, skills=_skills_with(Ability.ELEMENTAL, 3, 9))
+    victim_leader = LeaderState(2, kingdom_id=2, name="Alain", location=FIELD)
+    state.add_leader(caster_leader)
+    state.add_leader(victim_leader)
+    caster, target = _leader_combatant(caster_leader, state), _leader_combatant(victim_leader, state)
+    target.hit_points = 3  # at most 4 per level: frozen
+    events: list[CombatCastEvent] = []
+    with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True):
+        result = _resolve_personal_combat_cast(
+            caster, caster_leader, target, victim_leader, SearchTactic(Maneuver.CAST, Spell.ICE_SUSPEND.value), state,
+            random.Random(2), is_first_tactic=True, cast_slots_used={}, cast_spells_attempted=set(), cast_successes=[],
+            cast_events=events,
+        )
+    assert result is None  # no win on the spot
+    (event,) = events
+    assert event.detail == "ice_frozen" and event.items == ()
+    assert caster.bonus_unanswered_attacks == 3 and caster.ice_bonus_rounds == 3

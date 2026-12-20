@@ -40108,3 +40108,20 @@ continua** (se la vittima muore, niente), e il risultato pratico coincide con la
   against X"), anche per la Fireball (stessa nota SPNOTE.X2); il luogo è il nome del luogo speciale quando c'è
   (`CombatCastEvent.detail = "submarine"`).
 Test: `tests/test_telekinetic_report.py`.
+
+### 2026-12-20 — Ice Suspension "bloccato": non più una vittoria immediata, e il sequestro dell'oggetto del guardiano
+
+Decisione dell'utente: superare le due semplificazioni del ramo "bloccato" (vittima con al massimo 4 PF per livello, tetto 16).
+Letto in AK.OVR 0x83AF (certo):
+- `_LShIce` ("X was immobilized by the shell of ice."); se la vittima è un **mostro** (guardiano), il lanciatore si impossessa subito del
+  suo oggetto magico (`G_ISpoils`: "Garin walked over to a glittering pile of treasure and secured the Wand of Resurrection."); un tesoro
+  in oro resta dov'è ("tutti gli oggetti magici"); per un **eroe** non si sequestra nulla (quello che porta è congelato con lui);
+- `_LWMelt` ("Garin stood away from X and waited for the ice to melt."), sempre;
+- la vittima perde i **3 round** successivi nel guscio: `_LBIce` ("struggled to break out…") due volte e `_LFIce` ("broke out…") la terza;
+  il lanciatore ha 3 round gratuiti di mischia, oppure fugge con successo automatico (il Flee che segue, come con Psychic Blast).
+Prima il ramo era una vittoria sul posto e l'oggetto restava nel feature. Ora: `CombatCastEvent.items` porta l'oggetto sequestrato
+(`feature.treasure` passa al lanciatore), `Combatant.ice_bonus_rounds`, `ICE_SUSPENSION_FROZEN_BONUS_ROUNDS`; il vecchio flag
+`SearchExecutionResult.ice_suspend_immobilized` è stato tolto e la frase `_LShIce` in coda a una Search non c'è più (è nel racconto
+del lancio). Il sequestro vale per il guardiano di un luogo speciale (Search); un mostro errante non ha un tesoro. Non modellato: `_LSFroz`
+(un Steal contro chi è congelato non riesce, "what he carried was frozen in with him").
+Test: `tests/test_search_execution.py`, `tests/test_challenge_execution.py`, `tests/test_ice_suspension_report.py`.
