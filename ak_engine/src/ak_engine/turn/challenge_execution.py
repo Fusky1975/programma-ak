@@ -1546,9 +1546,9 @@ def _resolve_personal_combat_cast_inner(
         # holds it.
         target_kingdom = state.kingdoms.get(target_leader.kingdom_id) if target_leader is not None else None
         target_has_lead_lined_helmet = target_kingdom is not None and Discovery.LEAD_LINED_HELMET in target_kingdom.discoveries
-        caster.bonus_unanswered_attacks += roll_psychic_blast_stun_rounds(
-            rng, target_has_lead_lined_helmet=target_has_lead_lined_helmet
-        )
+        stun_rounds = roll_psychic_blast_stun_rounds(rng, target_has_lead_lined_helmet=target_has_lead_lined_helmet)
+        caster.bonus_unanswered_attacks += stun_rounds
+        caster.stun_bonus_rounds += stun_rounds
         # Phase 1050 -- records that `target` is now a real Psychic-Blast
         # stun victim, for Psychic Flail's own "+1 additional round if
         # already under Psychic Blast" stacking clause (`turn/encounter.py
@@ -1894,6 +1894,8 @@ def _consume_bonus_attacks(
         mark("bonus")
     while attacker.bonus_unanswered_attacks > 0:
         attacker.bonus_unanswered_attacks -= 1
+        stunned = attacker.stun_bonus_rounds > 0
+        attacker.stun_bonus_rounds = max(0, attacker.stun_bonus_rounds - 1)
         raw_damage = roll_melee_attack(
             rng,
             damage_range=attacker.melee_damage_range,
@@ -1901,7 +1903,7 @@ def _consume_bonus_attacks(
         )
         damage = max(0, raw_damage - attacker.melee_damage_dealt_reduction)
         if melee_swings is not None:
-            melee_swings.append(MeleeSwing(attacker=side, hit=raw_damage > 0, damage=damage))
+            melee_swings.append(MeleeSwing(attacker=side, hit=raw_damage > 0, damage=damage, unanswered=stunned))
         defender.hit_points -= damage
         if defender.hit_points <= 0:
             return "a"

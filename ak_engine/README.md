@@ -40043,3 +40043,12 @@ Dal report del Re 4 (turno 3, partita 0__):
 - **"From Dracona:"** resta (Dracona era capo dei difensori nella battaglia di Huascaran ed è ora un eroe del Re 4: è
   lui che porta la notizia), ma ora il paragrafo è impaginato come gli altri: due spazi dopo il nome della spia, rientro
   di due spazi e ritorno a capo (`layout._FROM_SPY`).
+
+### 2026-12-20 — Psychic Blast: ogni round perso dallo stordito è raccontato
+
+Alain contro il Renegade Illusionist: dopo lo Psychic Blast l'illusionista ha da 2 a 5 round di attacco gratuiti, ma il
+report raccontava solo i suoi colpi, senza dire che Alain li subiva perché stordito. Ora ogni round gratuito dovuto a una
+stordita (Psychic Blast, Psychic Flail) è preceduto da una frase di STUN.X per la vittima ("Alain stood stunned, unable to
+regain his balance."). I round gratuiti di Ice Suspension non sono una stordita e restano senza (campo
+`Combatant.stun_bonus_rounds`, `MeleeSwing.unanswered`). La frase usa il possessivo del personaggio ("his", "her", "its")
+invece di "Nome's". Valgono per Challenge, Pursue, Search, incontri casuali e Kill Enemy. Test: `tests/test_stun_rounds_report.py`.

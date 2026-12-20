@@ -3206,9 +3206,9 @@ def _resolve_search_encounter_body(
             # own Psychic Blast branch, for a leader target (a monster
             # target has no Kingdom either way).
             target_has_lead_lined_helmet = target_kingdom is not None and Discovery.LEAD_LINED_HELMET in target_kingdom.discoveries
-            caster.bonus_unanswered_attacks += roll_psychic_blast_stun_rounds(
-                rng, target_has_lead_lined_helmet=target_has_lead_lined_helmet
-            )
+            stun_rounds = roll_psychic_blast_stun_rounds(rng, target_has_lead_lined_helmet=target_has_lead_lined_helmet)
+            caster.bonus_unanswered_attacks += stun_rounds
+            caster.stun_bonus_rounds += stun_rounds
             # Phase 1050 -- records that `target` is now a real Psychic-
             # Blast stun victim, for Psychic Flail's own "+1 additional
             # round if already under Psychic Blast" stacking clause
@@ -3836,18 +3836,23 @@ def _resolve_search_encounter_body(
             nonlocal stunned_opponent_rounds
             stunned_opponent_rounds += attacker.bonus_unanswered_attacks
             attacker.bonus_unanswered_attacks = 0
+            attacker.stun_bonus_rounds = 0
             return None
         if attacker.bonus_unanswered_attacks > 0:
             _mark("bonus")  # the free swings come after the spell that granted them
         while attacker.bonus_unanswered_attacks > 0:
             attacker.bonus_unanswered_attacks -= 1
+            stunned = attacker.stun_bonus_rounds > 0
+            attacker.stun_bonus_rounds = max(0, attacker.stun_bonus_rounds - 1)
             raw_damage = roll_melee_attack(
                 rng,
                 damage_range=attacker.melee_damage_range,
                 **swing_terms,
             )
             damage = max(0, raw_damage - attacker.melee_damage_dealt_reduction)
-            melee_swings.append(MeleeSwing(attacker="a" if attacker is leader_combatant else "b", hit=raw_damage > 0, damage=damage))
+            melee_swings.append(
+                MeleeSwing(attacker="a" if attacker is leader_combatant else "b", hit=raw_damage > 0, damage=damage, unanswered=stunned)
+            )
             defender.hit_points -= damage
             if defender.hit_points <= 0:
                 # Handed back with everything told so far (the spells, the swings), like a decided melee.
