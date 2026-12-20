@@ -40167,3 +40167,12 @@ Test in `tests/test_mirror_image_report.py`.
 ### 2026-12-20 — ARMIES: riga vuota tra le armate di province diverse
 
 Nella sezione ARMIES del report, tra l'ultima armata di una provincia e la prima della successiva c'è ora una riga vuota (richiesta dell'utente). La lista dei mercenari non cambia.
+
+### 2026-12-20 — Analytical Psychology: controllo di funzionamento e prosa
+
+Controllato contro `DESCDISC.X2`, `DD2.X2`, `SAY.PAS _LPsych`, il blocco di fine turno di `AK.EXE` (0x19405-0x194B4, dove `_LPsych` viene detta) e i report veri (`SE3__T6.K1`: annuncio della scoperta e "The following benefits are conferred by the Analytical Psychology"; `SE3__T6.K5/K6/K7/K9`: la scoperta ricevuta per trattato; riga "(Anti-spell: Charm)" nelle FINANCES).
+- **Confermato** (già a posto): annuncio "…discovered a fabulous invention called the Analytical Psychology!" con il testo dei benefici; riga "(Anti-spell: Charm)"; il Charm riesce ma il personaggio torna al suo Re a fine turno; `_LPsych` ("loyally returned to …, the Charm spell having worn off.") detta a entrambi i Regni; Charm di combattimento senza effetto; Search rifiutata; scelta della scoperta nel Practice di Sage.
+- **Corretto, certo (testo di `DD2.X2`)**: "Any armies traveling with the character will go with him when he returns to his master." Un eroe sedotto che durante il turno prende il comando di armate (Pick Up) le portava al Regno sbagliato: a fine turno tornava a casa, ma le armate restavano al Re che l'aveva sedotto. Ora `_revert_analytical_psychology_charms` riporta al Regno d'origine anche le armate che comanda.
+- **Corretto, frase di progetto**: la Search rifiutata a un personaggio sedotto era muta nel report. Nell'originale non c'è una frase per questo rifiuto (i testi dicono solo "will never Search features or risk combat"), quindi ho aggiunto "X could not search the <luogo> because the Charm spell had left X unwilling to risk combat." (marcata come "project").
+- **Non toccato, dubbio**: "or risk combat". Il motore blocca solo la Search; non so come l'originale impedisca gli altri rischi di combattimento (un Move con armate verso una provincia nemica, Challenge/Pursue/Patrol): nel codice compilato `ebbc[]` (il Regno d'origine) è letto in 0x13FCE/0x14067 e in altri punti che non ho decifrato. Se vuoi, lo studio.
+Test in `tests/test_analytical_psychology.py`.

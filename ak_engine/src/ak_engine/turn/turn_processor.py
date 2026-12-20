@@ -1290,7 +1290,12 @@ def _revert_analytical_psychology_charms(state: GameState) -> None:
                 state.charm_wear_off_events.append(
                     (leader.leader_id, leader.kingdom_id, leader.analytical_psychology_revert_kingdom_id)
                 )
-            leader.kingdom_id = leader.analytical_psychology_revert_kingdom_id
+            home = leader.analytical_psychology_revert_kingdom_id
+            # DD2.X2: "Any armies traveling with the character will go with him when he returns to his master."
+            for army in state.armies.values():
+                if army.commanded_by == leader.leader_id and army.kingdom_id != home:
+                    army.kingdom_id = home
+            leader.kingdom_id = home
             leader.analytical_psychology_revert_kingdom_id = None
 
 
