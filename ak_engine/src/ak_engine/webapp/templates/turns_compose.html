@@ -103,8 +103,8 @@
     <details class="panel" id="compose-election"{% if election.vote_this_turn %} open{% endif %}>
       <summary><strong>Election of the Emperor</strong> (Call for vote / Vote for)</summary>
       <p class="hex-map-legend-note">
-        Rulebook [10.2]: at the end of any turn a King, or an alliance of Kings, holding more than the threshold of the world's
-        tax base may call an election. The Kings vote in the <em>next</em> turn, each with as many votes as the Kingdom's weight;
+        Rulebook [10.2]: at the end of any turn any King may call for an election, but it is held only if the Kings who call (an alliance counts together) hold more than the threshold of the world's
+        tax base; otherwise nothing happens, and the report says how much of the world called. The Kings vote in the <em>next</em> turn, each with as many votes as the Kingdom's weight;
         two votes cannot be held in consecutive turns. "Vote for" can be used only in the turn after a valid Call for vote.
       </p>
       {% if election.vote_this_turn %}
@@ -117,7 +117,8 @@
             <option value="yes">Yes</option>
           </select>
         </label>
-        {% if not election.can_call %}<span class="hex-map-legend-note">Not available: {{ election.call_blocker }}.</span>{% endif %}
+        {% if not election.can_call %}<span class="hex-map-legend-note">Not available: {{ election.call_blocker }}.</span>
+        {% elif election.call_hint %}<span class="hex-map-legend-note">A call is always allowed, but it will bring no election: {{ election.call_hint }}. The report will say how much of the world's tax base called.</span>{% endif %}
       </p>
       <p>
         <label>Vote for (King number)

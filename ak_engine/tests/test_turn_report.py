@@ -15800,7 +15800,7 @@ def test_describe_election_status_report_alignment_bloc_trigger_renders_both_lin
     lines = describe_election_status_report(state, 1, outcome)
 
     assert "The Good alignment controls 100% of the world's votes." in lines
-    assert "Consequently, a vote for World Emperor will be held this turn." in lines
+    assert "Consquently, a vote for World Emperor will be held this turn." in lines
 
 
 def test_describe_election_status_report_alignment_bloc_trigger_omits_the_controls_line_once_the_share_has_shrunk():
@@ -15824,7 +15824,7 @@ def test_describe_election_status_report_alignment_bloc_trigger_omits_the_contro
     # -- only the trigger-specific "alignment controls X%." sentence
     # (no "now") is gated on the 55% threshold.
     assert not any(line.startswith("The Good alignment controls") for line in lines)
-    assert "Consequently, a vote for World Emperor will be held this turn." in lines
+    assert "Consquently, a vote for World Emperor will be held this turn." in lines
 
 
 def test_describe_election_status_report_alignment_bloc_trigger_none_still_renders_the_vote_held_line():
@@ -15836,7 +15836,7 @@ def test_describe_election_status_report_alignment_bloc_trigger_none_still_rende
 
     lines = describe_election_status_report(state, 1, outcome)
 
-    assert lines == ["ELECTION STATUS", "Consequently, a vote for World Emperor will be held this turn."]
+    assert lines == ["ELECTION STATUS", "Consquently, a vote for World Emperor will be held this turn."]
 
 
 def test_describe_election_status_report_vote_will_be_held_line_only_when_a_vote_was_scheduled():
@@ -15919,7 +15919,7 @@ def test_describe_election_status_report_caller_percentage_line_precedes_the_ali
         "Note: Kings owning 60% of the world's tax base called for an election.",
         "The Good alignment now controls 100% of the world's votes (taxbase + (5 x office/treasure points)).",
         "The Good alignment controls 100% of the world's votes.",
-        "Consequently, a vote for World Emperor will be held this turn.",
+        "Consquently, a vote for World Emperor will be held this turn.",
     ]
 
 
@@ -16054,7 +16054,7 @@ def test_compose_letter_report_threads_election_outcome_to_the_status_section_to
 
     lines = compose_letter_report([], state, 1, ScriptedRandom([]), election_outcome=outcome)
 
-    assert "Consequently, a vote for World Emperor will be held this turn." in lines
+    assert "Consquently, a vote for World Emperor will be held this turn." in lines
 
 
 def test_compose_letter_report_includes_final_standings_once_emperor_elected():
@@ -22449,3 +22449,25 @@ def test_a_valhalla_visitors_item_line_is_aligned_with_the_other_rows_and_has_no
     text = "\n".join(lines)
     assert NEW_PARAGRAPH not in text
     assert "examined the" in text
+
+
+def test_a_call_that_did_not_reach_the_share_needed_says_no_vote_will_be_held():
+    from ak_engine.report.turn_report import describe_election_status_report
+    from ak_engine.turn.emperor_election import ElectionCallOutcome
+
+    state = _armies_state()
+    state.provinces[HexCoord(0, 0)].tax = 10
+    outcome = ElectionCallOutcome(
+        world_total=10, immediate_coronation_kingdom_id=None, callers_qualify=False, alignment_trigger=None, caller_percent=48
+    )
+
+    lines = describe_election_status_report(state, 1, outcome)
+
+    assert "Note: Kings owning 48% of the world's tax base called for an election." in lines
+    assert "No vote for World Emperor will be held next turn." in lines
+    assert not any("will be held this turn" in line for line in lines)
+    # nobody called: nothing to say about a vote
+    quiet = describe_election_status_report(
+        state, 1, ElectionCallOutcome(world_total=10, immediate_coronation_kingdom_id=None, callers_qualify=False, alignment_trigger=None)
+    )
+    assert not any("No vote for World Emperor" in line for line in quiet)

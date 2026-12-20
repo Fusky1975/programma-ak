@@ -3,6 +3,8 @@ screen only; later phases add their own route tests)."""
 
 from __future__ import annotations
 
+import re
+
 from io import BytesIO
 from pathlib import Path
 
@@ -10299,7 +10301,7 @@ def test_the_whole_end_of_game_flow_call_for_vote_vote_coronation_and_final_stan
     for kingdom_id in (1, 2, 3):
         text = report(1, kingdom_id)
         assert "called for an election." in text
-        assert "Consequently, a vote for World Emperor will be held this turn." in text
+        assert "Consquently, a vote for World Emperor will be held this turn." in text
         assert "ELECTION REPORT" not in text
 
     # turn 2: everyone may vote; all vote for Aldric
@@ -10860,3 +10862,38 @@ def test_the_compose_page_shows_the_order_number_next_to_each_character(tmp_path
     import re
 
     assert re.search(r'<h3 id="compose-leader-1">[^<]*\(#1\)[^<]*\(King\)</h3>', html)
+
+
+def test_a_call_for_vote_without_the_share_needed_is_allowed_and_the_report_says_no_vote_follows(tmp_path):
+    # User ruling 2026-12-20: calling is always allowed (the Kings count themselves); below the threshold nothing happens, and
+    # the report says who called and that no vote will be held. A real report of a successful call reads: "Note: Kings owning
+    # 86% of the world's tax base called for an election. Consquently, a vote for World Emperor will be held this turn."
+    from ak_engine.webapp.turn_processing import load_turn_report
+
+    client, meta, compose, process = _endgame_game(tmp_path)
+    _, state = open_game(tmp_path, meta.slug)
+    for province in state.provinces.values():
+        if province.owner_kingdom_id == 1:
+            province.tax = 1
+    for province in state.provinces.values():
+        if province.owner_kingdom_id == 2:
+            province.tax = 60
+    save_game(tmp_path, meta.slug, state)
+
+    page = client.get(f"/games/{meta.slug}/turns/1/compose").get_data(as_text=True)
+    assert "<select name=\"election_call\">" in page  # not disabled
+    assert "A call is always allowed" in page
+
+    compose(1, election_call="yes")
+    compose(2)
+    compose(3)
+    process()
+
+    _, state = open_game(tmp_path, meta.slug)
+    assert state.election_pending_turn is None  # no vote scheduled
+    for kingdom_id in (1, 2, 3):
+        text = "\n".join(load_turn_report(game_dir(tmp_path, meta.slug), 1, kingdom_id))
+        assert "ELECTION STATUS" in text
+        assert re.search(r"Note: Kings owning \d+% of the world's tax base called for an election\.", text)
+        assert "No vote for World Emperor will be held next turn." in text
+        assert "a vote for World Emperor will be held this turn" not in text
