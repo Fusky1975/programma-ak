@@ -5336,20 +5336,25 @@ def test_call_for_vote_is_written_in_the_header_when_the_kingdom_may_call_one():
     assert value == VOTE_TURN_SENTINEL
 
 
-def test_call_for_vote_is_refused_without_enough_of_the_worlds_tax_base():
+def test_call_for_vote_is_always_allowed_even_without_enough_of_the_worlds_tax_base():
+    # User ruling 2026-12-20: it lets the Kings count themselves; without the share needed no election is held, the report says so.
+    from ak_engine.webapp.moves_compose import VOTE_TURN_SENTINEL, election_compose_context
+
     state = _election_state()
     state.provinces[HOME].tax = 30  # 30 of 70: 43%
-    with pytest.raises(InvalidComposedMovesError, match="more than 55% is needed"):
-        _election_header_value(state, election_call="yes")
+    assert _election_header_value(state, election_call="yes") == VOTE_TURN_SENTINEL
+    context = election_compose_context(state, 1)
+    assert context.can_call and context.call_blocker is None
+    assert "more than 55% is needed" in context.call_hint
 
 
-def test_call_for_vote_follows_the_rule_against_votes_in_two_consecutive_turns():
-    # Same rule as ``can_request_election()``: the vote a call would schedule (next turn) must not directly follow a vote
-    # held on this very turn.
+def test_call_for_vote_the_turn_after_a_vote_is_allowed_but_the_hint_says_no_election_will_follow():
+    from ak_engine.webapp.moves_compose import VOTE_TURN_SENTINEL, election_compose_context
+
     state = _election_state()
     state.last_emperor_vote_turn = state.turn_number + 1
-    with pytest.raises(InvalidComposedMovesError, match="cannot follow each other"):
-        _election_header_value(state, election_call="yes")
+    assert _election_header_value(state, election_call="yes") == VOTE_TURN_SENTINEL
+    assert "cannot follow each other" in election_compose_context(state, 1).call_hint
 
 
 def test_vote_for_needs_an_election_called_the_turn_before():

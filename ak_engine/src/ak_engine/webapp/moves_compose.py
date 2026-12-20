@@ -1513,6 +1513,10 @@ class ElectionCompose:
     can_call: bool
     call_blocker: str | None  # why a Call for vote is not allowed (None when it is)
     candidates: list[tuple[int, str]]  # (Kingdom number, label) of every Kingdom a King can vote for
+    # Why the call, though allowed, would not bring an election (too little of the world's tax base, two votes in a row): a Call
+    # for vote is always allowed -- it lets the Kings count themselves, and the report says how much of the world called -- but
+    # without the share needed no vote is held. ``None`` when the call would be enough.
+    call_hint: str | None = None
 
 
 def election_compose_context(state: GameState, kingdom_id: int) -> ElectionCompose:
@@ -1523,22 +1527,25 @@ def election_compose_context(state: GameState, kingdom_id: int) -> ElectionCompo
     # (while composing turn N + 1 that is ``turn_number + 1``), and the ballots of turn N + 1's files are tallied then.
     processing_turn = state.turn_number + 1
     vote_this_turn = state.election_pending_turn == processing_turn
-    blocker = election_call_blocker(state, kingdom_id, processing_turn)
+    reason = election_call_blocker(state, kingdom_id, processing_turn)
+    # Only these two make a call meaningless; a call that cannot reach the share needed is still allowed (user ruling 2026-12-20).
+    blocker = reason if reason in ("an Emperor already reigns", "a vote is already being held this turn") else None
+    hint = reason if blocker is None else None
     candidates = []
     for other_id, other in sorted(state.kingdoms.items()):
         king = next((leader for leader in state.leaders.values() if leader.kingdom_id == other_id and leader.is_king), None)
         label = f"{other.name}" + (f" -- King {king.name}" if king is not None else "")
         candidates.append((other_id, label))
-    return ElectionCompose(vote_this_turn, blocker is None, blocker, candidates)
+    return ElectionCompose(vote_this_turn, blocker is None, blocker, candidates, hint)
 
 
 def parse_election_orders(form: dict[str, str], state: GameState, kingdom_id: int) -> int:
     """The Kingdom header's own election field (``kprevgold``, ``KingdomMoveHeader``) the GM's "Call for vote" / "Vote for"
     asked for: ``VOTE_TURN_SENTINEL`` to call a vote, the candidate Kingdom's number to cast a ballot, else the usual default.
 
-    Only what the rules allow is accepted ([10.2]): a vote can be called only by a King (or an alliance) holding more than the
-    threshold of the world's tax base, and never two turns in a row; a ballot can be cast only in the turn an election called
-    the turn before is held."""
+    A Call for vote is always accepted (while no Emperor reigns and no vote is being held): without more than the threshold of the
+    world's tax base in the callers' hands -- or two turns after a vote -- the call simply brings no election, and the report says
+    so (user ruling 2026-12-20); a ballot can be cast only in the turn an election called the turn before is held."""
 
     context = election_compose_context(state, kingdom_id)
     call = (form.get("election_call") or "no").strip().lower()

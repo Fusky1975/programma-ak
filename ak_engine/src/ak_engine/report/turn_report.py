@@ -21100,7 +21100,10 @@ _ALIGNMENT_VOTE_SHARE_TEMPLATE = (
 # (e.g. the GMSPOILS.X 3-choice anomaly, Phase 580/584's own kept
 # mislabelings) rather than silently correcting it.
 _ALIGNMENT_BLOC_TRIGGER_TEMPLATE = "The {alignment} alignment controls {percent}% of the world's votes."
-_ELECTION_VOTE_HELD_TEMPLATE = "Consequently, a vote for World Emperor will be held this turn."
+# The original's own typo ("Consquently", REPORTS.PAS:1963), as in the real reports.
+_ELECTION_VOTE_HELD_TEMPLATE = "Consquently, a vote for World Emperor will be held this turn."
+# A call that did not reach the share needed (user-supplied wording): told right after the caller-percentage note.
+_ELECTION_NOT_HELD_TEMPLATE = "No vote for World Emperor will be held next turn."
 
 
 def describe_election_status_report(
@@ -21222,6 +21225,12 @@ def describe_election_status_report(
             if trigger_percent >= 55:
                 lines.append(_ALIGNMENT_BLOC_TRIGGER_TEMPLATE.format(alignment=trigger.value, percent=trigger_percent))
         lines.append(_ELECTION_VOTE_HELD_TEMPLATE)
+    elif (
+        isinstance(election_outcome, ElectionCallOutcome)
+        and election_outcome.caller_percent > 0
+        and state.emperor_kingdom_id is None
+    ):
+        lines.append(_ELECTION_NOT_HELD_TEMPLATE)
 
     if not lines:
         return []
