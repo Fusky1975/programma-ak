@@ -11882,6 +11882,12 @@ def _illegal_order_lines(entry: PhaseDispatchResult, state: GameState, who: str)
         feature = state.features.get(result.request.feature_id)
         if feature is not None:
             return [f"{who} could not search the {FEATURE_TYPE_NAMES[feature.kind]} because it is in another province."]
+    if isinstance(result, SearchExecutionResult) and not result.accepted and str(reason).startswith("protected by Analytical Psychology"):
+        # project: no original record. DESCDISC.X2/DD2.X2 only say that a charmed character "will never Search features or
+        # risk combat" under Analytical Psychology; the original gives no sentence for the refused order.
+        feature = state.features.get(result.request.feature_id)
+        place = f"the {FEATURE_TYPE_NAMES[feature.kind]}" if feature is not None else "the feature"
+        return [f"{who} could not search {place} because the Charm spell had left {who} unwilling to risk combat."]
     return []
 
 
