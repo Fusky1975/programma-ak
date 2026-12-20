@@ -40087,8 +40087,9 @@ the Gryphon prepared to renew its attack."); se è il ghiaccio dice `_LBIce` ("s
   all'ultimo round), ghiaccio = `_LBIce`×(N−1) + `_LFIce`. `MeleeSwing.unanswered` ora è "stun" / "stun_last" / "ice" / "ice_last".
 - Il volante che cade perde i round come uno stordito (contatore dello stordimento, non del ghiaccio).
 - **Specie volanti**: aggiunti Chimera e Sphinx (flag *flying* dell'originale; un report vero mostra la Chimera che "dropped, suffering 9
-  damage points") e, per chi ha l'Enhanced Elemental Combat, Genie/Balrog/Succubus/Imp. **Non toccati** Vampire e Gargoyle (lista
-  dell'utente) benché l'originale non li abbia come volanti; non toccato nemmeno l'elenco degli immuni (l'originale ha anche il Titan).
+  damage points") e, per chi ha l'Enhanced Elemental Combat, Genie/Balrog/Succubus/Imp. **Decisione dell'utente**: il Vampire
+  **non** vola (come l'originale), il Gargoyle **sì** (diversamente dall'originale); non toccato l'elenco degli immuni (l'originale ha
+  anche il Titan).
 - Invariato (decisione dell'utente): il caso "bloccato" resta una vittoria immediata; il sequestro degli oggetti non portati (`_LSFroz`)
   non è modellato.
 Test: `tests/test_ice_suspension_report.py`, `tests/test_stun_rounds_report.py`.

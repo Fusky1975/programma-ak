@@ -527,9 +527,9 @@ def test_ice_suspension_immune_monsters_matches_the_user_supplied_list():
 
 
 def test_ice_suspension_flying_monsters_is_the_user_list_plus_what_the_original_adds():
-    # the user's list ...
+    # the user's list (the Vampire taken out by his ruling of 2026-12-20: it does not fly, as in the original) ...
+    assert Monster.VAMPIRE not in ICE_SUSPENSION_FLYING_MONSTERS
     assert {
-        Monster.VAMPIRE,
         Monster.GI_WASP,
         Monster.BEHOLDER,
         Monster.GR_DRAGON,

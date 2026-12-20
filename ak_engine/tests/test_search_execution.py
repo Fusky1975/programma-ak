@@ -2807,7 +2807,7 @@ def test_execute_search_cast_ice_suspend_frozen_branch_wins_instantly():
 
 def test_execute_search_cast_ice_suspend_flying_branch_crash_damage_can_kill():
     state = _state_with_leader()
-    state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.VAMPIRE))
+    state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.GARGOYLE))
     _top_talents(state)  # the leader outranks the guardian's magic: his spell comes off first
     request = _cast_request(1, Spell.ICE_SUSPEND)
 
@@ -7877,7 +7877,7 @@ def test_execute_search_cast_ice_suspend_on_a_flying_monster_crashes_it_even_whe
     # [4.2.4]: against flying monsters the spell "funziona in maniera differente": they crash for
     # 5-10 points and give 1-3 free rounds; they are never frozen, however few hit points remain.
     state = _state_with_leader()
-    state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.VAMPIRE))
+    state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.GARGOYLE))
     _top_talents(state)  # the leader outranks the guardian's magic: his spell comes off first
     request = _cast_request(1, Spell.ICE_SUSPEND)
 
