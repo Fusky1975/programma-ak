@@ -3310,6 +3310,8 @@ def _resolve_search_encounter_body(
             # ability set).
             if target_is_monster and AdvancedAbility.ENHANCED_COMBAT_EL_SPELLS in leader.advanced_abilities:
                 target_is_immune = False
+                if monster_species in SUBMARINE_MONSTERS:
+                    COMBAT_CAST_DETAIL.set("submarine_enhanced")  # AK.OVR 0x7B95: _SANote 43 is told, then the Fireball burns
             else:
                 target_is_immune = target_is_monster and monster_species in SUBMARINE_MONSTERS
             # Phase 882: Discovery.ASBESTOS_CLOTHING -- reduces the

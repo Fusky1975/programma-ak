@@ -1637,6 +1637,8 @@ def _resolve_personal_combat_cast_inner(
         )
         if fireball_immune:
             COMBAT_CAST_DETAIL.set("submarine")
+        elif target_monster in SUBMARINE_MONSTERS:
+            COMBAT_CAST_DETAIL.set("submarine_enhanced")  # AK.OVR 0x7B95: _SANote 43 is told, then the Fireball burns
         target.hit_points -= spell_damage_after_armor(
             roll_fireball_damage(
                 level, rng, target_is_immune=fireball_immune, target_has_asbestos_clothing=target_has_asbestos_clothing
