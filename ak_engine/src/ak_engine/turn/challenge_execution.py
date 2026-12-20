@@ -326,6 +326,7 @@ from ak_engine.turn.discovery_effects import (
     holds_bow_of_elven_kings,
 )
 from ak_engine.turn.encounter import (
+    take_unanswered_round_kind,
     SUMMON_SPELLS,
     CHARACTER_HIT_POINTS,
     FIRE_ARROW_DAMAGE_RANGE,
@@ -1640,20 +1641,29 @@ def _resolve_personal_combat_cast_inner(
         return None
 
     if spell is Spell.ICE_SUSPEND:
+        suffix = ""
         if target_monster is not None:
-            ice_immune = target_monster in ICE_SUSPENSION_IMMUNE_MONSTERS and (
-                AdvancedAbility.ENHANCED_COMBAT_EL_SPELLS not in caster_leader.advanced_abilities
-            )
-            if ice_immune:
+            ethereal = target_monster in ICE_SUSPENSION_IMMUNE_MONSTERS
+            if ethereal and AdvancedAbility.ENHANCED_COMBAT_EL_SPELLS not in caster_leader.advanced_abilities:
+                COMBAT_CAST_DETAIL.set("ice_immune")  # _LIceGh: "but [''s translucent form easily glided through the ice."
                 return None
+            suffix = "+enhanced" if ethereal else ""  # _SANote 43 tells the Enhanced Elemental Combat first
             if target_monster in ICE_SUSPENSION_FLYING_MONSTERS:
-                # Flying monsters are never frozen or slowed ([4.2.4]): they crash, whatever their hit points.
+                # Flying monsters are never frozen or slowed ([4.2.4]): they crash, whatever their hit points (_LIceCr),
+                # and lose 1-3 rounds stunned.
+                COMBAT_CAST_DETAIL.set("ice_flying" + suffix)
                 target.hit_points -= spell_damage_after_armor(roll_ice_suspension_flying_crash_damage(rng), target)
-                caster.bonus_unanswered_attacks += roll_ice_suspension_flying_bonus_rounds(rng)
+                crash_rounds = roll_ice_suspension_flying_bonus_rounds(rng)
+                caster.bonus_unanswered_attacks += crash_rounds
+                caster.stun_bonus_rounds += crash_rounds
                 return "a" if target.hit_points <= 0 else None
         if ice_suspension_is_frozen(target.hit_points, level):
+            COMBAT_CAST_DETAIL.set("ice_frozen" + suffix)  # _LShIce
             return "a"
-        caster.bonus_unanswered_attacks += ice_suspension_slowed_bonus_rounds(target.hit_points, level)
+        COMBAT_CAST_DETAIL.set("ice_slowed" + suffix)  # _LPIce, then _LBIce / _LFIce round by round
+        slowed_rounds = ice_suspension_slowed_bonus_rounds(target.hit_points, level)
+        caster.bonus_unanswered_attacks += slowed_rounds
+        caster.ice_bonus_rounds += slowed_rounds
         return None
 
     if spell is Spell.HAND_OF_DEATH:
@@ -1899,8 +1909,7 @@ def _consume_bonus_attacks(
         mark("bonus")
     while attacker.bonus_unanswered_attacks > 0:
         attacker.bonus_unanswered_attacks -= 1
-        stunned = attacker.stun_bonus_rounds > 0
-        attacker.stun_bonus_rounds = max(0, attacker.stun_bonus_rounds - 1)
+        kind = take_unanswered_round_kind(attacker)
         raw_damage = roll_melee_attack(
             rng,
             damage_range=attacker.melee_damage_range,
@@ -1908,7 +1917,7 @@ def _consume_bonus_attacks(
         )
         damage = max(0, raw_damage - attacker.melee_damage_dealt_reduction)
         if melee_swings is not None:
-            melee_swings.append(MeleeSwing(attacker=side, hit=raw_damage > 0, damage=damage, unanswered=stunned))
+            melee_swings.append(MeleeSwing(attacker=side, hit=raw_damage > 0, damage=damage, unanswered=kind))
         defender.hit_points -= damage
         if defender.hit_points <= 0:
             return "a"

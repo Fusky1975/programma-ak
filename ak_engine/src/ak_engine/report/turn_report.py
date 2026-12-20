@@ -6331,8 +6331,8 @@ def _describe_kill_enemy_berserk_lines(
     swing_lines: list[str] = []
     for swing in result.melee_swings:
         attacker_name, defender_name = (caster_name, target_name) if swing.attacker == "a" else (target_name, caster_name)
-        if getattr(swing, "unanswered", False):
-            swing_lines.append(render_stunned(defender_name, rng))
+        if getattr(swing, "unanswered", ""):
+            swing_lines.append(render_lost_round(swing.unanswered, defender_name, rng))
         attack_line = render_melee_attack(attacker_name, defender_name, melee_attack_method(rng), rng)
         attack_line += (
             render_attack_hit(defender_name, swing.damage, rng)
@@ -7352,6 +7352,8 @@ def render_combat_spell_cast(
         return opening + f", but the spell had no effect, for the Invisible Sword already kept {caster_name} invisible."
     if spell is Spell.INVISIBILITY and detail == "already_invisible":
         return opening + f", but the spell had no effect, for {caster_name} was already invisible."
+    if spell is Spell.ICE_SUSPEND and detail.startswith("ice_"):
+        return opening + _ice_suspension_told(caster_name, target_name, damage_dealt, detail, rng)
     secret = _secret_combat_spell_outcome(spell, caster_name, target_name, outcome, healed, detail)
     if secret is not None:
         return opening + secret
@@ -7381,6 +7383,23 @@ def render_combat_spell_cast(
     return told
 
 
+def render_lost_round(kind: str, victim_name: str, rng: random.Random, *, is_sea: bool = False) -> str:
+    """The sentence the original tells at the victim's turn when a stun or an Ice Suspension makes it lose the round
+    (AK.OVR's round loop, 0xAD19 / 0xADFD): ``_LStun`` ("The Troll stood stunned, unable to regain its senses.") while the
+    stun lasts and ``_LRecov`` the last round ("Now the effects of the stun wore off and the Gryphon prepared to renew its
+    attack."); ``_LBIce`` while it struggles in the ice and ``_LFIce`` the round it breaks out. ``""`` for a plain swing."""
+
+    if kind == "stun":
+        return render_stunned(victim_name, rng, is_sea=is_sea)
+    if kind == "stun_last":
+        return render_stun_recovery(victim_name, rng)
+    if kind == "ice":
+        return render_ice_break_out_attempt(victim_name, rng)
+    if kind == "ice_last":
+        return render_ice_break_out_success(victim_name, rng)
+    return ""
+
+
 # SAY.PAS _LVuln -- what a Holy Symbol does to an Undead or Anti-Holy target (or an Evil one for the Enhanced Holy Symbol):
 # "The spell caused the Vampire to moan in excruciating agony and damaged the Vampire, scoring 8 damage points." (SE3__T6.K1),
 # "The spell made the Ice Devil moan in excruciating pain and walloped the Ice Devil with 9 damage points." (SE3__T11.K7).
@@ -7389,6 +7408,37 @@ def render_combat_spell_cast(
 # pain and inflicted 11 damage points." (SE3__T11.K7, T7.K7, T10.K1).
 _VULNERABLE_TEMPLATE = "the spell caused_[_to/Rmade_[ moan/Rshriek in {excruciating }pain/Ragony"
 _ENHANCED_HOLY_SYMBOL_NOTE = "by <'s special Advanced White Magic powers,_"
+
+
+def _capitalized(sentence: str) -> str:
+    return sentence[:1].upper() + sentence[1:]
+
+
+def _ice_suspension_told(caster_name: str, target_name: str, damage: int, detail: str, rng: random.Random) -> str:
+    """What follows the cast opening of an Ice Suspension (AK.OVR 0x80FE): a target that is nearly immaterial "glides through
+    the ice" (``_LIceGh``, no shell: the note of the spell is not told); otherwise the shell forms (SPNOTE.X2) and then,
+    by the target: a flying monster crashes (``_LIceCr``, real report SE3__T10.K1: "a shell of ice formed around the Gryphon.
+    The Gryphon crashed, taking 5 damage points."), one that the ice cannot hold begins to break out (``_LPIce``), one that
+    it holds is locked in it (``_LShIce``). With the Enhanced Elemental Combat a caster against an ethereal monster is first
+    credited with it (``_SANote`` 43)."""
+
+    kind, _, plus = detail.partition("+")
+    if kind == "ice_immune":
+        return " " + render_ice_ghost_immune(target_name, rng)
+    shell = render(
+        SPELL_CAST_ANNOUNCEMENT[Spell.ICE_SUSPEND], {"<": caster_name, "[": target_name}, rng=rng
+    ).lstrip(", ").removeprefix("and ")
+    if plus == "enhanced":
+        text = f". By {caster_name}'s enhanced Elemental powers, {shell}"
+    else:
+        text = f", and {shell}"
+    if kind == "ice_flying":
+        return text + "  " + _capitalized(render_ice_fall_damage(target_name, damage, rng))
+    if kind == "ice_slowed":
+        return text + "  " + _capitalized(render_ice_suspend_failed_to_hold(target_name, rng))
+    if kind == "ice_frozen":
+        return text + "  " + _capitalized(render_ice_immobilized(target_name, rng))
+    return text
 
 
 def render_holy_symbol_vulnerable(
@@ -10686,8 +10736,8 @@ def _describe_encounter_combat_lines(
         swinger = getattr(swing, "demon", None)
         if swinger is not None:
             attacker_name = f"the {MONSTER_NAMES.get(swinger, 'demon')}"  # a Gate Demon fighting in the caster's place
-        if getattr(swing, "unanswered", False):
-            lines.append(render_stunned(defender_name, rng, is_sea=is_sea))
+        if getattr(swing, "unanswered", ""):
+            lines.append(render_lost_round(swing.unanswered, defender_name, rng, is_sea=is_sea))
         attack_line = render_melee_attack(attacker_name, defender_name, melee_attack_method(rng, swinger), rng)
         attack_line += (
             render_attack_hit(defender_name, swing.damage, rng)
@@ -10867,8 +10917,8 @@ def describe_random_encounter_combat(
         swinger = getattr(swing, "demon", None) or (None if swing.attacker == "a" else result.monster)
         if getattr(swing, "demon", None) is not None:
             attacker_name = f"the {MONSTER_NAMES.get(swing.demon, 'demon')}"  # a Gate Demon fighting in the caster's place
-        if getattr(swing, "unanswered", False):
-            lines.append(render_stunned(defender_name, rng, is_sea=is_sea))
+        if getattr(swing, "unanswered", ""):
+            lines.append(render_lost_round(swing.unanswered, defender_name, rng, is_sea=is_sea))
         attack_line = render_melee_attack(attacker_name, defender_name, melee_attack_method(rng, swinger), rng)
         attack_line += (
             render_attack_hit(defender_name, swing.damage, rng)
@@ -14137,7 +14187,7 @@ def render_ice_break_out_attempt(character_name: str, rng: random.Random) -> str
     break free of the Ice-Suspend shell (not yet resolved).
     """
 
-    values = {"<": character_name, ">": f"{character_name}'s"}
+    values = {"<": character_name, ">": _own(character_name)}
     return render(ICE_BREAK_OUT_ATTEMPT_TEMPLATE, values, rng=rng)
 
 
@@ -14154,7 +14204,7 @@ def render_ice_break_out_success(character_name: str, rng: random.Random) -> str
     free of the Ice-Suspend shell.
     """
 
-    values = {"<": character_name, ">": f"{character_name}'s"}
+    values = {"<": character_name, ">": _own(character_name)}
     return render(ICE_BREAK_OUT_SUCCESS_TEMPLATE, values, rng=rng)
 
 
@@ -16744,8 +16794,8 @@ def _describe_search_lines(
         swinger = getattr(swing, "demon", None) or (None if swing.attacker == "a" else result.guardian_monster)
         if getattr(swing, "demon", None) is not None:
             melee_attacker = f"the {MONSTER_NAMES.get(swing.demon, 'demon')}"  # a Gate Demon fighting in the caster's place
-        if getattr(swing, "unanswered", False):
-            lines.append(render_stunned(melee_defender, rng, is_sea=is_sea))
+        if getattr(swing, "unanswered", ""):
+            lines.append(render_lost_round(swing.unanswered, melee_defender, rng, is_sea=is_sea))
         attack_line = render_melee_attack(melee_attacker, melee_defender, melee_attack_method(rng, swinger), rng)
         attack_line += (
             render_attack_hit(melee_defender, swing.damage, rng)
@@ -16824,7 +16874,9 @@ def _describe_search_lines(
     # own Phase 189 addendum) -- render the real narration for *why*,
     # before any fatal-death lines below. The frozen side is whichever
     # side didn't win this encounter.
-    if result.ice_suspend_immobilized:
+    if result.ice_suspend_immobilized and not any(
+        str(getattr(event, "detail", "")).startswith("ice_frozen") for event in result.cast_events
+    ):
         frozen_name = foe if result.winner == "leader" else character_name
         lines.append(render_ice_immobilized(frozen_name, rng))
 

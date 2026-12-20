@@ -40067,3 +40067,29 @@ Devil moan in excruciating pain and walloped the Ice Devil with 9 damage points.
 Holy Symbol (Evil), AK.OVR 0x73CF premette `_SANote` 31: "By Giovanna's special Advanced White Magic powers, the spell caused Teleko to moan
 in excruciating pain and inflicted 11 damage points." Ora `CombatCastEvent.detail` vale "vulnerable" / "vulnerable_enhanced" e
 `render_holy_symbol_vulnerable()` scrive la frase (Challenge, Pursue, Search, incontri casuali). Test: `tests/test_holy_symbol_report.py`.
+
+### 2026-12-20 — Ice Suspension: controllo del funzionamento e di tutta la prosa (anche contro i mostri volanti)
+
+**Letto in AK.OVR 0x80FE (certo):** il ramo "immune" è il flag *ethereal* della tabella specie (non c'è guscio: solo `_LIceGh`,
+"but the Ghost's translucent form easily glided through the ice"; con l'Enhanced Elemental Combat si salta il test, `_SANote` 43);
+poi la nota dell'incantesimo ("…and a shell of frigid ice formed around X"); poi tre rami: **volante** (flag *flying* della tabella:
+5–10 danni e 1–3 round persi, `_LIceCr` "The Gryphon crashed, taking 5 damage points." — report vero SE3__T10.K1), **bloccato**
+(`_LShIce`, "X was immobilized by the shell of ice"; con 3 round persi) e **rallentato** (`_LPIce`, "but the shell was not strong
+enough to hold X, and it began to break out"). La vittima perde poi N round, uno per ogni giro del ciclo di round: se è uno stordimento
+(Psychic Blast, Psychic Flail, caduta del volante) dice `_LStun` N−1 volte e `_LRecov` l'ultima ("Now the effects of the stun wore off and
+the Gryphon prepared to renew its attack."); se è il ghiaccio dice `_LBIce` ("struggled to break out of its prison of cold ice") N−1 volte e
+`_LFIce` l'ultima ("with a mighty effort, X broke out of its shell of ice").
+
+**Cosa è cambiato:**
+- La prosa dell'Ice Suspension ora si racconta tutta (prima solo `_LShIce` in coda a una Search): immune, volante, rallentato, bloccato,
+  con la nota del guscio; `CombatCastEvent.detail` = `ice_immune` / `ice_flying` / `ice_slowed` / `ice_frozen` (+`+enhanced`).
+- Le frasi dei round persi seguono l'originale: stordimento = `_LStun`×(N−1) + `_LRecov` (correzione di ieri, che usava `_LStun` anche
+  all'ultimo round), ghiaccio = `_LBIce`×(N−1) + `_LFIce`. `MeleeSwing.unanswered` ora è "stun" / "stun_last" / "ice" / "ice_last".
+- Il volante che cade perde i round come uno stordito (contatore dello stordimento, non del ghiaccio).
+- **Specie volanti**: aggiunti Chimera e Sphinx (flag *flying* dell'originale; un report vero mostra la Chimera che "dropped, suffering 9
+  damage points") e, per chi ha l'Enhanced Elemental Combat, Genie/Balrog/Succubus/Imp. **Decisione dell'utente**: il Vampire
+  **non** vola (come l'originale), il Gargoyle **sì** (diversamente dall'originale); non toccato l'elenco degli immuni (l'originale ha
+  anche il Titan).
+- Invariato (decisione dell'utente): il caso "bloccato" resta una vittoria immediata; il sequestro degli oggetti non portati (`_LSFroz`)
+  non è modellato.
+Test: `tests/test_ice_suspension_report.py`, `tests/test_stun_rounds_report.py`.

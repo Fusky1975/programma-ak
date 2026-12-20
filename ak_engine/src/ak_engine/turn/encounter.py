@@ -3205,6 +3205,9 @@ class Combatant:
     # How many of those free swings come from a stun (Psychic Blast, Psychic Flail) -- the report says, before each of
     # them, that the victim stood stunned (Ice Suspension's free swings are not a stun).
     stun_bonus_rounds: int = 0
+    # ... and how many come from an Ice Suspension that only slowed its victim: the report says, round by round, that it
+    # struggled to break out of the shell of ice (SAY.PAS _LBIce) and, the last round, that it broke out (_LFIce).
+    ice_bonus_rounds: int = 0
     # Phase 1050 -- whether this combatant is (or has been, this same
     # encounter -- see below) the TARGET of a successful Psychic Blast
     # cast, i.e. the stunned side, not the caster who banks `bonus_
@@ -4569,6 +4572,21 @@ class FireArrowShot:
     damage: int
 
 
+def take_unanswered_round_kind(attacker: "Combatant", *, flail: bool = False) -> str:
+    """Which lost round of its victim the free swing just taken stands for (``MeleeSwing.unanswered``), and the counters
+    that tell it: the stun rounds first, then the rounds in the ice. A Psychic Flail's swing is always a stun round."""
+
+    if attacker.stun_bonus_rounds > 0:
+        attacker.stun_bonus_rounds -= 1
+        return "stun_last" if attacker.stun_bonus_rounds == 0 else "stun"
+    if flail:
+        return "stun_last"
+    if attacker.ice_bonus_rounds > 0:
+        attacker.ice_bonus_rounds -= 1
+        return "ice_last" if attacker.ice_bonus_rounds == 0 else "ice"
+    return ""
+
+
 @dataclass(slots=True)
 class MeleeSwing:
     """One Melee swing's outcome (Phase 415), in chronological order --
@@ -4600,9 +4618,11 @@ class MeleeSwing:
     # The blow belongs to what a spell set off (the victim of a backfiring Kill Enemy striking back): the report tells it
     # right after the cast that caused it, not before.
     follows_cast: bool = False
-    # A free swing the victim lost the round to because it was stunned (Psychic Blast, Ice Suspension, Psychic Flail):
-    # the report tells, before it, that the victim stood stunned (STUN.X) -- "Alain lost the round" in the player's words.
-    unanswered: bool = False
+    # A free swing the victim lost the round to: "stun" while it stood stunned (Psychic Blast, Psychic Flail, the crash of a
+    # flying monster under Ice Suspension: SAY.PAS _LStun), "stun_last" the round it recovered (_LRecov); "ice" while it
+    # struggled in the ice (Ice Suspension that slowed it: _LBIce), "ice_last" the round it broke out (_LFIce); "" for an
+    # ordinary swing. The report tells that sentence before the blow -- AK.OVR 0xAD19 / 0xADFD, the round loop.
+    unanswered: str = ""
 
 
 @dataclass(slots=True)
@@ -4856,7 +4876,7 @@ def resolve_one_melee_round(
         # this function's own docstring addendum above.
         while attacker.bonus_unanswered_attacks > 0:
             attacker.bonus_unanswered_attacks -= 1
-            attacker.stun_bonus_rounds = max(0, attacker.stun_bonus_rounds - 1)
+            kind = take_unanswered_round_kind(attacker, flail=True)
             bonus_raw_damage = roll_melee_attack(
                 rng,
                 damage_range=attacker.melee_damage_range,
@@ -4865,7 +4885,7 @@ def resolve_one_melee_round(
             bonus_damage = _melee_landed_damage(bonus_raw_damage, attacker, defender)
             defender.hit_points -= bonus_damage
             swings.append(
-                MeleeSwing(attacker=attacker_side, hit=bonus_raw_damage > 0, damage=bonus_damage, unanswered=True)
+                MeleeSwing(attacker=attacker_side, hit=bonus_raw_damage > 0, damage=bonus_damage, unanswered=kind)
             )
             if attacker is a:
                 outcome.damage_dealt_to_b += bonus_damage

@@ -580,6 +580,7 @@ from ak_engine.turn.discovery_effects import (
 )
 from ak_engine.turn.movement import MapBounds, hex_distance_wrapped, neighbors
 from ak_engine.turn.encounter import (
+    take_unanswered_round_kind,
     FULFILL_VISIT_BONUS,
     FULFILL_WISH_BONUS,
     meeting_refusal_by_estimate,
@@ -3345,28 +3346,36 @@ def _resolve_search_encounter_body(
             # "Ice Suspension will work against any monster." Same
             # reachability note as Fireball above.
             ice_suspend_immune = target_is_monster and monster_species in ICE_SUSPENSION_IMMUNE_MONSTERS
+            suffix = ""
             if ice_suspend_immune and AdvancedAbility.ENHANCED_COMBAT_EL_SPELLS in leader.advanced_abilities:
                 ice_suspend_immune = False
+                suffix = "+enhanced"  # _SANote 43 tells it first
             if ice_suspend_immune:
+                COMBAT_CAST_DETAIL.set("ice_immune")  # _LIceGh: "but [''s translucent form easily glided through the ice."
                 return None
             if target_is_monster and monster_species in ICE_SUSPENSION_FLYING_MONSTERS:
                 # Flying monsters are never frozen or slowed ([4.2.4]: "funziona in maniera
-                # differente contro mostri volanti"): they crash, whatever their hit points.
+                # differente contro mostri volanti"): they crash (_LIceCr), whatever their hit points, and lose 1-3 rounds.
+                COMBAT_CAST_DETAIL.set("ice_flying" + suffix)
                 target.hit_points -= spell_damage_after_armor(roll_ice_suspension_flying_crash_damage(rng), target)
-                caster.bonus_unanswered_attacks += roll_ice_suspension_flying_bonus_rounds(rng)
+                crash_rounds = roll_ice_suspension_flying_bonus_rounds(rng)
+                caster.bonus_unanswered_attacks += crash_rounds
+                caster.stun_bonus_rounds += crash_rounds
                 if target.hit_points <= 0:
                     return _outcome_from(EncounterCombatResult(winner=caster_slot, rounds=0))
                 return None
             if ice_suspension_is_frozen(target.hit_points, level):
                 # Confirmed by the user: the frozen branch simplifies to a win.
+                COMBAT_CAST_DETAIL.set("ice_frozen" + suffix)  # _LShIce
                 outcome = _outcome_from(EncounterCombatResult(winner=caster_slot, rounds=0))
-                # Phase 855: flags the real _LShIce narration -- see
-                # SearchExecutionResult.ice_suspend_immobilized's own
-                # docstring for why only this one branch is captured.
+                # Phase 855: kept for the callers that read it; the narration now comes with the cast (``detail``).
                 if outcome is not None:
                     outcome.ice_suspend_immobilized = True
                 return outcome
-            caster.bonus_unanswered_attacks += ice_suspension_slowed_bonus_rounds(target.hit_points, level)
+            COMBAT_CAST_DETAIL.set("ice_slowed" + suffix)  # _LPIce, then _LBIce / _LFIce round by round
+            slowed_rounds = ice_suspension_slowed_bonus_rounds(target.hit_points, level)
+            caster.bonus_unanswered_attacks += slowed_rounds
+            caster.ice_bonus_rounds += slowed_rounds
             return None
 
         if spell is Spell.HAND_OF_DEATH:
@@ -3840,14 +3849,13 @@ def _resolve_search_encounter_body(
             nonlocal stunned_opponent_rounds
             stunned_opponent_rounds += attacker.bonus_unanswered_attacks
             attacker.bonus_unanswered_attacks = 0
-            attacker.stun_bonus_rounds = 0
+            attacker.stun_bonus_rounds = attacker.ice_bonus_rounds = 0
             return None
         if attacker.bonus_unanswered_attacks > 0:
             _mark("bonus")  # the free swings come after the spell that granted them
         while attacker.bonus_unanswered_attacks > 0:
             attacker.bonus_unanswered_attacks -= 1
-            stunned = attacker.stun_bonus_rounds > 0
-            attacker.stun_bonus_rounds = max(0, attacker.stun_bonus_rounds - 1)
+            kind = take_unanswered_round_kind(attacker)
             raw_damage = roll_melee_attack(
                 rng,
                 damage_range=attacker.melee_damage_range,
@@ -3855,7 +3863,7 @@ def _resolve_search_encounter_body(
             )
             damage = max(0, raw_damage - attacker.melee_damage_dealt_reduction)
             melee_swings.append(
-                MeleeSwing(attacker="a" if attacker is leader_combatant else "b", hit=raw_damage > 0, damage=damage, unanswered=stunned)
+                MeleeSwing(attacker="a" if attacker is leader_combatant else "b", hit=raw_damage > 0, damage=damage, unanswered=kind)
             )
             defender.hit_points -= damage
             if defender.hit_points <= 0:
