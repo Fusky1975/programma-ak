@@ -40052,3 +40052,18 @@ stordita (Psychic Blast, Psychic Flail) è preceduto da una frase di STUN.X per 
 regain his balance."). I round gratuiti di Ice Suspension non sono una stordita e restano senza (campo
 `Combatant.stun_bonus_rounds`, `MeleeSwing.unanswered`). La frase usa il possessivo del personaggio ("his", "her", "its")
 invece di "Nome's". Valgono per Challenge, Pursue, Search, incontri casuali e Kill Enemy. Test: `tests/test_stun_rounds_report.py`.
+
+### 2026-12-20 — Holy Symbol: controllo e prosa mancante contro Undead / Anti-Holy
+
+**Funzionamento (verificato, invariato):** −10% di probabilità di colpire per livello (arco e mischia), −20% per livello e 1–4 punti
+ferita per livello contro Non-Morti e Anti-Holy (i 7 demoni, i 6 non-morti, gli eroi con quell'allineamento; Spectre, Ghost e Banshee
+sono Anti-Holy per allineamento), tetto al livello 4; con l'Enhanced Holy Symbol (WH 5+) vale anche contro chi è Evil. Rulebook
+[Holy Symbol], tabelle in `turn/encounter.py`; nei tre esecutori (Challenge/Pursue, Search, incontri casuali) la regola è la stessa.
+
+**Prosa mancante (trovata nei report veri SE3__T6.K1, T7.K7, T10.K1, T11.K7, non nel Pascal):** dopo "A golden mist in the shape of a cross
+formed around X." l'originale racconta la sofferenza del bersaglio (`_LVuln`, SAY.PAS 619) con la frase dei colpi di ANDINFL.X:
+"The spell caused the Vampire to moan in excruciating agony and damaged the Vampire, scoring 8 damage points." / "The spell made the Ice
+Devil moan in excruciating pain and walloped the Ice Devil with 9 damage points." Quando il bersaglio è vulnerabile **solo** per l'Enhanced
+Holy Symbol (Evil), AK.OVR 0x73CF premette `_SANote` 31: "By Giovanna's special Advanced White Magic powers, the spell caused Teleko to moan
+in excruciating pain and inflicted 11 damage points." Ora `CombatCastEvent.detail` vale "vulnerable" / "vulnerable_enhanced" e
+`render_holy_symbol_vulnerable()` scrive la frase (Challenge, Pursue, Search, incontri casuali). Test: `tests/test_holy_symbol_report.py`.

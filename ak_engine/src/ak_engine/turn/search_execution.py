@@ -3162,6 +3162,7 @@ def _resolve_search_encounter_body(
         if spell is Spell.HOLY_SYMBOL:
             if target_is_monster:
                 target_is_undead_or_anti_holy = monster_species in (HAND_OF_DEATH_ANTI_HOLY_MONSTERS | SPIRITWRACK_UNDEAD_MONSTERS)
+                natural_vulnerability = target_is_undead_or_anti_holy
                 # Phase 497: AdvancedAbility.ENHANCED_HOLY_SYMBOL -- "the
                 # same effect against opponents who have an Evil
                 # alignment as it does against Undead creatures." Only
@@ -3178,10 +3179,13 @@ def _resolve_search_encounter_body(
                     target_is_undead_or_anti_holy = roll_monster_alignment(monster_species, rng) is Alignment.EVIL
             else:
                 target_is_undead_or_anti_holy = leader.alignment in (Alignment.UNDEAD, Alignment.ANTI_HOLY)
+                natural_vulnerability = target_is_undead_or_anti_holy
             caster.defensive_hit_multiplier *= holy_symbol_hit_chance(
                 1.0, level, target_is_undead_or_anti_holy=target_is_undead_or_anti_holy
             )
             if target_is_undead_or_anti_holy:
+                # _LVuln, with _SANote 31 first when only the Enhanced Holy Symbol makes the target vulnerable.
+                COMBAT_CAST_DETAIL.set("vulnerable" if natural_vulnerability else "vulnerable_enhanced")
                 target.hit_points -= roll_holy_symbol_undead_damage(level, rng)
                 if target.hit_points <= 0:
                     return _outcome_from(EncounterCombatResult(winner=caster_slot, rounds=0))
