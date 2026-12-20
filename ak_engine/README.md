@@ -40176,3 +40176,13 @@ Controllato contro `DESCDISC.X2`, `DD2.X2`, `SAY.PAS _LPsych`, il blocco di fine
 - **Corretto, frase di progetto**: la Search rifiutata a un personaggio sedotto era muta nel report. Nell'originale non c'è una frase per questo rifiuto (i testi dicono solo "will never Search features or risk combat"), quindi ho aggiunto "X could not search the <luogo> because the Charm spell had left X unwilling to risk combat." (marcata come "project").
 - **Non toccato, dubbio**: "or risk combat". Il motore blocca solo la Search; non so come l'originale impedisca gli altri rischi di combattimento (un Move con armate verso una provincia nemica, Challenge/Pursue/Patrol): nel codice compilato `ebbc[]` (il Regno d'origine) è letto in 0x13FCE/0x14067 e in altri punti che non ho decifrato. Se vuoi, lo studio.
 Test in `tests/test_analytical_psychology.py`.
+
+### 2026-12-20 — Analytical Psychology: "risk combat" (decisione dell'utente)
+
+Risposta dell'utente al dubbio lasciato aperto: l'eroe protetto da Analytical Psychology **non può iniziare** una Challenge, una Pursue o una Patrol (oltre alla Search, già bloccata), ma **non si può impedire a un altro eroe di fare Pursue su di lui** e provare a ucciderlo. Fatto:
+- `execute_challenge`, `execute_pursue` ed `execute_patrol` rifiutano l'ordine di un personaggio con Charm protetto in corso (`ANALYTICAL_PSYCHOLOGY_REFUSAL`, in `models/game_state.py`, ora usata anche dalla Search). La Patrol resta semplicemente inattiva (il suo ordine normale prosegue).
+- Un incontro **reciproco** (Challenge/Pursue incrociati) non viene più trattato come un unico incontro condiviso se uno dei due è sedotto: l'ordine dell'altro vale da solo, e il sedotto è rifiutato.
+- L'ordine di un altro eroe *contro* il sedotto passa come sempre (test dedicato).
+- Report: "X could not challenge/pursue/search … because the Charm spell had left X unwilling to risk combat." (frase di progetto, come per la Search).
+- Non toccato: il Move con armate verso una provincia nemica (l'utente non l'ha incluso).
+Test in `tests/test_analytical_psychology.py`.

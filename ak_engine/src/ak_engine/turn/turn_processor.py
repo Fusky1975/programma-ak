@@ -873,6 +873,11 @@ def _run_turn_inner(
                 continue  # no reciprocal order this phase, or a self-targeting Patrol (unmodeled, see Pursue's own docstring)
             if encounter_targets.get(target_index) != leader_id_by_index[index]:
                 continue  # target's own order doesn't point back at this leader
+            if any(
+                (leader := state.leaders.get(leader_id_by_index[i])) is not None and leader.analytical_psychology_revert_kingdom_id is not None
+                for i in (index, target_index)
+            ):
+                continue  # a hero held by a protected Charm starts no Encounter: the other one's order stands alone
             pair_key = frozenset({index, target_index})
             if pair_key in seen_pairs:
                 continue

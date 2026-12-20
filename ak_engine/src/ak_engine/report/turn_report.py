@@ -11800,6 +11800,21 @@ def _illegal_order_lines(entry: PhaseDispatchResult, state: GameState, who: str)
     def own(leader_id: int) -> str:
         return _possessive_for(state, leader_id)
 
+    if str(reason).startswith("protected by Analytical Psychology"):
+        # project: no original record. DESCDISC.X2/DD2.X2 only say that a charmed character "will never Search features or
+        # risk combat" under Analytical Psychology; the original gives no sentence for the refused order (user ruling
+        # 2026-12-20: the hero's own Search, Challenge and Pursue are refused, an Encounter another hero starts is not).
+        what = None
+        if isinstance(result, SearchExecutionResult):
+            feature = state.features.get(result.request.feature_id)
+            what = f"search the {FEATURE_TYPE_NAMES[feature.kind]}" if feature is not None else "search the feature"
+        elif isinstance(result, (ChallengeExecutionResult, PursueExecutionResult)):
+            target = _leader_name(state, result.request.target_character_id)
+            verb = "challenge" if isinstance(result, ChallengeExecutionResult) else "pursue"
+            what = f"{verb} {target}" if target is not None else verb
+        if what is not None:
+            return [f"{who} could not {what} because the Charm spell had left {who} unwilling to risk combat."]
+
     if isinstance(result, HireExecutionResult) and not result.hired:
         hero_id = result.request.hero_id
         hero = _leader_name(state, hero_id)
@@ -11882,12 +11897,6 @@ def _illegal_order_lines(entry: PhaseDispatchResult, state: GameState, who: str)
         feature = state.features.get(result.request.feature_id)
         if feature is not None:
             return [f"{who} could not search the {FEATURE_TYPE_NAMES[feature.kind]} because it is in another province."]
-    if isinstance(result, SearchExecutionResult) and not result.accepted and str(reason).startswith("protected by Analytical Psychology"):
-        # project: no original record. DESCDISC.X2/DD2.X2 only say that a charmed character "will never Search features or
-        # risk combat" under Analytical Psychology; the original gives no sentence for the refused order.
-        feature = state.features.get(result.request.feature_id)
-        place = f"the {FEATURE_TYPE_NAMES[feature.kind]}" if feature is not None else "the feature"
-        return [f"{who} could not search {place} because the Charm spell had left {who} unwilling to risk combat."]
     return []
 
 

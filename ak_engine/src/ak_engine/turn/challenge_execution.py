@@ -292,7 +292,7 @@ from ak_engine.models.alignment import ALIGNMENT_BY_ORDINAL, ALIGNMENT_ORDINAL, 
 from ak_engine.models.discovery import Discovery
 from ak_engine.models.treasure import Treasure
 from ak_engine.models.enums import Ability, Maneuver, Spell
-from ak_engine.models.game_state import GameState, LeaderState
+from ak_engine.models.game_state import ANALYTICAL_PSYCHOLOGY_REFUSAL, GameState, LeaderState
 from ak_engine.models.monster import (
     HAND_OF_DEATH_ANTI_HOLY_MONSTERS,
     HAND_OF_DEATH_IMMUNE_MONSTERS,
@@ -3805,6 +3805,9 @@ def execute_challenge(
 ) -> ChallengeExecutionResult:
     """``_execute_challenge()`` plus the record of what an opening Talk told (``ChallengeExecutionResult.talked``)."""
 
+    challenger = state.leaders.get(challenger_leader_id)
+    if challenger is not None and challenger.analytical_psychology_revert_kingdom_id is not None:
+        return ChallengeExecutionResult(accepted=False, reason=ANALYTICAL_PSYCHOLOGY_REFUSAL)
     talk = _talk_snapshot(state, challenger_leader_id, request)
     result = _execute_challenge(state, challenger_leader_id, request, rng, mutual_encounter=mutual_encounter)
     if talk is not None and result.accepted and result.reason is None:

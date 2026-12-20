@@ -533,7 +533,7 @@ from ak_engine.models.advanced_ability import LAVA_POOL_IMMUNE_MONSTERS, Advance
 from ak_engine.models.alignment import ALIGNMENT_ORDINAL, Alignment
 from ak_engine.models.discovery import Discovery
 from ak_engine.models.enums import Ability, Maneuver, Spell
-from ak_engine.models.game_state import GameState, LeaderState
+from ak_engine.models.game_state import ANALYTICAL_PSYCHOLOGY_REFUSAL, GameState, LeaderState
 from ak_engine.models.feature import Feature
 from ak_engine.models.magic_feature import MagicFeature
 from ak_engine.models.map import HexCoord, Terrain
@@ -1261,9 +1261,7 @@ def execute_search(
     rng = rng if rng is not None else random.Random()
     leader = state.leaders.get(leader_id)
     if leader is not None and leader.analytical_psychology_revert_kingdom_id is not None:
-        return SearchExecutionResult(
-            accepted=False, reason="protected by Analytical Psychology -- a charmed character never Searches"
-        )
+        return SearchExecutionResult(accepted=False, reason=ANALYTICAL_PSYCHOLOGY_REFUSAL)
     result = _resolve_search_encounter(state, leader_id, request, rng)
     if result.accepted:
         _register_search_target_known(state, leader, request, result)

@@ -179,7 +179,7 @@ from ak_engine.models.advanced_ability import AdvancedAbility
 from ak_engine.models.treasure import Treasure
 from ak_engine.models.alignment import Alignment
 from ak_engine.models.enums import Ability, Spell
-from ak_engine.models.game_state import GameState, LeaderState
+from ak_engine.models.game_state import ANALYTICAL_PSYCHOLOGY_REFUSAL, GameState, LeaderState
 from ak_engine.models.map import HexCoord
 from ak_engine.models.office import Office
 from ak_engine.models.race import HUMANOID_RACES
@@ -500,6 +500,10 @@ def execute_pursue(
     identical fact) -- computed here since this same phase, but never
     reaching the player before Phase 832.
     """
+
+    pursuer = state.leaders.get(pursuer_leader_id)
+    if pursuer is not None and pursuer.analytical_psychology_revert_kingdom_id is not None:
+        return PursueExecutionResult(caught_up=False, reason=ANALYTICAL_PSYCHOLOGY_REFUSAL)
 
     rng = rng if rng is not None else random.Random()
 
