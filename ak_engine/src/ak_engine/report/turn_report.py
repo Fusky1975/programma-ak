@@ -6331,6 +6331,8 @@ def _describe_kill_enemy_berserk_lines(
     swing_lines: list[str] = []
     for swing in result.melee_swings:
         attacker_name, defender_name = (caster_name, target_name) if swing.attacker == "a" else (target_name, caster_name)
+        if getattr(swing, "unanswered", False):
+            swing_lines.append(render_stunned(defender_name, rng))
         attack_line = render_melee_attack(attacker_name, defender_name, melee_attack_method(rng), rng)
         attack_line += (
             render_attack_hit(defender_name, swing.damage, rng)
@@ -7527,7 +7529,7 @@ def render_stunned(character_name: str, rng: random.Random, *, is_sea: bool = Fa
     """
 
     variant = pick_variant(_STUN_TEMPLATES, rng)
-    values = {"<": character_name, ">": f"{character_name}'s"}
+    values = {"<": character_name, ">": _own(character_name)}
     return render(variant, values, rng=rng, is_sea=is_sea)
 
 
@@ -10661,6 +10663,8 @@ def _describe_encounter_combat_lines(
         swinger = getattr(swing, "demon", None)
         if swinger is not None:
             attacker_name = f"the {MONSTER_NAMES.get(swinger, 'demon')}"  # a Gate Demon fighting in the caster's place
+        if getattr(swing, "unanswered", False):
+            lines.append(render_stunned(defender_name, rng, is_sea=is_sea))
         attack_line = render_melee_attack(attacker_name, defender_name, melee_attack_method(rng, swinger), rng)
         attack_line += (
             render_attack_hit(defender_name, swing.damage, rng)
@@ -10840,6 +10844,8 @@ def describe_random_encounter_combat(
         swinger = getattr(swing, "demon", None) or (None if swing.attacker == "a" else result.monster)
         if getattr(swing, "demon", None) is not None:
             attacker_name = f"the {MONSTER_NAMES.get(swing.demon, 'demon')}"  # a Gate Demon fighting in the caster's place
+        if getattr(swing, "unanswered", False):
+            lines.append(render_stunned(defender_name, rng, is_sea=is_sea))
         attack_line = render_melee_attack(attacker_name, defender_name, melee_attack_method(rng, swinger), rng)
         attack_line += (
             render_attack_hit(defender_name, swing.damage, rng)
@@ -16715,6 +16721,8 @@ def _describe_search_lines(
         swinger = getattr(swing, "demon", None) or (None if swing.attacker == "a" else result.guardian_monster)
         if getattr(swing, "demon", None) is not None:
             melee_attacker = f"the {MONSTER_NAMES.get(swing.demon, 'demon')}"  # a Gate Demon fighting in the caster's place
+        if getattr(swing, "unanswered", False):
+            lines.append(render_stunned(melee_defender, rng, is_sea=is_sea))
         attack_line = render_melee_attack(melee_attacker, melee_defender, melee_attack_method(rng, swinger), rng)
         attack_line += (
             render_attack_hit(melee_defender, swing.damage, rng)

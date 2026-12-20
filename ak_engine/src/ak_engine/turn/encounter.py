@@ -3202,6 +3202,9 @@ class Combatant:
     # the Melee-vs-Melee case (see that function's own Phase 767 addendum;
     # `resolve_reactive_melee_swing()` deliberately still doesn't drain it).
     bonus_unanswered_attacks: int = 0
+    # How many of those free swings come from a stun (Psychic Blast, Psychic Flail) -- the report says, before each of
+    # them, that the victim stood stunned (Ice Suspension's free swings are not a stun).
+    stun_bonus_rounds: int = 0
     # Phase 1050 -- whether this combatant is (or has been, this same
     # encounter -- see below) the TARGET of a successful Psychic Blast
     # cast, i.e. the stunned side, not the caster who banks `bonus_
@@ -3686,6 +3689,7 @@ def apply_weapon_on_hit_effects(
     elif weapon is Treasure.WEAPON_4:  # Psychic Flail
         if rng.random() < PSYCHIC_FLAIL_STUN_CHANCE:
             attacker.bonus_unanswered_attacks += 2 if defender.stunned_by_psychic_blast else 1
+            attacker.stun_bonus_rounds += 2 if defender.stunned_by_psychic_blast else 1
             return "psychic_flail_stun"
     return None
 
@@ -4596,6 +4600,9 @@ class MeleeSwing:
     # The blow belongs to what a spell set off (the victim of a backfiring Kill Enemy striking back): the report tells it
     # right after the cast that caused it, not before.
     follows_cast: bool = False
+    # A free swing the victim lost the round to because it was stunned (Psychic Blast, Ice Suspension, Psychic Flail):
+    # the report tells, before it, that the victim stood stunned (STUN.X) -- "Alain lost the round" in the player's words.
+    unanswered: bool = False
 
 
 @dataclass(slots=True)
@@ -4849,6 +4856,7 @@ def resolve_one_melee_round(
         # this function's own docstring addendum above.
         while attacker.bonus_unanswered_attacks > 0:
             attacker.bonus_unanswered_attacks -= 1
+            attacker.stun_bonus_rounds = max(0, attacker.stun_bonus_rounds - 1)
             bonus_raw_damage = roll_melee_attack(
                 rng,
                 damage_range=attacker.melee_damage_range,
@@ -4856,7 +4864,9 @@ def resolve_one_melee_round(
             )
             bonus_damage = _melee_landed_damage(bonus_raw_damage, attacker, defender)
             defender.hit_points -= bonus_damage
-            swings.append(MeleeSwing(attacker=attacker_side, hit=bonus_raw_damage > 0, damage=bonus_damage))
+            swings.append(
+                MeleeSwing(attacker=attacker_side, hit=bonus_raw_damage > 0, damage=bonus_damage, unanswered=True)
+            )
             if attacker is a:
                 outcome.damage_dealt_to_b += bonus_damage
             else:
