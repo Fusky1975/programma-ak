@@ -1222,6 +1222,12 @@ ICE_SUSPENSION_IMMUNE_MONSTERS: frozenset[Monster] = frozenset(
     }
 )
 
+# The species Ice Suspension crashes instead of freezing: the user's list (Vampire, Giant Wasp, Beholder, the five Dragons,
+# Giant Eagle, Couatl, Roc, Gargoyle, Gryphon) plus what the original's "flying" flag (AK.EXE's species table, read by AK.OVR
+# 0x10B3 and by the Augur Combat estimate) adds: the Chimera -- a real report shows it ("a shell of frigid ice formed around the
+# Chimera. The Chimera dropped, suffering 9 damage points.", SE3__T7.K1) -- and the Sphinx, and the Genie, Balrog, Succubus and
+# Imp, which only matter to a caster with the Enhanced Elemental Combat (the immune check comes first). The original's flag
+# does not have the Vampire and the Gargoyle: kept here because they are the user's own.
 ICE_SUSPENSION_FLYING_MONSTERS: frozenset[Monster] = frozenset(
     {
         Monster.VAMPIRE,
@@ -1237,6 +1243,12 @@ ICE_SUSPENSION_FLYING_MONSTERS: frozenset[Monster] = frozenset(
         Monster.ROC,
         Monster.GARGOYLE,
         Monster.GRYPHON,
+        Monster.CHIMERA,
+        Monster.SPHINX,
+        Monster.GENIE,
+        Monster.BAL_DEMON,
+        Monster.SUCCUBUS,
+        Monster.IMP,
     }
 )
 

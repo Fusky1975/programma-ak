@@ -526,8 +526,9 @@ def test_ice_suspension_immune_monsters_matches_the_user_supplied_list():
     }
 
 
-def test_ice_suspension_flying_monsters_matches_the_user_supplied_list():
-    assert ICE_SUSPENSION_FLYING_MONSTERS == {
+def test_ice_suspension_flying_monsters_is_the_user_list_plus_what_the_original_adds():
+    # the user's list ...
+    assert {
         Monster.VAMPIRE,
         Monster.GI_WASP,
         Monster.BEHOLDER,
@@ -541,11 +542,16 @@ def test_ice_suspension_flying_monsters_matches_the_user_supplied_list():
         Monster.ROC,
         Monster.GARGOYLE,
         Monster.GRYPHON,
+    } <= ICE_SUSPENSION_FLYING_MONSTERS
+    # ... the Chimera and the Sphinx the original's "flying" flag has (a real report: "The Chimera dropped, suffering 9 damage points")
+    assert {Monster.CHIMERA, Monster.SPHINX} <= ICE_SUSPENSION_FLYING_MONSTERS
+
+
+def test_the_flying_monsters_that_are_also_immune_only_matter_to_the_enhanced_elemental_combat():
+    # the immune check comes first: only these four winged immune species are in both sets
+    assert ICE_SUSPENSION_IMMUNE_MONSTERS & ICE_SUSPENSION_FLYING_MONSTERS == {
+        Monster.GENIE, Monster.BAL_DEMON, Monster.SUCCUBUS, Monster.IMP,
     }
-
-
-def test_ice_suspension_immune_and_flying_monsters_are_mutually_exclusive():
-    assert not (ICE_SUSPENSION_IMMUNE_MONSTERS & ICE_SUSPENSION_FLYING_MONSTERS)
 
 
 # -- Phase 190: Hand of Death's immunity (two exact reuses, one new set) --

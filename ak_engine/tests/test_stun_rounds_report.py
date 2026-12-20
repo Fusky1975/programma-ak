@@ -30,13 +30,15 @@ def test_the_free_rounds_of_a_psychic_blast_are_marked_as_stun_rounds():
 
     free = [swing for swing in result.melee_swings if swing.unanswered]
     assert len(free) == 3 and all(swing.attacker == "a" for swing in free)
+    # the original (AK.OVR 0xAD19): the stunned side loses N rounds, tells "stunned" N-1 times and "recovered" the last
+    assert [swing.unanswered for swing in free] == ["stun", "stun", "stun_last"]
 
 
 def test_each_lost_round_is_told_before_the_free_blow():
     state = _base_state()
     swings = (
-        MeleeSwing(attacker="b", hit=True, damage=2, unanswered=True),
-        MeleeSwing(attacker="b", hit=True, damage=5, unanswered=True),
+        MeleeSwing(attacker="b", hit=True, damage=2, unanswered="stun"),
+        MeleeSwing(attacker="b", hit=True, damage=5, unanswered="stun_last"),
         MeleeSwing(attacker="b", hit=True, damage=1),
     )
     result = RandomEncounterResult(
@@ -49,4 +51,5 @@ def test_each_lost_round_is_told_before_the_free_blow():
     stun_markers = ("stun", "dazed", "bewilder")
     stunned = [line for line in lines if any(marker in line.lower() for marker in stun_markers) and "Alain" in line]
     assert len(stunned) >= 2
+    assert any(word in " ".join(lines) for word in ("recovered", "wore off", "cleared", "prepared"))  # the last lost round
     assert render_stunned("Alain", random.Random(1))
