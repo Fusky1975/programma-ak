@@ -40186,3 +40186,15 @@ Risposta dell'utente al dubbio lasciato aperto: l'eroe protetto da Analytical Ps
 - Report: "X could not challenge/pursue/search … because the Charm spell had left X unwilling to risk combat." (frase di progetto, come per la Search).
 - Non toccato: il Move con armate verso una provincia nemica (l'utente non l'ha incluso).
 Test in `tests/test_analytical_psychology.py`.
+
+### 2026-12-20 — Resurrection su un Re morto (Royal Heir): controllo
+
+Controllato contro regolamento [4.2.1] (Resurrezione sull'Erede, "sulle ossa che l'Erede porta con sé"), `SPNOTE.X2` ("[1 was resurrected by the spell cast by <2."), `ILLEG.X2` (record 82: "could not resurrect ['s predecessor because [1 had already advanced in skill.") e `SAY.PAS _LSucc`.
+- **Confermato**: lanciare Resurrection sul Royal Heir (stessa provincia, Erede non ancora addestrato oltre `Total_USkill < 7`) riporta in vita il vecchio Re *nel suo Regno*, anche se lancia un altro Regno; l'Erede sparisce; la lettera del lanciatore dice "Old King was resurrected by the spell cast by Caster." (identica ai report veri `SE3__T6.K1`…); l'Erede già addestrato dà "could not resurrect X's predecessor because he had already advanced in skill."
+- **Bug trovato e corretto**: un Re morto **nello stesso turno** (l'Erede compare solo a fine turno) e resuscitato in una fase successiva passava dal ramo degli Eroi: (1) finiva nel Regno del lanciatore (un sacerdote straniero se lo prendeva); (2) restava in `pending_king_successions`, quindi a fine turno `install_pending_royal_heirs()` cercava un Re morto che non c'era più e **andava in errore (KeyError)**, bloccando la chiusura del turno. Ora un Re (con Regno) riportato in vita così rimonta sul proprio trono come nel caso dell'Erede, senza Erede, senza regole di allineamento da Eroe (Divino/Enhanced/Non-Morto), e rimette in gioco il Regno uscito dal gioco col contratto dell'anima.
+- **Non verificabile**: se il Regno del Re, quando è un altro Regno a resuscitarlo, riceva una nota nel proprio report (oggi vede solo il Re di nuovo tra i suoi personaggi, nessuna frase). Nei report veri il lanciatore è sempre del Regno che ottiene l'Eroe, quindi non c'è un caso corrispondente.
+Test in `tests/test_resurrection_spell.py`.
+
+### 2026-12-20 — Re resuscitato da un altro Regno: frase per il suo Regno (decisione dell'utente)
+
+Risposta dell'utente al punto "non verificabile": mettere una frase del tipo "il Re X è stato resuscitato da Y del reame di Z". Ora, quando un Re viene riportato in vita (dall'Erede o nello stesso turno in cui è morto) da un personaggio di **un altro Regno**, il rapporto del Regno del Re racconta (all'inizio del racconto dell'ACTION REPORT, come le altre notizie per Regno): "King X was resurrected by Y of the realm of Z." (`GameState.king_resurrection_events`, `describe_king_raised_by_stranger`). Frase di progetto: l'originale non ne ha una. Se il Re è resuscitato da uno del suo stesso Regno non si aggiunge nulla (c'è già la lettera "X was resurrected by the spell cast by …"). Test in `tests/test_resurrection_spell.py`.

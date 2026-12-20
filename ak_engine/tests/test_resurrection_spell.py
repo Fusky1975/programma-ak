@@ -186,3 +186,76 @@ def _state_with_necro():
     state = _state()
     state.leaders[CASTER_ID].skills = _skills_with(Ability.NECROMANCY, 9)
     return state
+
+
+# -- a dead King raised through his Royal Heir, or in the very turn he died ([4.21.1]) --
+
+
+def _dead_king_state(*, heir_installed: bool, caster_kingdom: int):
+    state = _state()
+    state.add_leader(LeaderState(78, 2, "Old King", LOCATION, is_king=True))
+    state.remove_leader(78)
+    if heir_installed:
+        state.install_pending_royal_heirs()
+    state.leaders[CASTER_ID].kingdom_id = caster_kingdom
+    return state
+
+
+@pytest.mark.parametrize("caster_kingdom", [1, 2])
+def test_a_king_raised_through_his_heir_resumes_his_own_throne_whoever_casts(caster_kingdom):
+    from ak_engine.turn.cast_execution import execute_cast
+
+    state = _dead_king_state(heir_installed=True, caster_kingdom=caster_kingdom)
+    result = execute_cast(state, caster_kingdom, CASTER_ID, CastRequest(Spell.RESURRECTION, 78), random.Random(1))
+
+    assert result.applied is True
+    king = state.leaders[78]
+    assert king.is_king and not king.is_royal_heir and king.kingdom_id == 2 and king.name == "Old King"
+    assert 78 not in state.dead_leaders
+
+
+@pytest.mark.parametrize("caster_kingdom", [1, 2])
+def test_a_king_raised_in_the_turn_he_died_gets_no_heir_and_stays_in_his_kingdom(caster_kingdom):
+    # He died earlier this same turn: his Heir only appears at the end of it. The raising used to hand him to the caster's Kingdom
+    # and the end of the turn then looked for a dead King who was no longer there (KeyError).
+    from ak_engine.turn.cast_execution import execute_cast
+
+    state = _dead_king_state(heir_installed=False, caster_kingdom=caster_kingdom)
+    result = execute_cast(state, caster_kingdom, CASTER_ID, CastRequest(Spell.RESURRECTION, 78), random.Random(1))
+
+    assert result.applied is True
+    assert state.leaders[78].kingdom_id == 2 and state.leaders[78].is_king
+    assert 78 not in state.pending_king_successions
+
+    state.install_pending_royal_heirs()  # the end of the turn
+
+    assert state.leaders[78].is_royal_heir is False and state.leaders[78].kingdom_id == 2
+
+
+def test_the_letter_of_a_priest_who_raised_a_king_through_his_heir_tells_it():
+    state = _dead_king_state(heir_installed=True, caster_kingdom=1)
+    letter = _letter(state, Spell.RESURRECTION, 78)
+    assert "Old King was resurrected by the spell cast by Caster." in letter
+    assert state.leaders[78].kingdom_id == 2 and state.leaders[78].is_king
+
+
+def test_a_king_raised_by_another_kingdom_is_told_who_did_it():
+    # User ruling 2026-12-20: "King X was resurrected by Y of the realm of Z." -- to the King's own Kingdom only.
+    from ak_engine.report.turn_report import describe_king_raised_by_stranger
+    from ak_engine.turn.cast_execution import execute_cast
+
+    state = _dead_king_state(heir_installed=True, caster_kingdom=1)
+    assert execute_cast(state, 1, CASTER_ID, CastRequest(Spell.RESURRECTION, 78), random.Random(1)).applied
+
+    [line] = describe_king_raised_by_stranger(state, 2)
+    assert line.startswith("King Old King was resurrected by Caster of the realm of ") and line.endswith(".")
+    assert describe_king_raised_by_stranger(state, 1) == []
+
+
+def test_a_king_raised_by_his_own_kingdom_needs_no_such_sentence():
+    from ak_engine.report.turn_report import describe_king_raised_by_stranger
+    from ak_engine.turn.cast_execution import execute_cast
+
+    state = _dead_king_state(heir_installed=True, caster_kingdom=2)
+    assert execute_cast(state, 2, CASTER_ID, CastRequest(Spell.RESURRECTION, 78), random.Random(1)).applied
+    assert describe_king_raised_by_stranger(state, 2) == []

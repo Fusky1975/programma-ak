@@ -9508,6 +9508,21 @@ def describe_skeletal_graves(state: GameState, kingdom_id: int, rng: random.Rand
     ]
 
 
+def describe_king_raised_by_stranger(state: GameState, kingdom_id: int) -> list[str]:
+    """Project sentence (user ruling 2026-12-20; the original has none): the Kingdom whose King was raised from the dead by a
+    character of another Kingdom is told who did it -- "King X was resurrected by Y of the realm of Z."."""
+
+    lines: list[str] = []
+    for king_id, caster_id, caster_kingdom_id in state.king_resurrection_events:
+        king = state.leaders.get(king_id)
+        if king is None or king.kingdom_id != kingdom_id:
+            continue
+        caster = _leader_name(state, caster_id) or "a stranger"
+        realm = f" of the realm of {_kingdom_display_name(state, caster_kingdom_id)}" if caster_kingdom_id in state.kingdoms else ""
+        lines.append(f"King {king.name} was resurrected by {caster}{realm}.")
+    return lines
+
+
 def describe_charm_wear_off(state: GameState, kingdom_id: int) -> list[str]:
     """`_LPsych` (S_Adv): "< loyally returned to [, the Charm spell having worn off." -- a hero held by a protected Charm (Analytical
     Psychology) goes back to his own King at the end of the turn; told to the Kingdom that held him and to the one he went back to."""
@@ -25515,6 +25530,7 @@ def _compose_letter_report(
     story_lines = story_lines + state.own_province_spell_notices_by_kingdom.get(kingdom_id, [])
     story_lines = story_lines + describe_skeletal_graves(state, kingdom_id, rng)
     story_lines = story_lines + describe_charm_wear_off(state, kingdom_id)
+    story_lines = story_lines + describe_king_raised_by_stranger(state, kingdom_id)
     story_lines = story_lines + describe_summon_nullifications(state, kingdom_id)
     finance_sentences: list[str] = []
     finances_lines: list[str] = []
