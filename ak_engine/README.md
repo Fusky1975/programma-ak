@@ -40108,3 +40108,47 @@ continua** (se la vittima muore, niente), e il risultato pratico coincide con la
   against X"), anche per la Fireball (stessa nota SPNOTE.X2); il luogo è il nome del luogo speciale quando c'è
   (`CombatCastEvent.detail = "submarine"`).
 Test: `tests/test_telekinetic_report.py`.
+
+### 2026-12-20 — Ice Suspension "bloccato": non più una vittoria immediata, e il sequestro dell'oggetto del guardiano
+
+Decisione dell'utente: superare le due semplificazioni del ramo "bloccato" (vittima con al massimo 4 PF per livello, tetto 16).
+Letto in AK.OVR 0x83AF (certo):
+- `_LShIce` ("X was immobilized by the shell of ice."); se la vittima è un **mostro** (guardiano), il lanciatore si impossessa subito del
+  suo oggetto magico (`G_ISpoils`: "Garin walked over to a glittering pile of treasure and secured the Wand of Resurrection."); un tesoro
+  in oro resta dov'è ("tutti gli oggetti magici"); per un **eroe** non si sequestra nulla (quello che porta è congelato con lui);
+- `_LWMelt` ("Garin stood away from X and waited for the ice to melt."), sempre;
+- la vittima perde i **3 round** successivi nel guscio: `_LBIce` ("struggled to break out…") due volte e `_LFIce` ("broke out…") la terza;
+  il lanciatore ha 3 round gratuiti di mischia, oppure fugge con successo automatico (il Flee che segue, come con Psychic Blast).
+Prima il ramo era una vittoria sul posto e l'oggetto restava nel feature. Ora: `CombatCastEvent.items` porta l'oggetto sequestrato
+(`feature.treasure` passa al lanciatore), `Combatant.ice_bonus_rounds`, `ICE_SUSPENSION_FROZEN_BONUS_ROUNDS`; il vecchio flag
+`SearchExecutionResult.ice_suspend_immobilized` è stato tolto e la frase `_LShIce` in coda a una Search non c'è più (è nel racconto
+del lancio). Il sequestro vale per il guardiano di un luogo speciale (Search); un mostro errante non ha un tesoro. `_LSFroz` ("could not take the X because what
+he carried was frozen in with him") **non è modellato perché nell'originale non si può mai raggiungere** (verificato 2026-12-20): il
+suo unico punto di stampa (AK.EXE 0x128B0, nella routine che trasferisce gli oggetti) viene raggiunto solo se il tiro per ogni oggetto
+fallisce e il messaggio è `G_ISpoils`, ma il sequestro dell'Ice Suspension chiama la routine con probabilità 100%; lo Steal non ha alcun
+controllo sullo stato "congelato" (il campo -0x19E si legge solo per il tiro di fuga). Una prima versione di questa nota diceva, per mia
+inferenza dal testo, che comparisse per uno Steal contro un bloccato: non è così. Anche `T_ISpoils` ("While X was locked in his frosty
+prison, Y searched for treasure.", il caso di un eroe bloccato) non è mai stampato.
+Test: `tests/test_search_execution.py`, `tests/test_challenge_execution.py`, `tests/test_ice_suspension_report.py`.
+
+### Lavoro futuro (non fatto, deciso dall'utente il 2026-12-20): Steal contro un bersaglio nel ghiaccio — regola nostra, non dell'originale
+
+Stato: **nessuna regola**. Nell'originale `_LSFroz` ("< could not take the \ because what [1 carried was frozen in with [.",
+SAY.PAS) non si può mai stampare (vedi la nota di sopra su AK.EXE 0x128B0) e lo Steal non controlla il ghiaccio: l'utente ha scelto di
+**lasciare così** e di documentare qui l'idea per un lavoro successivo, se la si vorrà.
+
+Regola proposta (project-original, da confermare con l'utente prima di scriverla):
+- *Quando*: un Steal del lanciatore (Challenge/Pursue contro un eroe, Search contro un guardiano) si risolve mentre il bersaglio è ancora nel
+  ghiaccio, cioè dopo un Ice Suspension "bloccato" (`Combatant.ice_bonus_rounds > 0`, i tre round di `ICE_SUSPENSION_FROZEN_BONUS_ROUNDS`).
+- *Effetto*: lo Steal non prende nulla (niente oro né oggetti: "ciò che porta è congelato con lui"; un guardiano ha già perso il suo oggetto
+  magico per il sequestro, `CombatCastEvent.items`); la frase è `_LSFroz` con `\` = l'oggetto che avrebbe preso (renderer già pronto:
+  `render_ice_steal_blocked(character_name, target_name, item_names, rng)`, mai chiamato). Il tentativo costa il round, come ogni altra
+  tattica.
+- *Problema architetturale* (perché non è banale): i round gratuiti dell'Ice Suspension sono oggi consumati **subito** dopo il lancio
+  (`_consume_bonus_attacks()` in `turn/challenge_execution.py` e `turn/search_execution.py`), quindi quando arriva la tattica Steal il
+  bersaglio "è già uscito dal ghiaccio". Per applicare la regola bisognerebbe lasciare i round gratuiti pendenti e consumarli tattica per
+  tattica: lo Steal ne spenderebbe uno (con `_LSFroz`), gli altri resterebbero colpi gratuiti di mischia o la fuga automatica. È lo stesso
+  cambiamento che servirebbe per raccontare i round persi intercalati alle mosse del lanciatore (come nei report veri, "I moved to bow
+  range. The Mermaid could do nothing in her stunned state."), oggi invece raccontati tutti prima dei colpi.
+- *Test da scrivere*: Steal dopo un lancio bloccato → nessun oggetto/oro, `_LSFroz` nel report, il bersaglio esce dal ghiaccio al terzo round;
+  Steal dopo un lancio che ha solo rallentato → Steal normale.

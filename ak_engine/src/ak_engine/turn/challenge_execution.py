@@ -363,6 +363,7 @@ from ak_engine.turn.encounter import (
     control_undead_failure_new_hit_points,
     weapon_defensive_hit_multiplier,
     holy_symbol_hit_chance,
+    ICE_SUSPENSION_FROZEN_BONUS_ROUNDS,
     ice_suspension_is_frozen,
     roll_ice_suspension_flying_bonus_rounds,
     roll_ice_suspension_flying_crash_damage,
@@ -1007,6 +1008,7 @@ def _resolve_personal_combat_cast(
     target_hit_points, caster_hit_points = target.hit_points, caster.hit_points
     COMBAT_CAST_DETAIL.set("")
     COMBAT_CAST_ILLUSION_LOG.set(())
+    COMBAT_CAST_ITEMS.set(())
     result = _resolve_personal_combat_cast_inner(
         caster, caster_leader, target, target_leader, tactic, state, rng, **kwargs
     )
@@ -1024,6 +1026,7 @@ def _resolve_personal_combat_cast(
                 healed=max(0, caster.hit_points - caster_hit_points),
                 detail=COMBAT_CAST_DETAIL.get(),
                 illusion_log=COMBAT_CAST_ILLUSION_LOG.get(),
+                items=COMBAT_CAST_ITEMS.get(),
             )
         )
     elif fizzles is not None and len(fizzles) > fizzles_before:
@@ -1662,8 +1665,13 @@ def _resolve_personal_combat_cast_inner(
                 caster.stun_bonus_rounds += crash_rounds
                 return "a" if target.hit_points <= 0 else None
         if ice_suspension_is_frozen(target.hit_points, level):
-            COMBAT_CAST_DETAIL.set("ice_frozen" + suffix)  # _LShIce
-            return "a"
+            # AK.OVR 0x83AF: _LShIce, _LWMelt, and the victim loses the next ICE_SUSPENSION_FROZEN_BONUS_ROUNDS rounds in the
+            # shell (struggling, then breaking out): the caster gets that many free rounds, or flees with no roll. (A hero's
+            # own items are what he carries and are frozen in with him: nothing is seized; see search_execution for a guardian.)
+            COMBAT_CAST_DETAIL.set("ice_frozen" + suffix)
+            caster.bonus_unanswered_attacks += ICE_SUSPENSION_FROZEN_BONUS_ROUNDS
+            caster.ice_bonus_rounds += ICE_SUSPENSION_FROZEN_BONUS_ROUNDS
+            return None
         COMBAT_CAST_DETAIL.set("ice_slowed" + suffix)  # _LPIce, then _LBIce / _LFIce round by round
         slowed_rounds = ice_suspension_slowed_bonus_rounds(target.hit_points, level)
         caster.bonus_unanswered_attacks += slowed_rounds
@@ -2157,6 +2165,8 @@ class CombatCastEvent:
     # ``wand_exhausted`` (its last charge) `_TrDust` ("it crumbled to dust and merged with the sands of time").
     wand: Treasure | None = None
     wand_exhausted: bool = False
+    # The magic items a spell took from its victim on the spot (Ice Suspension on a guardian: SAY.PAS ``G_ISpoils``).
+    items: tuple = ()
 
 
 # Set by the combat-spell resolvers for the report (see ``CombatCastEvent.detail``); read and cleared by the wrapper that
@@ -2164,6 +2174,8 @@ class CombatCastEvent:
 COMBAT_CAST_DETAIL: ContextVar[str] = ContextVar("combat_cast_detail", default="")
 # The Mirror Image duel's own log (``resolve_mirror_image_duel(log=...)``), handed to the event the same way.
 COMBAT_CAST_ILLUSION_LOG: ContextVar[tuple] = ContextVar("combat_cast_illusion_log", default=())
+# The magic items a spell took from the monster it froze (``CombatCastEvent.items``), handed over the same way.
+COMBAT_CAST_ITEMS: ContextVar[tuple] = ContextVar("combat_cast_items", default=())
 
 
 @dataclass(slots=True)

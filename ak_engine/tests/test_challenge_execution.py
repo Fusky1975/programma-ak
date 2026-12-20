@@ -5988,8 +5988,9 @@ def test_ice_suspension_crashes_flying_monsters_and_spares_demons():
     assert caster.bonus_unanswered_attacks > 0
     outcome, caster, target, _l = _cast_at_a_monster(Spell.ICE_SUSPEND, Monster.BAL_DEMON, skills=skills, target_hit_points=1)
     assert outcome is None and target.hit_points == 1 and caster.bonus_unanswered_attacks == 0
-    outcome, _c, _t, _l = _cast_at_a_monster(Spell.ICE_SUSPEND, Monster.TROLL, skills=skills, target_hit_points=1)
-    assert outcome == "a"  # frozen
+    outcome, caster, _t, _l = _cast_at_a_monster(Spell.ICE_SUSPEND, Monster.TROLL, skills=skills, target_hit_points=1)
+    # frozen: no win on the spot (user ruling 2026-12-20); three free rounds while it struggles in the ice
+    assert outcome is None and caster.bonus_unanswered_attacks == 3 and caster.ice_bonus_rounds == 3
 
 
 def test_mirror_image_against_a_monster_uses_its_species_intelligence_and_no_leader_bonus():

@@ -2790,19 +2790,46 @@ def test_execute_search_cast_ice_suspend_enhanced_ability_overrides_species_immu
     assert result.winner == "leader"
 
 
-def test_execute_search_cast_ice_suspend_frozen_branch_wins_instantly():
+def _frozen_guardian_search(tail: Maneuver):
+    from ak_engine.models.treasure import Treasure
+
     state = _state_with_leader()
-    state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
-    request = _cast_request(1, Spell.ICE_SUSPEND)
-
-    with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
-        "ak_engine.turn.search_execution.ice_suspension_is_frozen", return_value=True
-    ):
+    feature = Feature(
+        feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER,
+        treasure=Treasure.WAND_RESURRECTION,
+    )
+    state.add_feature(feature)
+    _top_talents(state)
+    request = SearchRequest(
+        feature_id=1, unconfirmed_extra0=0,
+        tactics=[SearchTactic(Maneuver.CAST, Spell.ICE_SUSPEND.value), SearchTactic(maneuver=tail)],
+    )
+    with patch("ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=()), patch(
+        "ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True
+    ), patch("ak_engine.turn.search_execution.ice_suspension_is_frozen", return_value=True):
         result = execute_search(state, LEADER_ID, request, random.Random(0))
+    return state, feature, result
 
-    assert result.winner == "leader"
-    # Phase 855: flags the real _LShIce narration for describe_search().
-    assert result.ice_suspend_immobilized is True
+
+def test_execute_search_cast_ice_suspend_frozen_guardian_loses_three_rounds_and_its_item_is_seized():
+    # AK.OVR 0x83AF (user ruling 2026-12-20, no longer a win on the spot): the magic item is taken at once, the guardian loses
+    # three rounds in the shell (struggling twice, breaking out the third) and the hero strikes three free blows.
+    from ak_engine.models.treasure import Treasure
+
+    state, feature, result = _frozen_guardian_search(Maneuver.MELEE)
+
+    (event,) = [e for e in result.cast_events if e.spell is Spell.ICE_SUSPEND]
+    assert event.detail == "ice_frozen" and event.items == (Treasure.WAND_RESURRECTION,)
+    assert feature.treasure is None and Treasure.WAND_RESURRECTION in [i.treasure for i in state.items_held_by(LEADER_ID)]
+    free = [swing for swing in result.melee_swings if swing.unanswered]
+    assert [swing.unanswered for swing in free] == ["ice", "ice", "ice_last"] and all(swing.attacker == "a" for swing in free)
+
+
+def test_execute_search_cast_ice_suspend_frozen_guardian_then_flee_leaves_with_the_item_and_the_guardian_alive():
+    state, feature, result = _frozen_guardian_search(Maneuver.FLEE)
+
+    assert result.fled is True and result.winner is None
+    assert feature.treasure is None and not feature.looted  # the item is the hero's, the guardian lives
 
 
 def test_execute_search_cast_ice_suspend_flying_branch_crash_damage_can_kill():
@@ -2819,10 +2846,6 @@ def test_execute_search_cast_ice_suspend_flying_branch_crash_damage_can_kill():
         result = execute_search(state, LEADER_ID, request, random.Random(0))
 
     assert result.winner == "leader"
-    # Phase 855: the flying-crash branch is a separate, still-unflagged
-    # gap (see SearchExecutionResult.ice_suspend_immobilized's own
-    # docstring) -- only the frozen branch sets this.
-    assert result.ice_suspend_immobilized is False
 
 
 def test_execute_search_cast_ice_suspend_slowed_branch_grants_bonus_attacks():
@@ -2840,7 +2863,6 @@ def test_execute_search_cast_ice_suspend_slowed_branch_grants_bonus_attacks():
     assert result.winner == "leader"
     # Phase 855: the slowed branch is a separate, still-unflagged gap --
     # only the frozen branch sets this.
-    assert result.ice_suspend_immobilized is False
 
 
 def test_execute_search_cast_control_undead_ineligible_target_consumes_no_roll():
@@ -7889,7 +7911,6 @@ def test_execute_search_cast_ice_suspend_on_a_flying_monster_crashes_it_even_whe
         result = execute_search(state, LEADER_ID, request, random.Random(0))
 
     assert crash.called
-    assert result.ice_suspend_immobilized is False
 
 
 # -- intelligent guardian: wounded retreat (plan tactic FLEE) --

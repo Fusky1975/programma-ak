@@ -630,6 +630,7 @@ from ak_engine.turn.encounter import (
     monsters_alive_in_world,
     weapon_defensive_hit_multiplier,
     holy_symbol_hit_chance,
+    ICE_SUSPENSION_FROZEN_BONUS_ROUNDS,
     ice_suspension_is_frozen,
     ice_suspension_slowed_bonus_rounds,
     illusory_hero_alignments_are_implacably_hostile,
@@ -679,6 +680,7 @@ from ak_engine.models.treasure import TREASURE_CATEGORY, TREASURE_NAME, TREASURE
 from ak_engine.turn.challenge_execution import (
     COMBAT_CAST_DETAIL,
     COMBAT_CAST_ILLUSION_LOG,
+    COMBAT_CAST_ITEMS,
     CombatCastEvent,
     augur_profile_for_leader,
     augur_profile_for_monster_side,
@@ -1191,22 +1193,6 @@ class SearchExecutionResult:
     # registered (unlike the terrain-King credit, which still needs
     # one). See `report/turn_report.py render_magic_feature_discovery()`.
     magic_feature_discovered: MagicFeature | None = None
-    # Phase 855 (SAY.PAS _LShIce, module docstring's own Phase 123
-    # addendum): Ice Suspend's own "fully frozen" branch (`turn/
-    # encounter.py ice_suspension_is_frozen()`) already ends the
-    # encounter as an immediate win ("Confirmed by the user: the frozen
-    # branch simplifies to a win," that module's own Phase 189 addendum)
-    # -- but nothing ever narrated *why*. This flags exactly that one
-    # real, reachable branch so `report/turn_report.py describe_search()`
-    # can render the real `_LShIce` sentence. The sibling "slowed"/
-    # "flying crash"/"ghost immune" branches stay unflagged here on
-    # purpose: unlike this one, none of them terminates the encounter at
-    # the same call site, so capturing them would need a nonlocal
-    # accumulator threaded through every one of this function's several
-    # other exit points (Flee/Beg/Talk success, the exhausted-tactics
-    # fallback, ...) -- a real, separate, larger follow-up, not attempted
-    # here.
-    ice_suspend_immobilized: bool = False
     # An intelligent guardian ran away wounded (its plan's FLEE): the leader won the field without a kill.
     monster_fled: bool = False
     # Phase 1027: which of the 7 real `report/turn_report.py
@@ -3369,13 +3355,21 @@ def _resolve_search_encounter_body(
                     return _outcome_from(EncounterCombatResult(winner=caster_slot, rounds=0))
                 return None
             if ice_suspension_is_frozen(target.hit_points, level):
-                # Confirmed by the user: the frozen branch simplifies to a win.
-                COMBAT_CAST_DETAIL.set("ice_frozen" + suffix)  # _LShIce
-                outcome = _outcome_from(EncounterCombatResult(winner=caster_slot, rounds=0))
-                # Phase 855: kept for the callers that read it; the narration now comes with the cast (``detail``).
-                if outcome is not None:
-                    outcome.ice_suspend_immobilized = True
-                return outcome
+                # AK.OVR 0x83AF (user ruling 2026-12-20: the original, no longer a win on the spot): _LShIce; a guardian's magic
+                # item is seized at once (_ISpoils: "walked over to a glittering pile of treasure and secured the ...", the
+                # hoard of gold stays); _LWMelt; the guardian loses the next three rounds in the shell and the hero has three
+                # free rounds, or flees with no roll (the Flee tactic that follows).
+                COMBAT_CAST_DETAIL.set("ice_frozen" + suffix)
+                if target_is_monster and feature is not None and feature.treasure is not None and (
+                    TREASURE_CATEGORY.get(feature.treasure) is not TreasureCategory.GOLD_HOARD
+                ):
+                    seized = feature.treasure
+                    feature.treasure = None
+                    _grant_search_treasure(state, leader.leader_id, seized, rng, gold_log)
+                    COMBAT_CAST_ITEMS.set((seized,))
+                caster.bonus_unanswered_attacks += ICE_SUSPENSION_FROZEN_BONUS_ROUNDS
+                caster.ice_bonus_rounds += ICE_SUSPENSION_FROZEN_BONUS_ROUNDS
+                return None
             COMBAT_CAST_DETAIL.set("ice_slowed" + suffix)  # _LPIce, then _LBIce / _LFIce round by round
             slowed_rounds = ice_suspension_slowed_bonus_rounds(target.hit_points, level)
             caster.bonus_unanswered_attacks += slowed_rounds
@@ -3790,6 +3784,7 @@ def _resolve_search_encounter_body(
         target_hit_points, caster_hit_points = target.hit_points, caster.hit_points
         COMBAT_CAST_DETAIL.set("")
         COMBAT_CAST_ILLUSION_LOG.set(())
+        COMBAT_CAST_ITEMS.set(())
         outcome = _resolve_cast_tactic_inner(
             tactic, caster_is_leader=caster_is_leader, is_first_tactic=is_first_tactic, forced_level=forced_level,
         )
@@ -3809,6 +3804,7 @@ def _resolve_search_encounter_body(
                     outcome=cast_outcome, healed=max(0, caster.hit_points - caster_hit_points),
                     detail=COMBAT_CAST_DETAIL.get(),
                     illusion_log=COMBAT_CAST_ILLUSION_LOG.get(),
+                    items=COMBAT_CAST_ITEMS.get(),
                 )
             )
         elif len(fizzled_spells) > fizzles_before:
