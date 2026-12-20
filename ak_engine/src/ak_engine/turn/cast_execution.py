@@ -2413,6 +2413,21 @@ def _execute_resurrection(
     if not succeeded:
         return CastExecutionResult(request, applied=False, reason=reason)
 
+    if target.is_king and target.kingdom_id is not None:
+        # A King who died THIS turn (his Heir only appears at the end of it) and is raised by the Resurrection of a later
+        # phase: the same as raising him through his Heir -- he "resumes his own throne", whoever casts it ([4.21.1]: "Un Re può
+        # essere riportato in vita anche da un giocatore di un altro Reame senza per questo diventare un suo personaggio"),
+        # and the Heir he was owed never comes (the Divine/Enhanced/Undead alignment rules are for Heroes).
+        del state.dead_leaders[request.target]
+        state.pending_king_successions.discard(request.target)
+        state.leaders[request.target] = target
+        home = state.kingdoms.get(target.kingdom_id)
+        if home is not None and home.out_of_game:
+            home.out_of_game = False
+            home.final_report_sent = False
+        caster.merit_tally.resurrection_bless_casts += 1
+        return CastExecutionResult(request, applied=True)
+
     del state.dead_leaders[request.target]
     target.kingdom_id = kingdom_id
     kingdom = state.kingdoms.get(kingdom_id)
