@@ -83,6 +83,7 @@ from ak_engine.turn.succession import (
     NEW_PLAYER_ALIGNMENT_STEPS,
     assign_new_player,
     create_king,
+    set_heir_without_talents,
     new_player_alignments,
 )
 from ak_engine.turn.encounter import MonsterTalkReply
@@ -915,13 +916,21 @@ def create_app(games_root: Path | None = None) -> Flask:
             return redirect(url_for("kingdom_new_king", slug=slug, kingdom_id=kingdom_id, error=message))
 
         name = request.form.get("name", "").strip()
-        if not name:
+        no_talents = "no_talents" in request.form
+        if not name and not no_talents:
             return _form_error("Please enter the new King's name.")
         try:
             temper = Temper[request.form.get("temper", "")]
             sex = Sex[request.form.get("sex", "")]
         except KeyError:
             return _form_error("Please choose a valid Temper and Sex.")
+        if no_talents:
+            # [2.1]: to be able to resurrect the dead King the Heir must get no Talent at all; he stays an Heir for now.
+            kept = set_heir_without_talents(state, heir.leader_id, name=name or None, temper=temper, sex=sex)
+            if not kept.applied:
+                return _form_error(kept.reason or "couldn't update the Royal Heir")
+            save_game(root, slug, state)
+            return redirect(url_for("turns_hub", slug=slug))
         skill_points: dict[Ability, int] = {}
         for ability in Ability:
             raw_points = request.form.get(f"heir_talent_{ability.name}", "0").strip()
@@ -2380,7 +2389,8 @@ def create_app(games_root: Path | None = None) -> Flask:
             return _edit_error("This Hero/King isn't an unfinalized Royal Heir.")
 
         name = request.form.get("name", "").strip()
-        if not name:
+        no_talents = "no_talents" in request.form
+        if not name and not no_talents:
             return _edit_error("Please enter the new King's name.")
         try:
             temper = Temper[request.form.get("temper", "")]
@@ -2390,6 +2400,12 @@ def create_app(games_root: Path | None = None) -> Flask:
             sex = Sex[request.form.get("sex", "")]
         except KeyError:
             return _edit_error("Please choose a valid Sex.")
+        if no_talents:
+            kept = set_heir_without_talents(state, leader_id, name=name or None, temper=temper, sex=sex)
+            if not kept.applied:
+                return _edit_error(kept.reason or "Couldn't update this Royal Heir.")
+            save_game(root, slug, state)
+            return redirect(url_for("leader_edit", slug=slug, leader_id=leader_id))
 
         skill_points: dict[Ability, int] = {}
         for ability in Ability:

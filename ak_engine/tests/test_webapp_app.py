@@ -10780,3 +10780,83 @@ def test_nested_editors_offer_the_special_encounter_plan_of_the_joining_characte
     leader_id = 1
     for prefix in ("hire_nested", "cast_nested", "use_mi_nested"):
         assert f'name="{prefix}_nsep_tactic_{leader_id}_0_0"' in page, prefix
+
+
+# -- "Crea il nuovo Re" without Talents: the Heir stays an Heir, so the dead King can still be resurrected ([2.1]) -------------
+
+
+def test_the_new_king_page_offers_the_no_talents_option(tmp_path):
+    client = _client(tmp_path)
+    meta = _game_with_a_dead_king(tmp_path, client)
+
+    response = client.get(f"/games/{meta.slug}/turns/kingdoms/2/new-king")
+
+    assert b'name="no_talents"' in response.data
+
+
+def test_creating_the_new_king_without_talents_keeps_the_heir_resurrectable(tmp_path):
+    from ak_engine.turn.cast_execution import is_unfinalized_royal_heir
+
+    client = _client(tmp_path)
+    meta = _game_with_a_dead_king(tmp_path, client)
+    _, before = open_game(tmp_path, meta.slug)
+    skills_before = list(before.leaders[2].skills.raw_values)
+
+    response = client.post(
+        f"/games/{meta.slug}/turns/kingdoms/2/new-king",
+        data={"no_talents": "on", "name": "", "sex": "FEMALE", "temper": "BRAVE", "heir_talent_MELEE": "2", "heir_talent_SAGE": "2"},
+        follow_redirects=True,
+    )
+
+    assert response.status_code == 200
+    _, state = open_game(tmp_path, meta.slug)
+    heir = state.leaders[2]
+    assert heir.is_royal_heir and is_unfinalized_royal_heir(heir)  # still an Heir: Resurrection still works
+    assert list(heir.skills.raw_values) == skills_before  # no Talent given, whatever the form said
+    assert heir.sex == Sex.FEMALE and heir.temper == Temper.BRAVE
+    assert 2 in state.dead_leaders
+    assert b"Crea il nuovo Re" in response.data  # the King can still be created later
+
+
+def test_the_heir_without_talents_can_be_finalized_later_or_resurrected(tmp_path):
+    client = _client(tmp_path)
+    meta = _game_with_a_dead_king(tmp_path, client)
+    client.post(
+        f"/games/{meta.slug}/turns/kingdoms/2/new-king",
+        data={"no_talents": "on", "name": "Little One", "sex": "MALE", "temper": "BRAVE"},
+    )
+    _, state = open_game(tmp_path, meta.slug)
+    assert state.leaders[2].name == "Little One" and state.leaders[2].is_royal_heir
+
+    client.post(f"/games/{meta.slug}/turns/kingdoms/2/new-king", data=_new_king_form(name="Heiress"), follow_redirects=True)
+    _, state = open_game(tmp_path, meta.slug)
+    assert state.leaders[2].name == "Heiress" and not state.leaders[2].is_royal_heir
+
+
+def test_the_leader_edit_form_can_also_keep_the_heir_without_talents(tmp_path):
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+    client.post(f"/games/{meta.slug}/leaders/1/status", data={"is_royal_heir": "on"})
+    _, before = open_game(tmp_path, meta.slug)
+    skills_before = list(before.leaders[1].skills.raw_values)
+
+    client.post(
+        f"/games/{meta.slug}/leaders/1/finalize-heir",
+        data={"no_talents": "on", "name": "", "temper": "BERSERK", "sex": "MALE", "heir_talent_MELEE": "2"},
+        follow_redirects=True,
+    )
+
+    _, state = open_game(tmp_path, meta.slug)
+    assert state.leaders[1].is_royal_heir and state.leaders[1].temper == Temper.BERSERK
+    assert list(state.leaders[1].skills.raw_values) == skills_before
+
+
+def test_the_compose_page_shows_the_order_number_next_to_each_character(tmp_path):
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+
+    html = client.get(f"/games/{meta.slug}/turns/1/compose").get_data(as_text=True)
+
+    import re
+
+    assert re.search(r'<h3 id="compose-leader-1">[^<]*\(#1\)[^<]*\(King\)</h3>', html)
