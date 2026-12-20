@@ -93,3 +93,29 @@ def test_the_hidden_place_leaves_the_adventure_report_of_other_kingdoms_only():
     assert not any("Castle" in line for line in others)
     state.features[7].magically_hidden = False
     assert any("Castle" in line for line in describe_adventure_report(state, 2, random.Random(1)))
+
+
+def test_a_place_under_hide_feature_is_marked_h_in_the_adventure_report_of_those_who_still_see_it():
+    # User request 2026-12-20: "Blue Springs ... Elemental Sorcer (H)" -- a sign that the spell is on the place.
+    state = _state()
+    state.features[7].guardian_monster = Monster.ILL_MAGE
+    owner = describe_adventure_report(state, 1, random.Random(1))
+    row = next(line for line in owner if "Castle" in line)
+    assert row.endswith(" (H)") and "Castle" in row
+
+    # the Kingdom that holds a Hand-Held Radar sees the place through the spell, and the spell on it
+    state.kingdoms[2].discoveries.add(Discovery.HAND_HELD_RADAR)
+    radar = describe_adventure_report(state, 2, random.Random(1))
+    assert next(line for line in radar if "Castle" in line).endswith(" (H)")
+
+    state.features[7].magically_hidden = False
+    plain = describe_adventure_report(state, 1, random.Random(1))
+    assert not any("(H)" in line for line in plain)
+
+
+def test_the_h_mark_follows_the_monster_column_and_the_unconfirmed_riches_question_mark():
+    state = _state()
+    state.features[7].guardian_monster = Monster.ILL_MAGE
+    state.features[7].discovered_by_kingdom = {1: 1}  # only the place is known: the riches are unconfirmed ("?")
+    row = next(line for line in describe_adventure_report(state, 1, random.Random(1)) if "Castle" in line)
+    assert row.endswith("    ? (H)")

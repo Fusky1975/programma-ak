@@ -20685,6 +20685,8 @@ def describe_adventure_report(state: GameState, kingdom_id: int, rng: random.Ran
             entry = f"{prefix}{kind_field}{number_field}{monster_field}"
             if feature.discovery_level(kingdom_id) == 1:
                 entry += "    ?"
+            if feature.magically_hidden:
+                entry += " (H)"  # a Hide Feature spell is on the place (told only to those who still see it: the caster's Kingdom...)
             lines.append(entry)
 
             if not feature.looted:
