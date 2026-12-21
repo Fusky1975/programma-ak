@@ -214,8 +214,8 @@ def test_a_thief_plan_meets_a_king_or_an_army_leader_and_the_theft_is_told(tacti
             outcomes.add("executed")
             assert 10 not in state.leaders
             assert "mortally" not in text and "fatally" not in text
-        elif any(i.owner_leader_id == 10 for i in state.items.values()):
-            outcomes.add("stolen")
+        elif any(i.owner_leader_id == 10 for i in state.items.values()) or (target == "king" and " gold" in text):
+            outcomes.add("stolen")  # a King is robbed of gold (any thief), a Hero of items
         else:
             outcomes.add("other")
     assert {"executed", "stolen"} <= outcomes
@@ -355,5 +355,23 @@ def test_treasury_raid_takes_between_an_eighth_and_half_of_the_victim_treasury()
     for seed, state, result in _king_outcomes(treasury=(100, 1000), raid=True):
         if " gold from " in _action_report(result, state, 1) or "gold while" in _action_report(result, state, 1):
             taken.append(1000 - state.kingdoms[2].treasury)
+    assert taken
+    assert all(124 <= amount <= 502 for amount in taken), taken
+
+
+def test_any_thief_takes_gold_from_a_foreign_king_not_only_one_with_treasury_raids() -> None:
+    """[5.5] point 2: "Se la vittima è un Re, c'è la possibilità di sottrargli una certa quantità di oro" -- no advanced ability
+    needed; the amount is the Treasury Raid formula (an eighth to half of the treasury)."""
+
+    taken = []
+    for seed in range(1, 60):
+        state, leader = _plan_scenario(ActionCode.CHALLENGE, _STEAL_ONLY, victim_is_king=True)
+        state.kingdoms[1].treasury, state.kingdoms[2].treasury = 100, 1000
+        result = run_turn([TurnLeader(leader, 1)], state, board_width=BOARD_WIDTH, rng=random.Random(seed))
+        gained = state.kingdoms[1].treasury - 100
+        if gained > 20:
+            taken.append(gained)
+            assert " gold" in _letter(result, state, 1)
+            assert 1000 - state.kingdoms[2].treasury >= gained
     assert taken
     assert all(124 <= amount <= 502 for amount in taken), taken

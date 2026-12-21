@@ -2128,9 +2128,12 @@ def _resolve_steal_tactic(
     # user" rule, the user confirmed following the binary: the counter is
     # only read here (no increment), and incremented only inside the
     # `is_treasury_raid` success branch below.
+    # User ruling 2026-12-21: gold is taken from a foreign King by ANY thief ([5.5] point 2: "se la vittima è un Re, c'è la
+    # possibilità di sottrargli una certa quantità di oro"), not only by one with the Treasury Raids ability, which only widens
+    # the reach (the King's home province) and the acceptance of the encounter (see ``execute_challenge``). Same amount
+    # formula and same guard counter for everybody.
     is_treasury_raid = (
-        AdvancedAbility.THIEF_TREASURY_RAIDS in caster_leader.advanced_abilities
-        and target_leader.is_king
+        target_leader.is_king
         and target_leader.kingdom_id is not None
         and caster_leader.kingdom_id is not None
         and target_leader.kingdom_id != caster_leader.kingdom_id
