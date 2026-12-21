@@ -4388,6 +4388,7 @@ def test_resolve_steal_tactic_hero_thief_caught_robbing_an_army_commanding_hero_
 def test_resolve_steal_tactic_king_vs_king_caught_pays_half_treasury_as_ransom():
     state = _base_state()
     state.kingdoms[1].treasury = 100
+    state.add_province(ProvinceState(ELSEWHERE, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=1))  # a landless King is executed
     thief_king = LeaderState(1, kingdom_id=1, name="Thief King", location=FIELD, is_king=True)
     victim_king = LeaderState(2, kingdom_id=2, name="Victim King", location=FIELD, is_king=True)
     state.add_leader(thief_king)
@@ -4401,6 +4402,25 @@ def test_resolve_steal_tactic_king_vs_king_caught_pays_half_treasury_as_ransom()
     # ransom formula's own bug fix (module docstring's own addendum).
     assert state.kingdoms[1].treasury == 50
     assert state.kingdoms[2].treasury == 50
+
+
+def test_resolve_steal_tactic_landless_king_caught_with_gold_is_executed():
+    # User ruling 2026-12-21: a wandering King (no province, land or sea) with gold is executed all the same.
+    state = _base_state()
+    state.kingdoms[1].treasury = 100
+    for province in state.provinces.values():
+        if province.owner_kingdom_id == 1:
+            province.owner_kingdom_id = None
+    thief_king = LeaderState(1, kingdom_id=1, name="Thief King", location=FIELD, is_king=True)
+    victim_king = LeaderState(2, kingdom_id=2, name="Victim King", location=FIELD, is_king=True)
+    state.add_leader(thief_king)
+    state.add_leader(victim_king)
+
+    outcome, _, _ = _resolve_steal_tactic(thief_king, _thief_combatant(), victim_king, state, ScriptedRandom([0.5, 0.5]))
+
+    assert outcome == "executed"
+    assert state.kingdoms[1].treasury == 100
+    assert state.kingdoms[2].treasury != 150
 
 
 def test_resolve_steal_tactic_king_vs_king_caught_with_no_gold_is_executed():
@@ -4449,6 +4469,7 @@ def test_resolve_steal_tactic_king_thief_caught_robbing_a_non_king_army_hero_pay
     # to be "unresolved" (Phase 305) before that source was found.
     state = _base_state()
     state.kingdoms[1].treasury = 100
+    state.add_province(ProvinceState(ELSEWHERE, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=1))  # a landless King is executed
     king = LeaderState(1, kingdom_id=1, name="King", location=FIELD, is_king=True)
     general = LeaderState(2, kingdom_id=2, name="General", location=FIELD)
     state.add_leader(king)
@@ -5085,7 +5106,7 @@ def test_apply_treasury_raid_kingdomless_thief_keeps_the_gold_off_the_books():
     assert state.kingdoms[1].treasury == 0  # nowhere for a kingdomless thief to bank it
 
 
-def test_resolve_steal_tactic_treasury_raid_success_raids_gold_not_items():
+def test_resolve_steal_tactic_treasury_raid_success_raids_gold_and_items():
     state = _base_state()
     thief = LeaderState(
         1, kingdom_id=1, name="Thief", location=FIELD, advanced_abilities={AdvancedAbility.THIEF_TREASURY_RAIDS}
@@ -5098,16 +5119,18 @@ def test_resolve_steal_tactic_treasury_raid_success_raids_gold_not_items():
 
     # level 0 vs a King: raw=15, divisor=1+1+0=2 -> threshold 0.07;
     # 0.06 succeeds. Then treasury_raid_amount (0.5 -> round(500*0.625)=
-    # 312, Phase 785) and Add_Experience's own trailing pair (0.5, 0.5).
+    # 312, Phase 785), then the item roll (0.5 < 80%: taken, user ruling 2026-12-21: gold AND items) and Add_Experience's own
+    # trailing pair (0.5, 0.5).
     outcome, gold_raided, stolen_item_ids = _resolve_steal_tactic(
-        thief, _thief_combatant(), king, state, ScriptedRandom([0.06, 0.5, 0.5, 0.5])
+        thief, _thief_combatant(), king, state, ScriptedRandom([0.06, 0.5, 0.5, 0.5, 0.5])
     )
 
     assert outcome == "success"
     assert gold_raided == 312
-    assert stolen_item_ids == []
+    assert stolen_item_ids == [item.item_id]
     assert state.kingdoms[2].treasury == 688
-    assert state.items[item.item_id].owner_leader_id == 2  # not stolen -- gold replaces items here
+    assert state.items[item.item_id].owner_leader_id == 1  # the King's magic item comes along with the gold
+    assert thief.merit_tally.successful_thefts == 1  # credited once
     assert state.kingdoms[2].treasury_raid_attempts_this_turn == 1
 
 

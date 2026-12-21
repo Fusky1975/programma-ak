@@ -40270,3 +40270,26 @@ Test: `tests/test_steal_hero_report.py`.
 Test: `tests/test_steal_hero_report.py` (piani CA-IN/ST/FL e ST/FL contro Re e capo d'esercito, in Challenge e Pursue; piano con MELEE rifiutato e raccontato), `tests/test_challenge_execution.py`, `tests/test_turn_report.py`.
 
 Aggiunta (2026-12-21): confermato e coperto da test che gli oggetti del ladro giustiziato passano all'eroe o al Re che lo ha giustiziato (e sono raccontati: "appropriated the treasure that once belonged to me"). Corretto anche il possessivo di `_LWield` nella lettera del ladro ("I drew out his Holy Sword" → "my").
+
+## 2026-12-21 — Re ladro: riscatto, esecuzione, Re errante, oro rubato
+
+Audit di un **Re** che tenta di rubare (ST) a un altro Re, a un eroe con esercito, a un eroe senza esercito.
+
+**Certo (codice + prove):**
+- Re scoperto da un Re o da un eroe al comando di eserciti: paga **metà del suo tesoro** (arrotondata per eccesso) come riscatto, accreditata al Regno di chi lo ha preso (`steal_ransom_amount`); frase `_LRans` ("X caught Y red-handed … forced Y to pay half his treasury in ransom before letting him go"), poi il piano continua (se la fuga fallisce, segue lo scontro). Il caso "Re contro eroe con esercito" non è nel regolamento: scelta del Phase 526 dal report AKGEN, lasciata com'è.
+- Re scoperto da un eroe senza esercito: scontro individuale a distanza casuale (SNEAKUP.X), come per gli altri.
+- Re senza oro: giustiziato ("X was caught red-handed trying to rob Y and was put to death on the spot", frase del progetto); il Re viene sostituito dal suo Erede Reale.
+- Il report del Re ladro sta nell'ACTION REPORT (i Re non scrivono lettere); la vittima legge lo stesso fatto dalla sua parte.
+- **Oro rubato a un altro Re:** senza abilità avanzata nessun oro (solo oggetti). Con *Treasury Raids* (`THIEF_TREASURY_RAIDS`) il furto riuscito prende `round(tesoro//2 × (0.25 + 0.75·U))`, cioè **tra il 12,5% e il 50%** del tesoro della vittima (media ~31%), raccontato con TAKEG.X; ogni raid riuscito dello stesso turno è più difficile (contatore di guardia).
+
+**Nuova regola (decisione utente):** un Re ladro scoperto che ha oro ma **non possiede nemmeno una provincia** (di terra o di mare: Re errante) è **giustiziato lo stesso**, senza riscatto (`_resolve_steal_tactic`).
+
+Test: `tests/test_steal_hero_report.py` (riscatto, Re senza oro, Re errante, raid del tesoro 12,5–50%).
+
+**Correzione (decisione utente, 2026-12-21):** un Re scoperto non viene *mai* combattuto: paga il riscatto e viene rilasciato, il resto del suo piano (fuga, Melee…) non viene giocato (`resolve_challenge_combat` chiude l'incontro sull'esito `ransom`). Prima il piano continuava e, se la fuga falliva, il Re moriva comunque in combattimento dopo aver pagato.
+
+**Oro rubato a un Re, con o senza abilità (decisione utente, 2026-12-21):** il regolamento [5.5] punto 2 ("Se la vittima è un Re, c'è la possibilità di sottrargli una certa quantità di oro") vale per *qualsiasi* ladro, non solo per chi ha *Treasury Raids*. Nessuna formula nuova: tutti i ladri (Re o eroi) che riescono contro un Re di un altro Regno usano quella già nel motore, `treasury_raid_amount` = `round((tesoro//2) × (0.25 + 0.75·U))`, cioè dal 12,5% al 50% del tesoro della vittima (media ~31%), che sostituisce il furto di oggetti ([5.5]: "oro *o* uno o più oggetti"). Anche il contatore di guardia per Re e turno (ogni furto d'oro riuscito rende più difficile il successivo) vale per tutti. L'abilità resta utile per raggiungere il Re nella sua provincia d'origine e per far accettare l'incontro.
+
+**Oro *e* oggetti a un Re (decisione utente, 2026-12-21):** un furto riuscito a un Re prende l'oro (formula sopra) **e** i suoi oggetti magici, con la regola degli oggetti degli eroi (80%, 40%, 20%…); merito ed esperienza del ladro sono accreditati una sola volta (`_apply_successful_theft(..., credit=False)` dopo il raid).
+
+**Contatore di guardia (come funziona):** `KingdomState.treasury_raid_attempts_this_turn` è per Regno-vittima e vale per qualsiasi ladro. Cresce di 1 a ogni furto d'oro riuscito contro quel Re e **non** per i tentativi falliti (decisione del Phase 786, dal disassemblato); è azzerato alla fine di ogni turno (`turn_processor`, riga ~1499). Entra nella probabilità di riuscita: `min(95%, (15 × (1 + min(4, livello) + maestria + invisibilità)) // (1 + 1 [vittima Re/capo d'esercito] + contatore) / 100)`. Esempio, ladro di livello 3: base 60 → 30% al primo furto, 20% dopo un furto riuscito, 15% dopo due.

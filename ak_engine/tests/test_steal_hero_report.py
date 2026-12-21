@@ -214,8 +214,8 @@ def test_a_thief_plan_meets_a_king_or_an_army_leader_and_the_theft_is_told(tacti
             outcomes.add("executed")
             assert 10 not in state.leaders
             assert "mortally" not in text and "fatally" not in text
-        elif any(i.owner_leader_id == 10 for i in state.items.values()):
-            outcomes.add("stolen")
+        elif any(i.owner_leader_id == 10 for i in state.items.values()) or (target == "king" and " gold" in text):
+            outcomes.add("stolen")  # a King is robbed of gold (any thief), a Hero of items
         else:
             outcomes.add("other")
     assert {"executed", "stolen"} <= outcomes
@@ -264,3 +264,127 @@ def test_an_executed_thief_items_go_to_who_had_him_executed_and_the_weapon_is_to
                 executed += 1
                 assert state.items[item.item_id].owner_leader_id == 20, seed
         assert executed
+
+
+# -- a King as the thief ([5.5]) -----------------------------------------------------------------------------------------
+
+
+def _king_thief_run(seed, *, victim="king", treasury=(100, 100), landless=False, raid=False):
+    from ak_engine.models.advanced_ability import AdvancedAbility
+
+    state, leader = _plan_scenario(
+        ActionCode.CHALLENGE, _STEAL_ONLY, victim_is_king=victim == "king", victim_army=victim == "army"
+    )
+    state.leaders[10].is_king = True
+    state.kingdoms[1].treasury, state.kingdoms[2].treasury = treasury
+    if landless:
+        for province in state.provinces.values():
+            if province.owner_kingdom_id == 1:
+                province.owner_kingdom_id = None
+    if raid:
+        state.leaders[10].advanced_abilities = {AdvancedAbility.THIEF_TREASURY_RAIDS}
+    result = run_turn([TurnLeader(leader, 1)], state, board_width=BOARD_WIDTH, rng=random.Random(seed))
+    return state, result
+
+
+def _action_report(result, state, kingdom_id):
+    """What a King's own report tells of his turn (a King writes no letter: his heroes' and his own deeds are in the ACTION REPORT)."""
+
+    text = "\n".join(
+        compose_letter_report(result, state, kingdom_id, random.Random(1), ability_names=ABILITY_NAME,
+                              board_width=BOARD_WIDTH, pascal_layout=True)
+    )
+    return " ".join(text[text.find("ACTION REPORT"):text.find("STATE OF THE NATION")].split())
+
+
+def _king_is_dead(state) -> bool:
+    # a King killed is replaced at once by his Royal Heir (same order number)
+    return 10 not in state.leaders or state.leaders[10].is_royal_heir or 10 in state.pending_king_successions
+
+
+def _king_outcomes(**kwargs):
+    for seed in range(1, 60):
+        state, result = _king_thief_run(seed, **kwargs)
+        yield seed, state, result
+
+
+@pytest.mark.parametrize("victim", ["king", "army"])
+def test_a_king_thief_caught_by_a_king_or_an_army_leader_pays_half_his_treasury_as_ransom(victim) -> None:
+    found = 0
+    for seed, state, result in _king_outcomes(victim=victim):
+        text = _action_report(result, state, 1)
+        if "to pay" in text and "ransom" in text:
+            found += 1
+            assert "put to death" not in text
+            # User ruling 2026-12-21: a King caught is never fought: he pays and is let go, the rest of his plan is not played.
+            assert not _king_is_dead(state)
+            assert "tried to flee" not in text and "melee" not in text.lower() and "damage points" not in text
+            # half of 100 went to the other Kingdom (a gold or two of upkeep aside)
+            assert state.kingdoms[1].treasury <= 52 and state.kingdoms[2].treasury >= 147, seed
+            assert "ransom" in _action_report(result, state, 2)
+    assert found
+
+
+def test_a_king_thief_without_gold_is_executed() -> None:
+    executed = 0
+    for seed, state, result in _king_outcomes(treasury=(0, 100)):
+        text = _action_report(result, state, 1)
+        assert "ransom" not in text, text
+        if "put to death" in text:
+            executed += 1
+            assert _king_is_dead(state)
+    assert executed
+
+
+def test_a_landless_king_thief_is_executed_even_with_gold() -> None:
+    executed = 0
+    for seed, state, result in _king_outcomes(landless=True):
+        text = _action_report(result, state, 1)
+        assert "ransom" not in text, text
+        if "put to death" in text:
+            executed += 1
+            assert _king_is_dead(state)
+            assert state.kingdoms[1].treasury >= 98  # nothing was paid
+    assert executed
+    # the same King with a province is ransomed (not executed) when caught
+    assert any("ransom" in _action_report(r, s, 1) and "put to death" not in _action_report(r, s, 1) for _, s, r in _king_outcomes())
+
+
+def test_treasury_raid_takes_between_an_eighth_and_half_of_the_victim_treasury() -> None:
+    taken = []
+    for seed, state, result in _king_outcomes(treasury=(100, 1000), raid=True):
+        if " gold from " in _action_report(result, state, 1) or "gold while" in _action_report(result, state, 1):
+            taken.append(1000 - state.kingdoms[2].treasury)
+    assert taken
+    assert all(124 <= amount <= 502 for amount in taken), taken
+
+
+def test_any_thief_takes_gold_from_a_foreign_king_not_only_one_with_treasury_raids() -> None:
+    """[5.5] point 2: "Se la vittima è un Re, c'è la possibilità di sottrargli una certa quantità di oro" -- no advanced ability
+    needed; the amount is the Treasury Raid formula (an eighth to half of the treasury)."""
+
+    taken = []
+    for seed in range(1, 60):
+        state, leader = _plan_scenario(ActionCode.CHALLENGE, _STEAL_ONLY, victim_is_king=True)
+        state.kingdoms[1].treasury, state.kingdoms[2].treasury = 100, 1000
+        result = run_turn([TurnLeader(leader, 1)], state, board_width=BOARD_WIDTH, rng=random.Random(seed))
+        gained = state.kingdoms[1].treasury - 100
+        if gained > 20:
+            taken.append(gained)
+            assert " gold" in _letter(result, state, 1)
+            assert 1000 - state.kingdoms[2].treasury >= gained
+    assert taken
+    assert all(124 <= amount <= 502 for amount in taken), taken
+
+
+def test_a_king_robbed_loses_gold_and_his_magic_items() -> None:
+    both = 0
+    for seed in range(1, 80):
+        state, leader = _plan_scenario(ActionCode.CHALLENGE, _STEAL_ONLY, victim_is_king=True)
+        state.kingdoms[1].treasury, state.kingdoms[2].treasury = 100, 1000
+        result = run_turn([TurnLeader(leader, 1)], state, board_width=BOARD_WIDTH, rng=random.Random(seed))
+        text = _letter(result, state, 1)
+        if state.kingdoms[1].treasury - 100 > 20 and any(i.treasure is Treasure.WAND_FIREBALL and i.owner_leader_id == 10 for i in state.items.values()):
+            both += 1
+            assert " gold" in text and "Wand of Fire" in text
+    assert both

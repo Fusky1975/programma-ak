@@ -1960,7 +1960,9 @@ def _consume_bonus_attacks(
     return None
 
 
-def _apply_successful_theft(state: GameState, thief: LeaderState, victim: LeaderState, rng: random.Random) -> list[int]:
+def _apply_successful_theft(
+    state: GameState, thief: LeaderState, victim: LeaderState, rng: random.Random, *, credit: bool = True
+) -> list[int]:
     """The theft's own tangible effect -- Phase 305, superseded by
     Phase 506's own full item-scan-with-decay (``turn/encounter.py``'s
     own Phase 506 addendum, ``steal_character_item_transfer_chance()``):
@@ -2005,7 +2007,8 @@ def _apply_successful_theft(state: GameState, thief: LeaderState, victim: Leader
     what was stolen, not just that the attempt succeeded.
     """
 
-    thief.merit_tally.successful_thefts += 1
+    if credit:  # False when a Treasury raid on the same theft already credited the merit point and the experience
+        thief.merit_tally.successful_thefts += 1
     items = list(state.items_held_by(victim.leader_id))
     # A manual Fisher-Yates over rng.random() rather than rng.shuffle():
     # shuffle() draws through _randbelow()/getrandbits() instead of
@@ -2022,7 +2025,8 @@ def _apply_successful_theft(state: GameState, thief: LeaderState, victim: Leader
             state.transfer_item(item.item_id, thief.leader_id)
             items_already_stolen += 1
             stolen_item_ids.append(item.item_id)
-    add_experience(thief, Ability.THIEF, 15, rng)
+    if credit:
+        add_experience(thief, Ability.THIEF, 15, rng)
     return stolen_item_ids
 
 
@@ -2128,9 +2132,12 @@ def _resolve_steal_tactic(
     # user" rule, the user confirmed following the binary: the counter is
     # only read here (no increment), and incremented only inside the
     # `is_treasury_raid` success branch below.
+    # User ruling 2026-12-21: gold is taken from a foreign King by ANY thief ([5.5] point 2: "se la vittima è un Re, c'è la
+    # possibilità di sottrargli una certa quantità di oro"), not only by one with the Treasury Raids ability, which only widens
+    # the reach (the King's home province) and the acceptance of the encounter (see ``execute_challenge``). Same amount
+    # formula and same guard counter for everybody.
     is_treasury_raid = (
-        AdvancedAbility.THIEF_TREASURY_RAIDS in caster_leader.advanced_abilities
-        and target_leader.is_king
+        target_leader.is_king
         and target_leader.kingdom_id is not None
         and caster_leader.kingdom_id is not None
         and target_leader.kingdom_id != caster_leader.kingdom_id
@@ -2153,7 +2160,9 @@ def _resolve_steal_tactic(
             victim_kingdom = state.kingdoms.get(target_leader.kingdom_id)
             if victim_kingdom is not None:
                 victim_kingdom.treasury_raid_attempts_this_turn += 1
-            return "success", _apply_treasury_raid(state, caster_leader, target_leader, rng), []
+            # User ruling 2026-12-21: a King is robbed of gold AND of magic items if he has any ("oro e oggetti").
+            gold = _apply_treasury_raid(state, caster_leader, target_leader, rng)
+            return "success", gold, _apply_successful_theft(state, caster_leader, target_leader, rng, credit=False)
         stolen_item_ids = _apply_successful_theft(state, caster_leader, target_leader, rng)
         return "success", _apply_pay_theft(state, caster_leader, target_leader, rng), stolen_item_ids
     if resolve_steal_evasion(level, rng):
@@ -2170,6 +2179,10 @@ def _resolve_steal_tactic(
     # docstring's own Phase 526 addendum for the full sourcing.
     thief_kingdom = state.kingdoms.get(caster_leader.kingdom_id) if caster_leader.kingdom_id is not None else None
     if thief_kingdom is None or thief_kingdom.treasury <= 0:
+        return "executed", 0, []
+    # User ruling 2026-12-21: a King with gold but without a single province, land or sea (a wandering King), is executed all the
+    # same -- he has no realm to pay a ransom from.
+    if not any(province.owner_kingdom_id == caster_leader.kingdom_id for province in state.provinces.values()):
         return "executed", 0, []
     ransom = steal_ransom_amount(thief_kingdom.treasury)
     thief_kingdom.treasury -= ransom
@@ -3463,6 +3476,10 @@ def resolve_challenge_combat(
             _mark("steal", "a")  # the report tells the theft here, after what the thief did before it (Invisibility)
             if steal_outcome == "executed":
                 return _outcome(winner="b")
+            if steal_outcome == "ransom":
+                # User ruling 2026-12-21: a King caught is never fought: he pays the ransom and is let go -- the rest of
+                # his plan (the flight, a Melee) is not played.
+                return _outcome(winner=None)
             if steal_outcome == "combat":
                 # Phase 306 correction: a real worked example ([11.3] "CA-IN,
                 # ST, FL, ME") confirms getting caught doesn't atomically
@@ -3482,7 +3499,7 @@ def resolve_challenge_combat(
                     (CombatRange.SPELL_RANGE, CombatRange.BOW_RANGE, CombatRange.MELEE_RANGE)
                 )
                 continue
-            continue  # success / evaded / ransom / unresolved -- plan continues
+            continue  # success / evaded / unresolved -- plan continues
         if tactic.maneuver is Maneuver.GIVE:
             # Rulebook (2026-11-01): "Nel Piano d'Incontro, si può dare
             # qualsiasi numero di oggetti a chiunque si incontra... Non
