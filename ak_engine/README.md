@@ -40353,3 +40353,11 @@ Dagli esempi di report richiesti dall'utente (Defend in P0, poi pratiche o cast 
 - **Azione saltata**: nella fase in cui il generale si sposta (reazione a un'invasione, o un passo del rientro) l'ordine che il suo piano aveva per quella fase (Practice, Cast, ...) non viene eseguito né raccontato; un nuovo ordine Defend nella stessa fase resta valido. *Applicazione ai passi del rientro: mia estensione della regola.*
 - **Collocazione nel report**: le frasi della reazione e del rientro avevano un'etichetta di fase propria e finivano in coda alla lettera, dopo tutte le fasi; ora portano l'etichetta della fase in cui avvengono e stanno nella stagione giusta («In late summer, I, responsible for the defense of ... »).
 - Test: `tests/test_defend_report.py`.
+
+### 2026-12-21 — DEFEND: attivo dalla fase dell'ordine; il passo indietro consuma l'azione
+
+Rulings dell'utente: «Il Defend si attiva dalla stessa fase in cui viene fatto. Il passo indietro consuma l'azione della fase».
+
+- **Attivazione**: l'ordine Defend è in vigore dalla fase in cui viene dato (prima valeva dalla fase dopo): un'invasione della stessa fase è già affrontata. Nel racconto la reazione sta subito dopo la frase dell'ordine («I prepared my armies to defend ...» poi «I, responsible for the defense of ...»).
+- **Azione**: ogni spostamento del generale (reazione e passo di rientro) consuma l'azione della fase; l'ordine del piano per quella fase (Practice, Cast, ...) salta. Esempio dell'utente (`DE 1404`, `PR SA`, `CA BL 1404`, `CA OR self`, `PR TA`; invasioni di 1504 in P0 e di 1505 in P3): P0 reagisce, P1 rientra (salta `PR SA`), P2 `CA BL 1404` si esegue, P3 reagisce (salta `CA OR self`), P4 rientra (salta `PR TA`).
+- Test: `tests/test_defend_report.py`.

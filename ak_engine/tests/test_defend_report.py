@@ -524,3 +524,60 @@ def test_the_reaction_and_the_way_back_are_told_in_the_season_they_happened() ->
     fall = text.index("fall")
     assert re.search(r"(got wind|learned) of an enemy (move|attack) on", text[late_summer:fall]), text
     assert "marched" in text[fall:] and "(#0505)" in text[fall:], text
+
+
+# -- the order is in force from the phase in which it is given ----------------------------------------------------------------
+
+
+def test_a_defend_answers_an_invasion_of_the_same_phase_and_is_told_after_the_order() -> None:
+    from ak_engine.turn.aspy_defend_decode import DefendRequest
+    from ak_engine.turn.defend_execution import DefendReinforcement
+
+    state = tp._defend_state()
+    state.armies[901].army_type = ArmyType.HVY_CAVALRY
+    state.armies[901].quality = Quality.CRACK
+    state.armies[901].movement_points = 4
+    state.add_leader(LeaderState(200, kingdom_id=1, name="Attacker", location=tp.ATTACKER_ORIGIN))
+    state.add_army(ArmyState(920, 1, ArmyType.BOWMEN, Quality.GREEN, tp.ATTACKER_ORIGIN, commanded_by=200, movement_points=3))
+    defender = tp._leader_with_phase(100, "Defender", "P0", _defend_to("P0", HOME))
+    attacker = tp._attacker(200, 920, tp.ATTACKER_ORIGIN, tp.COVERED, "P0")  # the very phase of the order
+    results = run_turn([TurnLeader(defender, 2), TurnLeader(attacker, 1)], state, board_width=tp.BOARD_WIDTH, rng=random.Random(11))
+    kinds = [type(r.result) for r in results if r.leader_id == 100]
+    assert DefendReinforcement in kinds, "he answered the invasion of the phase in which he gave the order"
+    assert kinds.index(DefendRequest) < kinds.index(DefendReinforcement), "told after the order itself"
+    text = _text(results, state, 2)
+    assert text.index("prepared my armies to defend") < text.index("would-be conquerors"), text
+
+
+def test_which_actions_of_a_defending_general_are_lost_when_he_reacts_and_steps_back() -> None:
+    from ak_engine.models.enums import Ability
+    from ak_engine.turn.practice_execution import PracticeExecutionResult
+
+    def practice(label, ability):
+        return PlanPhase(label=label, action=ActionCode.PRACTICE, obj=ability.value, extra=[0])
+
+    state = tp._defend_state()
+    state.armies[901].army_type = ArmyType.HVY_CAVALRY
+    state.armies[901].quality = Quality.CRACK
+    state.armies[901].movement_points = 4
+    for lid, origin, army_id, target_phase, target in ((200, tp.ATTACKER_ORIGIN, 920, "P0", tp.COVERED), (300, tp.SECOND_ATTACKER_ORIGIN, 930, "P3", tp.ANOTHER_COVERED)):
+        state.add_leader(LeaderState(lid, kingdom_id=1, name=f"Attacker{lid}", location=origin))
+        state.add_army(ArmyState(army_id, 1, ArmyType.BOWMEN, Quality.GREEN, origin, commanded_by=lid, movement_points=3))
+    phases = [
+        _defend_to("P0", HOME), practice("P1", Ability.MARCH), practice("P2", Ability.MELEE),
+        practice("P3", Ability.TACTICAL), practice("P4", Ability.ARCHERY),
+    ]
+    defender = tp.Leader(
+        leader_id=100, name="Defender",
+        plan=tp.ActionPlan(leader_id=100, segments=[tp.PlanSegment(0, 0, (), {p.label: p for p in phases})]),
+    )
+    first = tp._attacker(200, 920, tp.ATTACKER_ORIGIN, tp.COVERED, "P0")
+    second = tp._attacker(300, 930, tp.SECOND_ATTACKER_ORIGIN, tp.ANOTHER_COVERED, "P3")
+    with patch("ak_engine.turn.battle_orchestrator._resolve_duel_death", new=lambda *a, **k: None):  # keep the commanders alive
+        results = run_turn(
+            [TurnLeader(defender, 2), TurnLeader(first, 1), TurnLeader(second, 1)], state, board_width=tp.BOARD_WIDTH, rng=random.Random(11)
+        )
+    practiced = [r.phase_label for r in results if r.leader_id == 100 and isinstance(r.result, PracticeExecutionResult)]
+    # P0: reacts (the order and the invasion are of the same phase); P1: steps back; P2: free; P3: reacts again; P4: steps back
+    assert practiced == ["P2"], practiced
+    assert state.leaders[100].location == HOME
