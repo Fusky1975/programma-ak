@@ -283,7 +283,7 @@ from ak_engine.turn.battle_orchestrator import (
     snapshot_army_types,
 )
 from ak_engine.turn.army_list_decode import ArmyListRequest, decode_army_list_phase
-from ak_engine.turn.aspy_defend_decode import decode_defend_phase
+from ak_engine.turn.aspy_defend_decode import DefendRequest, decode_defend_phase
 from ak_engine.turn.blackmail import advance_blackmail_claims
 from ak_engine.turn.cast_decode import CHARACTER_TARGET_SPELLS, decode_cast_phase
 from ak_engine.turn.diplomacy import (
@@ -798,6 +798,24 @@ def _run_turn_inner(
                     pass  # left for the ordinary per-leader path to raise/record consistently
 
         _apply_defend_cancellations(active_defends, entries)
+        for tl, _segment_index, phase in entries:
+            if phase.action is ActionCode.DEFEND:
+                leader_state = state.leaders.get(tl.leader.leader_id)
+                if leader_state is not None and tl.leader.leader_id not in defeated_while_defending:
+                    # In force from the phase in which it is given (user ruling 2026-12-21: "Il Defend si attiva dalla
+                    # stessa fase in cui viene fatto"): registered before this phase's reinforcement check, so an
+                    # invasion of the same phase is already answered.
+                    radius = defend_radius_for_leader(state, tl.leader.leader_id)
+                    named = _named_defend_province(phase.obj, board_width, state)
+                    area = (
+                        defend_exact_coverage_area(leader_state.location, named, bounds, radius=radius)
+                        if named is not None
+                        # No usable province in the order (not on the map): every province next to the general, as before.
+                        else defend_coverage_area(leader_state.location, bounds, radius=radius)
+                    )
+                    active_defends[tl.leader.leader_id] = DefendCoverage(origin=leader_state.location, area=area)
+
+        phase_results_mark = len(results)
         defend_declined: dict[int, DefendReinforcement] = {}
         reinforced = _apply_defend_reinforcements(active_defends, move_targets, entries, state, declined=defend_declined)
         for defender_leader_id, declined_reinforcement in defend_declined.items():
@@ -860,23 +878,6 @@ def _run_turn_inner(
                         move_targets[index] = decode_hex_number(phase.obj, board_width)
                     except ValueError:
                         pass
-
-        for index, (tl, _segment_index, phase) in enumerate(entries):
-            if phase.action is ActionCode.DEFEND:
-                leader_state = state.leaders.get(tl.leader.leader_id)
-                if leader_state is not None and tl.leader.leader_id not in defeated_while_defending:
-                    # Registered for *next* phase's reinforcement check, not this
-                    # one -- see turn/defend_execution.py's own docstring and
-                    # _apply_defend_reinforcements's for why.
-                    radius = defend_radius_for_leader(state, tl.leader.leader_id)
-                    named = _named_defend_province(phase.obj, board_width, state)
-                    area = (
-                        defend_exact_coverage_area(leader_state.location, named, bounds, radius=radius)
-                        if named is not None
-                        # No usable province in the order (not on the map): every province next to the general, as before.
-                        else defend_coverage_area(leader_state.location, bounds, radius=radius)
-                    )
-                    active_defends[tl.leader.leader_id] = DefendCoverage(origin=leader_state.location, area=area)
 
         reinforced_by_target: dict[HexCoord, list[int]] = {}
         for defender_leader_id, reinforcement in reinforced.items():
@@ -1057,6 +1058,8 @@ def _run_turn_inner(
             ):
                 depart_valhalla_visitor(state, state.leaders[VALHALLA_VISITOR_LEADER_ID], board_width=board_width)
 
+
+        _tell_same_phase_reaction_after_the_order(results, phase_results_mark, label)
 
         # Phase 670 -- rulebook's own Fall/Early-Winter-only guardian
         # maturation (THUNDERBIRD.md section 11). Season -> phase mapping
@@ -1698,14 +1701,12 @@ def _apply_defend_reinforcements(
     covered province, so the existing battle-dispatch machinery (solo or
     Multiple Contingents) picks them up as defenders automatically -- the
     same relocate-then-fight abstraction already used for Pursue's own
-    army-vs-army catch-up (Phase 53). Runs against ``active_defends`` as
-    it stood *before* this phase's own new DEFEND orders are registered
-    (see ``run_turn``'s own call site) -- a Defend order reacts starting
-    the *next* phase, not the one it's given in, sidestepping the
-    Italian rulebook's own noted-but-unmodeled "Defend always resolves
-    last in its phase" ordering nuance (``turn/aspy_defend_decode.py``'s
-    docstring) rather than guessing at same-phase ordering semantics
-    this project has no other precedent for.
+    army-vs-army catch-up (Phase 53). Runs against ``active_defends`` with
+    this phase's own new DEFEND orders already registered: a Defend is in
+    force from the phase in which it is given (user ruling 2026-12-21: "Il
+    Defend si attiva dalla stessa fase in cui viene fatto"), so an invasion
+    in that same phase is already answered (earlier versions waited for the
+    next phase).
 
     A defender only reinforces **friendly-owned ground** (the invaded
     province's owner is the defender's own Kingdom or an ally) against a
@@ -2015,6 +2016,29 @@ def _apply_defend_reinforcements(
         )
 
     return reinforced
+
+
+def _tell_same_phase_reaction_after_the_order(results: list[PhaseDispatchResult], mark: int, label: str) -> None:
+    """A general whose Defend order is given in the same phase as the invasion he answers ("Il Defend si attiva dalla stessa
+    fase in cui viene fatto") reacts before his order is dispatched; in the story the order comes first: his reaction is moved
+    to right after his own ``DefendRequest`` of the phase."""
+
+    ordered = {r.leader_id: i for i, r in enumerate(results) if i >= mark and r.phase_label == label and isinstance(r.result, DefendRequest)}
+    if not ordered:
+        return
+    moved = [
+        r
+        for i, r in enumerate(results)
+        if i >= mark and r.leader_id in ordered and isinstance(r.result, DefendReinforcement) and i < ordered[r.leader_id]
+    ]
+    if not moved:
+        return
+    moved_ids = {id(r) for r in moved}
+    tail = [r for r in results[mark:] if id(r) not in moved_ids]
+    for reaction in moved:
+        position = next(i for i, r in enumerate(tail) if r.leader_id == reaction.leader_id and isinstance(r.result, DefendRequest))
+        tail.insert(position + 1, reaction)
+    results[mark:] = tail
 
 
 def _mark_defend_return_pending(
