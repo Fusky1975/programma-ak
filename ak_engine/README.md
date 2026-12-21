@@ -40250,3 +40250,21 @@ Test: `tests/test_steal_hero_report.py`.
 **Regola del regolamento sul comandante di esercito (verificata, già presente):** "Se il ladro prende di mira un personaggio che è alla guida di un esercito le sue probabilità di riuscita sono dimezzate" → `_resolve_steal_tactic` passa `target_leads_army_or_is_king` a `steal_success_chance` (divisore 2); ora coperto da test nello scenario Challenge/Pursue. I due test di `test_turn_report.py` che pretendevano il silenzio per "evaded" / "success senza bottino" sono stati aggiornati alla nuova prosa.
 
 **Oggetti rubati a un eroe (decisione utente, 2026-12-21):** la probabilità di passaggio dei singoli oggetti sale dal 75% originale all'80% per il primo, poi 40%, 20%, 10%, 5%, 2%, 1%, 0% (`STEAL_CHARACTER_ITEM_BASE_PERCENT` in `turn/encounter.py`). Solo per gli eroi; i mostri mantengono la loro tabella.
+
+## 2026-12-21 — Steal contro un Re o un eroe al comando di un esercito; Encounter che "falliva sempre"
+
+**Segnalazione dell'utente:** "il comando Encounter fallisce sempre contro Re ed eroi che sono al comando di eserciti, funziona solo Pursue".
+
+**Certo (letto nel codice e nel regolamento):**
+- `execute_challenge` applicava la regola [3.12] (un Re accetta solo se l'incontro è reciproco; un eroe con eserciti "non accetta mai") a *qualsiasi* piano, anche a un piano di solo furto. Il regolamento dice invece: "Queste limitazioni non valgono se il Piano d'Incontro non prevede tattiche di combattimento o incantesimi di combattimento individuale… Se in uno di questi incontri 'limitati' viene usata la tattica rubare, la probabilità di riuscita è dimezzata" (il dimezzamento era già in `_resolve_steal_tactic`).
+- Pursue non applica la regola dell'esercito del bersaglio (`target_leads_army=False`, invariato) ma applicava quella del Re: stessa correzione.
+- L'esecuzione del ladro eroe ([5.5], "viene giustiziato") era raccontata col testo della morte in combattimento ("mortally wounded"). Nessun testo originale esiste.
+- Nel letto del ladro l'apertura CCAST.X dell'Invisibility usciva "Weaving his silver words…, I gestured with his arms" (i report reali: "I gestured with my hands").
+
+**Corretto:**
+- `has_hostile_combat_intent()` (nuova): i limiti [3.12] valgono solo se il piano ha MELEE/SHOOT o un incantesimo di combattimento. **Lettura mia (non nell'originale):** un lancio di Invisibility da solo non conta come ostile, altrimenti il piano da ladro del regolamento (CA-IN, ST, FL) non potrebbe mai incontrare un Re o un capo d'esercito. Per tornare alla lettura stretta basta sostituirla con `has_combat_intent` in `execute_challenge` e `execute_pursue`.
+- Il rifiuto per regola (piano con tattica di combattimento contro un Re/capo d'esercito) ora compare nel report: "X would not meet Y." (frase **originale del progetto**; l'originale dopo ENCATT.X non racconta nulla).
+- Il ladro giustiziato: "X was caught red-handed trying to rob Y and was put to death on the spot." (**originale del progetto**), senza "mortally wounded".
+- Prima persona della lettera: possessivi dell'apertura di lancio → "my".
+
+Test: `tests/test_steal_hero_report.py` (piani CA-IN/ST/FL e ST/FL contro Re e capo d'esercito, in Challenge e Pursue; piano con MELEE rifiutato e raccontato), `tests/test_challenge_execution.py`, `tests/test_turn_report.py`.
