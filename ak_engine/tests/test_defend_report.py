@@ -376,3 +376,47 @@ def test_the_way_back_is_told_after_the_battle() -> None:
     home = f"({tp.DEFEND_HOME.x}, {tp.DEFEND_HOME.y})"
     # first he marches over to defend, then (the battle fought) he is told marching back into his own province
     assert re.search(r"would-be conquerors\..*marched on " + re.escape(home), text), text
+
+
+def _two_waves(movement_points: int = 4):
+    state = tp._defend_state()
+    state.armies[901].army_type = ArmyType.HVY_CAVALRY
+    state.armies[901].quality = Quality.ELITE
+    state.armies[901].movement_points = movement_points
+    state.add_leader(LeaderState(200, kingdom_id=1, name="Attacker", location=tp.ATTACKER_ORIGIN))
+    state.add_army(ArmyState(920, 1, ArmyType.BOWMEN, Quality.GREEN, tp.ATTACKER_ORIGIN, commanded_by=200, movement_points=3))
+    state.add_leader(LeaderState(300, kingdom_id=1, name="Raider", location=tp.SECOND_ATTACKER_ORIGIN))
+    state.add_army(ArmyState(930, 1, ArmyType.BOWMEN, Quality.GREEN, tp.SECOND_ATTACKER_ORIGIN, commanded_by=300, movement_points=3))
+    defender = tp._leader_with_phase(100, "Defender", "P0", tp._defend_phase("P0"))
+    first = tp._attacker(200, 920, tp.ATTACKER_ORIGIN, tp.COVERED, "P1")
+    later = tp._attacker(300, 930, tp.SECOND_ATTACKER_ORIGIN, tp.ANOTHER_COVERED, "P2")
+    with patch("ak_engine.turn.battle_orchestrator._resolve_duel_death", new=lambda *a, **k: None):
+        results = run_turn(
+            [TurnLeader(defender, 2), TurnLeader(first, 1), TurnLeader(later, 1)],
+            state, board_width=tp.BOARD_WIDTH, rng=random.Random(7),
+        )
+    return state, results
+
+
+def test_a_general_still_out_goes_on_to_another_covered_province_instead_of_coming_home() -> None:
+    from ak_engine.turn.defend_execution import DefendReinforcement
+
+    state, results = _two_waves()
+    reactions = [(r.result.origin, r.result.target) for r in results if isinstance(r.result, DefendReinforcement) and r.result.decision != "stayed"]
+    # he fought in COVERED, was not sent home in between, and went from there to the second province
+    assert reactions == [(tp.DEFEND_HOME, tp.COVERED), (tp.COVERED, tp.ANOTHER_COVERED)], reactions
+    returns = _find_return(results)
+    assert len(returns) == 1, "only one way back, after the second battle"
+    assert returns[0].result.from_province == tp.ANOTHER_COVERED
+    assert state.leaders[100].location == tp.DEFEND_HOME
+
+
+def test_the_way_back_happens_in_the_phase_after_the_battle() -> None:
+    from ak_engine.turn.defend_execution import DefendReinforcement
+
+    state, results = _reaction_state(movement_points=2)
+    labels = [(type(r.result).__name__, r.phase_label) for r in results if r.phase_label in ("defend-return",)]
+    assert labels == [("DefendReturn", "defend-return")]
+    # told after the battle that drew him out, never before it
+    kinds = [type(r.result).__name__ for r in results]
+    assert kinds.index("DefendReturn") > kinds.index("DefendReinforcement")
