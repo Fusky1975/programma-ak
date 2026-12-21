@@ -40270,3 +40270,18 @@ Test: `tests/test_steal_hero_report.py`.
 Test: `tests/test_steal_hero_report.py` (piani CA-IN/ST/FL e ST/FL contro Re e capo d'esercito, in Challenge e Pursue; piano con MELEE rifiutato e raccontato), `tests/test_challenge_execution.py`, `tests/test_turn_report.py`.
 
 Aggiunta (2026-12-21): confermato e coperto da test che gli oggetti del ladro giustiziato passano all'eroe o al Re che lo ha giustiziato (e sono raccontati: "appropriated the treasure that once belonged to me"). Corretto anche il possessivo di `_LWield` nella lettera del ladro ("I drew out his Holy Sword" → "my").
+
+## 2026-12-21 — Re ladro: riscatto, esecuzione, Re errante, oro rubato
+
+Audit di un **Re** che tenta di rubare (ST) a un altro Re, a un eroe con esercito, a un eroe senza esercito.
+
+**Certo (codice + prove):**
+- Re scoperto da un Re o da un eroe al comando di eserciti: paga **metà del suo tesoro** (arrotondata per eccesso) come riscatto, accreditata al Regno di chi lo ha preso (`steal_ransom_amount`); frase `_LRans` ("X caught Y red-handed … forced Y to pay half his treasury in ransom before letting him go"), poi il piano continua (se la fuga fallisce, segue lo scontro). Il caso "Re contro eroe con esercito" non è nel regolamento: scelta del Phase 526 dal report AKGEN, lasciata com'è.
+- Re scoperto da un eroe senza esercito: scontro individuale a distanza casuale (SNEAKUP.X), come per gli altri.
+- Re senza oro: giustiziato ("X was caught red-handed trying to rob Y and was put to death on the spot", frase del progetto); il Re viene sostituito dal suo Erede Reale.
+- Il report del Re ladro sta nell'ACTION REPORT (i Re non scrivono lettere); la vittima legge lo stesso fatto dalla sua parte.
+- **Oro rubato a un altro Re:** senza abilità avanzata nessun oro (solo oggetti). Con *Treasury Raids* (`THIEF_TREASURY_RAIDS`) il furto riuscito prende `round(tesoro//2 × (0.25 + 0.75·U))`, cioè **tra il 12,5% e il 50%** del tesoro della vittima (media ~31%), raccontato con TAKEG.X; ogni raid riuscito dello stesso turno è più difficile (contatore di guardia).
+
+**Nuova regola (decisione utente):** un Re ladro scoperto che ha oro ma **non possiede nemmeno una provincia** (di terra o di mare: Re errante) è **giustiziato lo stesso**, senza riscatto (`_resolve_steal_tactic`).
+
+Test: `tests/test_steal_hero_report.py` (riscatto, Re senza oro, Re errante, raid del tesoro 12,5–50%).

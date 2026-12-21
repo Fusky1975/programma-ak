@@ -2171,6 +2171,10 @@ def _resolve_steal_tactic(
     thief_kingdom = state.kingdoms.get(caster_leader.kingdom_id) if caster_leader.kingdom_id is not None else None
     if thief_kingdom is None or thief_kingdom.treasury <= 0:
         return "executed", 0, []
+    # User ruling 2026-12-21: a King with gold but without a single province, land or sea (a wandering King), is executed all the
+    # same -- he has no realm to pay a ransom from.
+    if not any(province.owner_kingdom_id == caster_leader.kingdom_id for province in state.provinces.values()):
+        return "executed", 0, []
     ransom = steal_ransom_amount(thief_kingdom.treasury)
     thief_kingdom.treasury -= ransom
     victim_kingdom = state.kingdoms.get(target_leader.kingdom_id) if target_leader.kingdom_id is not None else None
