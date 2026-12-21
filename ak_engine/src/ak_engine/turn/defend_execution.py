@@ -125,6 +125,30 @@ def defend_coverage_area(leader_location: HexCoord, bounds: MapBounds, *, radius
     return _hexes_within_radius(leader_location, radius, bounds)
 
 
+def defend_exact_coverage_area(
+    leader_location: HexCoord,
+    named_province: HexCoord,
+    bounds: MapBounds,
+    *,
+    radius: int = DEFAULT_DEFEND_RADIUS,
+) -> set[HexCoord]:
+    """The provinces a Defend order really covers: those within ``radius`` of the general's own province **and** within
+    ``radius`` of the province named in the order (rulebook [3.15], ADDEND.AK, and the compiled gate quoted in the module
+    docstring: ``Dist(candidate, leader) <= radius and Dist(candidate, named) <= radius``). "Si può usare questa regola per
+    limitare le province che si desidera difendere": naming the general's own province covers all its neighbours; naming
+    one two provinces away covers only the one or two provinces between the two. The general's own province is never in
+    the set (he is in it: an invasion of it is the ordinary battle of its defenders).
+
+    Possible now (2026-12-21) because the order's province number is certain: ``REPORTS.PAS`` ``Set_Defend`` writes
+    ``lobjects[0] := lx*XMULT + ly``, the very encoding of Move's target (``turn/hex_numbering.py``)."""
+
+    width = bounds.width if bounds.wrap_x else None
+    candidates = (
+        set(neighbors(leader_location, bounds)) if radius == 1 else _hexes_within_radius(leader_location, radius, bounds)
+    )
+    return {c for c in candidates if c != leader_location and hex_distance(c, named_province, width) <= radius}
+
+
 @dataclass(slots=True)
 class DefendCoverage:
     """Phase 422: ``turn/turn_processor.py``'s own ``active_defends`` registry
@@ -149,3 +173,11 @@ class DefendReinforcement:
 
     origin: HexCoord
     target: HexCoord
+    # What the general decided ("L_Split"/"_LRemain" of SAY.PAS): "marched" -- he took all he could to the invaded province;
+    # "split" -- his own province was invaded too, so he sent part of his forces and left the rest at home (``left_behind``);
+    # "stayed" -- his own province was invaded too and his forces were too small to defend both: he sent nobody (no march).
+    decision: str = "marched"
+    # The armies that went (``sent``) and those he left at home (``left_behind``), as (id, type, skeletal) triples taken when he
+    # decided, for the ``_ADefend`` / ``_LFly`` lines (the battle may destroy them before the report is written).
+    sent: tuple = ()
+    left_behind: tuple = ()

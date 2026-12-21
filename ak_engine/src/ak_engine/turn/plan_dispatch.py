@@ -976,7 +976,11 @@ def _dispatch_phase_inner(
         return _dispatch_aspy(phase, state, leader_id, rng)
 
     if action is ActionCode.DEFEND:
-        return decode_defend_phase(phase)
+        request = decode_defend_phase(phase)
+        leader = state.leaders.get(leader_id)
+        request.location = leader.location if leader is not None else None
+        request.commanded_armies = bool(state.armies_commanded_by(leader_id))
+        return request
 
     if action is ActionCode.TRAIL:
         return _dispatch_trail(phase, state, leader_id, rng)

@@ -40315,3 +40315,23 @@ Test: `tests/test_steal_hero_report.py` (riscatto, Re senza oro, Re errante, rai
 **Da decidere (non toccato):** nei report reali l'incontro con un Re dopo Talk è solo "X encountered Kahn. X talked to Kahn.", mentre il nostro Talk tra eroi aggiunge anche il saluto LHAIL.X ("hailed … with words of greeting"); un solo esempio reale, quindi lasciato com'è. Un inseguimento che finisce il turno senza raggiungere il bersaglio non ha una frase di chiusura (l'originale non la mostra).
 
 Test: `tests/test_pursue_report.py`, aggiornati `test_describe_turn_results.py`, `test_turn_report.py`, `test_steal_hero_report.py`.
+
+## 2026-12-21 — Controllo approfondito dell'ordine DEFEND ([3.15])
+
+**Confronto con il regolamento, punto per punto**
+- *Reagire alle invasioni di province adiacenti per il resto del turno; Defend dato in fase 1, invasione in fase 5* — già c'era (`active_defends`; la reazione parte dalla fase successiva a quella dell'ordine).
+- *Costo in Punti Movimento / chi non ne ha più non reagisce; Marcia/Naval contano* — già c'era (`_apply_defend_reinforcements`).
+- *Terreno: niente reazione se l'unità non può muovere nella zona invasa (Flotta + Arcieri)* — già c'era (`find_transport_illegality`).
+- *Dividere le forze / restare a difendere se troppo deboli; contro la minaccia maggiore tra più province; vittoria → insegue l'invasore* — già c'era.
+- *Annullamento con Move/Pursue/Trail e con la sconfitta in battaglia* — già c'era.
+- **Area di 7 province, centro fino a due province di distanza; reazione solo se la provincia invasa è adiacente sia a quella del generale sia a quella indicata — MANCAVA**: la provincia indicata veniva ignorata (copertura = tutte le province adiacenti al generale, "superset" documentato perché si credeva indecifrabile). Il numero è invece certo (`REPORTS.PAS` `Set_Defend`: `lobjects := x*XMULT + y`, la stessa codifica di Move). Ora `defend_exact_coverage_area()` applica la formula compilata (SS108): `Dist(candidata, generale) ≤ r` **e** `Dist(candidata, indicata) ≤ r` (r=1; 2 con `NAVAL_LONG_DEFEND` e unità marine), escludendo la provincia del generale. Indicare la propria provincia = tutte le adiacenti; indicarne una a due di distanza = solo quelle in mezzo; una più lontana = nessuna. Se il numero non è una provincia della mappa (ordini senza provincia, fixture con `obj=0`) resta la copertura larga di prima.
+
+**Prosa (SAY.PAS / report reali G3-G6)**
+- `_LDefend` ("I prepared my armies to defend @ and the surrounding provinces."): `@` era la provincia dove il generale finisce il *turno* (dopo la reazione si leggeva la provincia invasa); ora quella dove si trovava all'ordine (`DefendRequest.location`).
+- `_LHearInv`: "Me, responsible for the defense of …" → "I, responsible …" (conversione in prima persona).
+- Nuove: `_LSplit` ("decided to split his forces to attempt to defend both @ and ^S"), `_LRemain` ("decided to defend only @, as his forces were too small to also defend ^S" — prima il generale che restava a casa era **muto**), `_ADefend` ("left = behind to defend @", per le armate rimaste a casa dopo una divisione), e `_LFly` ("rode my flying armies over to X") al posto di "marched into … to defend … against its would-be conquerors" quando tutte le armate inviate sono volanti (come nei report reali). Il trigger di `_LSplit`/`_LRemain`/`_ADefend` è dedotto (nessun esempio reale nei fixture), quello di `_LFly` segue l'euristica già usata per il Move.
+- Ordine Defend dato a un personaggio senza armate: prima raccontava comunque "prepared his armies"; ora una frase del progetto ("X could not defend P because X led no armies.").
+
+**Non modellato (da decidere)**: il regolamento dice che per "muovere in una provincia e difenderla e poi tornare indietro attraverso un'altra provincia" servono tre mosse (velocità ≥ 3 o buona Marcia). Il motore sposta il generale nella provincia invasa e lo lascia lì (nessun ritorno), documentato come scelta consapevole.
+
+Test: `tests/test_defend_report.py`.

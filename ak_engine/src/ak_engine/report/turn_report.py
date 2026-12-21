@@ -9922,6 +9922,12 @@ def render_defend_reinforcement(
     return render(DEFEND_REINFORCEMENT_TEMPLATE, values, rng=rng)
 
 
+# SAY.PAS _LSplit / _LRemain / _ADefend (S_AA).
+_DEFEND_SPLIT_TEMPLATE = "< decided to split > forces to attempt to defend both @ and ^S."
+_DEFEND_REMAIN_TEMPLATE = "< decided to defend only @, as > forces were too small to also defend ^S."
+_DEFEND_LEFT_BEHIND_TEMPLATE = "< left ^L= behind to defend @."
+
+
 def describe_defend_reinforcement(
     result: DefendReinforcement, state: GameState, *, defender_name: str, rng: random.Random
 ) -> list[str]:
@@ -9948,10 +9954,24 @@ def describe_defend_reinforcement(
 
     origin_name = _province_label(state, result.origin)
     target_name = _province_label(state, result.target)
-    return [
-        render_defend_reinforcement(defender_name, origin_name, target_name, rng),
-        render_defensive_march(defender_name, target_name, origin_name, rng),
-    ]
+    lines = [render_defend_reinforcement(defender_name, origin_name, target_name, rng)]
+    if result.decision == "stayed":
+        lines.append(render(_DEFEND_REMAIN_TEMPLATE, {"<": defender_name, ">": "his", "@": origin_name, "^S": target_name}, rng=rng))
+        return lines
+    if result.decision == "split":
+        lines.append(render(_DEFEND_SPLIT_TEMPLATE, {"<": defender_name, ">": "his", "@": origin_name, "^S": target_name}, rng=rng))
+    flying = bool(result.sent) and all(overflight_group(army_type) == "air" for _id, army_type, _skeletal in result.sent)
+    if flying:
+        # The real reports: "I, responsible for the defense of Black Forest, learned of an enemy move on Jadegate. I rode my
+        # flying armies over to Jadegate." (_LFly instead of _LCMarch)
+        lines.append(render_fly_move_world_event(defender_name, target_name, rng))
+    else:
+        lines.append(render_defensive_march(defender_name, target_name, origin_name, rng))
+    if result.decision == "split" and result.left_behind:
+        names = [_army_label(army_id, army_type, skeletal=skeletal) for army_id, army_type, skeletal in result.left_behind]
+        if names:
+            lines.append(render(_DEFEND_LEFT_BEHIND_TEMPLATE, {"<": defender_name, "@": origin_name}, rng=rng, lists={"=": names}))
+    return lines
 
 
 def describe_move(
@@ -13339,8 +13359,12 @@ def describe_turn_results(
             # defends` registration checks liveness at THAT phase's own
             # dispatch time, not at end-of-turn report-generation time),
             # was never announced if that leader died in a later phase.
-            province = state.provinces.get(_leader_location(state, entry.leader_id))
+            province = state.provinces.get(entry.result.location or _leader_location(state, entry.leader_id))
             if province is None:
+                continue
+            if not entry.result.commanded_armies:
+                # Project-original (the original has no sentence): a Defend order given to a character without an army.
+                lines.append(f"{caster_name} could not defend {_province_label(state, province.coord)} because {caster_name} led no armies.")
                 continue
             lines.append(describe_defend(state, leader_name=caster_name, province=province, rng=rng))
             continue
@@ -24261,6 +24285,8 @@ def _to_first_person(sentence: str, name: str, units: Iterable[str] = ()) -> str
         lambda m: m.group(1) + "I",
         sentence,
     )
+    # "Guerin, responsible for the defense of X, learned of ..." (_LHearInv, _LHearPat): the writer is the subject, "I, responsible".
+    sentence = re.sub(rf"(^|[.!?] {{0,2}}){standalone}(?=, [a-z])", lambda m: m.group(1) + "I", sentence)
     sentence = re.sub(standalone, "me", sentence)
     sentence = re.sub(r"\bhimself\b|\bherself\b", "myself", sentence)
     for pattern, replacement in _FIRST_PERSON_VERBS:
@@ -24272,6 +24298,9 @@ def _to_first_person(sentence: str, name: str, units: Iterable[str] = ()) -> str
         if not replaced:
             break
     sentence = _WRITER_EXPERIENCE.sub(r"\1my ", sentence)
+    # _LSplit / _LRemain: "I decided to split my forces ...", "..., as my forces were too small to also defend ...".
+    sentence = re.sub(r"\b(I decided to split) (?:his|her|their) forces\b", r"\1 my forces", sentence)
+    sentence = re.sub(r"(\bI decided to defend only [^.]*?, as) (?:his|her|their) forces\b", r"\1 my forces", sentence)
     sentence = re.sub(r"\b(I (?:incanted|chanted|uttered)) (?:his|her|their) ", r"\1 my ", sentence)  # CCAST.X: "I chanted my strange words"
     # TGETAWAY.X: "after I had stolen it I examined it more carefully and discovered to my chagrin" (not "it me examined ... his").
     sentence = re.sub(r"\b(after I had (?:stolen|taken) it) me\b", r"\1 I", sentence)

@@ -305,7 +305,13 @@ from ak_engine.turn.use_mi_decode import decode_use_mi_phase
 from ak_engine.turn.battle_line import estimate_win_probability
 from ak_engine.turn.challenge_pursue_decode import PursueRequest, decode_challenge_phase, decode_pursue_phase
 from ak_engine.turn.conquest import movement_cost_for_move
-from ak_engine.turn.defend_execution import DefendCoverage, DefendReinforcement, defend_coverage_area, defend_radius_for_leader
+from ak_engine.turn.defend_execution import (
+    DefendCoverage,
+    DefendReinforcement,
+    defend_coverage_area,
+    defend_exact_coverage_area,
+    defend_radius_for_leader,
+)
 from ak_engine.turn.diplomatic_merit import apply_diplomatic_merit
 from ak_engine.turn.expenses import apply_turn_maintenance
 from ak_engine.turn.contested_province import (
@@ -789,7 +795,21 @@ def _run_turn_inner(
                     pass  # left for the ordinary per-leader path to raise/record consistently
 
         _apply_defend_cancellations(active_defends, entries)
-        reinforced = _apply_defend_reinforcements(active_defends, move_targets, entries, state)
+        defend_declined: dict[int, DefendReinforcement] = {}
+        reinforced = _apply_defend_reinforcements(active_defends, move_targets, entries, state, declined=defend_declined)
+        for defender_leader_id, declined_reinforcement in defend_declined.items():
+            # A general whose forces were too small to defend both his own province and the invaded one stays home: told
+            # ("decided to defend only @, as his forces were too small to also defend ..."), not mute.
+            results.append(
+                PhaseDispatchResult(
+                    leader_id=defender_leader_id,
+                    segment_index=-1,
+                    phase_label="defend-reinforcement",
+                    action=None,
+                    result=declined_reinforcement,
+                    error=None,
+                )
+            )
         for defender_leader_id, reinforcement in reinforced.items():
             # Phase 422: a synthetic, action-less entry (same convention as
             # the "gate-angel-visit"/"forced-rebattle" sentinels below and
@@ -815,14 +835,15 @@ def _run_turn_inner(
                     # Registered for *next* phase's reinforcement check, not this
                     # one -- see turn/defend_execution.py's own docstring and
                     # _apply_defend_reinforcements's for why.
-                    active_defends[tl.leader.leader_id] = DefendCoverage(
-                        origin=leader_state.location,
-                        area=defend_coverage_area(
-                            leader_state.location,
-                            bounds,
-                            radius=defend_radius_for_leader(state, tl.leader.leader_id),
-                        ),
+                    radius = defend_radius_for_leader(state, tl.leader.leader_id)
+                    named = _named_defend_province(phase.obj, board_width, state)
+                    area = (
+                        defend_exact_coverage_area(leader_state.location, named, bounds, radius=radius)
+                        if named is not None
+                        # No usable province in the order (not on the map): every province next to the general, as before.
+                        else defend_coverage_area(leader_state.location, bounds, radius=radius)
                     )
+                    active_defends[tl.leader.leader_id] = DefendCoverage(origin=leader_state.location, area=area)
 
         reinforced_by_target: dict[HexCoord, list[int]] = {}
         for defender_leader_id, reinforcement in reinforced.items():
@@ -1529,6 +1550,17 @@ def _apply_werebeast_transformations(state: GameState) -> None:
     state.werebeast_bitten_army_ids.clear()
 
 
+def _named_defend_province(obj: int, board_width: int | None, state: GameState) -> HexCoord | None:
+    """The province a Defend order names (``obj``, Move's own ``y*width+x`` number), or ``None`` when it is not a province of the
+    map -- an order built without one (the fixtures' ``obj=0``) then keeps the wide coverage."""
+
+    width = board_width if board_width is not None else state.board_width
+    if width is None or width <= 0 or obj < 0:
+        return None
+    coord = decode_hex_number(obj, width)
+    return coord if coord in state.provinces else None
+
+
 _DEFEND_CANCELLING_ACTIONS = frozenset({ActionCode.LMOVE, ActionCode.PURSUE, ActionCode.TRAIL})
 
 
@@ -1599,6 +1631,7 @@ def _apply_defend_reinforcements(
     move_targets: dict[int, HexCoord],
     entries: list[tuple[TurnLeader, int, PlanPhase]],
     state: GameState,
+    declined: dict[int, DefendReinforcement] | None = None,
 ) -> dict[int, DefendReinforcement]:
     """Rulebook [3.15]: relocates a Defending leader's own armies to an invaded
     covered province, so the existing battle-dispatch machinery (solo or
@@ -1813,7 +1846,12 @@ def _apply_defend_reinforcements(
                 armies_to_send = eligible_armies[:count]
                 break
             if armies_to_send is None:
-                continue  # not strong enough to split safely -- stays to defend the home province
+                # Not strong enough to split safely: stays to defend the home province ("_LRemain" in the report).
+                if declined is not None:
+                    declined[defender_leader_id] = DefendReinforcement(
+                        origin=coverage.origin, target=target, decision="stayed"
+                    )
+                continue
 
         for army in armies_to_send:
             # The reaction is a real move: the bonuses are granted and the movement paid on departure
@@ -1823,9 +1861,24 @@ def _apply_defend_reinforcements(
             army.movement_points -= movement_cost_for_move(battle_occurred=True)
             army.location = target
         origin = coverage.origin
+        # (id, type, skeletal) triples, taken now: the battle that follows may destroy the armies before the report is written.
+        sent_ids = tuple((army.army_id, army.army_type, army.is_skeletal) for army in armies_to_send)
+        sent_set = {entry[0] for entry in sent_ids}
+        left_behind = tuple(
+            (army.army_id, army.army_type, army.is_skeletal)
+            for army in state.armies_commanded_by(defender_leader_id)
+            if army.army_id not in sent_set
+        )
+        split = home_invading_strength is not None
         defender_state.location = target
         del active_defends[defender_leader_id]
-        reinforced[defender_leader_id] = DefendReinforcement(origin=origin, target=target)
+        reinforced[defender_leader_id] = DefendReinforcement(
+            origin=origin,
+            target=target,
+            decision="split" if split else "marched",
+            sent=sent_ids,
+            left_behind=left_behind if split else (),
+        )
 
     return reinforced
 
