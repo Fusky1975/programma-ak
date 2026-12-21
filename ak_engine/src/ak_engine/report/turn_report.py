@@ -9974,6 +9974,16 @@ def describe_defend_reinforcement(
     return lines
 
 
+def _features_hidden_by(state: GameState, coord: HexCoord, request: object) -> list:
+    """The features a Hide Feature cast hid: the one the order names, or every feature of the province."""
+
+    features = state.features_at(coord)
+    feature_id = getattr(request, "feature_id", None)
+    if feature_id is not None:
+        features = [feature for feature in features if feature.feature_id == feature_id]
+    return features
+
+
 def describe_defend_return(result: DefendReturn, state: GameState, *, defender_name: str, rng: random.Random) -> str:
     """The way back of a Defend reaction (project-original: the original has no sentence for it, so MARCH.X's / _LFly's own
     marching-in sentences are reused, the destination being the province he came from)."""
@@ -12877,7 +12887,7 @@ def describe_turn_results(
                 if board_width is None:
                     continue
                 coord = decode_hex_number(entry.result.request.target, board_width)
-                features = state.features_at(coord)
+                features = _features_hidden_by(state, coord, entry.result.request)
                 if not features:
                     continue
                 province_name = _province_label(state, coord)
@@ -13036,7 +13046,7 @@ def describe_turn_results(
                     if board_width is None:
                         continue
                     coord = decode_hex_number(cast_result.request.target, board_width)
-                    features = state.features_at(coord)
+                    features = _features_hidden_by(state, coord, cast_result.request)
                     if not features:
                         continue
                     province_name = _province_label(state, coord)

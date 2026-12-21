@@ -81,7 +81,7 @@ from __future__ import annotations
 import random
 from dataclasses import dataclass
 
-from ak_engine.models.enums import Ability
+from ak_engine.models.enums import Ability, Spell
 from ak_engine.models.game_state import GameState
 from ak_engine.turn.practice_execution import grant_advanced_ability_for_level
 from ak_engine.models.kingdom import SkillTable
@@ -205,7 +205,13 @@ def execute_use_mi(
             return UseMIExecutionResult(applied=False, reason="item has no charges remaining")
 
         spell = TREASURE_WAND_SPELL[item.treasure]
-        cast_request = CastRequest(spell=spell, target=request.target, terrain=request.terrain)
+        hidden_feature_id = None
+        terrain = request.terrain
+        if spell is Spell.HIDE_FEATURE and terrain is not None:
+            # the second slot of a Hide Feature wand order is the chosen feature, not a terrain
+            hidden_feature_id = int(getattr(terrain, "value", terrain))
+            terrain = None
+        cast_request = CastRequest(spell=spell, target=request.target, terrain=terrain, feature_id=hidden_feature_id)
         cast_result = execute_cast(
             state,
             kingdom_id,

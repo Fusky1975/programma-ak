@@ -182,3 +182,35 @@ def test_the_radar_message_reaches_the_letter_of_the_kingdom_that_used_it():
 
     assert "had been hidden by a Hide Feature spell, but the Hand-Held Radar set revealed its location." in letter(2)
     assert "Hand-Held Radar set revealed" not in letter(1)
+
+
+# -- an order that names one feature hides that one only (user report 2026-12-21: three features hidden, one chosen) ----------
+
+
+def test_an_order_naming_one_feature_hides_that_feature_only():
+    state = _cast_state(features=3)
+    result = execute_cast(
+        state, kingdom_id=1, leader_id=CASTER_ID,
+        request=CastRequest(Spell.HIDE_FEATURE, _target(LOCATION), feature_id=2), rng=ScriptedRandom([0.01, 0.5, 0.5]),
+    )
+    assert result.applied is True
+    assert [f.magically_hidden for f in (state.features[1], state.features[2], state.features[3])] == [False, True, False]
+
+
+def test_an_order_naming_a_feature_that_is_not_in_the_province_hides_nothing():
+    state = _cast_state(features=2)
+    result = execute_cast(
+        state, kingdom_id=1, leader_id=CASTER_ID,
+        request=CastRequest(Spell.HIDE_FEATURE, _target(LOCATION), feature_id=99), rng=ScriptedRandom([0.01, 0.5, 0.5]),
+    )
+    assert result.applied is False and result.reason == "no feature to hide"
+    assert not any(f.magically_hidden for f in state.features.values())
+
+
+def test_the_decoded_order_carries_the_chosen_feature():
+    from ak_engine.models.enums import ActionCode
+    from ak_engine.models.plan import PlanPhase
+    from ak_engine.turn.cast_decode import decode_cast_phase
+
+    assert decode_cast_phase(PlanPhase("P0", ActionCode.CAST, int(Spell.HIDE_FEATURE), [35, 89])).feature_id == 89
+    assert decode_cast_phase(PlanPhase("P0", ActionCode.CAST, int(Spell.HIDE_FEATURE), [35])).feature_id is None  # a real order

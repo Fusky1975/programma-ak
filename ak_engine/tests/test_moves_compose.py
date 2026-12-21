@@ -4199,6 +4199,7 @@ def test_cast_phase_reads_a_hide_feature_target_as_a_feature_number():
     cast_phase = phases[0]
     assert cast_phase.obj == int(Spell.HIDE_FEATURE)
     assert decode_hex_number(cast_phase.extra[0], BOARD_WIDTH) == feature.coord
+    assert cast_phase.extra[1] == feature.feature_id  # the order hides this feature, not all those of the province
 
 
 def test_cast_phase_rejects_an_unknown_hide_feature_target_even_via_a_direct_tampered_value():

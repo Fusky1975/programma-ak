@@ -161,6 +161,9 @@ class CastRequest:
     spell: Spell | int  # phase.obj
     target: int  # phase.extra[0] -- character id, province id, or unused (0), depending on spell
     terrain: Terrain | int | None = None  # phase.extra[1], only for Spell.ILLUS_TERRAIN
+    # phase.extra[1], only for Spell.HIDE_FEATURE: the one Feature of the province to hide (project-original -- the real
+    # wire shape names only the province, so a real order has no feature id and hides every feature of the province).
+    feature_id: int | None = None
 
 
 def decode_cast_phase(phase: PlanPhase) -> CastRequest:
@@ -173,4 +176,8 @@ def decode_cast_phase(phase: PlanPhase) -> CastRequest:
     if spell is Spell.ILLUS_TERRAIN:
         terrain = terrain_from_extra(phase.extra, 1)
 
-    return CastRequest(spell=spell, target=target, terrain=terrain)
+    feature_id: int | None = None
+    if spell is Spell.HIDE_FEATURE and len(phase.extra) > 1:
+        feature_id = phase.extra[1]
+
+    return CastRequest(spell=spell, target=target, terrain=terrain, feature_id=feature_id)

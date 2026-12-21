@@ -3914,7 +3914,10 @@ def _execute_hide_feature(
     the way Illus_Terrain's own ``phase.extra[1]`` does). Since [3.2]
     itself says "There can sometimes be more than 1 feature in a
     province," and the decode layer gives no way to name which one,
-    this hides **every** ``Feature`` at the resolved coordinate -- a
+    this hides **every** ``Feature`` at the resolved coordinate when the
+    order names no feature (**2026-12-21**: an order composed in the GM
+    interface carries the chosen feature's id in ``extra[1]``
+    (``CastRequest.feature_id``) and then hides that feature only) -- a
     deliberate, unsourced judgment call (see the module docstring's
     "Phase 193 addendum"), not a guess at a disambiguation mechanism
     this project has no data to build. An empty-features province fails
@@ -3936,6 +3939,10 @@ def _execute_hide_feature(
     if coord != caster.location:
         return CastExecutionResult(request, applied=False, reason="not co-located with the target province")
     features = state.features_at(coord)
+    if request.feature_id is not None:
+        # The order names one Feature of the province: only that one is hidden (user report 2026-12-21: the spell hid all
+        # three features of Waterford when the player had chosen one).
+        features = [feature for feature in features if feature.feature_id == request.feature_id]
     if not features:
         return CastExecutionResult(request, applied=False, reason="no feature to hide")
 
