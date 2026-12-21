@@ -328,6 +328,10 @@ class PursueExecutionResult:
     # The temper of the target who turned the meeting down by his own temper; see ``ChallengeExecutionResult``.
     refused_by_temper: Temper | None = None
     refused_by_challenger: bool = False
+    # Where the pursuer stood when the phase ended (the province the report tells him "journeyed to"; the target's own when he
+    # caught up, the step he made otherwise). Set by ``execute_pursue()`` / ``advance_pursuit()``.
+    pursuer_location: HexCoord | None = None
+    pursuer_start_location: HexCoord | None = None  # and where he stood when the phase began
     # An opening Talk (TA): see ``ChallengeExecutionResult.talked`` -- same fields, same meaning.
     talked: bool = False
     talk_target_serves_a_king: bool = False
@@ -469,6 +473,46 @@ def _fight_army_pursuit_battle(
 
 
 def execute_pursue(
+    state: GameState,
+    pursuer_leader_id: int,
+    request: PursueRequest,
+    rng: random.Random | None = None,
+    *,
+    mutual_encounter: bool = False,
+    has_spy_super_sleuth: bool = False,
+    step_when_not_caught: bool = True,
+) -> PursueExecutionResult:
+    """One phase of a Pursue order (see ``_execute_pursue``), plus where the pursuer stands at the end of it. A chase that does
+    not catch the target in this phase still moves him one province toward the target ("Il personaggio continuerà a muovere di
+    provincia in provincia", [3.16]; the real reports tell "I wandered in search of X. I travelled to Y.") --
+    ``advance_pursuit()``, which has already taken its own step, asks for ``step_when_not_caught=False``."""
+
+    pursuer = state.leaders.get(pursuer_leader_id)
+    start_location = pursuer.location if pursuer is not None else None
+    result = _execute_pursue(
+        state, pursuer_leader_id, request, rng, mutual_encounter=mutual_encounter, has_spy_super_sleuth=has_spy_super_sleuth
+    )
+    result.pursuer_start_location = start_location
+    target = state.leaders.get(request.target_character_id)
+    if (
+        step_when_not_caught
+        and not result.caught_up
+        and result.reason == "did not catch up this phase"
+        and pursuer is not None
+        and target is not None
+    ):
+        bounds = MapBounds(state.board_width, state.board_height)
+        new_location = step_toward_target(pursuer.location, target.location, bounds)
+        if new_location != pursuer.location:
+            pursuer.location = new_location
+            for army in state.armies_commanded_by(pursuer_leader_id):
+                army.location = new_location
+    if pursuer is not None:
+        result.pursuer_location = pursuer.location
+    return result
+
+
+def _execute_pursue(
     state: GameState,
     pursuer_leader_id: int,
     request: PursueRequest,
@@ -778,5 +822,11 @@ def advance_pursuit(
             army.location = new_location
 
     return execute_pursue(
-        state, pursuer_leader_id, request, rng, mutual_encounter=mutual_encounter, has_spy_super_sleuth=has_spy_super_sleuth
+        state,
+        pursuer_leader_id,
+        request,
+        rng,
+        mutual_encounter=mutual_encounter,
+        has_spy_super_sleuth=has_spy_super_sleuth,
+        step_when_not_caught=False,
     )

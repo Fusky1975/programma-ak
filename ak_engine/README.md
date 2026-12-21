@@ -40300,3 +40300,18 @@ Test: `tests/test_steal_hero_report.py` (riscatto, Re senza oro, Re errante, rai
 - `execute_pursue`: l'ordine è ignorato solo se è l'*inseguitore* ad avere l'esercito e l'inseguito no ([3.16]). Un inseguitore senza esercito dietro a un capo d'esercito ora raggiunge il bersaglio e usa il suo Piano d'Incontro: le regole di [3.12] valgono solo con un piano ostile (MELEE/SHOOT/incantesimi ≠ Invisibility); un piano di solo furto o CA-IN, ST, FL incontra il capo d'esercito (furto dimezzato), un piano d'attacco è rifiutato e raccontato ("X would not meet Y."). Due capi d'esercito: battaglia, come prima.
 - La frase del riscatto riporta la cifra pagata: "…forced Thorin to pay Mirela half his treasury (50 gold) in ransom before letting him go." (aggiunta del progetto, richiesta dall'utente; l'importo viaggia nel secondo valore di `_resolve_steal_tactic`, campo `gold_raided`, letto solo per esiti `success`/`ransom`).
 - Prima persona della lettera del ladro: "I chanted my strange words", "after I had stolen it I examined it … to my chagrin" (prima "his" / "it me examined").
+
+## 2026-12-21 — Controllo del comando PURSUE (collegamenti e report)
+
+**Fonti (certe):** SAY.PAS `_LCPurs` ("< travelled/Rjourneyed in search of [."), `_LConfu` ("< wandered/Rtravelled in search of [."), `_LCatch`, `_LNoPuI` ("< decided not to pursue [ after learning that [1 led no armies."), PROSE/TRAV.X ("travelled to / rode into / moved into / journeyed to @"), ENCATT.X, ENCO.X; e i report reali G3/G6: *"Charious travelled in search of Kahn. Charious journeyed to Quantara Roo. Charious caught up with Kahn in Quantara Roo. Charious scouted for Kahn in the province of Quantara Roo. Charious encountered Kahn. Charious talked to Kahn."* e *"I could not encounter Gladstone because Gladstone led an army and I didn't."*
+
+**Cosa mancava o era muto (corretto):**
+- il racconto del viaggio: apertura `_LCPurs`, spostamento TRAV.X, poi `_LCatch`; la ricerca (ENCATT.X) e "X encountered Y." (ENCO.X, finora mai usato) prima del piano d'incontro, in Pursue **e in Challenge** (anche la vittima legge "Thorin encountered me.");
+- un inseguimento che non raggiunge il bersaglio era del tutto muto: ora `_LConfu` ("wandered in search of X") e, a ogni fase, lo spostamento ("travelled to Y"); alla prima fase non raggiunta l'inseguitore fa un passo verso il bersaglio (come le fasi successive: [3.16] "continuerà a muovere di provincia in provincia"); il risultato registra `pursuer_location` / `pursuer_start_location`;
+- la frase "caught up with X in P" usava la provincia dove il personaggio finisce il *turno*, non quella della fase: ora quella della fase;
+- inseguitore con esercito e inseguito senza: l'ordine resta ignorato ([3.16]) ma ora con la frase originale `_LNoPuI`;
+- il rifiuto di un capo d'esercito (piano ostile) usa la frase dei report reali ("could not encounter X because X led an army and I didn't"), sia in Pursue sia in Challenge; resta "X would not meet Y." (frase del progetto) per un Re.
+
+**Da decidere (non toccato):** nei report reali l'incontro con un Re dopo Talk è solo "X encountered Kahn. X talked to Kahn.", mentre il nostro Talk tra eroi aggiunge anche il saluto LHAIL.X ("hailed … with words of greeting"); un solo esempio reale, quindi lasciato com'è. Un inseguimento che finisce il turno senza raggiungere il bersaglio non ha una frase di chiusura (l'originale non la mostra).
+
+Test: `tests/test_pursue_report.py`, aggiornati `test_describe_turn_results.py`, `test_turn_report.py`, `test_steal_hero_report.py`.
