@@ -40268,3 +40268,5 @@ Test: `tests/test_steal_hero_report.py`.
 - Prima persona della lettera: possessivi dell'apertura di lancio → "my".
 
 Test: `tests/test_steal_hero_report.py` (piani CA-IN/ST/FL e ST/FL contro Re e capo d'esercito, in Challenge e Pursue; piano con MELEE rifiutato e raccontato), `tests/test_challenge_execution.py`, `tests/test_turn_report.py`.
+
+Aggiunta (2026-12-21): confermato e coperto da test che gli oggetti del ladro giustiziato passano all'eroe o al Re che lo ha giustiziato (e sono raccontati: "appropriated the treasure that once belonged to me"). Corretto anche il possessivo di `_LWield` nella lettera del ladro ("I drew out his Holy Sword" → "my").

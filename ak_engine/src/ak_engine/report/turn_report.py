@@ -24175,6 +24175,7 @@ def _to_first_person(sentence: str, name: str, units: Iterable[str] = ()) -> str
         if not replaced:
             break
     sentence = _WRITER_EXPERIENCE.sub(r"\1my ", sentence)
+    sentence = re.sub(r"\b(I (?:wielded|drew out)) (?:his|her|their) ", r"\1 my ", sentence)  # _LWield: "I drew out my Holy Sword."
     sentence = _CAST_OPENING_POSSESSIVE.sub(lambda m: re.sub(r"\b(?:his|her|their)\b", "my", m.group(0)), sentence)
     for token, unit in masked.items():
         sentence = sentence.replace(token, unit)

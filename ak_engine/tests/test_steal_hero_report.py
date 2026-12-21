@@ -245,3 +245,22 @@ def test_pursue_with_a_thief_plan_meets_a_king() -> None:
         if "would not meet" not in _letter(result, state, 1):
             accepted += 1
     assert accepted == 14
+
+
+def test_an_executed_thief_items_go_to_who_had_him_executed_and_the_weapon_is_told_as_my() -> None:
+    from ak_engine.models.treasure import Treasure
+
+    for target in ("army", "king"):
+        executed = 0
+        for seed in range(1, 40):
+            state, leader = _plan_scenario(
+                ActionCode.CHALLENGE, _STEAL_ONLY, victim_is_king=target == "king", victim_army=target == "army"
+            )
+            item = state.add_item(Treasure.WEAPON_1, 10)
+            result = run_turn([TurnLeader(leader, 1)], state, board_width=BOARD_WIDTH, rng=random.Random(seed))
+            text = _letter(result, state, 1)
+            assert "drew out his" not in text
+            if 10 not in state.leaders and "put to death" in text:
+                executed += 1
+                assert state.items[item.item_id].owner_leader_id == 20, seed
+        assert executed
