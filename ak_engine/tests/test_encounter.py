@@ -3078,14 +3078,14 @@ def test_steal_thief_mastery_abilities_span_all_five_tiers():
 
 
 def test_steal_character_item_transfer_chance_halves_after_each_transfer():
-    # 75, 37, 18, 9, 4, 2, 1, 0 -- integer right-shift, not float halving.
+    # 80, 40, 20, 10, 5, 2, 1, 0 (user ruling 2026-12-21; the original starts at 75) -- integer right-shift, not float halving.
     assert [steal_character_item_transfer_chance(n) for n in range(8)] == pytest.approx(
-        [0.75, 0.37, 0.18, 0.09, 0.04, 0.02, 0.01, 0.0]
+        [0.80, 0.40, 0.20, 0.10, 0.05, 0.02, 0.01, 0.0]
     )
 
 
 def test_resolve_steal_character_item_transfer_uses_the_chance():
-    rng = ScriptedRandom([0.74, 0.76])
+    rng = ScriptedRandom([0.79, 0.81])
     assert resolve_steal_character_item_transfer(0, rng) is True
     assert resolve_steal_character_item_transfer(0, rng) is False
 

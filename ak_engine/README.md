@@ -40248,3 +40248,5 @@ Audit con piano ladro `CA-IN, ST, FL` contro vittima con piano speciale `CA-SP, 
 Test: `tests/test_steal_hero_report.py`.
 
 **Regola del regolamento sul comandante di esercito (verificata, già presente):** "Se il ladro prende di mira un personaggio che è alla guida di un esercito le sue probabilità di riuscita sono dimezzate" → `_resolve_steal_tactic` passa `target_leads_army_or_is_king` a `steal_success_chance` (divisore 2); ora coperto da test nello scenario Challenge/Pursue. I due test di `test_turn_report.py` che pretendevano il silenzio per "evaded" / "success senza bottino" sono stati aggiornati alla nuova prosa.
+
+**Oggetti rubati a un eroe (decisione utente, 2026-12-21):** la probabilità di passaggio dei singoli oggetti sale dal 75% originale all'80% per il primo, poi 40%, 20%, 10%, 5%, 2%, 1%, 0% (`STEAL_CHARACTER_ITEM_BASE_PERCENT` in `turn/encounter.py`). Solo per gli eroi; i mostri mantengono la loro tabella.
