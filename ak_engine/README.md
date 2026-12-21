@@ -40361,3 +40361,11 @@ Rulings dell'utente: «Il Defend si attiva dalla stessa fase in cui viene fatto.
 - **Attivazione**: l'ordine Defend è in vigore dalla fase in cui viene dato (prima valeva dalla fase dopo): un'invasione della stessa fase è già affrontata. Nel racconto la reazione sta subito dopo la frase dell'ordine («I prepared my armies to defend ...» poi «I, responsible for the defense of ...»).
 - **Azione**: ogni spostamento del generale (reazione e passo di rientro) consuma l'azione della fase; l'ordine del piano per quella fase (Practice, Cast, ...) salta. Esempio dell'utente (`DE 1404`, `PR SA`, `CA BL 1404`, `CA OR self`, `PR TA`; invasioni di 1504 in P0 e di 1505 in P3): P0 reagisce, P1 rientra (salta `PR SA`), P2 `CA BL 1404` si esegue, P3 reagisce (salta `CA OR self`), P4 rientra (salta `PR TA`).
 - Test: `tests/test_defend_report.py`.
+
+### 2026-12-21 — Hide Feature: nasconde solo il Luogo Speciale scelto
+
+Segnalazione dell'utente (partita SE0, turno 5, Re 6): due Hide Feature lanciati su singoli Luoghi Speciali di Waterford, ma il marchio (H) è comparso su tutti e tre i Luoghi della provincia.
+
+- **Causa**: il GM sceglie il Luogo (menu «Feature»), ma l'ordine veniva codificato con la sola provincia (`obj`=Hide Feature, `extra[0]`=provincia, come nei file reali), e `_execute_hide_feature()` nascondeva *ogni* feature della provincia (scelta documentata come «giudizio non sorgente» perché l'ordine reale non nomina il feature).
+- **Correzione**: l'ordine composto porta anche il numero del feature in `extra[1]` (`CastRequest.feature_id`); con quel numero l'incantesimo nasconde solo quel feature (se non è nella provincia: nulla da nascondere) e il report nomina solo quello. Un ordine senza numero (file reali) continua a nascondere tutti i feature della provincia. Vale anche per la bacchetta Hide Feature (Use Magic Item).
+- Test: `tests/test_hide_feature_spell.py`, `tests/test_moves_compose.py`.

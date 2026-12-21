@@ -3108,7 +3108,7 @@ def _parse_search_feature(raw: str, *, phase_label: str, state: GameState) -> in
 
 def _parse_hide_feature_target(
     form: dict[str, str], leader_id: int, n: int, *, phase_label: str, state: GameState, board_width: int, field_prefix: str = "cast"
-) -> int:
+) -> list[int]:
     """Reads Hide Feature's own ``<field_prefix>_feature_target_
     <leader_id>_<n>`` field (``feature_options()``'s own dropdown,
     same "known to this Kingdom" filtering Search's own feature
@@ -3146,7 +3146,8 @@ def _parse_hide_feature_target(
         # feature, but a direct, tampered POST could still name any
         # other integer.
         raise InvalidComposedMovesError(f"{phase_label}: choose a real Feature to Hide.")
-    return encode_hex_number(feature.coord, board_width)
+    # [province, the feature chosen]: the spell hides that one feature, not every feature of the province
+    return [encode_hex_number(feature.coord, board_width), feature.feature_id]
 
 
 def _parse_recruit_target(
@@ -4596,10 +4597,9 @@ def _parse_cast_phase(
         return int(spell), [target], nested_hero_id
 
     if spell is Spell.HIDE_FEATURE:
-        target = _parse_hide_feature_target(
+        return int(spell), _parse_hide_feature_target(
             form, leader_id, n, phase_label=phase_label, state=state, board_width=state.board_width
-        )
-        return int(spell), [target], None
+        ), None
 
     if spell in CAST_PROVINCE_TARGET_SPELLS:
         raw_target = form.get(f"cast_province_target_{leader_id}_{n}", "")
@@ -4694,10 +4694,9 @@ def _parse_use_mi_phase(
         return item_id, [target], None
 
     if spell is Spell.HIDE_FEATURE:
-        target = _parse_hide_feature_target(
+        return item_id, _parse_hide_feature_target(
             form, leader_id, n, phase_label=phase_label, state=state, board_width=state.board_width, field_prefix="use_mi"
-        )
-        return item_id, [target], None
+        ), None
 
     if spell in CAST_PROVINCE_TARGET_SPELLS:
         raw_target = form.get(f"use_mi_province_target_{leader_id}_{n}", "")
