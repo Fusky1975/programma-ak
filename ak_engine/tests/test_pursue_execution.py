@@ -331,16 +331,46 @@ def test_execute_pursue_ignored_when_only_pursuer_leads_an_army():
     assert result.reason == "army-leading mismatch, order ignored"
 
 
-def test_execute_pursue_ignored_when_only_target_leads_an_army():
+def test_execute_pursue_ignored_when_only_the_pursuer_leads_an_army():
+    # [3.16]: "Se l'inseguitore è al comando di un'unità militare e l'inseguito invece no, l'ordine Pursue viene ignorato."
     state = _base_state()
     state.add_leader(LeaderState(1, kingdom_id=1, name="Pursuer", location=FIELD))
     state.add_leader(LeaderState(2, kingdom_id=2, name="Target", location=FIELD))
-    state.add_army(ArmyState(201, 2, ArmyType.GARRISON, Quality.GREEN, FIELD, commanded_by=2))
+    state.add_army(ArmyState(201, 1, ArmyType.GARRISON, Quality.GREEN, FIELD, commanded_by=1))
 
     result = execute_pursue(state, 1, _peaceful_request(2), rng=ScriptedRandom([]))
 
     assert result.caught_up is False
     assert result.reason == "army-leading mismatch, order ignored"
+
+
+def _army_leader_target_state():
+    state = _base_state()
+    state.add_leader(LeaderState(1, kingdom_id=1, name="Pursuer", location=FIELD))
+    state.add_leader(LeaderState(2, kingdom_id=2, name="Target", location=FIELD))
+    state.add_army(ArmyState(201, 2, ArmyType.GARRISON, Quality.GREEN, FIELD, commanded_by=2))
+    return state
+
+
+def test_execute_pursue_without_an_army_meets_an_army_leader_with_a_peaceful_plan():
+    # The pursuer's own Encounter Plan applies and the [3.12] limits do not, for a plan without an attack (user ruling
+    # 2026-12-21): the old "order ignored" is gone for this direction.
+    state = _army_leader_target_state()
+
+    result = execute_pursue(state, 1, _peaceful_request(2), rng=random.Random(5))
+
+    assert result.reason != "army-leading mismatch, order ignored"
+
+
+def test_execute_pursue_without_an_army_is_refused_by_an_army_leader_when_the_plan_attacks():
+    state = _army_leader_target_state()
+
+    for seed in range(1, 40):
+        result = execute_pursue(_army_leader_target_state(), 1, _melee_request(2), rng=random.Random(seed))
+        assert result.reason != "army-leading mismatch, order ignored"
+        if result.caught_up and result.reason == "encounter refused":
+            return
+    raise AssertionError("an army leader never refused an aggressive plan")
 
 
 # -- catch-up roll ---------------------------------------------------------

@@ -515,8 +515,12 @@ def execute_pursue(
 
     pursuer_leads_army = bool(state.armies_commanded_by(pursuer.leader_id))
     target_leads_army = bool(state.armies_commanded_by(target.leader_id))
-    if pursuer_leads_army != target_leads_army:
+    if pursuer_leads_army and not target_leads_army:
+        # [3.16]: "Se l'inseguitore è al comando di un'unità militare e l'inseguito invece no, l'ordine Pursue viene ignorato."
         return PursueExecutionResult(caught_up=False, reason="army-leading mismatch, order ignored")
+    # The other way round (a pursuer without an army after an army leader) is not ignored: "se l'inseguitore non comanda alcuna
+    # unità militare allora bisogna indicare un Piano d'Incontro" and all the rules of [3.12] apply -- an army leader refuses
+    # an aggressive plan, but meets a Steal / Talk plan, or CA-IN + ST (user ruling 2026-12-21).
 
     same_kingdom = pursuer.kingdom_id is not None and pursuer.kingdom_id == target.kingdom_id
     distance = hex_distance(pursuer.location, target.location, state.board_width)
@@ -533,7 +537,7 @@ def execute_pursue(
 
     add_experience(pursuer, Ability.SPY, 10, rng)
 
-    if target_leads_army:  # pursuer_leads_army matches, per the check above
+    if target_leads_army and pursuer_leads_army:  # two army leaders: the battle
         result = _fight_army_pursuit_battle(state, pursuer, target, rng)
         result.guessed_distance = guessed_distance
         return result
@@ -563,7 +567,7 @@ def execute_pursue(
     limits_apply = has_hostile_combat_intent(request)
     accepted = is_encounter_accepted(
         target_is_king=target.is_king and limits_apply,
-        target_leads_army=False,
+        target_leads_army=target_leads_army and limits_apply,
         challenger_is_king=pursuer.is_king and limits_apply,
         mutual_encounter=mutual_encounter,
         rng=rng,

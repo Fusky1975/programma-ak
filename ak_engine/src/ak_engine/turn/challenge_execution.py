@@ -2189,7 +2189,7 @@ def _resolve_steal_tactic(
     victim_kingdom = state.kingdoms.get(target_leader.kingdom_id) if target_leader.kingdom_id is not None else None
     if victim_kingdom is not None:
         victim_kingdom.treasury += ransom
-    return "ransom", 0, []
+    return "ransom", ransom, []  # the gold in the second slot is what the King paid, told by the report (user request 2026-12-21)
 
 
 @dataclass(frozen=True, slots=True)

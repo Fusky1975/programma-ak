@@ -10348,7 +10348,9 @@ _STEAL_RANSOM_TEMPLATES = (
 )
 
 
-def render_steal_caught_and_ransomed(catcher_name: str, thief_name: str, rng: random.Random) -> str:
+def render_steal_caught_and_ransomed(
+    catcher_name: str, thief_name: str, rng: random.Random, *, amount: int = 0
+) -> str:
     """Renders ``_LRans``'s two-sentence entry for a failed Steal
     attempt, concatenated with no separator (see module docstring).
     """
@@ -10363,6 +10365,9 @@ def render_steal_caught_and_ransomed(catcher_name: str, thief_name: str, rng: ra
     }
     first = render(_STEAL_RANSOM_TEMPLATES[0], values, rng=rng)
     second = render(_STEAL_RANSOM_TEMPLATES[1], values, rng=rng)
+    if amount > 0:
+        # "... half his treasury (50 gold) in ransom ..." -- the figure is a project addition (user request 2026-12-21).
+        second = second.replace(" treasury in ransom", f" treasury ({amount} gold) in ransom", 1)
     return first + second
 
 
@@ -14111,7 +14116,7 @@ def describe_steal(
     """
 
     if result.steal_outcome == "ransom":
-        return render_steal_caught_and_ransomed(victim_name, thief_name, rng)
+        return render_steal_caught_and_ransomed(victim_name, thief_name, rng, amount=getattr(result, "gold_raided", 0))
     if result.steal_outcome == "combat" and result.steal_capture_range is not None:
         range_suffix = _STEAL_CAPTURE_RANGE_SUFFIX[result.steal_capture_range]
         return render_sneak_detected(thief_name, victim_name, range_suffix, rng)
@@ -24175,6 +24180,10 @@ def _to_first_person(sentence: str, name: str, units: Iterable[str] = ()) -> str
         if not replaced:
             break
     sentence = _WRITER_EXPERIENCE.sub(r"\1my ", sentence)
+    sentence = re.sub(r"\b(I (?:incanted|chanted|uttered)) (?:his|her|their) ", r"\1 my ", sentence)  # CCAST.X: "I chanted my strange words"
+    # TGETAWAY.X: "after I had stolen it I examined it more carefully and discovered to my chagrin" (not "it me examined ... his").
+    sentence = re.sub(r"\b(after I had (?:stolen|taken) it) me\b", r"\1 I", sentence)
+    sentence = re.sub(r"\b(I\b[^.!?]*?\bto) (?:his|her|their) (chagrin|dismay)\b", r"\1 my \2", sentence)
     sentence = re.sub(r"\b(I (?:wielded|drew out)) (?:his|her|their) ", r"\1 my ", sentence)  # _LWield: "I drew out my Holy Sword."
     sentence = _CAST_OPENING_POSSESSIVE.sub(lambda m: re.sub(r"\b(?:his|her|their)\b", "my", m.group(0)), sentence)
     for token, unit in masked.items():

@@ -425,3 +425,41 @@ def test_every_steal_outcome_is_told_to_the_thief_and_to_the_victim(action) -> N
                         assert re.search(_STEAL_OUTCOME_WORDS[outcome], text, re.I), (outcome, kingdom_id, text[:500])
                         seen.add(outcome)
     assert seen == set(_STEAL_OUTCOME_WORDS)
+
+
+def test_a_pursuer_without_an_army_meets_an_army_leader_with_a_plan_that_does_not_attack() -> None:
+    """[3.16] + [3.12]: the Encounter Plan of a pursuer without an army applies; an army leader refuses only an attacking plan."""
+
+    for plan in (_STEAL_ONLY, _THIEF_PLAN):
+        steals = 0
+        for seed in range(1, 25):
+            state, leader = _plan_scenario(ActionCode.PURSUE, plan, victim_army=True)
+            result = run_turn([TurnLeader(leader, 1)], state, board_width=BOARD_WIDTH, rng=random.Random(seed))
+            text = _letter(result, state, 1)
+            assert "led an army and I didn't" not in text and "would not meet" not in text, text
+            steals += any(getattr(r.result, "steal_outcome", None) for r in result if r.leader_id == 10)
+        assert steals
+    state, leader = _plan_scenario(ActionCode.PURSUE, _ATTACK_PLAN, victim_army=True)
+    result = run_turn([TurnLeader(leader, 1)], state, board_width=BOARD_WIDTH, rng=random.Random(1))
+    assert "Mirela would not meet me." in _letter(result, state, 1)
+
+
+def test_the_thief_own_letter_says_my_not_his_in_the_cast_and_the_fake_treasure() -> None:
+    for action in (ActionCode.CHALLENGE, ActionCode.PURSUE):
+        for seed in range(1, 40):
+            state, leader = _plan_scenario(action, _THIEF_PLAN, victim_army=True)
+            result = run_turn([TurnLeader(leader, 1)], state, board_width=BOARD_WIDTH, rng=random.Random(seed))
+            text = _letter(result, state, 1)
+            for wrong in ("chanted his", "stolen it me", "to his chagrin", "drew out his", "gestured with his"):
+                assert wrong not in text, (wrong, text)
+
+
+def test_the_ransom_sentence_tells_the_gold_paid_to_both_kingdoms() -> None:
+    found = 0
+    for seed, state, result in _king_outcomes():
+        text = _action_report(result, state, 1)
+        if "in ransom" in text:
+            found += 1
+            assert "half his treasury (50 gold) in ransom" in text, text
+            assert "treasury (50 gold) in ransom" in _action_report(result, state, 2)
+    assert found
