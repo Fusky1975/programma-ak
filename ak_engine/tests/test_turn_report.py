@@ -5885,18 +5885,19 @@ def test_describe_challenge_encatt_line_opens_every_outcome():
 
 def test_describe_challenge_encatt_line_opens_a_peaceful_encounter():
     peaceful = ChallengeExecutionResult(accepted=True, combat_occurred=False)
-    rng = ScriptedRandom([0.1] * 10, choice_indices=[0])
+    rng = ScriptedRandom([0.1] * 10, choice_indices=[0, 0])
 
     lines = describe_challenge(
         peaceful, challenger_leader_id=1, challenger_name="Aldric", target_name="Borin", province_name="Mongu", rng=rng
     )
 
-    assert lines == ["Aldric searched throughout Mongu for Borin."]
+    # ENCATT.X, then ENCO.X (the real reports: "Drake searched throughout Jaguardo for Bairn. Drake encountered Bairn.").
+    assert lines == ["Aldric searched throughout Mongu for Borin.", "Aldric encountered Borin."]
 
 
 def test_describe_challenge_assassinate_note_follows_the_search_line_when_used():
     result = ChallengeExecutionResult(accepted=True, combat_occurred=False, used_spy_assassinate=True)
-    rng = ScriptedRandom([0.1] * 10, choice_indices=[0])
+    rng = ScriptedRandom([0.1] * 10, choice_indices=[0, 0])
 
     lines = describe_challenge(
         result, challenger_leader_id=1, challenger_name="Aldric", target_name="Borin", province_name="Mongu", rng=rng
@@ -5905,18 +5906,19 @@ def test_describe_challenge_assassinate_note_follows_the_search_line_when_used()
     assert lines == [
         "Aldric searched throughout Mongu for Borin.",
         "Using Aldric's special Spy ability of Assassination, Aldric got close to Borin, without being seen.",
+        "Aldric encountered Borin.",
     ]
 
 
 def test_describe_challenge_never_renders_the_assassinate_note_when_unused():
     result = ChallengeExecutionResult(accepted=True, combat_occurred=False, used_spy_assassinate=False)
-    rng = ScriptedRandom([0.1] * 10, choice_indices=[0])
+    rng = ScriptedRandom([0.1] * 10, choice_indices=[0, 0])
 
     lines = describe_challenge(
         result, challenger_leader_id=1, challenger_name="Aldric", target_name="Borin", province_name="Mongu", rng=rng
     )
 
-    assert lines == ["Aldric searched throughout Mongu for Borin."]
+    assert lines == ["Aldric searched throughout Mongu for Borin.", "Aldric encountered Borin."]
 
 
 # -- DECQ.X/INCQ.X (Phase 598) --
@@ -6311,7 +6313,7 @@ def test_describe_challenge_delegates_to_describe_encounter_combat():
     )
     # Phase 793: choice_indices[0] now picks the new, unconditional
     # ENCATT.X opening line -- every other index shifts one to the right.
-    rng = ScriptedRandom([0.1] * 30, choice_indices=[0, 8, 0])
+    rng = ScriptedRandom([0.1] * 30, choice_indices=[0, 0, 8, 0])
 
     lines = describe_challenge(
         result, challenger_leader_id=1, challenger_name="Aldric", target_name="Borin", province_name="Capital City", rng=rng
@@ -6319,6 +6321,7 @@ def test_describe_challenge_delegates_to_describe_encounter_combat():
 
     assert lines == [
         "Aldric searched throughout Capital City for Borin.",
+        "Aldric encountered Borin.",
         "Aldric swang at Borin and inflicted 3 damage points.",
     ]
 
@@ -6334,7 +6337,7 @@ def test_describe_challenge_threads_state_through_to_the_steal_and_spoils_narrat
     )
     # Phase 793: one more choice_indices entry for the new, unconditional
     # ENCATT.X opening line.
-    rng = ScriptedRandom([0.1] * 10, choice_indices=[0, 0])
+    rng = ScriptedRandom([0.1] * 10, choice_indices=[0, 0, 0])
     steal_lines = describe_challenge(
         steal_result,
         challenger_leader_id=1,
@@ -6346,6 +6349,7 @@ def test_describe_challenge_threads_state_through_to_the_steal_and_spoils_narrat
     )
     assert steal_lines == [
         "Aldric searched throughout Capital City for Borin.",
+        "Aldric encountered Borin.",
         "Aldric caressed the treasure fondly.",
         "Aldric examined the Standard of Command and discovered the following properties:",
         NEW_PARAGRAPH + "The Standard of Command raises your Tactical ability by one level while it is in your possession.  A skill level of 0 would rise to skill level 1.",
@@ -6362,7 +6366,7 @@ def test_describe_challenge_threads_state_through_to_the_steal_and_spoils_narrat
         looted_item_ids=looted_ids,
     )
     # Phase 859: one more choice_indices entry for THATT.X.
-    rng2 = ScriptedRandom([0.1] * 20, choice_indices=[0, 0, 0, 0, 0])
+    rng2 = ScriptedRandom([0.1] * 20, choice_indices=[0, 0, 0, 0, 0, 0])
     spoils_lines = describe_challenge(
         spoils_result,
         challenger_leader_id=1,
@@ -11914,9 +11918,10 @@ def test_describe_challenge_opening_talk_tells_the_greeting_and_the_hire_price()
         rng=ScriptedRandom([0.1] * 20, choice_indices=[0] * 10),
     )
 
-    assert len(lines) == 3
-    assert "hailed Wanderer" in lines[1]
-    assert "Wanderer" in lines[2] and "4 gold" in lines[2]
+    assert len(lines) == 4
+    assert lines[1] == "Bard encountered Wanderer."
+    assert "hailed Wanderer" in lines[2]
+    assert "Wanderer" in lines[3] and "4 gold" in lines[3]
 
 
 def test_describe_challenge_opening_talk_with_a_vassal_says_they_spoke():
@@ -15307,7 +15312,7 @@ def test_compose_letter_report_narrates_a_non_king_leader_who_dies_this_turn():
 
     # Phase 793: one more choice_indices entry for the new, unconditional
     # ENCATT.X opening line. Phase 859: two more for THATT.X/THFAIL.X.
-    lines = compose_letter_report(results, state, 1, ScriptedRandom([0.1] * 40, choice_indices=[0, 0, 0, 0, 0, 0, 0]))
+    lines = compose_letter_report(results, state, 1, ScriptedRandom([0.1] * 40, choice_indices=[0, 0, 0, 0, 0, 0, 0, 0]))
 
     assert "From: Guerin" in lines
     assert "Borin assailed Guerin and inflicted 6 damage points." in lines

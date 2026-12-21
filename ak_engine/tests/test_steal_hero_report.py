@@ -225,7 +225,8 @@ def test_a_thief_plan_meets_a_king_or_an_army_leader_and_the_theft_is_told(tacti
 def test_an_encounter_with_a_combat_tactic_against_a_king_or_army_leader_is_refused_and_told(target) -> None:
     state, leader = _plan_scenario(ActionCode.CHALLENGE, _ATTACK_PLAN, victim_is_king=target == "king", victim_army=target == "army")
     result = run_turn([TurnLeader(leader, 1)], state, board_width=BOARD_WIDTH, rng=random.Random(1))
-    assert "Mirela would not meet me." in _letter(result, state, 1)
+    expected = "Mirela would not meet me." if target == "king" else "I could not encounter Mirela because Mirela led an army and I didn't."
+    assert expected in _letter(result, state, 1)
     assert 10 in state.leaders and any(i.owner_leader_id == 20 for i in state.items.values())
 
 
@@ -436,12 +437,12 @@ def test_a_pursuer_without_an_army_meets_an_army_leader_with_a_plan_that_does_no
             state, leader = _plan_scenario(ActionCode.PURSUE, plan, victim_army=True)
             result = run_turn([TurnLeader(leader, 1)], state, board_width=BOARD_WIDTH, rng=random.Random(seed))
             text = _letter(result, state, 1)
-            assert "led an army and I didn't" not in text and "would not meet" not in text, text
+            assert "could not encounter" not in text and "would not meet" not in text, text
             steals += any(getattr(r.result, "steal_outcome", None) for r in result if r.leader_id == 10)
         assert steals
     state, leader = _plan_scenario(ActionCode.PURSUE, _ATTACK_PLAN, victim_army=True)
     result = run_turn([TurnLeader(leader, 1)], state, board_width=BOARD_WIDTH, rng=random.Random(1))
-    assert "Mirela would not meet me." in _letter(result, state, 1)
+    assert "I could not encounter Mirela because Mirela led an army and I didn't." in _letter(result, state, 1)
 
 
 def test_the_thief_own_letter_says_my_not_his_in_the_cast_and_the_fake_treasure() -> None:

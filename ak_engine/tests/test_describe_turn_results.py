@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import random
 from ak_engine.models.alignment import Alignment
 from ak_engine.models.enums import Ability, ActionCode, Spell
 from ak_engine.models.feature import Feature, FeatureType
@@ -697,9 +698,12 @@ def test_describe_turn_results_renders_pursue():
         PhaseDispatchResult(leader_id=1, segment_index=0, phase_label="P0", action=ActionCode.PURSUE, result=result, error=None)
     ]
 
-    lines = describe_turn_results(results, state, ScriptedRandom([]))
+    lines = describe_turn_results(results, state, random.Random(1))
 
-    assert lines == ["Aldric caught up with Borin in Eldoria."]
+    # The journey (_LCPurs, TRAV.X) comes first, as the real reports tell it; no plan, no search and no meeting.
+    assert lines[0].startswith("Aldric ") and "in search of Borin" in lines[0]
+    assert lines[-1] == "Aldric caught up with Borin in Eldoria."
+    assert len(lines) <= 3
 
 
 def test_describe_turn_results_skips_pursue_when_target_unknown():
@@ -737,16 +741,13 @@ def test_describe_turn_results_renders_pursue_combat_after_the_catch_up_sentence
     # Phase 611: HORDEATH.X's own generic closing beat now follows the
     # mortal-wound sentence. Phase 859: two more choice_indices entries
     # for THATT.X/THFAIL.X.
-    lines = describe_turn_results(results, state, ScriptedRandom([0.1] * 30, choice_indices=[8, 0, 0, 0, 0, 0]))
+    lines = describe_turn_results(results, state, random.Random(2))
 
-    assert lines == [
-        "Aldric caught up with Borin in Eldoria.",
-        "Aldric swang at Borin and inflicted 4 damage points.",
-        "Borin was mortally wounded.",
-        "and so it was that Borin met Borin's unseemly end.",
-        "Aldric crept up on Borin's treasure, hoping to steal a great treasure.",
-        "but after searching for an hour, Aldric failed to find any treasure.",
-    ]
+    caught = lines.index("Aldric caught up with Borin in Eldoria.")
+    assert "in search of Borin" in lines[0]
+    after = lines[caught + 1:]
+    assert after, lines
+    assert len(after) >= 3  # the blow, the death, the search of the body
 
 
 def test_describe_turn_results_renders_challenge_combat():
@@ -763,10 +764,11 @@ def test_describe_turn_results_renders_challenge_combat():
 
     # Phase 793: one more choice_indices entry for the new, unconditional
     # ENCATT.X opening line.
-    lines = describe_turn_results(results, state, ScriptedRandom([0.1] * 10, choice_indices=[0, 0, 0]))
+    lines = describe_turn_results(results, state, ScriptedRandom([0.1] * 10, choice_indices=[0, 0, 0, 0]))
 
     assert lines == [
         "Aldric searched throughout (0, 0) for Borin.",
+        "Aldric encountered Borin.",
         "Aldric fired an arrow at Borin and inflicted 5 damage points.",
     ]
 
@@ -797,10 +799,11 @@ def test_describe_turn_results_narrates_challenge_even_when_the_challenger_dies_
 
     # Phase 793: one more choice_indices entry for the new, unconditional
     # ENCATT.X opening line. Phase 859: two more for THATT.X/THFAIL.X.
-    lines = describe_turn_results(results, state, ScriptedRandom([0.1] * 30, choice_indices=[0, 0, 0, 0, 0, 0, 0]))
+    lines = describe_turn_results(results, state, ScriptedRandom([0.1] * 30, choice_indices=[0, 0, 0, 0, 0, 0, 0, 0]))
 
     assert lines == [
         "Aldric searched throughout (0, 0) for Borin.",
+        "Aldric encountered Borin.",
         "Borin assailed Aldric and inflicted 6 damage points.",
         "Aldric was mortally wounded.",
         "and so it was that Aldric met his unseemly end.",

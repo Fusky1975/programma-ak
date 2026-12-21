@@ -10640,6 +10640,67 @@ def describe_pursue(
     return render_caught_up(pursuer_name, target_name, province_name, rng)
 
 
+def _describe_pursuit_journey(
+    entry: PhaseDispatchResult,
+    state: GameState,
+    *,
+    pursuer_name: str,
+    target_name: str,
+    province_name: str,
+    chase_location,
+    rng: random.Random,
+) -> list[str]:
+    """What the real reports tell before a Pursue's catch-up: "Charious travelled in search of Kahn (#6). Charious journeyed to
+    Quantara Roo. Charious caught up with Kahn in Quantara Roo." -- ``_LCPurs`` (SAY.PAS, "< travelled/Rjourneyed in search of
+    [.") when the order is given, ``_LConfu`` ("< wandered/Rtravelled in search of [.") when the chase does not find the target in
+    this phase, and TRAV.X ("journeyed to @") for the province the pursuer reaches. A later phase of a chase that is still going
+    on tells only the province he moves into. Nothing for an order that was ignored or refused before the chase began."""
+
+    result = entry.result
+    caught = result.caught_up
+    still_chasing = (not caught) and result.reason == "did not catch up this phase"
+    if not caught and not still_chasing:
+        return []
+    lines: list[str] = []
+    first_phase = entry.segment_index != -1
+    if first_phase:
+        template = _CPURS_TEMPLATE if caught else _CONFU_TEMPLATE
+        lines.append(render(template, {"<": pursuer_name, "[": target_name}, rng=rng))
+    if result.pursuer_start_location is not None and result.pursuer_start_location == chase_location:
+        return lines  # he was in that province already (the target's own): nothing to travel
+    province = state.provinces.get(chase_location)
+    is_sea = province is not None and province.terrain_for_report() is Terrain.SEA
+    lines.append(render(pick_variant(_TRAV_TEMPLATES, rng), {"<": pursuer_name, "@": province_name}, rng=rng, is_sea=is_sea))
+    return lines
+
+
+def _describe_pursuit_meeting(
+    result: PursueExecutionResult, *, pursuer_name: str, target_name: str, province_name: str, rng: random.Random
+) -> list[str]:
+    """After the catch-up of an armyless Pursue the real reports tell the search for the target (ENCATT.X: "Charious scouted for
+    Kahn in the province of Quantara Roo.") and then ``_LEnc`` (ENCO.X: "Charious encountered Kahn.") or, when the meeting does
+    not take place, the refusal. Not for the pursuit of an army leader by an army leader (a battle) nor for the fallbacks."""
+
+    if not result.caught_up or result.battle_report is not None:
+        return []
+    refused = result.reason == "encounter refused"
+    if result.reason is not None and not refused:
+        return []
+    request = getattr(result, "request", None)
+    if request is not None and not request.tactics:
+        return []
+    lines = [render_challenge_search(pursuer_name, target_name, province_name, rng)]
+    if not refused:
+        lines.append(render_generic_encounter(pursuer_name, target_name, rng))
+    return lines
+
+
+# SAY.PAS _LCPurs / _LConfu and PROSE/TRAV.X: the journey of a Pursue.
+_CPURS_TEMPLATE = "< travelled/Rjourneyed in search of [."
+_CONFU_TEMPLATE = "< wandered/Rtravelled in search of [."
+_TRAV_TEMPLATES = ["< travelled to @.", "< rode/Ssailed into @.", "< moved into @.", "< journeyed/Scruised_over to @."]
+
+
 def describe_encounter_combat(
     result: ChallengeExecutionResult | PursueExecutionResult | PatrolExecutionResult,
     *,
@@ -10665,7 +10726,7 @@ def describe_encounter_combat(
     with combat_pronouns(table):
         return _describe_encounter_combat_lines(
             result, a_leader_id=a_leader_id, a_name=a_name, b_name=b_name, rng=rng, is_sea=is_sea, state=state,
-            narrate_loot=narrate_loot, tell_wielding=tell_wielding,
+            narrate_loot=narrate_loot, tell_wielding=tell_wielding, b_leader_id=b_leader_id,
         )
 
 
@@ -10680,6 +10741,7 @@ def _describe_encounter_combat_lines(
     state: GameState | None = None,
     narrate_loot: bool = True,
     tell_wielding: bool = True,
+    b_leader_id: int | None = None,
 ) -> list[str]:
     """Phase 417: the personal-combat narration Challenge's and Pursue's
     own armyless-duel case have had zero narration for since either was
@@ -10763,6 +10825,10 @@ def _describe_encounter_combat_lines(
     if getattr(result, "reason", None) == "encounter refused" and not result.combat_occurred:
         # Turned down by the rule of [3.12], not by temper (a King, or a Hero who leads an army, does not take part in a fight
         # he is asked to): a project-original sentence (the original tells nothing), never a silent "looked around for ...".
+        target_id = b_leader_id if b_leader_id is not None else getattr(getattr(result, "request", None), "target_character_id", None)
+        if state is not None and target_id is not None and target_id in state.leaders and not state.leaders[target_id].is_king and state.armies_commanded_by(target_id):
+            # The real reports: "I could not encounter Gladstone because Gladstone led an army and I didn't."
+            return [f"{a_name} could not encounter {b_name} because {b_name} led an army and {a_name} didn't."]
         return [f"{b_name} would not meet {a_name}."]
     if not result.combat_occurred:
         return []
@@ -11344,6 +11410,9 @@ def describe_challenge(
         return lines
     if result.used_spy_assassinate:
         lines.append(render_assassinate_encounter_note(challenger_name, target_name, rng))
+    if result.accepted and result.reason is None:
+        # ENCO.X: the real reports tell "Drake searched throughout Jaguardo for Bairn. Drake encountered Bairn." before the plan.
+        lines.append(render_generic_encounter(challenger_name, target_name, rng))
     lines.extend(describe_encounter_talk(result, challenger_name=challenger_name, target_name=target_name, rng=rng, is_sea=is_sea))
     lines.extend(
         describe_encounter_combat(
@@ -11939,7 +12008,8 @@ def _illegal_order_lines(entry: PhaseDispatchResult, state: GameState, who: str)
         if reason == "army-leading mismatch, order ignored":
             if state.armies_commanded_by(target_id):
                 return [f"{who} could not encounter {target} because {subject(target_id)} led an army and {who} didn't."]
-            return [f"{who} could not encounter {target} because {who} led an army and {subject(target_id)} didn't."]  # project
+            # _LNoPuI (SAY.PAS): "< decided not to pursue [ after learning that [1 led no armies."
+            return [f"{who} decided not to pursue {target} after learning that {subject(target_id)} led no armies."]
         if reason == "a character leading an army may not be ordered to Trail":  # project
             return [f"{who} could not {encounter} {target} because {who} led an army."]
         return []
@@ -12141,9 +12211,17 @@ def _describe_incoming_encounter(entry: PhaseDispatchResult, state: GameState, r
             province_name=_province_label(state, location), rng=rng,
         ) is None:
             return []  # he never caught up with him: nothing happened to the target
+        prefix = (
+            [render_generic_encounter(initiator_name, target_name, rng)]
+            if result.battle_report is None and result.reason is None and result.request is not None and result.request.tactics
+            else []
+        )
     elif not result.intercepted:
         return []
+    else:
+        prefix = []
     return [
+        *prefix,
         *describe_encounter_talk(result, challenger_name=initiator_name, target_name=target_name, rng=rng, is_sea=is_sea),
         *describe_encounter_combat(
             result,
@@ -13010,12 +13088,26 @@ def describe_turn_results(
             if target_name is None:
                 continue
             leader_location = _leader_location(state, entry.leader_id)
-            province_name = _province_label(state, leader_location)
+            # Where the pursuer stood after this phase (the chase goes on after the first phase): the province of the journey and
+            # of the catch-up, not wherever he ends the turn.
+            chase_location = entry.result.pursuer_location or leader_location
+            province_name = _province_label(state, chase_location)
+            lines.extend(
+                _describe_pursuit_journey(
+                    entry, state, pursuer_name=caster_name, target_name=target_name, province_name=province_name,
+                    chase_location=chase_location, rng=rng,
+                )
+            )
             catch_up_line = describe_pursue(
                 entry.result, pursuer_name=caster_name, target_name=target_name, province_name=province_name, rng=rng
             )
             if catch_up_line is not None:
                 lines.append(catch_up_line)
+            lines.extend(
+                _describe_pursuit_meeting(
+                    entry.result, pursuer_name=caster_name, target_name=target_name, province_name=province_name, rng=rng
+                )
+            )
             # Phase 832: SPY_SUPER_SLEUTH's own "guessed distance" fact --
             # independent of the catch-up/combat outcome above, per its
             # own real ability text.
