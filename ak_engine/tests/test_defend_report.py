@@ -420,3 +420,64 @@ def test_the_way_back_happens_in_the_phase_after_the_battle() -> None:
     # told after the battle that drew him out, never before it
     kinds = [type(r.result).__name__ for r in results]
     assert kinds.index("DefendReturn") > kinds.index("DefendReinforcement")
+
+
+def test_a_battle_in_the_last_phase_leaves_the_general_where_he_fought() -> None:
+    # no phase after it to step back in: the army does not vanish from there and show up at home
+    state = tp._defend_state()
+    state.armies[901].army_type = ArmyType.HVY_CAVALRY
+    state.armies[901].quality = Quality.ELITE
+    state.armies[901].movement_points = 4
+    state.add_leader(LeaderState(200, kingdom_id=1, name="Attacker", location=tp.ATTACKER_ORIGIN))
+    state.add_army(ArmyState(920, 1, ArmyType.BOWMEN, Quality.GREEN, tp.ATTACKER_ORIGIN, commanded_by=200, movement_points=3))
+    defender = tp._leader_with_phase(100, "Defender", "P0", tp._defend_phase("P0"))
+    from ak_engine.turn.turn_processor import PHASE_LABELS
+
+    attacker = tp._attacker(200, 920, tp.ATTACKER_ORIGIN, tp.COVERED, PHASE_LABELS[-1])
+    with patch("ak_engine.turn.battle_orchestrator._resolve_duel_death", new=lambda *a, **k: None):
+        results = run_turn([TurnLeader(defender, 2), TurnLeader(attacker, 1)], state, board_width=tp.BOARD_WIDTH, rng=random.Random(7))
+    assert not _find_return(results)
+    assert state.leaders[100].location == tp.COVERED
+    assert state.armies[901].location == tp.COVERED
+
+
+def test_the_way_back_is_one_province_per_phase() -> None:
+    from ak_engine.turn.defend_execution import DefendCoverage, DefendReinforcement
+    from ak_engine.turn.turn_processor import _perform_defend_returns
+
+    state = tp._defend_state()
+    two_away = next(_two_away(HOME))
+    between = next(n for n in neighbors(HOME, BOUNDS) if hex_distance(n, two_away, None) == 1)
+    for coord in (two_away, between):
+        if coord not in state.provinces:
+            state.add_province(tp.ProvinceState(coord, tp.Terrain.PLAINS, tp.Race.HUMAN, owner_kingdom_id=2))
+    state.leaders[100].location = two_away
+    army = state.armies[901]
+    army.location = two_away
+    army.movement_points = 3
+    coverage = DefendCoverage(origin=HOME, area=set())
+    reinforcement = DefendReinforcement(origin=HOME, target=two_away, sent=((901, army.army_type, False),), coverage=coverage)
+    active_defends = {100: coverage}
+    pending = {100: reinforcement}
+    first = _perform_defend_returns(state, BOUNDS, active_defends, {}, set(), pending)
+    assert len(first) == 1 and state.leaders[100].location == between and army.location == between
+    assert 100 in pending and not reinforcement.returned, "still on the way: due again next phase"
+    second = _perform_defend_returns(state, BOUNDS, active_defends, {}, set(), pending)
+    assert len(second) == 1 and state.leaders[100].location == HOME and army.location == HOME
+    assert reinforcement.returned and 100 not in pending
+    assert army.movement_points == 1  # one point per province crossed
+
+
+def test_without_a_point_for_the_step_the_general_stays_put() -> None:
+    from ak_engine.turn.defend_execution import DefendCoverage, DefendReinforcement
+    from ak_engine.turn.turn_processor import _perform_defend_returns
+
+    state = tp._defend_state()
+    state.leaders[100].location = tp.COVERED
+    army = state.armies[901]
+    army.location = tp.COVERED
+    army.movement_points = 0
+    coverage = DefendCoverage(origin=HOME, area=set())
+    pending = {100: DefendReinforcement(origin=HOME, target=tp.COVERED, sent=((901, army.army_type, False),), coverage=coverage)}
+    assert _perform_defend_returns(state, BOUNDS, {100: coverage}, {}, set(), pending) == []
+    assert state.leaders[100].location == tp.COVERED
