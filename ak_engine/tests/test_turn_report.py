@@ -4622,10 +4622,13 @@ def test_describe_encounter_combat_narrates_the_steal_line_first():
 
 
 def test_describe_encounter_combat_returns_empty_when_no_combat_occurred():
+    # A refusal by the [3.12] rule is told (project-original, 2026-12-21), not left mute.
     result = ChallengeExecutionResult(accepted=False, reason="encounter refused")
     rng = ScriptedRandom([])
 
-    assert describe_encounter_combat(result, a_leader_id=1, a_name="Aldric", b_name="Borin", rng=rng) == []
+    assert describe_encounter_combat(result, a_leader_id=1, a_name="Aldric", b_name="Borin", rng=rng) == [
+        "Borin would not meet Aldric."
+    ]
 
 
 def test_describe_encounter_combat_returns_empty_for_a_peaceful_accepted_plan():
@@ -5877,7 +5880,7 @@ def test_describe_challenge_encatt_line_opens_every_outcome():
         refused, challenger_leader_id=1, challenger_name="Aldric", target_name="Borin", province_name="Mongu", rng=rng
     )
 
-    assert lines == ["Aldric searched throughout Mongu for Borin."]
+    assert lines == ["Aldric searched throughout Mongu for Borin.", "Borin would not meet Aldric."]
 
 
 def test_describe_challenge_encatt_line_opens_a_peaceful_encounter():

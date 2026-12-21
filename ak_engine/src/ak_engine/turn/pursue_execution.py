@@ -191,6 +191,7 @@ from ak_engine.turn.challenge_execution import (
     CombatCastEvent,
     award_combat_cast_experience,
     character_meeting_refusal,
+    has_hostile_combat_intent,
     is_encounter_accepted,
     _talk_snapshot,
     play_gifts_after_talk,
@@ -558,10 +559,12 @@ def execute_pursue(
         return peaceful
 
     has_spy_assassinate = AdvancedAbility.SPY_ASSASSINATE in pursuer.advanced_abilities
+    # [3.12]: the King limits do not apply to a plan without combat tactics or spells (a Steal-only Pursue).
+    limits_apply = has_hostile_combat_intent(request)
     accepted = is_encounter_accepted(
-        target_is_king=target.is_king,
+        target_is_king=target.is_king and limits_apply,
         target_leads_army=False,
-        challenger_is_king=pursuer.is_king,
+        challenger_is_king=pursuer.is_king and limits_apply,
         mutual_encounter=mutual_encounter,
         rng=rng,
         has_spy_assassinate=has_spy_assassinate,

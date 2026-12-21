@@ -5601,16 +5601,31 @@ def test_execute_challenge_steal_only_plan_now_actually_attempts_the_steal():
     assert result.steal_outcome == "evaded"
 
 
-def test_execute_challenge_steal_only_plan_against_a_king_still_refused_without_the_ability():
-    # Non-regression: the Steal-only-plan fix doesn't also bypass the
-    # ordinary King-refusal gate for a thief without the ability.
+def test_execute_challenge_steal_only_plan_against_a_king_is_accepted_without_the_ability():
+    # [3.12] "Queste limitazioni non valgono se il Piano d'Incontro non prevede tattiche di combattimento o incantesimi":
+    # a Steal-only plan meets a King (user report 2026-12-21: Encounter always failed against Kings and army leaders).
     state = _base_state()
     thief = LeaderState(1, kingdom_id=1, name="Thief", location=FIELD)
     king = LeaderState(2, kingdom_id=2, name="King", location=FIELD, is_king=True)
     state.add_leader(thief)
     state.add_leader(king)
 
-    result = execute_challenge(state, 1, _steal_request(2), rng=ScriptedRandom([]))
+    result = execute_challenge(state, 1, _steal_request(2), rng=random.Random(3))
+
+    assert result.accepted is True
+    assert result.steal_outcome is not None
+
+
+def test_execute_challenge_steal_plan_with_a_combat_tactic_against_a_king_is_still_refused():
+    state = _base_state()
+    state.add_leader(LeaderState(1, kingdom_id=1, name="Thief", location=FIELD))
+    state.add_leader(LeaderState(2, kingdom_id=2, name="King", location=FIELD, is_king=True))
+    request = ChallengeRequest(
+        target_character_id=2, unconfirmed_extra0=0,
+        tactics=[SearchTactic(Maneuver.STEAL), SearchTactic(Maneuver.MELEE)],
+    )
+
+    result = execute_challenge(state, 1, request, rng=ScriptedRandom([]))
 
     assert result.accepted is False
     assert result.reason == "encounter refused"

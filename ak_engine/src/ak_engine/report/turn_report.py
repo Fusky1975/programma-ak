@@ -10755,6 +10755,10 @@ def _describe_encounter_combat_lines(
         if getattr(result, "refused_by_challenger", False):
             return [render_encounter_refusal(a_name, b_name, refused_by_temper, rng)]
         return [render_encounter_refusal(b_name, a_name, refused_by_temper, rng)]
+    if getattr(result, "reason", None) == "encounter refused" and not result.combat_occurred:
+        # Turned down by the rule of [3.12], not by temper (a King, or a Hero who leads an army, does not take part in a fight
+        # he is asked to): a project-original sentence (the original tells nothing), never a silent "looked around for ...".
+        return [f"{b_name} would not meet {a_name}."]
     if not result.combat_occurred:
         return []
 
@@ -10909,6 +10913,10 @@ def _describe_encounter_combat_lines(
             cast_events, lambda event: a_name if getattr(event, "by_target", False) else b_name
         ):
             lines.append(render_melted_in_lava(loser_name))
+        elif getattr(result, "steal_outcome", None) == "executed" and loser_name == a_name:
+            # Rulebook [5.5]: a Hero caught robbing a King or a Hero who leads an army "viene giustiziato". The original has no
+            # sentence for it (project-original line): not the wounded-in-combat text, nobody fought.
+            lines.append(render_thief_executed(loser_name, winner_name))
         else:
             lines.append(render_mortally_wounded(loser_name, rng, is_sea=is_sea))
             if _gate_demon_winner(cast_events):
@@ -14036,6 +14044,13 @@ def _item_display_names(state: GameState | None, item_ids: list[int]) -> list[st
         if item is not None:
             names.append(TREASURE_NAME[item.treasure])
     return names
+
+
+def render_thief_executed(thief_name: str, victim_name: str) -> str:
+    """A Hero caught stealing from a King or from a Hero who leads an army is executed ([5.5]). Project-original sentence (no
+    Pascal text exists for it)."""
+
+    return f"{thief_name} was caught red-handed trying to rob {victim_name} and was put to death on the spot."
 
 
 def describe_steal(
@@ -24104,6 +24119,13 @@ _WRITER_POSSESSIVE = re.compile(
     r"(\bI\b[^.!?\"]*?)\b(?:his|her|its|their) "
     r"((?:vaunted |fearsome |hated |feared )?(?:nemesis|enemy|foe)\b|men on\b|courage\b|wits\b|weapon\b|will\b|strength\b|aim\b|might\b|sword\b|(?:aggressive|spirited) (?:assault|tactics)\b|(?:unseemly|tragic) end\b)"
 )
+# CCAST.X opening in the writer's own letter ("Weaving his silver words of magic into a mighty Invisibility spell, I gestured
+# with his arms"): every possessive of the clause that has "I" for subject is the writer's own, "my" (the real reports tell "I
+# gestured with my hands").
+_CAST_OPENING_POSSESSIVE = re.compile(
+    r"(?:^|(?<=[.!?] ))(?:[Ww]eaving|[Cc]hanting|Uttering|[Rr]aising|[Ll]ifting|[Gg]esturing with|[Ww]aving|[Ii]ncanting|[Cc]asting)"
+    r"[^.!?]*?, I (?:waved|gestured|cast|let|directed|incanted|chanted|orchestrated|juxtaposed)\b[^.!?]*"
+)
 _WRITER_EXPERIENCE = re.compile(r"\b([Mm]y (?:experience|efforts) (?:raised|improved) )(?:his|her|their) (?=(?:skill|prowess|aptitude)\b)")
 _FIRST_PERSON_VERBS = ((re.compile(r"\bI has\b"), "I have"), (re.compile(r"\bI is\b"), "I am"), (re.compile(r"\bI does\b"), "I do"), (re.compile(r"\bI doesn't\b"), "I don't"))
 
@@ -24153,6 +24175,8 @@ def _to_first_person(sentence: str, name: str, units: Iterable[str] = ()) -> str
         if not replaced:
             break
     sentence = _WRITER_EXPERIENCE.sub(r"\1my ", sentence)
+    sentence = re.sub(r"\b(I (?:wielded|drew out)) (?:his|her|their) ", r"\1 my ", sentence)  # _LWield: "I drew out my Holy Sword."
+    sentence = _CAST_OPENING_POSSESSIVE.sub(lambda m: re.sub(r"\b(?:his|her|their)\b", "my", m.group(0)), sentence)
     for token, unit in masked.items():
         sentence = sentence.replace(token, unit)
     return sentence

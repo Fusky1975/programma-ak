@@ -175,3 +175,92 @@ def test_steal_chance_is_halved_when_the_victim_leads_an_army(monkeypatch, leads
     full = steal_success_chance(3)
     halved = steal_success_chance(3, target_leads_army_or_is_king=True)
     assert halved <= full / 2 + 0.01
+
+
+# -- Steal against a King or a Hero who leads an army ([3.12], [5.5]) -------------------------------------------------
+
+
+def _plan_scenario(action, tactics, *, victim_is_king=False, victim_army=False):
+    state, _ = _scenario(action, victim_is_king=victim_is_king)
+    if victim_army:
+        from ak_engine.models.army_type import ArmyType
+        from ak_engine.models.game_state import ArmyState
+        from ak_engine.turn.combat import Quality
+
+        state.add_army(ArmyState(201, 2, ArmyType.GARRISON, Quality.GREEN, ORIGIN, commanded_by=20))
+    phase = PlanPhase(label="P0", action=action, obj=20, extra=[0, *tactics, -1])
+    return state, _leader_with_phase(10, "Thorin", "P0", phase)
+
+
+_THIEF_PLAN = [Maneuver.CAST.value, Spell.INVISIBILITY.value, Maneuver.STEAL.value, Maneuver.FLEE.value]
+_STEAL_ONLY = [Maneuver.STEAL.value, Maneuver.FLEE.value]
+_ATTACK_PLAN = [Maneuver.MELEE.value, Maneuver.STEAL.value]
+
+
+@pytest.mark.parametrize("tactics", [_THIEF_PLAN, _STEAL_ONLY])
+@pytest.mark.parametrize("target", ["king", "army"])
+def test_a_thief_plan_meets_a_king_or_an_army_leader_and_the_theft_is_told(tactics, target) -> None:
+    """Encounter used to fail every time against a King or a Hero who leads an army; a plan without an attack now meets them
+    (CA-IN, ST, FL is the rulebook's thief plan) and the report tells the theft, the loot or the execution."""
+
+    outcomes = set()
+    for seed in range(1, 30):
+        state, leader = _plan_scenario(ActionCode.CHALLENGE, tactics, victim_is_king=target == "king", victim_army=target == "army")
+        result = run_turn([TurnLeader(leader, 1)], state, board_width=BOARD_WIDTH, rng=random.Random(seed))
+        text = _letter(result, state, 1)
+        assert "would not meet" not in text, (seed, text)
+        assert "Mirela" in text
+        if "put to death" in text:
+            outcomes.add("executed")
+            assert 10 not in state.leaders
+            assert "mortally" not in text and "fatally" not in text
+        elif any(i.owner_leader_id == 10 for i in state.items.values()):
+            outcomes.add("stolen")
+        else:
+            outcomes.add("other")
+    assert {"executed", "stolen"} <= outcomes
+
+
+@pytest.mark.parametrize("target", ["king", "army"])
+def test_an_encounter_with_a_combat_tactic_against_a_king_or_army_leader_is_refused_and_told(target) -> None:
+    state, leader = _plan_scenario(ActionCode.CHALLENGE, _ATTACK_PLAN, victim_is_king=target == "king", victim_army=target == "army")
+    result = run_turn([TurnLeader(leader, 1)], state, board_width=BOARD_WIDTH, rng=random.Random(1))
+    assert "Mirela would not meet me." in _letter(result, state, 1)
+    assert 10 in state.leaders and any(i.owner_leader_id == 20 for i in state.items.values())
+
+
+def test_the_invisibility_spell_in_the_thief_plan_is_told_in_the_first_person() -> None:
+    for seed in range(1, 15):
+        state, leader = _plan_scenario(ActionCode.CHALLENGE, _THIEF_PLAN, victim_army=True)
+        result = run_turn([TurnLeader(leader, 1)], state, board_width=BOARD_WIDTH, rng=random.Random(seed))
+        text = _letter(result, state, 1)
+        assert "I gestured with his" not in text and "Weaving his" not in text, text
+
+
+def test_pursue_with_a_thief_plan_meets_a_king() -> None:
+    accepted = 0
+    for seed in range(1, 15):
+        state, leader = _plan_scenario(ActionCode.PURSUE, _THIEF_PLAN, victim_is_king=True)
+        result = run_turn([TurnLeader(leader, 1)], state, board_width=BOARD_WIDTH, rng=random.Random(seed))
+        if "would not meet" not in _letter(result, state, 1):
+            accepted += 1
+    assert accepted == 14
+
+
+def test_an_executed_thief_items_go_to_who_had_him_executed_and_the_weapon_is_told_as_my() -> None:
+    from ak_engine.models.treasure import Treasure
+
+    for target in ("army", "king"):
+        executed = 0
+        for seed in range(1, 40):
+            state, leader = _plan_scenario(
+                ActionCode.CHALLENGE, _STEAL_ONLY, victim_is_king=target == "king", victim_army=target == "army"
+            )
+            item = state.add_item(Treasure.WEAPON_1, 10)
+            result = run_turn([TurnLeader(leader, 1)], state, board_width=BOARD_WIDTH, rng=random.Random(seed))
+            text = _letter(result, state, 1)
+            assert "drew out his" not in text
+            if 10 not in state.leaders and "put to death" in text:
+                executed += 1
+                assert state.items[item.item_id].owner_leader_id == 20, seed
+        assert executed

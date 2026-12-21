@@ -671,6 +671,26 @@ def has_combat_intent(request: ChallengeRequest) -> bool:
     return False
 
 
+def has_hostile_combat_intent(request: ChallengeRequest) -> bool:
+    """What lifts the [3.12] King / army-leader limits: a plan with a combat tactic or a personal combat spell, **except** a
+    cast of Invisibility -- the thief's own stealth spell (the rulebook's "CA-IN, ST, FL" plan) attacks nobody. Without
+    this, the standard thief plan could never meet a King or a Hero who leads an army (user report 2026-12-21: "Encounter
+    always fails against Kings and Heroes"). Inferred reading, not in the original: the rulebook speaks of "combat
+    tactics or personal combat spells" without saying whether a defensive spell counts."""
+
+    for tactic in request.tactics:
+        if tactic.maneuver in _COMBAT_MANEUVERS:
+            return True
+        if tactic.maneuver is Maneuver.CAST:
+            try:
+                spell = Spell(tactic.sub_object)
+            except (TypeError, ValueError):
+                continue
+            if spell is not Spell.INVISIBILITY:
+                return True
+    return False
+
+
 def plan_needs_combat_dispatch(request: ChallengeRequest) -> bool:
     """``has_combat_intent(request)`` widened for Steal and Give --
     neither counts as "combat intent" by that function's own [3.12]-
@@ -3955,10 +3975,15 @@ def _execute_challenge(
 
     target_leads_army = bool(state.armies_commanded_by(target.leader_id))
     has_spy_assassinate = AdvancedAbility.SPY_ASSASSINATE in challenger.advanced_abilities
+    # [3.12]: the King / army-leader / King-challenger limits "do not apply if the Encounter Plan has no combat tactics or
+    # personal combat spells" -- a plan of Steal (or Give, Flee...) alone can meet a King or a Hero who leads an army; the
+    # Steal chance is then halved (``_resolve_steal_tactic``). A cast of Invisibility alone (the thief's CA-IN) does not
+    # count as combat (``has_hostile_combat_intent``).
+    limits_apply = has_hostile_combat_intent(request)
     accepted = is_encounter_accepted(
-        target_is_king=target.is_king,
-        target_leads_army=target_leads_army,
-        challenger_is_king=challenger.is_king,
+        target_is_king=target.is_king and limits_apply,
+        target_leads_army=target_leads_army and limits_apply,
+        challenger_is_king=challenger.is_king and limits_apply,
         mutual_encounter=mutual_encounter,
         rng=rng,
         has_spy_assassinate=has_spy_assassinate,
