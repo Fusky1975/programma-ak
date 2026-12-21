@@ -807,7 +807,7 @@ def _run_turn_inner(
                 PhaseDispatchResult(
                     leader_id=defender_leader_id,
                     segment_index=-1,
-                    phase_label="defend-reinforcement",
+                    phase_label=label,
                     action=None,
                     result=declined_reinforcement,
                     error=None,
@@ -824,7 +824,7 @@ def _run_turn_inner(
                 PhaseDispatchResult(
                     leader_id=defender_leader_id,
                     segment_index=-1,
-                    phase_label="defend-reinforcement",
+                    phase_label=label,
                     action=None,
                     result=reinforcement,
                     error=None,
@@ -832,17 +832,34 @@ def _run_turn_inner(
             )
 
         # The generals who fought a Defend battle in an earlier phase and did not go to defend another province now: a step back home.
-        results.extend(
-            _perform_defend_returns(
-                state,
-                bounds,
-                active_defends,
-                active_pursuits,
-                defeated_while_defending,
-                pending_returns,
-                reacted_again=set(reinforced),
-            )
+        return_results = _perform_defend_returns(
+            state,
+            bounds,
+            active_defends,
+            active_pursuits,
+            defeated_while_defending,
+            pending_returns,
+            label,
+            reacted_again=set(reinforced),
         )
+        results.extend(return_results)
+        # The move to the invaded province (or the step back) is the general's action of this phase: what his plan had for the
+        # phase (a Practice, a Cast, ...) is skipped (user: "[pratiche o cast] saltano nella fase in cui il defend si attiva e
+        # il generale si deve spostare"). A new Defend order is not an action that needs him to stay and is kept.
+        moved_by_defend = set(reinforced) | {r.leader_id for r in return_results}
+        if moved_by_defend:
+            entries = [
+                entry
+                for entry in entries
+                if entry[0].leader.leader_id not in moved_by_defend or entry[2].action is ActionCode.DEFEND
+            ]
+            move_targets = {}
+            for index, (_tl, _segment_index, phase) in enumerate(entries):
+                if phase.action is ActionCode.LMOVE:
+                    try:
+                        move_targets[index] = decode_hex_number(phase.obj, board_width)
+                    except ValueError:
+                        pass
 
         for index, (tl, _segment_index, phase) in enumerate(entries):
             if phase.action is ActionCode.DEFEND:
@@ -2045,6 +2062,7 @@ def _perform_defend_returns(
     active_pursuits: dict[int, "_ActivePursuit"],
     defeated_while_defending: set[int],
     pending_returns: dict[int, DefendReinforcement],
+    label: str = "defend-return",
     *,
     reacted_again: set[int] = frozenset(),  # type: ignore[assignment]
 ) -> list[PhaseDispatchResult]:
@@ -2105,7 +2123,7 @@ def _perform_defend_returns(
             PhaseDispatchResult(
                 leader_id=defender_leader_id,
                 segment_index=-1,
-                phase_label="defend-return",
+                phase_label=label,
                 action=None,
                 result=DefendReturn(home=step, from_province=here, flying=flying),
                 error=None,

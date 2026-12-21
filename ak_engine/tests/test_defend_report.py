@@ -415,8 +415,8 @@ def test_the_way_back_happens_in_the_phase_after_the_battle() -> None:
     from ak_engine.turn.defend_execution import DefendReinforcement
 
     state, results = _reaction_state(movement_points=2)
-    labels = [(type(r.result).__name__, r.phase_label) for r in results if r.phase_label in ("defend-return",)]
-    assert labels == [("DefendReturn", "defend-return")]
+    labels = [(type(r.result).__name__, r.phase_label) for r in results if type(r.result).__name__ == "DefendReturn"]
+    assert labels == [("DefendReturn", "P2")]  # the battle was in P1
     # told after the battle that drew him out, never before it
     kinds = [type(r.result).__name__ for r in results]
     assert kinds.index("DefendReturn") > kinds.index("DefendReinforcement")
@@ -481,3 +481,46 @@ def test_without_a_point_for_the_step_the_general_stays_put() -> None:
     pending = {100: DefendReinforcement(origin=HOME, target=tp.COVERED, sent=((901, army.army_type, False),), coverage=coverage)}
     assert _perform_defend_returns(state, BOUNDS, {100: coverage}, {}, set(), pending) == []
     assert state.leaders[100].location == tp.COVERED
+
+
+# -- the phase in which the general moves is his action of that phase ------------------------------------------------------------
+
+
+def _defend_then_practices():
+    from ak_engine.models.enums import Ability
+
+    def practice(label, ability):
+        return PlanPhase(label=label, action=ActionCode.PRACTICE, obj=ability.value, extra=[0])
+
+    state = tp._defend_state()
+    state.armies[901].army_type = ArmyType.HVY_CAVALRY
+    state.armies[901].quality = Quality.CRACK
+    state.armies[901].movement_points = 4
+    state.add_leader(LeaderState(200, kingdom_id=1, name="Attacker", location=tp.ATTACKER_ORIGIN))
+    state.add_army(ArmyState(920, 1, ArmyType.BOWMEN, Quality.GREEN, tp.ATTACKER_ORIGIN, commanded_by=200, movement_points=3))
+    phases = [_defend_to("P0", HOME), practice("P1", Ability.MARCH), practice("P2", Ability.MELEE), practice("P3", Ability.TACTICAL)]
+    defender = tp.Leader(
+        leader_id=100, name="Defender",
+        plan=tp.ActionPlan(leader_id=100, segments=[tp.PlanSegment(0, 0, (), {p.label: p for p in phases})]),
+    )
+    attacker = tp._attacker(200, 920, tp.ATTACKER_ORIGIN, tp.COVERED, "P2")
+    results = run_turn([TurnLeader(defender, 2), TurnLeader(attacker, 1)], state, board_width=tp.BOARD_WIDTH, rng=random.Random(11))
+    return state, results
+
+
+def test_the_practice_of_the_phase_in_which_the_general_moves_is_skipped() -> None:
+    from ak_engine.turn.practice_execution import PracticeExecutionResult
+
+    _state, results = _defend_then_practices()
+    practiced = [r.phase_label for r in results if r.leader_id == 100 and isinstance(r.result, PracticeExecutionResult)]
+    # P2: he marches to the invaded province; P3: he steps back home -- both are his action of that phase
+    assert practiced == ["P1"], practiced
+
+
+def test_the_reaction_and_the_way_back_are_told_in_the_season_they_happened() -> None:
+    state, results = _defend_then_practices()
+    text = _text(results, state, 2)
+    late_summer = text.index("In late summer")
+    fall = text.index("fall")
+    assert re.search(r"(got wind|learned) of an enemy (move|attack) on", text[late_summer:fall]), text
+    assert "marched" in text[fall:] and "(#0505)" in text[fall:], text
