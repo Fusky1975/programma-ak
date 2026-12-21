@@ -1960,7 +1960,9 @@ def _consume_bonus_attacks(
     return None
 
 
-def _apply_successful_theft(state: GameState, thief: LeaderState, victim: LeaderState, rng: random.Random) -> list[int]:
+def _apply_successful_theft(
+    state: GameState, thief: LeaderState, victim: LeaderState, rng: random.Random, *, credit: bool = True
+) -> list[int]:
     """The theft's own tangible effect -- Phase 305, superseded by
     Phase 506's own full item-scan-with-decay (``turn/encounter.py``'s
     own Phase 506 addendum, ``steal_character_item_transfer_chance()``):
@@ -2005,7 +2007,8 @@ def _apply_successful_theft(state: GameState, thief: LeaderState, victim: Leader
     what was stolen, not just that the attempt succeeded.
     """
 
-    thief.merit_tally.successful_thefts += 1
+    if credit:  # False when a Treasury raid on the same theft already credited the merit point and the experience
+        thief.merit_tally.successful_thefts += 1
     items = list(state.items_held_by(victim.leader_id))
     # A manual Fisher-Yates over rng.random() rather than rng.shuffle():
     # shuffle() draws through _randbelow()/getrandbits() instead of
@@ -2022,7 +2025,8 @@ def _apply_successful_theft(state: GameState, thief: LeaderState, victim: Leader
             state.transfer_item(item.item_id, thief.leader_id)
             items_already_stolen += 1
             stolen_item_ids.append(item.item_id)
-    add_experience(thief, Ability.THIEF, 15, rng)
+    if credit:
+        add_experience(thief, Ability.THIEF, 15, rng)
     return stolen_item_ids
 
 
@@ -2156,7 +2160,9 @@ def _resolve_steal_tactic(
             victim_kingdom = state.kingdoms.get(target_leader.kingdom_id)
             if victim_kingdom is not None:
                 victim_kingdom.treasury_raid_attempts_this_turn += 1
-            return "success", _apply_treasury_raid(state, caster_leader, target_leader, rng), []
+            # User ruling 2026-12-21: a King is robbed of gold AND of magic items if he has any ("oro e oggetti").
+            gold = _apply_treasury_raid(state, caster_leader, target_leader, rng)
+            return "success", gold, _apply_successful_theft(state, caster_leader, target_leader, rng, credit=False)
         stolen_item_ids = _apply_successful_theft(state, caster_leader, target_leader, rng)
         return "success", _apply_pay_theft(state, caster_leader, target_leader, rng), stolen_item_ids
     if resolve_steal_evasion(level, rng):

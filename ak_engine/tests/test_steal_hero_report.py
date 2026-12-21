@@ -375,3 +375,16 @@ def test_any_thief_takes_gold_from_a_foreign_king_not_only_one_with_treasury_rai
             assert 1000 - state.kingdoms[2].treasury >= gained
     assert taken
     assert all(124 <= amount <= 502 for amount in taken), taken
+
+
+def test_a_king_robbed_loses_gold_and_his_magic_items() -> None:
+    both = 0
+    for seed in range(1, 80):
+        state, leader = _plan_scenario(ActionCode.CHALLENGE, _STEAL_ONLY, victim_is_king=True)
+        state.kingdoms[1].treasury, state.kingdoms[2].treasury = 100, 1000
+        result = run_turn([TurnLeader(leader, 1)], state, board_width=BOARD_WIDTH, rng=random.Random(seed))
+        text = _letter(result, state, 1)
+        if state.kingdoms[1].treasury - 100 > 20 and any(i.treasure is Treasure.WAND_FIREBALL and i.owner_leader_id == 10 for i in state.items.values()):
+            both += 1
+            assert " gold" in text and "Wand of Fire" in text
+    assert both
