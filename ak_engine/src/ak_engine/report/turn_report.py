@@ -10764,11 +10764,21 @@ def _describe_encounter_combat_lines(
         for fighter, weapon in zip((a_name, b_name), getattr(result, "wielded_weapons", (None, None))):
             if weapon is not None:
                 lines.append(render_weapon_wielded(fighter, weapon, rng))
-    steal_line = describe_steal(result, thief_name=a_name, victim_name=b_name, rng=rng, state=state)
-    if steal_line is not None:
-        lines.append(steal_line)
-        if getattr(result, "steal_outcome", None) == "success":
-            lines.extend(_examined_lines_for_single_item(state, list(getattr(result, "stolen_item_ids", ())), a_name))
+    steal_told = {"done": False}
+
+    def _tell_steal() -> None:
+        """The theft, once: where the plan reached it (after the Invisibility spell it may follow), not before the spells."""
+        if steal_told["done"]:
+            return
+        steal_told["done"] = True
+        steal_line = describe_steal(result, thief_name=a_name, victim_name=b_name, rng=rng, state=state)
+        if steal_line is not None:
+            lines.append(steal_line)
+            if getattr(result, "steal_outcome", None) == "success":
+                lines.extend(_examined_lines_for_single_item(state, list(getattr(result, "stolen_item_ids", ())), a_name))
+
+    if not any(marker[0] == "steal" for marker in getattr(result, "round_markers", ())):
+        _tell_steal()  # a result without the marker of the theft (an older one): told first, as it used to be
 
     # Phase 858: SBUNGLE.X's own real "personal-combat Cast that just
     # fizzles" text -- see `ChallengeCombatOutcome.fizzled_spells`'s own
@@ -10875,6 +10885,13 @@ def _describe_encounter_combat_lines(
             elif kind == "blocked_shot":
                 shooter = a_name if side == "a" else b_name
                 lines.append(render_shot_blocked(shooter))
+            elif kind == "steal":
+                _tell_steal()
+            elif kind == "fled":
+                lines.append(render_character_fled(a_name, rng))  # FLED.X: he got away from the encounter
+            elif kind == "flee_failed":
+                lines.append(_capitalized(render_flee_failure(a_name, b_name, rng, is_sea=is_sea)))  # FLEEFAIL.X
+        _tell_steal()
         _tell_swings(len(result.melee_swings))
         _tell_casts(len(cast_events))
         _tell_channels(len(result.hand_of_death_channels))
@@ -14083,16 +14100,27 @@ def describe_steal(
     if result.steal_outcome == "combat" and result.steal_capture_range is not None:
         range_suffix = _STEAL_CAPTURE_RANGE_SUFFIX[result.steal_capture_range]
         return render_sneak_detected(thief_name, victim_name, range_suffix, rng)
-    if result.steal_outcome == "success" and getattr(result, "gold_raided", 0) > 0:
-        # A Treasury Raid takes gold, not items: TAKEG.X, "< stole # gold from [." (a real, sourced gold theft).
-        return render_take_gold(thief_name, victim_name, result.gold_raided, rng)
-    if result.steal_outcome == "success" and result.stolen_item_ids:
-        item_names = _item_display_names(state, result.stolen_item_ids)
-        if not item_names:
-            return None
+    if result.steal_outcome == "success":
+        # What the theft brought: gold (a Treasury Raid, or the pay of a Hero of another Kingdom: TAKEG.X, "< stole # gold from
+        # [.") and/or the magic items (the STEAL prose cluster). A success that took nothing is told too: the thief searched and
+        # found nothing worth the name (THATT.X + THFAIL.X), never mute.
+        parts: list[str] = []
+        gold = getattr(result, "gold_raided", 0)
+        if gold > 0:
+            parts.append(render_take_gold(thief_name, victim_name, gold, rng))
+        item_names = _item_display_names(state, result.stolen_item_ids) if result.stolen_item_ids else []
         if len(item_names) == 1:
-            return render_treasure_theft_tense(thief_name, rng)
-        return render_group_theft_tense(thief_name, item_names, rng)
+            parts.append(render_treasure_theft_tense(thief_name, rng))
+        elif len(item_names) > 1:
+            parts.append(render_group_theft_tense(thief_name, item_names, rng))
+        if parts:
+            return "  ".join(parts)
+        if result.stolen_item_ids and state is None:
+            return None  # items taken, but no names to tell them with
+        return render_thief_searches_treasure(thief_name, victim_name, rng) + "  " + render_thief_search_failed(thief_name, rng)
+    if result.steal_outcome == "evaded":
+        # Failed, but not caught: TGETAWAY.X (the thief found the treasure and could not make off with it).
+        return render_steal_treasure_inaccessible(thief_name, victim_name, rng)
     return None
 
 

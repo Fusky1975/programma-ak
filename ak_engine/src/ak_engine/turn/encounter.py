@@ -5961,8 +5961,14 @@ def resolve_steal_evasion(level: int, rng: random.Random) -> bool:
 # 75,37,18,9,4,2,1,0%, not a naive float halving (which would give
 # 75,37.5,18.75,... instead). Supersedes the single-item-only transfer
 # this project used before Phase 506.
+#
+# User ruling 2026-12-21: the start is raised from the original 75% to 80% (80, 40, 20, 10, 5, 2, 1, 0%) -- a deliberate
+# departure from the disassembly, for Heroes only (monsters keep their own table below).
+STEAL_CHARACTER_ITEM_BASE_PERCENT = 80
+
+
 def steal_character_item_transfer_chance(items_already_stolen: int) -> float:
-    return (75 >> items_already_stolen) / 100
+    return (STEAL_CHARACTER_ITEM_BASE_PERCENT >> items_already_stolen) / 100
 
 
 def resolve_steal_character_item_transfer(items_already_stolen: int, rng: random.Random) -> bool:

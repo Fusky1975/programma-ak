@@ -1,0 +1,177 @@
+"""Steal against a Hero of another Kingdom (Challenge / Pursue): what is taken, and what the report tells."""
+
+from __future__ import annotations
+
+import random
+import re
+
+import pytest
+
+import ak_engine.turn.challenge_execution as ce
+from ak_engine.models.enums import ActionCode, Maneuver, Spell
+from ak_engine.models.game_state import LeaderState
+from ak_engine.report.turn_report import compose_letter_report
+from ak_engine.orchestrator import ABILITY_NAME
+from ak_engine.turn.search_decode import SearchTactic
+from ak_engine.turn.turn_processor import TurnLeader, run_turn
+
+from test_turn_processor import BOARD_WIDTH, ORIGIN, _base_state, _leader_with_phase
+from ak_engine.models.enums import Ability
+from ak_engine.models.kingdom import SkillTable
+from ak_engine.models.plan import PlanPhase
+from ak_engine.models.treasure import Treasure
+
+
+def _skills(**kw):
+    raw = [0] * 31
+    for ab, (s, a) in kw.items():
+        raw[Ability[ab].value * 2] = s
+        raw[Ability[ab].value * 2 + 1] = a
+    return SkillTable(raw_values=raw)
+
+
+def _scenario(action, *, treasury=(100, 100), victim_is_king=False, same_kingdom=False):
+    state = _base_state()
+    state.add_leader(
+        LeaderState(10, kingdom_id=1, name="Thorin", location=ORIGIN, skills=_skills(THIEF=(3, 5), ILLUSION=(4, 5), MELEE=(2, 5)))
+    )
+    state.add_leader(
+        LeaderState(
+            20, kingdom_id=1 if same_kingdom else 2, name="Mirela", location=ORIGIN,
+            skills=_skills(MELEE=(3, 5), WHITE=(3, 5)), is_king=victim_is_king,
+        )
+    )
+    state.leaders[20].special_encounter_plan = (
+        SearchTactic(Maneuver.CAST, Spell.SPIRITWRACK.value),
+        SearchTactic(Maneuver.CAST, Spell.HOLY_SYMBOL.value),
+        SearchTactic(Maneuver.MELEE),
+        SearchTactic(Maneuver.FLEE),
+    )
+    state.add_item(Treasure.WAND_FIREBALL, 20)
+    state.kingdoms[1].treasury, state.kingdoms[2].treasury = treasury
+    extra = [0, Maneuver.CAST.value, Spell.INVISIBILITY.value, Maneuver.STEAL.value, Maneuver.FLEE.value, -1]
+    phase = PlanPhase(label="P0", action=action, obj=20, extra=extra)
+    return state, _leader_with_phase(10, "Thorin", "P0", phase)
+
+
+def _letter(result, state, kingdom_id):
+    text = "\n".join(
+        compose_letter_report(result, state, kingdom_id, random.Random(1), ability_names=ABILITY_NAME,
+                              board_width=BOARD_WIDTH, pascal_layout=True)
+    )
+    return " ".join(text[text.find("LETTER REPORTS"):text.find("STATE OF THE NATION")].split())
+
+
+def _runs(action, seeds=range(1, 40)):
+    for seed in seeds:
+        state, leader = _scenario(action)
+        result = run_turn([TurnLeader(leader, 1)], state, board_width=BOARD_WIDTH, rng=random.Random(seed))
+        yield seed, state, result
+
+
+def test_pay_theft_takes_up_to_the_pay_from_the_victim_kingdom(monkeypatch) -> None:
+    monkeypatch.setattr(ce, "leader_pay", lambda state, leader, king: 30)
+    state, _ = _scenario(ActionCode.CHALLENGE)
+    thief, victim = state.leaders[10], state.leaders[20]
+    seen = set()
+    for seed in range(60):
+        state, _ = _scenario(ActionCode.CHALLENGE)
+        taken = ce._apply_pay_theft(state, state.leaders[10], state.leaders[20], random.Random(seed))
+        assert 1 <= taken <= 30
+        assert state.kingdoms[2].treasury == 100 - taken
+        assert state.kingdoms[1].treasury == 100 + taken
+        seen.add(taken)
+    assert len(seen) > 5
+
+
+def test_pay_theft_is_capped_by_the_victim_treasury(monkeypatch) -> None:
+    monkeypatch.setattr(ce, "leader_pay", lambda state, leader, king: 30)
+    for seed in range(30):
+        state, _ = _scenario(ActionCode.CHALLENGE, treasury=(0, 4))
+        taken = ce._apply_pay_theft(state, state.leaders[10], state.leaders[20], random.Random(seed))
+        assert taken <= 4
+        assert state.kingdoms[2].treasury == 4 - taken
+
+
+@pytest.mark.parametrize("kwargs", [{"victim_is_king": True}, {"same_kingdom": True}, {"treasury": (100, 0)}, {"treasury": (100, -5)}])
+def test_pay_theft_takes_nothing_in_the_excluded_cases(monkeypatch, kwargs) -> None:
+    monkeypatch.setattr(ce, "leader_pay", lambda state, leader, king: 30)
+    state, _ = _scenario(ActionCode.CHALLENGE, **kwargs)
+    before = (state.kingdoms[1].treasury, state.kingdoms[2].treasury)
+    assert ce._apply_pay_theft(state, state.leaders[10], state.leaders[20], random.Random(1)) == 0
+    assert (state.kingdoms[1].treasury, state.kingdoms[2].treasury) == before
+
+
+def test_pay_theft_takes_nothing_from_a_free_hero_or_for_a_free_thief() -> None:
+    state, _ = _scenario(ActionCode.CHALLENGE)
+    state.leaders[20].kingdom_id = None
+    assert ce._apply_pay_theft(state, state.leaders[10], state.leaders[20], random.Random(1)) == 0
+    state, _ = _scenario(ActionCode.CHALLENGE)
+    state.leaders[10].kingdom_id = None
+    assert ce._apply_pay_theft(state, state.leaders[10], state.leaders[20], random.Random(1)) == 0
+
+
+@pytest.mark.parametrize("action", [ActionCode.CHALLENGE, ActionCode.PURSUE])
+def test_theft_is_told_after_the_thief_cast_invisibility(action) -> None:
+    told = 0
+    for seed, state, result in _runs(action):
+        if not any(i.owner_leader_id == 10 for i in state.items.values()):
+            continue
+        text = _letter(result, state, 1)
+        invisibility = text.find("Invisibility")
+        theft = text.find("lifted the treasure")
+        if invisibility >= 0 and theft >= 0:
+            told += 1
+            assert invisibility < theft
+    assert told
+
+
+@pytest.mark.parametrize("action", [ActionCode.CHALLENGE, ActionCode.PURSUE])
+def test_every_steal_outcome_is_narrated_to_the_thief(action) -> None:
+    """Success with a loot, caught, failed: none is mute (the same plan, many dice)."""
+
+    for seed, state, result in _runs(action):
+        text = _letter(result, state, 1)
+        assert "Mirela" in text, (seed, text)
+        stolen = any(i.owner_leader_id == 10 for i in state.items.values())
+        if stolen:
+            assert re.search(r"Wand of Fire|treasure fondly|lifted", text), (seed, text)
+
+
+def test_the_thief_flight_after_the_steal_is_narrated() -> None:
+    fled = failed = 0
+    for seed, state, result in _runs(ActionCode.CHALLENGE, range(1, 80)):
+        text = _letter(result, state, 1)
+        if "fled from the combat" in text:
+            fled += 1
+        if "slipped" in text or "could not flee" in text.lower():
+            failed += 1
+    assert fled > 0
+
+
+@pytest.mark.parametrize("leads_army", [False, True])
+def test_steal_chance_is_halved_when_the_victim_leads_an_army(monkeypatch, leads_army) -> None:
+    """Rulebook: "Se il ladro prende di mira un personaggio che è alla guida di un esercito le sue probabilità di riuscita sono
+    dimezzate."""
+
+    from ak_engine.models.army_type import ArmyType
+    from ak_engine.models.game_state import ArmyState
+    from ak_engine.turn.combat import Quality
+    from ak_engine.turn.encounter import steal_success_chance
+
+    state, _ = _scenario(ActionCode.CHALLENGE)
+    if leads_army:
+        state.add_army(ArmyState(201, 2, ArmyType.GARRISON, Quality.GREEN, ORIGIN, commanded_by=20))
+    seen = {}
+
+    def spy(level, rng, **kw):
+        seen.update(kw)
+        return False
+
+    monkeypatch.setattr(ce, "resolve_steal_attempt", spy)
+    caster = type("C", (), {"is_invisible": False})()
+    ce._resolve_steal_tactic(state.leaders[10], caster, state.leaders[20], state, random.Random(1))
+    assert seen["target_leads_army_or_is_king"] is leads_army
+    full = steal_success_chance(3)
+    halved = steal_success_chance(3, target_leads_army_or_is_king=True)
+    assert halved <= full / 2 + 0.01
