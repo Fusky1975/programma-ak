@@ -165,6 +165,17 @@ class DefendCoverage:
 
 
 @dataclass(slots=True)
+class DefendReturn:
+    """A general who reacted to an invasion and, the battle over, went back to the province he came from ([3.15]: "muovere in
+    una provincia e difenderla e poi tornare indietro"). ``home`` is where he is again, ``from_province`` the one he left,
+    ``flying`` whether every army that came back flies over (told with the flight sentence)."""
+
+    home: HexCoord
+    from_province: HexCoord
+    flying: bool = False
+
+
+@dataclass(slots=True)
 class DefendReinforcement:
     """Phase 422: ``turn/turn_processor.py _apply_defend_reinforcements()``'s
     own per-defender outcome -- ``origin`` (``@``) and ``target`` (``^S``)
@@ -181,3 +192,7 @@ class DefendReinforcement:
     # decided, for the ``_ADefend`` / ``_LFly`` lines (the battle may destroy them before the report is written).
     sent: tuple = ()
     left_behind: tuple = ()
+    # He went back to the province he came from after the battle (with the armies that went, movement points permitting).
+    returned: bool = False
+    # The order he reacted with (to be ready again once he is back home).
+    coverage: object = None

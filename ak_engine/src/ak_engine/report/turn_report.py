@@ -1430,7 +1430,7 @@ from ak_engine.turn.aspy_defend_decode import DefendRequest
 from ak_engine.turn.aspy_execution import SpyReport
 from ak_engine.turn.battle_line import BattleUnit
 from ak_engine.turn.battle_orchestrator import BattleReport, QualityChange, find_king_of_kingdom
-from ak_engine.turn.defend_execution import DefendReinforcement
+from ak_engine.turn.defend_execution import DefendReinforcement, DefendReturn
 from ak_engine.turn.battle_luck import (
     bluck_cluck_uses_secondary_catalog,
     column_narration_eligible,
@@ -9974,6 +9974,16 @@ def describe_defend_reinforcement(
     return lines
 
 
+def describe_defend_return(result: DefendReturn, state: GameState, *, defender_name: str, rng: random.Random) -> str:
+    """The way back of a Defend reaction (project-original: the original has no sentence for it, so MARCH.X's / _LFly's own
+    marching-in sentences are reused, the destination being the province he came from)."""
+
+    home_name = _province_label(state, result.home)
+    if result.flying:
+        return render_fly_move_world_event(defender_name, home_name, rng)
+    return render_march(defender_name, home_name, f"(#{real_province_number(result.home)})", rng)
+
+
 def describe_move(
     result: MoveExecutionResult, state: GameState, *, character_name: str, rng: random.Random
 ) -> str | None:
@@ -13375,6 +13385,10 @@ def describe_turn_results(
             # real originating PlanPhase this turn, same convention as the
             # "gate-angel-visit"/"forced-rebattle" sentinels.
             lines.extend(describe_defend_reinforcement(entry.result, state, defender_name=caster_name, rng=rng))
+            continue
+        elif isinstance(entry.result, DefendReturn):
+            # The general went back home after the battle he was drawn into: same sentinel convention as the reinforcement.
+            lines.append(describe_defend_return(entry.result, state, defender_name=caster_name, rng=rng))
             continue
         elif isinstance(entry.result, GuildAssassinationOutcome):
             # Phase 614: another sentinel PhaseDispatchResult (leader_id

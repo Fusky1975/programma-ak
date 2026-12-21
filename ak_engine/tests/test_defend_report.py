@@ -206,3 +206,173 @@ def test_a_move_order_cancels_the_defend_order_and_the_defender_does_not_react()
             [TurnLeader(defender, 2), TurnLeader(attacker, 1)], state, board_width=tp.BOARD_WIDTH, rng=random.Random(7)
         )
     assert "responsible for the defense" not in _text(results, state, 2)
+
+
+# -- several generals of one Realm over the same province: the intelligent Defend --------------------------------------------
+
+
+def _two_defenders_state(invader_type: ArmyType, invader_count: int):
+    state = tp._defend_state()
+    state.armies[901].army_type = ArmyType.HVY_CAVALRY
+    state.armies[901].quality = Quality.CRACK
+    second_home = next(n for n in neighbors(tp.COVERED, BOUNDS) if n not in (tp.DEFEND_HOME, tp.ATTACKER_ORIGIN) and n not in state.provinces)
+    state.add_province(tp.ProvinceState(second_home, tp.Terrain.PLAINS, tp.Race.HUMAN, owner_kingdom_id=2))
+    state.add_leader(LeaderState(101, kingdom_id=2, name="Second", location=second_home))
+    state.add_army(ArmyState(903, 2, ArmyType.HVY_CAVALRY, Quality.ELITE, second_home, commanded_by=101, movement_points=2))
+    state.add_leader(LeaderState(200, kingdom_id=1, name="Attacker", location=tp.ATTACKER_ORIGIN))
+    for i in range(invader_count):
+        state.add_army(ArmyState(920 + i, 1, invader_type, Quality.AVERAGE, tp.ATTACKER_ORIGIN, commanded_by=200, movement_points=3))
+    d1 = tp._leader_with_phase(100, "Defender", "P0", tp._defend_phase("P0"))
+    d2 = tp._leader_with_phase(101, "Second", "P0", tp._defend_phase("P0"))
+    attacker = tp._attacker(200, 920, tp.ATTACKER_ORIGIN, tp.COVERED, "P1")
+    with patch("ak_engine.turn.battle_orchestrator._resolve_duel_death", new=lambda *a, **k: None):
+        results = run_turn(
+            [TurnLeader(d1, 2), TurnLeader(d2, 2), TurnLeader(attacker, 1)],
+            state, board_width=tp.BOARD_WIDTH, rng=random.Random(7),
+        )
+    return state, results, second_home
+
+
+def _reacted(results) -> set[int]:
+    from ak_engine.turn.defend_execution import DefendReinforcement
+
+    return {r.leader_id for r in results if isinstance(r.result, DefendReinforcement) and r.result.decision != "stayed"}
+
+
+def test_against_a_weak_invader_only_one_of_two_defending_generals_reacts() -> None:
+    state, results, second_home = _two_defenders_state(ArmyType.BOWMEN, 1)
+    assert len(_reacted(results)) == 1, "exactly one of the two went to the invaded province"
+
+
+def test_the_general_kept_in_reserve_is_the_strongest_one() -> None:
+    state, results, second_home = _two_defenders_state(ArmyType.BOWMEN, 1)
+    # 901 is a Heavy Cavalry (Green), 903 an Elite one: the weaker one that is enough goes, the stronger waits.
+    assert _reacted(results) == {100}
+
+
+def test_against_an_overwhelming_invader_both_defending_generals_react() -> None:
+    state, results, second_home = _two_defenders_state(ArmyType.DRAGON_WING, 5)
+    assert _reacted(results) == {100, 101}
+
+
+def test_the_reserve_general_still_reacts_to_a_later_invasion_elsewhere() -> None:
+    state = tp._defend_state()
+    state.armies[901].army_type = ArmyType.HVY_CAVALRY
+    state.armies[901].quality = Quality.CRACK
+    # a second general in the same province, with a stronger army
+    state.add_leader(LeaderState(101, kingdom_id=2, name="Second", location=tp.DEFEND_HOME))
+    state.add_army(ArmyState(903, 2, ArmyType.HVY_CAVALRY, Quality.ELITE, tp.DEFEND_HOME, commanded_by=101, movement_points=2))
+    state.add_leader(LeaderState(200, kingdom_id=1, name="Attacker", location=tp.ATTACKER_ORIGIN))
+    state.add_army(ArmyState(920, 1, ArmyType.BOWMEN, Quality.AVERAGE, tp.ATTACKER_ORIGIN, commanded_by=200, movement_points=3))
+    state.add_leader(LeaderState(300, kingdom_id=1, name="Raider", location=tp.SECOND_ATTACKER_ORIGIN))
+    state.add_army(ArmyState(930, 1, ArmyType.BOWMEN, Quality.AVERAGE, tp.SECOND_ATTACKER_ORIGIN, commanded_by=300, movement_points=3))
+    d1 = tp._leader_with_phase(100, "Defender", "P0", tp._defend_phase("P0"))
+    d2 = tp._leader_with_phase(101, "Second", "P0", tp._defend_phase("P0"))
+    first = tp._attacker(200, 920, tp.ATTACKER_ORIGIN, tp.COVERED, "P1")
+    later = tp._attacker(300, 930, tp.SECOND_ATTACKER_ORIGIN, tp.ANOTHER_COVERED, "P2")
+    with patch("ak_engine.turn.battle_orchestrator._resolve_duel_death", new=lambda *a, **k: None):
+        results = run_turn(
+            [TurnLeader(d1, 2), TurnLeader(d2, 2), TurnLeader(first, 1), TurnLeader(later, 1)],
+            state, board_width=tp.BOARD_WIDTH, rng=random.Random(7),
+        )
+    from ak_engine.turn.defend_execution import DefendReinforcement
+
+    reactions = [(r.leader_id, r.result.target) for r in results if isinstance(r.result, DefendReinforcement) and r.result.decision != "stayed"]
+    # the first invasion called only the weaker of the two; the stronger one, still ready, went to the second invasion
+    assert reactions == [(100, tp.COVERED), (101, tp.ANOTHER_COVERED)], reactions
+
+
+# -- two provinces invaded at once: the richer one is defended; the way back --------------------------------------------------
+
+
+def _simultaneous_invasions(coverd_tax: int, another_tax: int, covered_invaders: int, another_invaders: int):
+    state = tp._defend_state()
+    state.provinces[tp.COVERED].tax = coverd_tax
+    state.provinces[tp.ANOTHER_COVERED].tax = another_tax
+    state.add_leader(LeaderState(200, kingdom_id=1, name="Attacker", location=tp.ATTACKER_ORIGIN))
+    for i in range(covered_invaders):
+        state.add_army(ArmyState(920 + i, 1, ArmyType.BOWMEN, Quality.AVERAGE, tp.ATTACKER_ORIGIN, commanded_by=200, movement_points=3))
+    state.add_leader(LeaderState(300, kingdom_id=1, name="Raider", location=tp.SECOND_ATTACKER_ORIGIN))
+    for i in range(another_invaders):
+        state.add_army(ArmyState(930 + i, 1, ArmyType.BOWMEN, Quality.AVERAGE, tp.SECOND_ATTACKER_ORIGIN, commanded_by=300, movement_points=3))
+    defender = tp._leader_with_phase(100, "Defender", "P0", tp._defend_phase("P0"))
+    first = tp._attacker(200, 920, tp.ATTACKER_ORIGIN, tp.COVERED, "P1")
+    second = tp._attacker(300, 930, tp.SECOND_ATTACKER_ORIGIN, tp.ANOTHER_COVERED, "P1")
+    with patch("ak_engine.turn.battle_orchestrator._resolve_duel_death", new=lambda *a, **k: None):
+        results = run_turn(
+            [TurnLeader(defender, 2), TurnLeader(first, 1), TurnLeader(second, 1)],
+            state, board_width=tp.BOARD_WIDTH, rng=random.Random(7),
+        )
+    return state, results
+
+
+def _target_of_reaction(results):
+    from ak_engine.turn.defend_execution import DefendReinforcement
+
+    targets = [r.result.target for r in results if isinstance(r.result, DefendReinforcement) and r.result.decision != "stayed"]
+    assert len(targets) == 1, targets
+    return targets[0]
+
+
+def test_with_two_provinces_invaded_at_once_the_general_defends_the_richer_one() -> None:
+    # the poorer province is attacked by far the stronger force: wealth, not danger, decides
+    _state, results = _simultaneous_invasions(coverd_tax=10, another_tax=3, covered_invaders=1, another_invaders=3)
+    assert _target_of_reaction(results) == tp.COVERED
+    _state, results = _simultaneous_invasions(coverd_tax=3, another_tax=10, covered_invaders=3, another_invaders=1)
+    assert _target_of_reaction(results) == tp.ANOTHER_COVERED
+
+
+def test_equally_rich_provinces_are_decided_by_the_stronger_invader() -> None:
+    _state, results = _simultaneous_invasions(coverd_tax=5, another_tax=5, covered_invaders=1, another_invaders=3)
+    assert _target_of_reaction(results) == tp.ANOTHER_COVERED
+
+
+def _reaction_state(*, movement_points: int, invader: ArmyType = ArmyType.BOWMEN):
+    state = tp._defend_state()
+    state.armies[901].army_type = ArmyType.HVY_CAVALRY
+    state.armies[901].quality = Quality.ELITE
+    state.armies[901].movement_points = movement_points
+    state.add_leader(LeaderState(200, kingdom_id=1, name="Attacker", location=tp.ATTACKER_ORIGIN))
+    state.add_army(ArmyState(920, 1, invader, Quality.GREEN, tp.ATTACKER_ORIGIN, commanded_by=200, movement_points=3))
+    defender = tp._leader_with_phase(100, "Defender", "P0", tp._defend_phase("P0"))
+    attacker = tp._attacker(200, 920, tp.ATTACKER_ORIGIN, tp.COVERED, "P1")
+    with patch("ak_engine.turn.battle_orchestrator._resolve_duel_death", new=lambda *a, **k: None):
+        results = run_turn(
+            [TurnLeader(defender, 2), TurnLeader(attacker, 1)], state, board_width=tp.BOARD_WIDTH, rng=random.Random(7)
+        )
+    return state, results
+
+
+def _find_return(results):
+    from ak_engine.turn.defend_execution import DefendReturn
+
+    return [r for r in results if isinstance(r.result, DefendReturn)]
+
+
+def test_the_reaction_costs_one_point_and_the_battle_none() -> None:
+    # "Ogni movimento di provincia costa un punto, ma ogni battaglia difensiva non costa punti": two points, there and back.
+    state, results = _reaction_state(movement_points=2)
+    state, results = _reaction_state(movement_points=1)
+    assert _target_of_reaction(results) == tp.COVERED  # one point is enough to go
+
+
+def test_a_general_who_won_and_has_nobody_to_chase_goes_back_home_with_his_army() -> None:
+    state, results = _reaction_state(movement_points=2)
+    returns = _find_return(results)
+    assert len(returns) == 1, "the victorious general came back"
+    assert state.leaders[100].location == tp.DEFEND_HOME
+    assert state.armies[901].location == tp.DEFEND_HOME
+
+
+def test_without_the_point_for_the_way_back_the_general_stays_where_he_fought() -> None:
+    state, results = _reaction_state(movement_points=1)
+    assert not _find_return(results)
+    assert state.leaders[100].location == tp.COVERED
+
+
+def test_the_way_back_is_told_after_the_battle() -> None:
+    state, results = _reaction_state(movement_points=2)
+    text = _text(results, state, 2)
+    home = f"({tp.DEFEND_HOME.x}, {tp.DEFEND_HOME.y})"
+    # first he marches over to defend, then (the battle fought) he is told marching back into his own province
+    assert re.search(r"would-be conquerors\..*marched on " + re.escape(home), text), text

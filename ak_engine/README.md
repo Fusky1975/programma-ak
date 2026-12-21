@@ -40335,3 +40335,13 @@ Test: `tests/test_pursue_report.py`, aggiornati `test_describe_turn_results.py`,
 **Non modellato (da decidere)**: il regolamento dice che per "muovere in una provincia e difenderla e poi tornare indietro attraverso un'altra provincia" servono tre mosse (velocità ≥ 3 o buona Marcia). Il motore sposta il generale nella provincia invasa e lo lascia lì (nessun ritorno), documentato come scelta consapevole.
 
 Test: `tests/test_defend_report.py`.
+
+### 2026-12-21 — DEFEND intelligente: più generali, provincia più ricca, costo e ritorno
+
+Rulings dell'utente: «Il Defend è intelligente e in quel caso solo uno degli eserciti difensori reagisce all'attacco, mentre l'altro si prepara a reagire da un'altra parte»; «Ogni movimento di provincia costa un punto, ma ogni battaglia difensiva non costa punti. Quindi nell'esempio che hai fatto servono due punti movimento»; «Due eserciti nemici attaccano contemporaneamente due province diverse adiacenti a quella difesa. Io direi a difendere la provincia più ricca».
+
+- **Assegnazione** (`_apply_defend_reinforcements`): con più generali sopra la stessa provincia reagisce solo il più debole di quelli sufficienti (stima di vittoria ≥ `_DEFEND_CLEAR_WIN_PROBABILITY` = 0,75, *cifra inferita*: il regolamento dice solo «se è forte a sufficienza»); se nessuno basta da solo si aggiungono i più forti fino alla soglia (o a tutti). Chi non è assegnato conserva l'ordine per un'altra invasione.
+- **Più province invase insieme**: si serve per prima la provincia più ricca (resa fiscale `province_tax_yield`), a parità l'invasore più forte (*decisione dell'utente*).
+- **Costo**: la reazione costa 1 punto movimento (`_DEFEND_REACTION_MOVE_COST`), la battaglia difensiva nessuno.
+- **Ritorno**: a battaglia finita il generale non sconfitto e che non insegue torna alla provincia di partenza con le armate che lo hanno seguito, pagando 1 punto per provincia; se non bastano resta dov'è. Se ha vinto contro un invasore senza più armate (nessuno da inseguire) rientra comunque. Una volta a casa il suo ordine è di nuovo pronto per il resto del turno. Il report racconta il ritorno dopo la battaglia con la frase di marcia MARCH.X (o il volo `_LFly`): *frase inferita, l'originale non ne ha una*.
+- Test: `tests/test_defend_report.py`.
