@@ -4313,7 +4313,7 @@ def test_describe_steal_renders_the_combat_narrative_at_the_captured_range():
 
 
 def test_describe_steal_renders_nothing_for_outcomes_with_no_sourced_template():
-    for outcome in (None, "success", "evaded", "executed", "unresolved"):
+    for outcome in (None, "executed", "unresolved"):
         result = ChallengeExecutionResult(accepted=True, combat_occurred=True, steal_outcome=outcome)
         rng = ScriptedRandom([])  # any .random()/.choice() call here would raise
 
@@ -4382,11 +4382,15 @@ def test_describe_steal_success_with_two_items_renders_the_group_theft_line():
     assert TREASURE_NAME[Treasure.ABILITY_MELEE] in line
 
 
-def test_describe_steal_success_with_no_stolen_items_renders_nothing():
-    result = ChallengeExecutionResult(accepted=True, combat_occurred=True, steal_outcome="success", stolen_item_ids=[])
-    rng = ScriptedRandom([])
+def test_describe_steal_success_with_nothing_taken_and_evaded_are_narrated():
+    # No longer mute (2026-12-21): the empty-handed success tells the search that found nothing (THATT.X + THFAIL.X), the
+    # failed-but-undetected steal tells TGETAWAY.X.
+    import random as _random
 
-    assert describe_steal(result, thief_name="Aldric", victim_name="Borin", rng=rng) is None
+    for outcome in ("success", "evaded"):
+        result = ChallengeExecutionResult(accepted=True, combat_occurred=True, steal_outcome=outcome, stolen_item_ids=[])
+        line = describe_steal(result, thief_name="Aldric", victim_name="Borin", rng=_random.Random(3))
+        assert line
 
 
 def test_describe_steal_success_with_no_state_renders_nothing():

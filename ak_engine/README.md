@@ -40231,3 +40231,20 @@ Riletto contro regolamento [4.2.3], `SPNOTE.X2` ("the & in @ was magically hidde
 - **Confermato (già a posto)**: il lancio nasconde i luoghi speciali della provincia del lanciatore; durata 10% a turno di dissolversi (e un mostro che razzia lascia la provincia se il luogo è nascosto); gli altri Regni non lo vedono né lo cercano (la risposta è la stessa di un numero inesistente) e il luogo sparisce dal loro ADVENTURE; chi ha l'Hand-Held Radar o il Crystal of True Seeing lo vede comunque e il report lo dice; il Regno del lanciatore lo vede sempre. La prosa non è muta: "Aldric cast a Hide Feature spell and the Dungeon in Sageleaf was magically hidden." (con più luoghi, una frase per luogo; con due luoghi dello stesso tipo la stessa frase si ripete — lasciato com'era, non c'è un campione).
 - **Novità (richiesta dell'utente)**: nella sezione ADVENTURE una riga di luogo con Hide Feature attivo porta " (H)" in fondo (dopo la colonna del mostro e dopo l'eventuale "?" delle ricchezze non confermate), ad esempio `Blue Springs    702   76  Ancient Megalit104  Elemental Sorcer (H)`; lo vedono i Regni che vedono ancora il luogo (il Regno del lanciatore e chi ha Radar/True Seeing). Scompare quando l'incantesimo si dissolve.
 Test in `tests/test_hide_feature_visibility.py`.
+
+## 2026-12-21 — Steal verso un eroe di un altro regno (Challenge / Pursue)
+
+Audit con piano ladro `CA-IN, ST, FL` contro vittima con piano speciale `CA-SP, CA-HO, ME, FL`, sia per Challenge sia per Pursue.
+
+**Certo (osservato):** incontro e inseguimento erano già raccontati. Problemi trovati e corretti in `turn/challenge_execution.py` e `report/turn_report.py`:
+- il furto veniva raccontato *prima* dell'Invisibility lanciata dal ladro; ora un marcatore `steal` lo colloca dopo i suoi incantesimi (come nei report reali);
+- esiti muti: furto fallito ma non scoperto ("evaded") → ora la frase di TGETAWAY.X; successo senza bottino → THATT.X + THFAIL.X;
+- la fuga dopo il furto (riuscita o fallita) non veniva mai raccontata in Challenge/Pursue → marcatori `fled`/`flee_failed` con FLED.X/FLEEFAIL.X.
+
+**Regola nuova (decisione utente):** un furto riuscito a un eroe (non Re, con regno diverso dal ladro) prende anche oro: a caso da 1 alla sua paga per turno (colonna "Pay" di CHARACTERS), non oltre il tesoro del suo regno; sottratto dal tesoro della vittima, accreditato al regno del ladro e narrato con TAKEG.X. Niente oro da Re (resta il Treasury Raid), eroi liberi, ladro senza regno o stesso regno.
+
+**Regola oggetti (invariata, da disassemblato):** primo oggetto col 75%, poi 37%, 18%… ("uno o più oggetti"), non sempre uno.
+
+Test: `tests/test_steal_hero_report.py`.
+
+**Regola del regolamento sul comandante di esercito (verificata, già presente):** "Se il ladro prende di mira un personaggio che è alla guida di un esercito le sue probabilità di riuscita sono dimezzate" → `_resolve_steal_tactic` passa `target_leads_army_or_is_king` a `steal_success_chance` (divisore 2); ora coperto da test nello scenario Challenge/Pursue. I due test di `test_turn_report.py` che pretendevano il silenzio per "evaded" / "success senza bottino" sono stati aggiornati alla nuova prosa.

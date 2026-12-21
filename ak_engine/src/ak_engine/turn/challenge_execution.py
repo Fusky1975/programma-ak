@@ -317,6 +317,8 @@ from ak_engine.models.office import Office
 from ak_engine.models.race import HUMANOID_RACES
 from ak_engine.models.temper import Temper, raise_temper_one_level
 from ak_engine.models.valhalla import VALHALLA_VISITOR_LEADER_ID
+from ak_engine.turn.expenses import leader_pay
+from ak_engine.turn.leader_queries import find_king_of_kingdom
 from ak_engine.turn.challenge_pursue_decode import ChallengeRequest
 from ak_engine.turn.discovery_effects import (
     arcane_valor_hit_points_bonus,
@@ -2004,6 +2006,28 @@ def _apply_successful_theft(state: GameState, thief: LeaderState, victim: Leader
     return stolen_item_ids
 
 
+def _apply_pay_theft(state: GameState, thief: LeaderState, victim: LeaderState, rng: random.Random) -> int:
+    """What a successful Steal also takes from a Hero of another Kingdom besides his items (user ruling 2026-12-21): gold, "al
+    massimo i soldi della sua paga" -- at most what the Hero is paid each turn (the "Pay" of CHARACTERS) -- taken from the treasury
+    of the Kingdom he serves and given to the thief's own Kingdom. Nothing from a King (he is not paid; a Treasury Raid is his
+    case), from a free Hero (no treasury), to a thief who serves no Kingdom (no treasury to receive it) or inside the same
+    Kingdom. Returns the gold taken."""
+
+    if victim.is_king or victim.kingdom_id is None or thief.kingdom_id is None or victim.kingdom_id == thief.kingdom_id:
+        return 0
+    victim_kingdom = state.kingdoms.get(victim.kingdom_id)
+    thief_kingdom = state.kingdoms.get(thief.kingdom_id)
+    if victim_kingdom is None or thief_kingdom is None or victim_kingdom.treasury <= 0:
+        return 0
+    pay = leader_pay(state, victim, find_king_of_kingdom(state, victim.kingdom_id))
+    if pay <= 0:
+        return 0
+    amount = min(rng.randint(1, pay), victim_kingdom.treasury)
+    victim_kingdom.treasury -= amount
+    thief_kingdom.treasury += amount
+    return amount
+
+
 def _apply_treasury_raid(state: GameState, thief: LeaderState, king: LeaderState, rng: random.Random) -> int:
     """``AdvancedAbility.THIEF_TREASURY_RAIDS``' own real effect (Phase
     702) -- a successful Steal against a foreign King's treasury
@@ -2111,7 +2135,7 @@ def _resolve_steal_tactic(
                 victim_kingdom.treasury_raid_attempts_this_turn += 1
             return "success", _apply_treasury_raid(state, caster_leader, target_leader, rng), []
         stolen_item_ids = _apply_successful_theft(state, caster_leader, target_leader, rng)
-        return "success", 0, stolen_item_ids
+        return "success", _apply_pay_theft(state, caster_leader, target_leader, rng), stolen_item_ids
     if resolve_steal_evasion(level, rng):
         return "evaded", 0, []
 
@@ -3129,7 +3153,9 @@ def resolve_challenge_combat(
                 opponent_has_melee_evasion=_chaser_has_melee_evasion(target_leader, target_monster),
             )
             if rng.random() < flee_chance:
+                _mark("fled", "a")  # the report tells it where it happened in the plan
                 return _outcome(fled=True)
+            _mark("flee_failed", "a")
             continue
         if tactic.maneuver is Maneuver.SHOOT:
             if current_range is CombatRange.MELEE_RANGE:
@@ -3414,6 +3440,7 @@ def resolve_challenge_combat(
             steal_outcome = this_steal_outcome
             gold_raided += this_gold_raided
             stolen_item_ids.extend(this_stolen_item_ids)
+            _mark("steal", "a")  # the report tells the theft here, after what the thief did before it (Invisibility)
             if steal_outcome == "executed":
                 return _outcome(winner="b")
             if steal_outcome == "combat":
