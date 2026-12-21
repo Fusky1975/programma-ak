@@ -316,6 +316,9 @@ def test_a_king_thief_caught_by_a_king_or_an_army_leader_pays_half_his_treasury_
         if "to pay" in text and "ransom" in text:
             found += 1
             assert "put to death" not in text
+            # User ruling 2026-12-21: a King caught is never fought: he pays and is let go, the rest of his plan is not played.
+            assert not _king_is_dead(state)
+            assert "tried to flee" not in text and "melee" not in text.lower() and "damage points" not in text
             # half of 100 went to the other Kingdom (a gold or two of upkeep aside)
             assert state.kingdoms[1].treasury <= 52 and state.kingdoms[2].treasury >= 147, seed
             assert "ransom" in _action_report(result, state, 2)

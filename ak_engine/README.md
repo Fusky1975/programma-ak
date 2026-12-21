@@ -40285,3 +40285,5 @@ Audit di un **Re** che tenta di rubare (ST) a un altro Re, a un eroe con esercit
 **Nuova regola (decisione utente):** un Re ladro scoperto che ha oro ma **non possiede nemmeno una provincia** (di terra o di mare: Re errante) è **giustiziato lo stesso**, senza riscatto (`_resolve_steal_tactic`).
 
 Test: `tests/test_steal_hero_report.py` (riscatto, Re senza oro, Re errante, raid del tesoro 12,5–50%).
+
+**Correzione (decisione utente, 2026-12-21):** un Re scoperto non viene *mai* combattuto: paga il riscatto e viene rilasciato, il resto del suo piano (fuga, Melee…) non viene giocato (`resolve_challenge_combat` chiude l'incontro sull'esito `ransom`). Prima il piano continuava e, se la fuga falliva, il Re moriva comunque in combattimento dopo aver pagato.

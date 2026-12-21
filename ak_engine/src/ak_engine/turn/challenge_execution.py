@@ -3467,6 +3467,10 @@ def resolve_challenge_combat(
             _mark("steal", "a")  # the report tells the theft here, after what the thief did before it (Invisibility)
             if steal_outcome == "executed":
                 return _outcome(winner="b")
+            if steal_outcome == "ransom":
+                # User ruling 2026-12-21: a King caught is never fought: he pays the ransom and is let go -- the rest of
+                # his plan (the flight, a Melee) is not played.
+                return _outcome(winner=None)
             if steal_outcome == "combat":
                 # Phase 306 correction: a real worked example ([11.3] "CA-IN,
                 # ST, FL, ME") confirms getting caught doesn't atomically
@@ -3486,7 +3490,7 @@ def resolve_challenge_combat(
                     (CombatRange.SPELL_RANGE, CombatRange.BOW_RANGE, CombatRange.MELEE_RANGE)
                 )
                 continue
-            continue  # success / evaded / ransom / unresolved -- plan continues
+            continue  # success / evaded / unresolved -- plan continues
         if tactic.maneuver is Maneuver.GIVE:
             # Rulebook (2026-11-01): "Nel Piano d'Incontro, si può dare
             # qualsiasi numero di oggetti a chiunque si incontra... Non
