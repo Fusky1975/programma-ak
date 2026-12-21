@@ -1991,9 +1991,9 @@ def test_run_turn_defend_is_consumed_after_its_first_reinforcement():
 def test_run_turn_defend_does_not_reinforce_with_insufficient_movement_points():
     # [3.15]: "un'unità che ha speso tutti i suoi Punti Movimento non
     # può più reagire" -- movement_points=1 is one short of the real
-    # cost (movement_cost_for_move(battle_occurred=True) == 2).
+    # cost (a reaction costs one point, the base cost of entering a province; the battle fought as a defender costs nothing).
     state = _defend_state()
-    state.armies[901].movement_points = 1
+    state.armies[901].movement_points = 0
     state.add_leader(LeaderState(200, kingdom_id=1, name="Attacker", location=ATTACKER_ORIGIN))
     state.add_army(ArmyState(902, 1, ArmyType.HVY_CAVALRY, Quality.ELITE, ATTACKER_ORIGIN, commanded_by=200, movement_points=3))
     defender = _leader_with_phase(100, "Defender", "P0", _defend_phase("P0"))
@@ -2050,7 +2050,7 @@ def test_run_turn_defend_march_bonus_lets_a_slow_army_react():
 
 def test_run_turn_defend_without_march_skill_a_slow_army_still_cannot_react():
     state = _defend_state()
-    state.armies[901].movement_points = 1
+    state.armies[901].movement_points = 0
 
     results = _defend_run(state)
 

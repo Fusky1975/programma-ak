@@ -94,6 +94,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ak_engine.models.map import HexCoord
 from ak_engine.models.plan import PlanPhase
 from ak_engine.turn.decode_utils import phase_extra0
 
@@ -108,6 +109,11 @@ class SpyProvinceRequest:
 class DefendRequest:
     target_province: int  # phase.obj -- center of the "defend area", rulebook [3.15]/ADDEND.AK
     unconfirmed_extra0: int  # phase.extra[0] -- never written by Set_Defend, no real data either
+    # Where the general stood when the order was given (set by the dispatcher): the "@" of the report's "prepared his armies to
+    # defend @", not wherever he ends the turn (a reaction moves him).
+    location: HexCoord | None = None
+    # Whether he commanded any army when the order was given (set by the dispatcher): a Defend order only means something to a general.
+    commanded_armies: bool = True
 
 
 def decode_aspy_phase(phase: PlanPhase) -> SpyProvinceRequest:

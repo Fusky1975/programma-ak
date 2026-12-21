@@ -265,7 +265,7 @@ from dataclasses import dataclass, field
 
 from ak_engine.turn.army_race import record_native_army_races
 from ak_engine.models.advanced_ability import AdvancedAbility
-from ak_engine.models.army_type import ARMY_TABLE, BASE_STRENGTH, GARRISON_DEFENSE_STRENGTH, ArmyType
+from ak_engine.models.army_type import ARMY_TABLE, BASE_STRENGTH, GARRISON_DEFENSE_STRENGTH, ArmyType, overflight_group
 from ak_engine.models.enums import Ability, ActionCode
 from ak_engine.models.game_state import DiplomaticRelation, GameState
 from ak_engine.turn.legendary_item_rescue import deliver_squire_items
@@ -305,7 +305,14 @@ from ak_engine.turn.use_mi_decode import decode_use_mi_phase
 from ak_engine.turn.battle_line import estimate_win_probability
 from ak_engine.turn.challenge_pursue_decode import PursueRequest, decode_challenge_phase, decode_pursue_phase
 from ak_engine.turn.conquest import movement_cost_for_move
-from ak_engine.turn.defend_execution import DefendCoverage, DefendReinforcement, defend_coverage_area, defend_radius_for_leader
+from ak_engine.turn.defend_execution import (
+    DefendCoverage,
+    DefendReinforcement,
+    DefendReturn,
+    defend_coverage_area,
+    defend_exact_coverage_area,
+    defend_radius_for_leader,
+)
 from ak_engine.turn.diplomatic_merit import apply_diplomatic_merit
 from ak_engine.turn.expenses import apply_turn_maintenance
 from ak_engine.turn.contested_province import (
@@ -314,6 +321,7 @@ from ak_engine.turn.contested_province import (
     is_illegal_move_from_contested,
 )
 from ak_engine.turn.hex_numbering import decode_hex_number, encode_hex_number
+from ak_engine.turn.movement import hex_distance
 from ak_engine.turn.plague_spread import resolve_plague_spread
 from ak_engine.turn.missed_deadline import build_missed_deadline_plan
 from ak_engine.turn.move_execution import (
@@ -363,7 +371,7 @@ from ak_engine.turn.monster_raids import (
     maybe_dissipate_hidden_feature,
     maybe_repopulate_dead_feature,
 )
-from ak_engine.turn.tax_base import apply_turn_revenue
+from ak_engine.turn.tax_base import apply_turn_revenue, province_tax_yield
 from ak_engine.turn.wandering_units import MercenaryQualityEvent, resolve_wandering
 from ak_engine.turn.trail_decode import decode_trail_phase
 from ak_engine.turn.trail_execution import TrailExecutionResult, advance_trail
@@ -556,6 +564,7 @@ def _run_turn_inner(
                 ),
             )
     active_defends: dict[int, DefendCoverage] = {}  # defender leader_id -> origin + coverage area
+    pending_returns: dict[int, DefendReinforcement] = {}  # generals who fought a Defend battle and are due back home
     active_pursuits: dict[int, _ActivePursuit] = {}  # pursuer/trailer leader_id -> ongoing chase
     active_move_chases: dict[int, _ActiveMoveChase] = {}  # mover leader_id -> ongoing non-adjacent Move chase
     # Phase 1041 bug fix -- now the real, persistent `GameState.active_
@@ -789,7 +798,21 @@ def _run_turn_inner(
                     pass  # left for the ordinary per-leader path to raise/record consistently
 
         _apply_defend_cancellations(active_defends, entries)
-        reinforced = _apply_defend_reinforcements(active_defends, move_targets, entries, state)
+        defend_declined: dict[int, DefendReinforcement] = {}
+        reinforced = _apply_defend_reinforcements(active_defends, move_targets, entries, state, declined=defend_declined)
+        for defender_leader_id, declined_reinforcement in defend_declined.items():
+            # A general whose forces were too small to defend both his own province and the invaded one stays home: told
+            # ("decided to defend only @, as his forces were too small to also defend ..."), not mute.
+            results.append(
+                PhaseDispatchResult(
+                    leader_id=defender_leader_id,
+                    segment_index=-1,
+                    phase_label="defend-reinforcement",
+                    action=None,
+                    result=declined_reinforcement,
+                    error=None,
+                )
+            )
         for defender_leader_id, reinforcement in reinforced.items():
             # Phase 422: a synthetic, action-less entry (same convention as
             # the "gate-angel-visit"/"forced-rebattle" sentinels below and
@@ -808,6 +831,19 @@ def _run_turn_inner(
                 )
             )
 
+        # The generals who fought a Defend battle in an earlier phase and did not go to defend another province now: a step back home.
+        results.extend(
+            _perform_defend_returns(
+                state,
+                bounds,
+                active_defends,
+                active_pursuits,
+                defeated_while_defending,
+                pending_returns,
+                reacted_again=set(reinforced),
+            )
+        )
+
         for index, (tl, _segment_index, phase) in enumerate(entries):
             if phase.action is ActionCode.DEFEND:
                 leader_state = state.leaders.get(tl.leader.leader_id)
@@ -815,14 +851,15 @@ def _run_turn_inner(
                     # Registered for *next* phase's reinforcement check, not this
                     # one -- see turn/defend_execution.py's own docstring and
                     # _apply_defend_reinforcements's for why.
-                    active_defends[tl.leader.leader_id] = DefendCoverage(
-                        origin=leader_state.location,
-                        area=defend_coverage_area(
-                            leader_state.location,
-                            bounds,
-                            radius=defend_radius_for_leader(state, tl.leader.leader_id),
-                        ),
+                    radius = defend_radius_for_leader(state, tl.leader.leader_id)
+                    named = _named_defend_province(phase.obj, board_width, state)
+                    area = (
+                        defend_exact_coverage_area(leader_state.location, named, bounds, radius=radius)
+                        if named is not None
+                        # No usable province in the order (not on the map): every province next to the general, as before.
+                        else defend_coverage_area(leader_state.location, bounds, radius=radius)
                     )
+                    active_defends[tl.leader.leader_id] = DefendCoverage(origin=leader_state.location, area=area)
 
         reinforced_by_target: dict[HexCoord, list[int]] = {}
         for defender_leader_id, reinforcement in reinforced.items():
@@ -908,6 +945,9 @@ def _run_turn_inner(
             results.extend(group_results)
             _apply_defend_battle_loss(defeated_while_defending, reinforced_by_target, target, group_results)
             _apply_defend_battle_win(active_pursuits, reinforced_by_target, target, group_results)
+            _mark_defend_return_pending(
+                state, active_defends, active_pursuits, defeated_while_defending, reinforced, pending_returns, reinforced_by_target, target
+            )
 
         def _run_multi_practice_group(ability: Ability | int, indices: list[int]) -> None:
             movers = [entries[i] for i in indices]
@@ -961,6 +1001,16 @@ def _run_turn_inner(
                 if target is not None:
                     _apply_defend_battle_loss(defeated_while_defending, reinforced_by_target, target, dispatch_results)
                     _apply_defend_battle_win(active_pursuits, reinforced_by_target, target, dispatch_results)
+                    _mark_defend_return_pending(
+                        state,
+                        active_defends,
+                        active_pursuits,
+                        defeated_while_defending,
+                        reinforced,
+                        pending_returns,
+                        reinforced_by_target,
+                        target,
+                    )
                     _register_move_chase_continuation(
                         active_move_chases, tl.leader.leader_id, tl.kingdom_id, target, dispatch_results
                     )
@@ -1529,6 +1579,17 @@ def _apply_werebeast_transformations(state: GameState) -> None:
     state.werebeast_bitten_army_ids.clear()
 
 
+def _named_defend_province(obj: int, board_width: int | None, state: GameState) -> HexCoord | None:
+    """The province a Defend order names (``obj``, Move's own ``y*width+x`` number), or ``None`` when it is not a province of the
+    map -- an order built without one (the fixtures' ``obj=0``) then keeps the wide coverage."""
+
+    width = board_width if board_width is not None else state.board_width
+    if width is None or width <= 0 or obj < 0:
+        return None
+    coord = decode_hex_number(obj, width)
+    return coord if coord in state.provinces else None
+
+
 _DEFEND_CANCELLING_ACTIONS = frozenset({ActionCode.LMOVE, ActionCode.PURSUE, ActionCode.TRAIL})
 
 
@@ -1592,6 +1653,21 @@ def _army_strength(army) -> float:
 
 
 _DEFEND_REINFORCEMENT_WIN_PROBABILITY_FLOOR = 0.5
+# User ruling 2026-12-21: "Ogni movimento di provincia costa un punto, ma ogni battaglia difensiva non costa punti": the reaction
+# costs one movement point (the base cost of entering a province), the battle fought as a defender nothing, and the way back one
+# more point per province -- so going and coming back takes two points ([3.15]: "velocità di almeno 3 o un buon Talento Marcia"
+# when the way back goes through another province).
+_DEFEND_REACTION_MOVE_COST = movement_cost_for_move()
+
+
+def _defend_reaction_cost(state: GameState, origin: HexCoord, target: HexCoord) -> int:
+    """One point per province crossed to reach the invaded one (the usual one hop from his own province; more for a general
+    who is still out after an earlier reaction)."""
+
+    return _DEFEND_REACTION_MOVE_COST * max(1, hex_distance(origin, target, state.board_width))
+# "Clearly" enough: with this estimated chance of winning, one general is sent and the others of the same Realm stay ready for
+# another threat (an inferred figure -- the rulebook only says "se è forte a sufficienza"; tune here).
+_DEFEND_CLEAR_WIN_PROBABILITY = 0.75
 
 
 def _apply_defend_reinforcements(
@@ -1599,6 +1675,7 @@ def _apply_defend_reinforcements(
     move_targets: dict[int, HexCoord],
     entries: list[tuple[TurnLeader, int, PlanPhase]],
     state: GameState,
+    declined: dict[int, DefendReinforcement] | None = None,
 ) -> dict[int, DefendReinforcement]:
     """Rulebook [3.15]: relocates a Defending leader's own armies to an invaded
     covered province, so the existing battle-dispatch machinery (solo or
@@ -1688,7 +1765,8 @@ def _apply_defend_reinforcements(
     4. **Among 2+ simultaneously-invaded *covered* provinces** (as
        distinct from (3)'s home-vs-neighbor split): "andrà in aiuto di
        una provincia adiacente" (singular) is read as the single
-       biggest threat by summed invading strength, not the first one
+       richest province (user ruling 2026-12-21; equal riches: the
+       biggest threat by summed invading strength), not the first one
        encountered in iteration order -- also a documented judgment
        call, the rulebook names no tiebreak. Ties keep the first-
        encountered order, matching this function's own pre-existing,
@@ -1727,49 +1805,20 @@ def _apply_defend_reinforcements(
             total += sum(_army_strength(army) for army in mover_armies)
         return total if saw_invader else None
 
-    for defender_leader_id, coverage in list(active_defends.items()):
-        defender_state = state.leaders.get(defender_leader_id)
-        if defender_state is None or defender_state.kingdom_id is None:
-            continue
+    def _eligible_armies(defender_state: LeaderState, target: HexCoord) -> list:
+        """The armies of this general that can physically and logistically react to an invasion of ``target``: movement points
+        (with the March / Naval bonuses) and a legal hop for the terrain."""
 
-        candidates: list[tuple[HexCoord, float]] = []
-        for target, indices in invaded_provinces.items():
-            if target not in coverage.area:
-                continue
-            target_province = state.provinces.get(target)
-            if target_province is None or target_province.owner_kingdom_id is None:
-                continue
-            owner = target_province.owner_kingdom_id
-            if owner != defender_state.kingdom_id and not state.is_allied(owner, defender_state.kingdom_id):
-                continue  # not friendly ground -- nothing to defend here
-            strength = _invading_strength(defender_state.kingdom_id, indices)
-            if strength is None:
-                continue  # no real invader among this phase's movers into target
-            candidates.append((target, strength))
-
-        if not candidates:
-            continue
-
-        target, invading_strength = max(candidates, key=lambda pair: pair[1])
+        origin_province = state.provinces.get(defender_state.location)
         target_province = state.provinces[target]
-
-        home_location = defender_state.location
-        home_invading_strength: float | None = None
-        home_province = state.provinces.get(home_location)
-        if home_province is not None and home_province.owner_kingdom_id == defender_state.kingdom_id:
-            home_indices = invaded_provinces.get(home_location)
-            if home_indices is not None:
-                home_invading_strength = _invading_strength(defender_state.kingdom_id, home_indices)
-
-        origin_province = state.provinces.get(home_location)
-        eligible_armies = []
         bonus_kwargs = _movement_bonus_kwargs(state, defender_state)
-        for army in state.armies_commanded_by(defender_leader_id):
+        eligible = []
+        for army in state.armies_commanded_by(defender_state.leader_id):
             # The March/Naval movement bonuses are computed when the army moves ([6.2]): a general with a
             # good March skill can react where the bare speed would fall short.
             if army.movement_points + _unclaimed_flat_movement_bonus(
                 army, bonus_kwargs.get("march_skill_level", 0), bonus_kwargs.get("naval_skill_level", 0)
-            ) < movement_cost_for_move(battle_occurred=True):
+            ) < _defend_reaction_cost(state, defender_state.location, target):
                 continue
             if (
                 find_transport_illegality(
@@ -1782,12 +1831,111 @@ def _apply_defend_reinforcements(
                 is not None
             ):
                 continue
-            eligible_armies.append(army)
+            eligible.append(army)
+        eligible.sort(key=_army_strength, reverse=True)
+        return eligible
 
+    # --- Who could react to what -----------------------------------------------------------------------------------------
+    # defender -> {invaded covered province: strength of the invaders there}; the friendly ground and a real invader only.
+    options: dict[int, dict[HexCoord, float]] = {}
+    for defender_leader_id, coverage in active_defends.items():
+        defender_state = state.leaders.get(defender_leader_id)
+        if defender_state is None or defender_state.kingdom_id is None:
+            continue
+        for target, indices in invaded_provinces.items():
+            away_and_not_adjacent = (
+                defender_state.location != coverage.origin
+                and hex_distance(defender_state.location, target, state.board_width) > 1
+            )  # [3.15]: he reacts only to a province next to where he is
+            if target not in coverage.area or target == defender_state.location or away_and_not_adjacent:
+                continue  # (an invasion of the very province he stands in is an ordinary battle for him)
+            target_province = state.provinces.get(target)
+            if target_province is None or target_province.owner_kingdom_id is None:
+                continue
+            owner = target_province.owner_kingdom_id
+            if owner != defender_state.kingdom_id and not state.is_allied(owner, defender_state.kingdom_id):
+                continue  # not friendly ground -- nothing to defend here
+            strength = _invading_strength(defender_state.kingdom_id, indices)
+            if strength is None:
+                continue  # no real invader among this phase's movers into target
+            options.setdefault(defender_leader_id, {})[target] = strength
+
+    # --- Who reacts to which: the intelligent Defend ----------------------------------------------------------------------
+    # [3.15] "Il generale difensore agirà con intelligenza". Several generals of one Realm may stand ready over the same
+    # province (the commander of a garrison counts as one more commander): when the invader is clearly weaker than what can be
+    # brought against it only as many of them as are needed react -- the weakest one that is enough on his own, so the strongest
+    # stays free -- and the others keep their order, ready to react somewhere else (a later invasion, or another province
+    # invaded in the same phase). Threats are served from the richest province down, the more dangerous invader first among equals (user ruling 2026-12-21: "Defend is
+    # intelligent ... only one of the defending armies reacts, the other prepares to react from another side").
+    threats: dict[HexCoord, float] = {}
+    for per_target in options.values():
+        for target, strength in per_target.items():
+            threats[target] = max(threats.get(target, 0.0), strength)
+    assignment: dict[int, tuple[HexCoord, float]] = {}
+    free = set(options)
+    def _richness(target: HexCoord) -> int:
+        province = state.provinces.get(target)
+        return (province_tax_yield(province) or 0) if province is not None else 0
+
+    # User ruling 2026-12-21 ("Io direi a difendere la provincia più ricca"): with two provinces invaded at once the general goes
+    # to the richer one (its tax yield); only when they are equally rich does the stronger invader decide.
+    for target in sorted(threats, key=lambda t: (_richness(t), threats[t]), reverse=True):
+        invading = threats[target]
+        able: list[tuple[int, float]] = []  # (defender, the strength he would bring)
+        for defender_leader_id in sorted(free):
+            if target not in options[defender_leader_id]:
+                continue
+            eligible = _eligible_armies(state.leaders[defender_leader_id], target)
+            if eligible:
+                able.append((defender_leader_id, sum(_army_strength(army) for army in eligible)))
+        if not able:
+            continue
+        kingdom = state.leaders[able[0][0]].kingdom_id
+        # What already stands in the province: the defenders there fight whatever comes.
+        present = sum(
+            _army_strength(army)
+            for army in state.armies_at(target)
+            if army.kingdom_id == kingdom or state.is_allied(army.kingdom_id, kingdom)
+        )
+        chosen: list[int] = []
+        # A general still away after an earlier reaction comes last: those at home are the ones standing ready.
+        def _away(defender_leader_id: int) -> bool:
+            return state.leaders[defender_leader_id].location != active_defends[defender_leader_id].origin
+
+        alone = sorted(
+            (entry for entry in able if estimate_win_probability(present + entry[1], invading) >= _DEFEND_CLEAR_WIN_PROBABILITY),
+            key=lambda e: (_away(e[0]), e[1]),
+        )
+        if alone:
+            chosen = [alone[0][0]]  # the weakest general that is enough by himself
+        else:
+            running = present
+            for defender_leader_id, force in sorted(able, key=lambda e: (_away(e[0]), -e[1])):
+                chosen.append(defender_leader_id)
+                running += force
+                if estimate_win_probability(running, invading) >= _DEFEND_CLEAR_WIN_PROBABILITY:
+                    break
+        for defender_leader_id in chosen:
+            assignment[defender_leader_id] = (target, invading)
+            free.discard(defender_leader_id)
+
+    # --- Each chosen general reacts ------------------------------------------------------------------------------------------
+    for defender_leader_id, (target, invading_strength) in assignment.items():
+        coverage = active_defends[defender_leader_id]
+        defender_state = state.leaders[defender_leader_id]
+        target_province = state.provinces[target]
+        home_location = defender_state.location
+        home_invading_strength: float | None = None
+        home_province = state.provinces.get(home_location)
+        if home_province is not None and home_province.owner_kingdom_id == defender_state.kingdom_id:
+            home_indices = invaded_provinces.get(home_location)
+            if home_indices is not None:
+                home_invading_strength = _invading_strength(defender_state.kingdom_id, home_indices)
+
+        bonus_kwargs = _movement_bonus_kwargs(state, defender_state)
+        eligible_armies = _eligible_armies(defender_state, target)
         if not eligible_armies:
             continue  # can't physically/logistically react at all this phase
-
-        eligible_armies.sort(key=_army_strength, reverse=True)
 
         if home_invading_strength is None:
             armies_to_send = eligible_armies
@@ -1813,21 +1961,157 @@ def _apply_defend_reinforcements(
                 armies_to_send = eligible_armies[:count]
                 break
             if armies_to_send is None:
-                continue  # not strong enough to split safely -- stays to defend the home province
+                # Not strong enough to split safely: stays to defend the home province ("_LRemain" in the report).
+                if declined is not None:
+                    declined[defender_leader_id] = DefendReinforcement(
+                        origin=coverage.origin, target=target, decision="stayed"
+                    )
+                continue
 
         for army in armies_to_send:
             # The reaction is a real move: the bonuses are granted and the movement paid on departure
             # ([3.15] "questi movimenti costano Punti Movimento"), the same cost an ordinary LMOVE into a
             # defended province charges.
             grant_movement_bonuses(army, **bonus_kwargs)
-            army.movement_points -= movement_cost_for_move(battle_occurred=True)
+            army.movement_points -= _defend_reaction_cost(state, defender_state.location, target)
             army.location = target
-        origin = coverage.origin
+        # Where he really leaves from: his own province, or -- if he is still out after an earlier reaction -- the one he fought in.
+        origin = defender_state.location
+        # (id, type, skeletal) triples, taken now: the battle that follows may destroy the armies before the report is written.
+        sent_ids = tuple((army.army_id, army.army_type, army.is_skeletal) for army in armies_to_send)
+        sent_set = {entry[0] for entry in sent_ids}
+        left_behind = tuple(
+            (army.army_id, army.army_type, army.is_skeletal)
+            for army in state.armies_commanded_by(defender_leader_id)
+            if army.army_id not in sent_set
+        )
+        split = home_invading_strength is not None
         defender_state.location = target
         del active_defends[defender_leader_id]
-        reinforced[defender_leader_id] = DefendReinforcement(origin=origin, target=target)
+        reinforced[defender_leader_id] = DefendReinforcement(
+            origin=origin,
+            target=target,
+            decision="split" if split else "marched",
+            sent=sent_ids,
+            left_behind=left_behind if split else (),
+            coverage=coverage,
+        )
 
     return reinforced
+
+
+def _mark_defend_return_pending(
+    state: GameState,
+    active_defends: dict[int, DefendCoverage],
+    active_pursuits: dict[int, "_ActivePursuit"],
+    defeated_while_defending: set[int],
+    reinforcements: dict[int, DefendReinforcement],
+    pending_returns: dict[int, DefendReinforcement],
+    reinforced_by_target: dict[HexCoord, list[int]],
+    target: HexCoord,
+) -> None:
+    """The way back ([3.15]: "muovere in una provincia e difenderla e poi tornare indietro"), first half. Once the battle a
+    reaction drew a general into has been fought, a general who was not beaten and is not chasing the invader is marked as
+    due back home. A general who won against an invader that has no army left has nobody to chase: he is due back too.
+
+    He does not go at once (user ruling 2026-12-21: "Il rientro avviene nella fase successiva a meno che un altro esercito
+    minacci un'altra delle province coperte dall'ordine defend. In quel caso non rientra ma va a difendere l'altra
+    provincia"): his Defend order stays registered, so the next phase's reaction check can still send him to another covered
+    province; ``_perform_defend_returns`` sends home the ones who did not react.
+
+    Runs right after ``_apply_defend_battle_loss`` / ``_apply_defend_battle_win`` for the invaded province ``target``."""
+
+    for defender_leader_id in reinforced_by_target.get(target, []):
+        reinforcement = reinforcements.get(defender_leader_id)
+        defender_state = state.leaders.get(defender_leader_id)
+        if reinforcement is None or defender_state is None or defender_leader_id in defeated_while_defending:
+            continue
+        if not isinstance(reinforcement.coverage, DefendCoverage):
+            continue
+        pursuit = active_pursuits.get(defender_leader_id)
+        if pursuit is not None:
+            chased = state.leaders.get(pursuit.request.target_character_id)
+            if chased is not None and state.armies_commanded_by(chased.leader_id):
+                continue  # he gives chase to an invader who still has an army
+            del active_pursuits[defender_leader_id]
+        pending_returns[defender_leader_id] = reinforcement
+        active_defends[defender_leader_id] = reinforcement.coverage
+
+
+def _perform_defend_returns(
+    state: GameState,
+    bounds: MapBounds,
+    active_defends: dict[int, DefendCoverage],
+    active_pursuits: dict[int, "_ActivePursuit"],
+    defeated_while_defending: set[int],
+    pending_returns: dict[int, DefendReinforcement],
+    *,
+    reacted_again: set[int] = frozenset(),  # type: ignore[assignment]
+) -> list[PhaseDispatchResult]:
+    """Second half of the way back, one phase at a time (user ruling 2026-12-21: "L'esercito si sposta una fase alla volta e
+    percorre una provincia per fase. Non scompare e riappare nella provincia di partenza"): every general still due home who
+    did not react to another invasion this phase takes ONE step toward the province he came from with the armies that went with
+    him, paying one movement point; if any of those armies cannot pay it, or the step is not legal for them, the group stays
+    where it is. Still short of home he is due again next phase; a turn that ends first leaves him where he is. Returns the
+    sentinel results (one ``DefendReturn`` per step) that tell it in the report."""
+
+    returns: list[PhaseDispatchResult] = []
+    for defender_leader_id in list(pending_returns):
+        reinforcement = pending_returns.pop(defender_leader_id)
+        defender_state = state.leaders.get(defender_leader_id)
+        if (
+            defender_leader_id in reacted_again  # went to defend another province instead: the new battle marks him again
+            or defender_state is None
+            or defender_leader_id in defeated_while_defending
+            or defender_leader_id in active_pursuits
+            or active_defends.get(defender_leader_id) is not reinforcement.coverage  # his order was cancelled or replaced
+        ):
+            continue
+        home = reinforcement.coverage.origin
+        here = defender_state.location
+        sent = [state.armies[army_id] for army_id, _type, _skeletal in reinforcement.sent if army_id in state.armies]
+        sent = [army for army in sent if army.commanded_by == defender_leader_id and army.location == here]
+        if not sent or here == home:
+            continue  # nothing of the force that went is left to bring back
+        # The next province on the way home: the neighbour nearest to it.
+        step = min(neighbors(here, bounds), key=lambda n: hex_distance(n, home, state.board_width))
+        step_province = state.provinces.get(step)
+        if (
+            step_province is None
+            or any(army.movement_points < _DEFEND_REACTION_MOVE_COST for army in sent)
+            or any(
+                find_transport_illegality(
+                    [army],
+                    [army.army_id],
+                    state.provinces.get(here),
+                    step_province,
+                    wind_walking_army_ids=wind_walking_army_ids_of(state, [army]),
+                )
+                is not None
+                for army in sent
+            )
+        ):
+            continue
+        for army in sent:
+            army.movement_points -= _DEFEND_REACTION_MOVE_COST
+            army.location = step
+        defender_state.location = step
+        if step == home:
+            reinforcement.returned = True
+        else:
+            pending_returns[defender_leader_id] = reinforcement  # a longer way: the next step is for the next phase
+        flying = all(overflight_group(army.army_type) == "air" for army in sent)
+        returns.append(
+            PhaseDispatchResult(
+                leader_id=defender_leader_id,
+                segment_index=-1,
+                phase_label="defend-return",
+                action=None,
+                result=DefendReturn(home=step, from_province=here, flying=flying),
+                error=None,
+            )
+        )
+    return returns
 
 
 def _extract_battle_report(result: object):
