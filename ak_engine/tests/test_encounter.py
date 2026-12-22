@@ -4415,20 +4415,23 @@ def test_apply_weapon_on_hit_effects_shadow_sword_drains_half_the_landed_damage(
     assert result == "shadow_sword_drain"  # Phase 740
 
 
-def test_apply_weapon_on_hit_effects_shadow_sword_drain_rounds_to_nearest_not_truncates():
-    # Phase 1050 bug fix: this used to be int(damage_dealt * 0.5), always
-    # rounding down (3 * 0.5 = 1.5 -> 1). This project's own established
-    # default for an unsourced rounding direction is round() (see the
-    # Discovery.ASBESTOS_CLOTHING comment this fix cites) -- round(1.5)
-    # is 2 under Python's banker's rounding, not 1.
+def test_apply_weapon_on_hit_effects_shadow_sword_drain_truncates_the_half():
+    # AK.OVR 0x6AF8: ``shr`` -- 3 damage restore 1 point, a 1-point blow restores none but is still told.
     attacker = Combatant("A", hit_points=5, equipped_weapon=Treasure.WEAPON_2)
     defender = Combatant("B")
     rng = ScriptedRandom([])
 
-    result = apply_weapon_on_hit_effects(attacker, defender, 3, rng)
+    assert apply_weapon_on_hit_effects(attacker, defender, 3, rng) == "shadow_sword_drain"
+    assert attacker.hit_points == 6
+    assert apply_weapon_on_hit_effects(attacker, defender, 1, rng) == "shadow_sword_drain"
+    assert attacker.hit_points == 6
 
-    assert attacker.hit_points == 7  # 5 + round(3 * 0.5) == 5 + 2, not 5 + int(1.5) == 6
-    assert result == "shadow_sword_drain"
+
+def test_apply_weapon_on_hit_effects_shadow_sword_does_nothing_to_an_unwounded_wielder():
+    attacker = Combatant("A", hit_points=CHARACTER_HIT_POINTS, equipped_weapon=Treasure.WEAPON_2)
+
+    assert apply_weapon_on_hit_effects(attacker, Combatant("B"), 6, ScriptedRandom([])) is None
+    assert attacker.hit_points == CHARACTER_HIT_POINTS
 
 
 def test_apply_weapon_on_hit_effects_shadow_sword_drain_is_capped_at_character_hit_points():

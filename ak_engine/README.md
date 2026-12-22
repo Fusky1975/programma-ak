@@ -40434,3 +40434,14 @@ Controllo chiesto dall'utente sul comando Spy.
 - Non riprodotto: un rifiuto di combattimento dentro una Search (`_LAvoid`, `S_Batt`) nell'originale rompe la copertura per il resto della fase.
 - Il furto di scoperte è collegato e usa la formula ricavata da `DISCVAL.md`: invariato.
 - Test: `tests/test_spy_cover_news.py`.
+
+### 2026-12-22 — Shadow Sword: risucchio come l'originale e testi del report
+
+Controllo chiesto dall'utente sulla Shadow Sword.
+
+- `AK.OVR` 0x6AF8: il risucchio avviene solo se chi la impugna è **ferito**, per metà del colpo **troncata** (prima: anche a vita piena, con la frase «hit points rose», e con arrotondamento). Con un colpo da 1 punto la frase c'è ma non si recupera nulla.
+- In prima persona: «my hit points» invece di «his hit points» in tutte e tre le varianti di `SHADTR.X`.
+- Nei duelli Challenge/Pursue l'avversario ha il suo pronome («his strength», non «Borak's strength»).
+- Corretti altri refusi visti nelle stesse lettere: «position.then» (usciva «Then me swang»), «Finally me found», «conserving his energy», «from his bottle».
+- La spada è sguainata anche nel duello nato da un Kill Enemy fallito.
+- Test: `tests/test_shadow_sword_report.py`, `tests/test_encounter.py`.
