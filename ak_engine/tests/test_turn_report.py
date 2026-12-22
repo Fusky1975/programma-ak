@@ -10510,9 +10510,11 @@ def test_describe_feature_power_attempt_ans_prayer_success_reuses_the_same_messa
     assert line == f"I give you the power to cast a {SPELL_NAME[Spell.EARTHQUAKE]} spell!"
 
 
-def test_describe_feature_power_attempt_cast_spell_failure_has_no_recovered_message():
+def test_describe_feature_power_attempt_cast_spell_failure_is_told():
+    # SAY.PAS `_SFizz`, with the place as the caster: the Scout never gets silence back.
     outcome = FeaturePowerAttemptResult(power=Power.CAST_SPELL, applied=False, reason="target province is not Sea", cast_spell=Spell.PART_SEA)
-    assert describe_feature_power_attempt(outcome, ScriptedRandom([0.1] * 4)) is None
+    line = describe_feature_power_attempt(outcome, ScriptedRandom([0.1] * 4))
+    assert line == "the Part Sea spell cast by the place seemed to have no effect."
 
 
 # -- Phase 801 (Desktop/POWMSG.md choice 18): CAST_SPELL/ANS_PRAYER

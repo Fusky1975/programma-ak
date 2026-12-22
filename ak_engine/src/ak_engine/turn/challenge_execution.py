@@ -1090,6 +1090,12 @@ def _resolve_personal_combat_cast(
         )
     elif fizzles is not None and len(fizzles) > fizzles_before:
         cast_events.append(CombatCastEvent(caster.name, target.name, spell, False, by_target=bool(kwargs.get("is_defensive"))))
+    elif COMBAT_CAST_DETAIL.get() == "warded":
+        cast_events.append(
+            CombatCastEvent(
+                caster.name, target.name, spell, False, by_target=bool(kwargs.get("is_defensive")), detail="warded"
+            )
+        )
     if wand_applied:
         treasure = wand.treasure
         exhausted = _spend_wand_charge(state, wand)
@@ -1419,6 +1425,8 @@ def _resolve_personal_combat_cast_inner(
         if holder_is_immune_to_spell(state, target_leader.leader_id, spell) or _necromancer_mage_resists_spell(
             state, target_leader.leader_id, rng
         ):
+            if not summon_probe:
+                COMBAT_CAST_DETAIL.set("warded")  # an amulet (or the Necromancer Mage): told as `_SFizz`, never silent
             return None
 
     # A relevant spell that came off earns its school experience ([3.13]); the caller awards it once the

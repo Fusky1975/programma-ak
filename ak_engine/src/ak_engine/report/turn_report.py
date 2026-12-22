@@ -4897,8 +4897,13 @@ def describe_feature_power_attempt(
         return text
 
     if outcome.power in (Power.CAST_SPELL, Power.ANS_PRAYER):
-        if not outcome.applied or outcome.cast_spell is None:
-            return None  # a failed cast (wrong terrain, ...) has no recovered POWMSG id
+        if outcome.cast_spell is None:
+            return None
+        if not outcome.applied:  # a failed cast (wrong terrain, no one to strike...): `_SFizz`, the place as caster
+            place = values.get("$\\")
+            values["<"] = f"the {place}" if place else "the place"
+            values["~"] = SPELL_NAME[outcome.cast_spell]
+            return render(_SFIZZ_TEMPLATE, values, rng=rng)
         if outcome.cast_spell is Spell.ILLUS_TERRAIN and outcome.cast_illusory_terrain is not None:
             values["`"] = TERRAIN_NAME[outcome.cast_illusory_terrain]
             return render(_POWMSG_CAST_SPELL_ILLUS_TERRAIN_SUCCESS, values, rng=rng)
@@ -6594,6 +6599,24 @@ _SFAIL_TEMPLATES: list[str] = [
     "<'s ~ spell backfired/Rfizzled and < wound_up/Rwas_left "
     "{with > face }covered with psycho-kinetic slime/Rgoo.",
 ]
+
+
+# SAY.PAS `_SFizz` ("the ~ spell cast by <2 seemed to have no effect.") and, for the anti-magic field of a Special
+# Place, `_MAnti` (", but the spell fizzled, seemingly because there is a strange anti-magic field in the &!").
+_SFIZZ_TEMPLATE = "the ~ spell cast by < seemed to have no effect."
+_MANTI_TEMPLATE = (
+    "< attempted ^A ~ spell, but the spell fizzled, seemingly because there is a strange anti-magic field in the &!"
+)
+
+
+def render_spell_stopped(
+    caster_name: str, spell_name: str, why: str, rng: random.Random, *, place_name: str = ""
+) -> str:
+    """A combat spell that was cast and stopped: ``why`` is "warded" (the victim's amulet or office) or "antimagic"
+    (the place forbids its school)."""
+
+    template = _MANTI_TEMPLATE if why == "antimagic" else _SFIZZ_TEMPLATE
+    return render(template, {"<": caster_name, "~": spell_name, "&": place_name}, rng=rng)
 
 
 def render_spell_cast_failed(character_name: str, spell_name: str, rng: random.Random) -> str:
@@ -10957,6 +10980,8 @@ def _describe_encounter_combat_lines(
                     lines.append(render_spell_disrupted(caster_label))
                 elif getattr(event, "blocked", False):
                     lines.append(render_spell_blocked(caster_label, SPELL_NAME[event.spell], rng))
+                elif getattr(event, "detail", "") == "warded":
+                    lines.append(render_spell_stopped(caster_label, SPELL_NAME[event.spell], "warded", rng))
                 elif event.succeeded:
                     cast_line = render_combat_spell_cast(
                         caster_label, target_label, event.spell, event.damage_dealt, rng, is_sea=is_sea,
@@ -11154,6 +11179,8 @@ def describe_random_encounter_combat(
                 lines.append(render_spell_disrupted(caster))
             elif getattr(event, "blocked", False):
                 lines.append(render_spell_blocked(caster, SPELL_NAME[event.spell], rng))
+            elif getattr(event, "detail", "") == "warded":
+                lines.append(render_spell_stopped(caster, SPELL_NAME[event.spell], "warded", rng))
             elif event.succeeded:
                 cast_line = render_combat_spell_cast(
                     caster, target, event.spell, event.damage_dealt, rng, is_sea=is_sea,
@@ -17097,6 +17124,12 @@ def _describe_search_lines(
                     lines.append(render_spell_disrupted(caster_name))
                 elif getattr(event, "blocked", False):
                     lines.append(render_spell_blocked(caster_name, SPELL_NAME[event.spell], rng))
+                elif getattr(event, "detail", "") in ("warded", "antimagic"):
+                    lines.append(
+                        render_spell_stopped(
+                            caster_name, SPELL_NAME[event.spell], event.detail, rng, place_name=feature_name
+                        )
+                    )
                 elif event.succeeded:
                     cast_line = render_combat_spell_cast(
                         caster_name, target_name, event.spell, event.damage_dealt, rng, is_sea=is_sea,
@@ -17385,7 +17418,18 @@ def _describe_search_lines(
         )
         if power_line is not None:
             outcome = result.feature_power_outcome
-            if outcome.magic_feature is not None and outcome.condition_refused is None and outcome.condition_satisfied is None:
+            # A spell of the place that failed is the story's own sentence, not something the runes say.
+            spell_failed = outcome.power in (Power.CAST_SPELL, Power.ANS_PRAYER) and not outcome.applied
+            if spell_failed and result.feature_described:
+                parts = _feature_power_description_parts(outcome, rng, character_name=character_name)
+                if parts:
+                    lines.append(render_feature_runes(outcome, parts, rng))
+            if (
+                outcome.magic_feature is not None
+                and outcome.condition_refused is None
+                and outcome.condition_satisfied is None
+                and not spell_failed
+            ):
                 # What the place says is told as the runes that formed on it; the first time the Kingdom fully
                 # discovers it, what it does comes first ("The Pool changes your sex ... By the power of the Pool, ...").
                 intro_parts = (

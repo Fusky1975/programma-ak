@@ -40479,3 +40479,10 @@ Controllo richiesto dall'utente.
 - **Trail** fallito: "< wandered/travelled in search of [." (`_LConfu` del Pursue; dedotto per Trail).
 - **Luoghi speciali**: Map Features e Map Provinces riusciti, potenzialità già al massimo, numero inesistente a un Oracolo, Oracolo del tesoro su un luogo senza tesoro. L'originale non ha frasi per questi casi: sono testi del progetto.
 - Test: `tests/test_mute_actions.py`.
+
+### 2026-12-22 — Incantesimi fermati: non più in silenzio
+
+- Incantesimo annullato dall'amuleto Anti-Magia (o dalla carica di Necromante) in duello, Search e incontri casuali: `SAY.PAS` `_SFizz`, "the ~ spell cast by < seemed to have no effect."
+- Scuola vietata dal luogo speciale (Anti-Magic): `_MAnti`, "... the spell fizzled, seemingly because there is a strange anti-magic field in the &!".
+- Luogo "Cast Spell" / "Pray" il cui incantesimo fallisce (terreno sbagliato, nessun bersaglio): `_SFizz` con il luogo come autore.
+- L'uso di `_SFizz` per amuleti e luoghi è dedotto dal testo. Test: `tests/test_mute_actions.py`.

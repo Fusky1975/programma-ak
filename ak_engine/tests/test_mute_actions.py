@@ -4,6 +4,7 @@ Fulfill without a deal or with a broken one, a Trail that fails, and the places 
 from __future__ import annotations
 
 import random
+from unittest.mock import patch
 
 from ak_engine.models.advanced_ability import AdvancedAbility
 from ak_engine.models.alignment import Alignment
@@ -11,9 +12,10 @@ from ak_engine.models.enums import Ability, Maneuver, Spell
 from ak_engine.models.feature import Feature, FeatureType
 from ak_engine.models.game_state import GameState, KingdomState, LeaderState, ProvinceState
 from ak_engine.models.kingdom import SkillTable
+from ak_engine.models.magic_feature import MagicFeature
 from ak_engine.models.map import HexCoord, Terrain
 from ak_engine.models.monster import Monster
-from ak_engine.models.power import Power
+from ak_engine.models.power import Power, PowerCondition
 from ak_engine.models.race import Race
 from ak_engine.models.treasure import Treasure
 from ak_engine.report.turn_report import (
@@ -26,7 +28,7 @@ from ak_engine.report.turn_report import (
 from ak_engine.turn.challenge_execution import execute_challenge, resolve_challenge_combat
 from ak_engine.turn.challenge_pursue_decode import ChallengeRequest
 from ak_engine.turn.encounter import Combatant
-from ak_engine.turn.feature_power_execution import FeaturePowerAttemptResult
+from ak_engine.turn.feature_power_execution import FeaturePowerAttemptResult, FeaturePowerEvent
 from ak_engine.turn.search_decode import SearchRequest, SearchTactic
 from ak_engine.turn.search_execution import execute_search
 from ak_engine.turn.trail_execution import TrailExecutionResult
@@ -290,3 +292,64 @@ def test_places_never_answer_with_silence():
         line = describe_feature_power_attempt(outcome, random.Random(1), state=state, character_name="Gvidon")
         assert line, outcome.power
         assert "^" not in line and "@" not in line and "&" not in line, line
+
+
+# -- spells that are stopped -------------------------------------------------------------------------
+
+
+def test_a_spell_stopped_by_an_amulet_is_told():
+    state, wand, _book = _state()
+    state.add_item(Treasure.AMULET_ANTI_ELEMENTAL, owner_leader_id=2)
+
+    result, lines = _duel(state, [_use(wand), FLEE])
+
+    event = result.cast_events[0]
+    assert (event.succeeded, event.detail, event.wand) == (False, "warded", Treasure.WAND_FIREBALL)
+    assert "the Fireball spell cast by Gvidon seemed to have no effect." in lines
+    assert state.items[wand].charges == 2  # the wand did act
+
+
+def test_a_guardians_spell_stopped_by_the_searchers_amulet_is_told():
+    state, _wand, _book = _state()
+    state.add_item(Treasure.AMULET_ANTI_ELEMENTAL, owner_leader_id=1)
+    skills = [0] * 31
+    skills[Ability.ELEMENTAL.value * 2] = 4
+    state.leaders[1].skills = SkillTable(skills)
+
+    with patch.dict(
+        "ak_engine.turn.search_execution.MONSTER_MAGIC_ABILITIES", {Monster.TROLL: {Ability.ELEMENTAL: 4}}
+    ), patch(
+        "ak_engine.turn.search_execution.roll_monster_encounter_plan",
+        lambda *args, **kwargs: (SearchTactic(Maneuver.CAST, Spell.FIREBALL.value),),
+    ):
+        result, lines = _search(state, [MELEE])
+
+    assert result.cast_events[0].detail == "warded"
+    assert "the Fireball spell cast by the Troll seemed to have no effect." in lines
+
+
+def test_a_place_whose_spell_fails_says_so():
+    state, _wand, _book = _state()
+    outcome = FeaturePowerAttemptResult(
+        power=Power.CAST_SPELL, applied=False, reason="not a sea province", cast_spell=Spell.PART_SEA,
+        magic_feature=MagicFeature.BOOK,
+    )
+
+    line = describe_feature_power_attempt(outcome, random.Random(1), state=state, character_name="Gvidon")
+
+    assert line.startswith("the Part Sea spell cast by the ") and line.endswith("seemed to have no effect.")
+
+
+def test_a_spell_of_a_banned_school_is_told_in_a_search():
+    state, wand, _book = _state()
+    event = FeaturePowerEvent(
+        power=Power.DAMP_COLLEGE, magic_feature=MagicFeature.BOOK, ability_parameter=Ability.ELEMENTAL,
+        condition=PowerCondition.PC_NONE,
+    )
+
+    with patch("ak_engine.turn.search_execution.derive_feature_event", lambda *args, **kwargs: event):
+        result, lines = _search(state, [_use(wand), FLEE])
+
+    assert result.cast_events[0].detail == "antimagic"
+    assert any("strange anti-magic field in the Crypt!" in line for line in lines)
+    assert state.items[wand].charges == 3  # the field stops it before the item acts
