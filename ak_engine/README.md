@@ -40377,3 +40377,13 @@ Segnalazione dell'utente (partita 0__ al quinto turno): sulla pagina del mondo c
 - **Causa**: i report Turn 0 non sono salvati, vengono rigenerati ogni volta dallo stato *attuale* (`turn_zero_report(state, ...)`); il pulsante era sempre visibile.
 - **Correzione**: dal primo turno processato (`state.turn_number > 1`) il pulsante sparisce e le quattro pagine `/turn0...` rimandano al centro turni con il messaggio «Turn 0 reports exist only before the first turn is processed»; i report di un turno processato (con il loro Download XK) restano in «Process Turns».
 - Test: `tests/test_webapp_app.py`.
+
+### 2026-12-22 — Hire: un signore senza più guarnigione governa ancora la sua provincia
+
+Ruling dell'utente: un signore indipendente la cui guarnigione sparisce senza che la provincia venga conquistata (Peste, Tornado, ...) resta non assoldabile.
+
+- Prima il gioco considerava che un signore governasse solo finché comandava almeno un'armata.
+- Ora `LeaderState.governed_province` annota a ogni fase (`note_governed_provinces`) la provincia indipendente in cui un Eroe libero comanda armate, e la tiene finché la provincia non è conquistata (o l'Eroe entra al servizio di un Regno). Hire lo rifiuta con «he rules his own province» ([3.5]).
+- Nelle partite già in corso il dato viene annotato dal primo turno processato; un signore che avesse già perso la guarnigione prima di allora resta assoldabile.
+- Charm non cambia: il regolamento lo lega solo al fatto che l'Eroe non comandi unità militari.
+- Test: `tests/test_hire_ruler_same_phase.py`.

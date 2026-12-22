@@ -51,3 +51,27 @@ def test_lord_who_lost_his_province_in_an_earlier_phase_can_be_hired_later():
     hire = Leader(20, "Hirer", ActionPlan(20, [PlanSegment(0, 0, (), {"P0": PlanPhase("P0", ActionCode.HIRE, 30, [2])})]))
     run_turn([TurnLeader(hire, 2)], s, board_width=BOARD_WIDTH, rng=random.Random(1))
     assert s.leaders[30].kingdom_id == 2
+
+
+def _hire_in(phase: str) -> Leader:
+    return Leader(20, "Hirer", ActionPlan(20, [PlanSegment(0, 0, (), {phase: PlanPhase(phase, ActionCode.HIRE, 30, [2])})]))
+
+
+def test_lord_whose_garrison_is_destroyed_without_a_conquest_still_cannot_be_hired():
+    # user ruling 2026-12-22: a Plague or a Tornado takes the garrison, not the province
+    s = _world()
+    run_turn([TurnLeader(_hire_in("P0"), 2)], s, board_width=BOARD_WIDTH, rng=random.Random(1))
+    s.armies.pop(201)
+    results = run_turn([TurnLeader(_hire_in("P0"), 2)], s, board_width=BOARD_WIDTH, rng=random.Random(1))
+    hire = next(r.result for r in results if r.action == ActionCode.HIRE)
+    assert hire.hired is False and hire.reason == "hero rules his own province"
+    assert s.leaders[30].kingdom_id is None
+
+
+def test_lord_whose_province_is_conquered_stops_governing_it():
+    s = _world()
+    run_turn([TurnLeader(_hire_in("P0"), 2)], s, board_width=BOARD_WIDTH, rng=random.Random(1))
+    s.armies.pop(201)
+    s.provinces[TARGET].owner_kingdom_id = 1  # conquered
+    run_turn([TurnLeader(_hire_in("P0"), 2)], s, board_width=BOARD_WIDTH, rng=random.Random(1))
+    assert s.leaders[30].kingdom_id == 2 and s.leaders[30].governed_province is None
