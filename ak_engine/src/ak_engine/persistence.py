@@ -34,9 +34,16 @@ from __future__ import annotations
 
 import dataclasses
 import pickle
+import random
 from pathlib import Path
 
 from ak_engine.models.game_state import GameState
+from ak_engine.models.treasure import (
+    TREASURE_CATEGORY,
+    VALHALLA_WAND_CHARGES,
+    TreasureCategory,
+    initial_wand_charges,
+)
 
 
 def save_game_state(state: GameState, path: Path) -> None:
@@ -54,7 +61,23 @@ def load_game_state(path: Path) -> GameState:
 
     state = pickle.loads(path.read_bytes())
     _backfill_missing_fields(state)
+    _charge_empty_wands(state)
     return state
+
+
+def _charge_empty_wands(state: GameState) -> None:
+    """Gives its charges to a wand saved with none. A used up wand is removed from play, so a wand still there
+    with 0 charges was created without them by an earlier version of the program. The Valhalla visitor's own
+    wand gets ``VALHALLA_WAND_CHARGES``; any other gets 2d5, the same at every load."""
+
+    fixed = {leader.valhalla_fixed_item_id for leader in state.leaders.values()} - {None}
+    for item in state.items.values():
+        if TREASURE_CATEGORY.get(item.treasure) is not TreasureCategory.SPELL_WAND or item.charges > 0:
+            continue
+        if item.item_id in fixed:
+            item.charges = VALHALLA_WAND_CHARGES
+        else:
+            item.charges = initial_wand_charges(item.treasure, random.Random(f"{item.item_id}:{item.treasure.value}"))
 
 
 def _backfill_missing_fields(root: object) -> None:

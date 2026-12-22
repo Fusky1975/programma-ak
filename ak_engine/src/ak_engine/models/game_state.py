@@ -2834,9 +2834,15 @@ class GameState:
         book has no owner and no further use, so dropping it from the
         registry entirely is the natural mirror of ``remove_army()``'s
         own "gone, not just unowned" convention).
+
+        A Valhalla visitor whose own wand is used up stops pointing at its
+        id: the next item created may take that number.
         """
 
         self.items.pop(item_id, None)
+        for leader in (*self.leaders.values(), *self.dead_leaders.values()):
+            if leader.valhalla_fixed_item_id == item_id:
+                leader.valhalla_fixed_item_id = None
 
     def transfer_item(self, item_id: int, new_owner_leader_id: int | None) -> None:
         """Reassign an item instance's owner -- mirrors a direct Pascal ``trowner[tn]:=

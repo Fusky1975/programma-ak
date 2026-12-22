@@ -40411,3 +40411,14 @@ Segnalazione dell'utente (partita 0__, turno 5, Aegir): dopo «I was ordered to 
 - Il caso «punti movimento finiti» (`MovementExhaustedError`, ILLMOVE scelta 3) non era tra quelli che danno l'ordine alternativo ([2.2]).
 - Nei report veri la frase è sempre seguita da una pratica («So, I really tried hard to improve my Tactics …», «Instead, he worked hard on his Tactics …»: G3/SE3__T11.K1, T6.K2, T8.K5, T8.K6, T9.K1). Ora vale anche qui.
 - Test: `tests/test_recruit_alternate_order.py`.
+
+### 2026-12-22 — Le bacchette non nascono più senza cariche
+
+Segnalazione dell'utente (partita 0__, turno 5): il visitatore del Valhalla Gvidon aveva «Feathers of Rain-Dancing (#2) (0 charges)».
+
+- Solo l'editor del GM assegnava le cariche: le bacchette del Valhalla e quelle catturate nei luoghi speciali nascevano con 0 cariche, quindi inutilizzabili (e nascoste nella composizione delle mosse).
+- Visitatore del Valhalla: **2 cariche** (decisione dell'utente; `RUMORS.PAS` `Add_Tr` ne passa 1).
+- Bacchetta catturata in un luogo speciale: 2d5 (`Oggetti Magici.md`).
+- Partite già salvate: al caricamento una bacchetta a 0 cariche viene ricaricata (quelle esaurite si disintegrano, quindi una a 0 cariche è solo un residuo del difetto). I report già scritti non cambiano.
+- Se il visitatore esaurisce la propria bacchetta, il suo numero non resta «prenotato»: un oggetto catturato dopo non viene scambiato per la bacchetta e perso alla partenza.
+- Test: `tests/test_wand_initial_charges.py`.
