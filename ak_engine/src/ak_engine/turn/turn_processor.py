@@ -1306,6 +1306,7 @@ def _run_turn_inner(
     note_quest_visits(state)  # a hero who ended the turn in his quest's province (chases, retreats, ...)
     # A King who made the pact of the Undead is gone by the end of the turn; the heir comes next, as for any King.
     for pact_king in [leader for leader in state.leaders.values() if leader.undead_pact]:
+        state.undead_departures.append((pact_king.kingdom_id, pact_king.name))
         state.remove_leader(pact_king.leader_id)
     state.install_pending_royal_heirs()
     deliver_squire_items(state)  # the Heir is in place: a dead King's squire reaches him

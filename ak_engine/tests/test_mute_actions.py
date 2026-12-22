@@ -6,11 +6,21 @@ from __future__ import annotations
 import random
 from unittest.mock import patch
 
+import pytest
+
 from ak_engine.models.advanced_ability import AdvancedAbility
 from ak_engine.models.alignment import Alignment
 from ak_engine.models.enums import Ability, Maneuver, Spell
 from ak_engine.models.feature import Feature, FeatureType
-from ak_engine.models.game_state import GameState, KingdomState, LeaderState, ProvinceState
+from ak_engine.models.game_state import (
+    ArmyState,
+    ArmyType,
+    GameState,
+    KingdomState,
+    LeaderState,
+    ProvinceState,
+    Quality,
+)
 from ak_engine.models.kingdom import SkillTable
 from ak_engine.models.magic_feature import MagicFeature
 from ak_engine.models.map import HexCoord, Terrain
@@ -20,6 +30,7 @@ from ak_engine.models.race import Race
 from ak_engine.models.treasure import Treasure
 from ak_engine.report.turn_report import (
     _to_first_person,
+    compose_letter_report,
     describe_challenge,
     describe_feature_power_attempt,
     describe_search,
@@ -32,6 +43,7 @@ from ak_engine.turn.feature_power_execution import FeaturePowerAttemptResult, Fe
 from ak_engine.turn.search_decode import SearchRequest, SearchTactic
 from ak_engine.turn.search_execution import execute_search
 from ak_engine.turn.trail_execution import TrailExecutionResult
+from ak_engine.turn.turn_processor import run_turn
 
 HERE = HexCoord(4, 4)
 
@@ -381,3 +393,49 @@ def test_an_order_the_spell_cannot_carry_out_is_never_silent():
     state.leaders[1].skills = SkillTable(skills)
     _result, lines = _duel(state, [SearchTactic(Maneuver.CAST, Spell.GATE_DEMON.value), FLEE])
     assert "the Gate Demon spell cast by Gvidon seemed to have no effect." in lines
+
+
+# -- places that are always on, unpaid Heroes, the undead King ---------------------------------------
+
+
+@pytest.mark.parametrize("power", [Power.DAMP_COLLEGE, Power.DAMP_MAGIC, Power.WARP_SPACE, Power.CHANCE, Power.ORAC_POWER])
+def test_the_first_discovery_of_a_place_tells_what_it_does(power):
+    state, _wand, _book = _state()
+    state.features[7].looted = True
+    state.armies[5] = ArmyState(5, 2, ArmyType.LEGION, Quality.AVERAGE, HERE, commanded_by=2)
+    event = FeaturePowerEvent(power=power, magic_feature=MagicFeature.BOOK, ability_parameter=Ability.ELEMENTAL)
+    plan = [SearchTactic(Maneuver.SCOUT), _say("2")]
+
+    with patch("ak_engine.turn.search_execution.derive_feature_event", lambda *args, **kwargs: event):
+        _result, lines = _search(state, plan)
+        _again, later = _search(state, plan)
+
+    assert sum(line.startswith("Magic runes formed on the") for line in lines) == 1
+    assert not any("emits an anti-magic field" in line or "space-warp" in line for line in later)  # once only
+
+
+def test_a_hero_who_goes_unpaid_and_stays_is_told():
+    for seed in range(1, 40):
+        state, _wand, _book = _state()
+        state.add_leader(LeaderState(3, 1, "Kingly", HERE, is_king=True))
+        state.kingdoms[1].treasury = 0
+        results = run_turn([], state, board_width=10, rng=random.Random(seed))
+        if state.turn_maintenance_by_kingdom[1].standby_leader_ids:
+            break
+
+    letter = compose_letter_report(results, state, 1, random.Random(1), board_width=10)
+
+    assert "Gvidon went unpaid this turn, but still stands loyally with Kingly." in letter
+
+
+def test_an_undead_king_who_leaves_at_years_end_is_told():
+    state, _wand, _book = _state()
+    state.leaders[1].is_king = True
+    state.leaders[1].undead_pact = True
+
+    results = run_turn([], state, board_width=10, rng=random.Random(1))
+    mine = compose_letter_report(results, state, 1, random.Random(1), board_width=10)
+    theirs = compose_letter_report(results, state, 2, random.Random(1), board_width=10)
+
+    line = "at year's end, Gvidon became fully undead and wandered off into the darkness."
+    assert line in mine and line not in theirs

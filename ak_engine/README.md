@@ -40492,3 +40492,12 @@ Controllo richiesto dall'utente.
 - Un incantesimo che il risolutore lascia cadere (bersaglio che non può toccare, incantesimo segreto sotto il livello 5, lanci di combattimento esauriti) ora si legge "the ~ spell cast by < seemed to have no effect." (`_SFizz`, uso dedotto).
 - Augur Combat lanciato dopo, che fa fuggire in duello: ora è raccontata la fuga.
 - Control Undead fallito (la vittima si rinforza): raccontato come lancio non riuscito.
+
+### 2026-12-22 — Rassegna delle azioni mute: luoghi speciali e fine turno
+
+Controllati anche gli oggetti usati come azione (bacchette, libri) e Pursue/Trail su più fasi: raccontano tutti.
+
+- Luoghi Anti-Magic e Warp Space: alla prima scoperta con Scout ora si legge cosa fanno (prima mai). Lo stesso per l'Oracolo degli eserciti e per un Chance senza effetto, che perdevano la descrizione.
+- Eroe non pagato che resta: `SAY.PAS` `_LStandby`, "< went unpaid this turn, but still stands loyally with [."
+- Re del contratto di non-morte che a fine anno se ne va: `_LWoff`, "at year's end, <3 became fully undead and wandered off into the darkness."
+- Test: `tests/test_mute_actions.py`.
