@@ -40467,3 +40467,15 @@ Regola indicata dall'utente; regolamento [5.1] e `AK.OVR` 0xD41A.
 - Scegliere un'arma non conta come atto aggressivo; dopo la scelta, Talk e Steal valgono ancora come prima tattica.
 - Editor mosse: il menu di Use Item offre anche le armi.
 - Test: `tests/test_weapon_switch.py`, `tests/test_moves_compose.py`.
+
+### 2026-12-22 — Azioni mute nel report (e bacchetta che in duello non faceva niente)
+
+Controllo richiesto dall'utente.
+
+- **Bacchetta in duello** (Challenge, Pursue, Patrol, incontri casuali, duelli in battaglia, Piano Speciale d'Incontro): Use Item non aveva alcun effetto. Ora lancia l'incantesimo come in Search (livello 2, riesce sempre, nessun limite per combattimento, consuma una carica e si disintegra all'ultima). Un piano con sola bacchetta d'attacco vale come piano di combattimento. Nel duello il lancio occupa il turno come un incantesimo e un colpo subito non lo dissolve (lo stordimento sì).
+- **Say**: le parole compaiono nel report (`SAY.PAS` `Say_Stuff`: `Sayeth <, "..."`), in duello e in Search; in Search anche se il guardiano è già caduto o il luogo è già saccheggiato.
+- **Give**: in duello l'oggetto passava senza una riga (`_LTrade`). In Search un guardiano che non accetta ora lo dice, e il baratto del Druido è raccontato. Un mostro errante non riceve regali.
+- **Fulfill**: senza patto risponde `_LFNoAg`; patto non onorato `_LHaHa` + `_LPrDie` (l'accostamento per il patto semplice è dedotto).
+- **Trail** fallito: "< wandered/travelled in search of [." (`_LConfu` del Pursue; dedotto per Trail).
+- **Luoghi speciali**: Map Features e Map Provinces riusciti, potenzialità già al massimo, numero inesistente a un Oracolo, Oracolo del tesoro su un luogo senza tesoro. L'originale non ha frasi per questi casi: sono testi del progetto.
+- Test: `tests/test_mute_actions.py`.

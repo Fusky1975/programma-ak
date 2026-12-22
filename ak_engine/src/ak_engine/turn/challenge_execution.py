@@ -292,6 +292,7 @@ from ak_engine.models.alignment import ALIGNMENT_BY_ORDINAL, ALIGNMENT_ORDINAL, 
 from ak_engine.models.discovery import Discovery
 from ak_engine.models.treasure import Treasure
 from ak_engine.models.enums import Ability, Maneuver, Spell
+from ak_engine.models.item import ItemInstance
 from ak_engine.models.game_state import ANALYTICAL_PSYCHOLOGY_REFUSAL, GameState, LeaderState
 from ak_engine.models.monster import (
     HAND_OF_DEATH_ANTI_HOLY_MONSTERS,
@@ -420,7 +421,13 @@ from ak_engine.turn.sickness import make_sick
 from ak_engine.turn.sep_decode import plan_intent, sep_accepts_challenge, target_uses_special_encounter_plan
 from ak_engine.turn.hire_pay import required_pay
 from ak_engine.turn.command_experience import award_talk_experience
-from ak_engine.turn.weapon_switch import split_opening_weapons, weapon_of_tactic
+from ak_engine.turn.weapon_switch import (
+    WAND_CAST_SKILL_LEVEL,
+    split_opening_weapons,
+    wand_cast_tactic,
+    wand_is_charged,
+    weapon_of_tactic,
+)
 
 _COMBAT_MANEUVERS = frozenset({Maneuver.MELEE, Maneuver.SHOOT})
 
@@ -619,6 +626,8 @@ def _resolve_cast_disruption(pending_cast: SearchTactic | None, damage: int, rng
     project's own established "small per-consumer lookup" convention.
     """
 
+    if pending_cast is not None and pending_cast.wand_item_id is not None:
+        return False  # [5.1]: a magic item's spell succeeds by itself, a blow does not dissolve it
     is_words_of_healing = False
     if pending_cast is not None:
         try:
@@ -634,7 +643,7 @@ def _resolve_cast_disruption(pending_cast: SearchTactic | None, damage: int, rng
     return resolve_spell_disruption_from_missed_attack(rng)
 
 
-def has_combat_intent(request: ChallengeRequest) -> bool:
+def has_combat_intent(request: ChallengeRequest, state: GameState | None = None, leader_id: int | None = None) -> bool:
     """Rulebook [3.12]: "If the encounter plan has no combat tactics or personal combat
     spells (including Charm), these restrictions do not apply." True if
     any decoded tactic is Melee, Fire Arrow, or a ``CAST`` tactic whose
@@ -661,7 +670,7 @@ def has_combat_intent(request: ChallengeRequest) -> bool:
     "correct via addendum" convention.
     """
 
-    for tactic in request.tactics:
+    for tactic in _with_wand_casts(request, state, leader_id):
         if tactic.maneuver in _COMBAT_MANEUVERS:
             return True
         if tactic.maneuver is Maneuver.CAST:
@@ -673,14 +682,25 @@ def has_combat_intent(request: ChallengeRequest) -> bool:
     return False
 
 
-def has_hostile_combat_intent(request: ChallengeRequest) -> bool:
+def _with_wand_casts(request: ChallengeRequest, state: GameState | None, leader_id: int | None) -> list[SearchTactic]:
+    """The plan with a Use Item naming a wand read as the Cast of its spell (a personal combat spell like any other);
+    without ``state`` the plan as written."""
+
+    if state is None:
+        return list(request.tactics)
+    return [wand_cast_tactic(state, leader_id, tactic) for tactic in request.tactics]
+
+
+def has_hostile_combat_intent(
+    request: ChallengeRequest, state: GameState | None = None, leader_id: int | None = None
+) -> bool:
     """What lifts the [3.12] King / army-leader limits: a plan with a combat tactic or a personal combat spell, **except** a
     cast of Invisibility -- the thief's own stealth spell (the rulebook's "CA-IN, ST, FL" plan) attacks nobody. Without
     this, the standard thief plan could never meet a King or a Hero who leads an army (user report 2026-12-21: "Encounter
     always fails against Kings and Heroes"). Inferred reading, not in the original: the rulebook speaks of "combat
     tactics or personal combat spells" without saying whether a defensive spell counts."""
 
-    for tactic in request.tactics:
+    for tactic in _with_wand_casts(request, state, leader_id):
         if tactic.maneuver in _COMBAT_MANEUVERS:
             return True
         if tactic.maneuver is Maneuver.CAST:
@@ -693,7 +713,9 @@ def has_hostile_combat_intent(request: ChallengeRequest) -> bool:
     return False
 
 
-def plan_needs_combat_dispatch(request: ChallengeRequest) -> bool:
+def plan_needs_combat_dispatch(
+    request: ChallengeRequest, state: GameState | None = None, leader_id: int | None = None
+) -> bool:
     """``has_combat_intent(request)`` widened for Steal and Give --
     neither counts as "combat intent" by that function's own [3.12]-
     scoped definition, but both still need to reach ``resolve_
@@ -726,7 +748,9 @@ def plan_needs_combat_dispatch(request: ChallengeRequest) -> bool:
     in front of the same narrow duel.
     """
 
-    return has_combat_intent(request) or any(tactic.maneuver in _COMBAT_DISPATCH_MANEUVERS for tactic in request.tactics)
+    return has_combat_intent(request, state, leader_id) or any(
+        tactic.maneuver in _COMBAT_DISPATCH_MANEUVERS for tactic in request.tactics
+    )
 
 
 def target_evades_via_sense_danger(state: GameState, target: LeaderState, challenger: LeaderState) -> bool:
@@ -1012,10 +1036,21 @@ def _resolve_personal_combat_cast(
     cast that came off (the inner function logged it in ``cast_successes``) or fizzled (``fizzled_spells``), with
     the hit points it cost each side."""
 
+    wand = None
+    wand_applied: list[bool] = []
+    if tactic.wand_item_id is not None:
+        wand = state.items.get(tactic.wand_item_id)
+        if wand is None or wand.charges <= 0:
+            return None  # spent: never to be mistaken for a cast of the caster's own
+        kwargs["wand_applied"] = wand_applied
     if cast_events is None:
-        return _resolve_personal_combat_cast_inner(
+        result = _resolve_personal_combat_cast_inner(
             caster, caster_leader, target, target_leader, tactic, state, rng, **kwargs
         )
+        if wand_applied:
+            _spend_wand_charge(state, wand)
+        return result
+    events_before = len(cast_events)
     if caster.blocked_from_cast and caster_leader is not None:
         try:
             blocked_spell = Spell(tactic.sub_object)
@@ -1055,7 +1090,31 @@ def _resolve_personal_combat_cast(
         )
     elif fizzles is not None and len(fizzles) > fizzles_before:
         cast_events.append(CombatCastEvent(caster.name, target.name, spell, False, by_target=bool(kwargs.get("is_defensive"))))
+    if wand_applied:
+        treasure = wand.treasure
+        exhausted = _spend_wand_charge(state, wand)
+        if len(cast_events) > events_before:
+            cast_events[-1] = replace(cast_events[-1], wand=treasure, wand_exhausted=exhausted)
+        else:
+            # Nothing came of the spell (an amulet, a summon that met another): the invocation is still told.
+            cast_events.append(
+                CombatCastEvent(
+                    caster.name, target.name, spell, True, by_target=bool(kwargs.get("is_defensive")),
+                    wand=treasure, wand_exhausted=exhausted, detail="wand_only",
+                )
+            )
     return result
+
+
+def _spend_wand_charge(state: GameState, wand: ItemInstance) -> bool:
+    """One charge of a wand used in a duel; ``True`` when it was the last and the wand is gone ([5.9] "si
+    disintegrano")."""
+
+    wand.charges -= 1
+    if wand.charges > 0:
+        return False
+    state.remove_item(wand.item_id)
+    return True
 
 
 def augur_profile_for_leader(
@@ -1151,8 +1210,12 @@ def _resolve_personal_combat_cast_inner(
     target_monster: Monster | None = None,
     opponent_cast_slots_used: dict[Ability, int] | None = None,
     opponent_cast_spells_attempted: set[Spell] | None = None,
+    wand_applied: list[bool] | None = None,
 ) -> str | None:
-    """``opponent_cast_slots_used`` / ``opponent_cast_spells_attempted``: the *other* side's own per-encounter
+    """``wand_applied``: given when the spell comes from a magic item (Use Item): it is cast at the item's own level,
+    succeeds by itself and uses none of the caster's combat casts; ``True`` is appended once the item really acts.
+
+    ``opponent_cast_slots_used`` / ``opponent_cast_spells_attempted``: the *other* side's own per-encounter
     cast bookkeeping, which Augur Combat's estimate reads for the spells that side can still use.
 
     ``target_monster``: the species of the wandering monster ``target`` stands for (its stand-in leader
@@ -1281,30 +1344,19 @@ def _resolve_personal_combat_cast_inner(
         if target_leader is not None and target_leader.is_king:
             return None
 
-    if spell is Spell.ILLUS_HERO:
-        level = effective_skill_level(state, caster_leader, ability)
-        if level < ILLUS_HERO_KNOWN_ABILITY_LEVEL:
-            return None
-    elif spell is Spell.HEAL:
-        level = effective_skill_level(state, caster_leader, ability)
-        if level < WORDS_OF_HEALING_KNOWN_ABILITY_LEVEL:
-            return None
-    elif spell is Spell.GATE_DEMON:
-        level = effective_skill_level(state, caster_leader, ability)
-        if level < GATE_DEMON_KNOWN_ABILITY_LEVEL:
-            return None
-    elif spell is Spell.LAVA_POOL:
-        level = effective_skill_level(state, caster_leader, ability)
-        if level < LAVA_POOL_KNOWN_ABILITY_LEVEL:
-            return None
-    elif spell is Spell.AUGUR_COMBAT:
-        level = effective_skill_level(state, caster_leader, ability)
-        if level < AUGUR_COMBAT_KNOWN_ABILITY_LEVEL:
-            return None
-    else:
-        level = effective_skill_level(state, caster_leader, ability)
+    from_wand = wand_applied is not None
+    level = WAND_CAST_SKILL_LEVEL if from_wand else effective_skill_level(state, caster_leader, ability)
+    known_level = {
+        Spell.ILLUS_HERO: ILLUS_HERO_KNOWN_ABILITY_LEVEL,
+        Spell.HEAL: WORDS_OF_HEALING_KNOWN_ABILITY_LEVEL,
+        Spell.GATE_DEMON: GATE_DEMON_KNOWN_ABILITY_LEVEL,
+        Spell.LAVA_POOL: LAVA_POOL_KNOWN_ABILITY_LEVEL,
+        Spell.AUGUR_COMBAT: AUGUR_COMBAT_KNOWN_ABILITY_LEVEL,
+    }.get(spell)
+    if known_level is not None and level < known_level:
+        return None
 
-    caster_is_pagan = personal_combat_pagan_bonus_applies(state, caster_leader, ability)
+    caster_is_pagan = not from_wand and personal_combat_pagan_bonus_applies(state, caster_leader, ability)
 
     if spell is Spell.AUGUR_COMBAT and not is_first_tactic:
         # `turn/encounter.py`'s own Phase 205 addendum: "if it comes
@@ -1334,12 +1386,9 @@ def _resolve_personal_combat_cast_inner(
             return "fled"
         return None
 
-    # Phase 732: no wand-cast/`forced_level` concept exists anywhere in
-    # this module (confirmed by grep) -- every real attempt reaching
-    # this point is a genuine Personal-Combat cast, so the slot check
-    # applies unconditionally, right before the real success roll, once
-    # every other precondition above has already passed.
-    if not try_consume_combat_cast_slot(ability, spell, level, cast_slots_used, cast_spells_attempted):
+    # A genuine cast spends one of the caster's combat casts, right before the success roll, once every other
+    # precondition above has passed; a wand has no such limit ([5.1]).
+    if not from_wand and not try_consume_combat_cast_slot(ability, spell, level, cast_slots_used, cast_spells_attempted):
         return None
 
     # Kill Enemy [4.25.2]: "la possibilità di riuscita è ridotta alla metà in un incontro in un
@@ -1348,7 +1397,11 @@ def _resolve_personal_combat_cast_inner(
     # User ruling 2026-11-25: the halving applies whenever Kill Enemy is used in an encounter plan (it needs the
     # figurine prepared on guesswork), not only inside a Special Place. In AK.OVR (0x7CC0) the halving is the spell's
     # own coin toss once the ordinary cast roll has succeeded (``kill_enemy_backfires``), not a reduction of that roll.
-    succeeded = resolve_personal_combat_spell_cast(level, rng, caster_is_pagan=caster_is_pagan)
+    if from_wand:
+        wand_applied.append(True)
+        succeeded = True  # [3.11]/[5.1]: a spell cast from a magic item is automatically successful
+    else:
+        succeeded = resolve_personal_combat_spell_cast(level, rng, caster_is_pagan=caster_is_pagan)
 
     # Phase 531: AKGEN_reverse_engineering_report (4).md SS8 -- a target
     # holding the Anti-Magic Amulet that personally blocks this exact
@@ -2731,6 +2784,10 @@ def resolve_challenge_combat(
         if opening is not None:
             wield_weapon(target, opening)
     opening_weapons = (caster.equipped_weapon, target.equipped_weapon)
+    # A Use Item naming a wand is, from here on, the Cast of its spell (it spends a charge instead of a combat cast).
+    tactics = [wand_cast_tactic(state, caster_id, t) for t in tactics]
+    if target_tactics is not None:
+        target_tactics = [wand_cast_tactic(state, target_id, t) for t in target_tactics]
 
     def _switch_weapon(side: str, weapon: Treasure) -> None:
         """A later Use Item: the weapon changes where the plan says, at no cost in rounds."""
@@ -2837,6 +2894,8 @@ def resolve_challenge_combat(
 
         if leader is None or tactic.sub_object is None:
             return 0
+        if tactic.wand_item_id is not None:
+            return WAND_CAST_SKILL_LEVEL
         try:
             ability = combat_spell_ability(Spell(tactic.sub_object), caster_is_undead=leader.alignment is Alignment.UNDEAD)
         except ValueError:
@@ -2907,9 +2966,17 @@ def resolve_challenge_combat(
             if current.maneuver is Maneuver.SHOOT:
                 target_tactic_index += 1
                 continue
+            if current.maneuver is Maneuver.SAY:
+                if current.say_text:
+                    _mark("say", "b", current.say_text)
+                target_tactic_index += 1
+                continue
             if current.maneuver is Maneuver.MELEE:
                 return None
             if current.maneuver is Maneuver.CAST:
+                if current.wand_item_id is not None and not wand_is_charged(state, target_id, current):
+                    target_tactic_index += 1  # the wand is spent: nothing happens
+                    continue
                 return current
             if current.maneuver is Maneuver.FLEE and target_retreats_when_wounded:
                 # A wounded retreat (a wandering monster's own plan; a character target's Flee stays
@@ -3204,6 +3271,12 @@ def resolve_challenge_combat(
         weapon = weapon_of_tactic(state, caster_id, tactic)
         if weapon is not None:
             _switch_weapon("a", weapon)
+            continue
+        if tactic.wand_item_id is not None and not wand_is_charged(state, caster_id, tactic):
+            continue  # the wand is spent: nothing happens, no round passes
+        if tactic.maneuver is Maneuver.SAY:
+            if tactic.say_text:  # SAY.PAS `Say_Stuff`: the words are told; speaking takes no combat time ([5.0])
+                _mark("say", "a", tactic.say_text)
             continue
         caster_tactic_cursor = index + 1
         round_number += 1
@@ -3571,7 +3644,14 @@ def resolve_challenge_combat(
             # docstring) rather than Cast's dedicated target-side path;
             # a Give tactic never ends the encounter either way, so it
             # simply continues the plan regardless.
-            _give_item_tactic(state, tactic, caster_leader, target_leader)
+            if target_monster is not None:
+                offered = state.items.get(tactic.sub_object)
+                if offered is not None and offered.owner_leader_id == caster_id:
+                    _mark("give_refused", "a", offered.treasure)
+                continue
+            given = _give_item_tactic(state, tactic, caster_leader, target_leader)
+            if given is not None:
+                _mark("give", "a", given)
             continue
         # every other tactic is unwired -- skip it and keep walking
     # The plan ran out: the computer fights on in melee, so whoever is still far away closes in first.
@@ -3618,6 +3698,10 @@ class ChallengeExecutionResult:
     # What the talk revealed of a Hero (not of a King): his Alignment and Temper, as they were when he spoke.
     talk_revealed_alignment: "Alignment | None" = None
     talk_revealed_temper: "Temper | None" = None
+    # The magic items handed over by the Give tactics that follow an opening Talk.
+    talk_gifts: tuple = ()
+    # What a Say tactic said in a meeting where nothing else was played.
+    spoken: tuple[str, ...] = ()
     combat_occurred: bool = False
     winner_leader_id: int | None = None
     loser_leader_id: int | None = None
@@ -3831,7 +3915,7 @@ def _apply_duel_encounter_merit(
 
 def _give_item_tactic(
     state: GameState, tactic: SearchTactic, caster_leader: LeaderState | None, target_leader: LeaderState | None
-) -> None:
+) -> Treasure | None:
     """One GIVE tactic of an Encounter Plan: the caster hands the named item over to the character he meets (never gold, only
     what he owns and is free to part with). Used by the plan walk and, after an opening Talk, by ``play_gifts_after_talk()``."""
 
@@ -3844,17 +3928,33 @@ def _give_item_tactic(
         and target_leader is not None
     ):
         state.transfer_item(item.item_id, target_leader.leader_id)
+        return item.treasure
+    return None
+
+
+def words_of_peaceful_plan(state: GameState, leader_id: int, tactics: Sequence[SearchTactic]) -> tuple[str, ...]:
+    """The Say tactics of a plan with nothing to play out (no fight, no theft, no gift): the words are still spoken.
+    After an opening Talk nothing else of the plan is played (user ruling, 2026-12-12)."""
+
+    plan = split_opening_weapons(state, leader_id, tactics)[1]
+    if plan and plan[0].maneuver is Maneuver.TALK:
+        return ()
+    return tuple(tactic.say_text for tactic in plan if tactic.maneuver is Maneuver.SAY and tactic.say_text)
 
 
 def play_gifts_after_talk(
     state: GameState, tactics: Sequence[SearchTactic], challenger: LeaderState, target: LeaderState
-) -> None:
+) -> tuple[Treasure, ...]:
     """A plan that opens with Talk (TA) ends with the talk, no fight following -- but the Give (GI) tactics after it still
     take place: the gifts are handed over in order, anything else after the Talk is not played (user ruling, 2026-12-12)."""
 
+    given: list[Treasure] = []
     for tactic in split_opening_weapons(state, challenger.leader_id, tactics)[1][1:]:
         if tactic.maneuver is Maneuver.GIVE:
-            _give_item_tactic(state, tactic, challenger, target)
+            treasure = _give_item_tactic(state, tactic, challenger, target)
+            if treasure is not None:
+                given.append(treasure)
+    return tuple(given)
 
 
 def _talk_snapshot(
@@ -4025,11 +4125,13 @@ def _execute_challenge(
 
     has_talk_tactic = any(tactic.maneuver is Maneuver.TALK for tactic in request.tactics)
 
-    if not plan_needs_combat_dispatch(request):
+    if not plan_needs_combat_dispatch(request, state, challenger.leader_id):
         if has_talk_tactic:
             _apply_bravest_talk_inspiration(state, challenger, target)
             _apply_spy_brainwash_alignment_shift(challenger, target)
-        return ChallengeExecutionResult(accepted=True, combat_occurred=False)
+        return ChallengeExecutionResult(
+            accepted=True, combat_occurred=False, spoken=words_of_peaceful_plan(state, challenger.leader_id, request.tactics)
+        )
 
     target_leads_army = bool(state.armies_commanded_by(target.leader_id))
     has_spy_assassinate = AdvancedAbility.SPY_ASSASSINATE in challenger.advanced_abilities
@@ -4037,7 +4139,7 @@ def _execute_challenge(
     # personal combat spells" -- a plan of Steal (or Give, Flee...) alone can meet a King or a Hero who leads an army; the
     # Steal chance is then halved (``_resolve_steal_tactic``). A cast of Invisibility alone (the thief's CA-IN) does not
     # count as combat (``has_hostile_combat_intent``).
-    limits_apply = has_hostile_combat_intent(request)
+    limits_apply = has_hostile_combat_intent(request, state, challenger.leader_id)
     accepted = is_encounter_accepted(
         target_is_king=target.is_king and limits_apply,
         target_leads_army=target_leads_army and limits_apply,
@@ -4094,8 +4196,10 @@ def _execute_challenge(
         # An Encounter whose plan opens with Talk (TA) ends with the talk: no fight follows, whatever tactics come after
         # (user ruling, 2026-12-12). The meeting itself was still checked above (acceptance, refusal by temper).
         if split_opening_weapons(state, challenger.leader_id, request.tactics)[1][0].maneuver is Maneuver.TALK:
-            play_gifts_after_talk(state, request.tactics, challenger, target)
-            return ChallengeExecutionResult(accepted=True, combat_occurred=False, used_spy_assassinate=used_spy_assassinate)
+            gifts = play_gifts_after_talk(state, request.tactics, challenger, target)
+            return ChallengeExecutionResult(
+                accepted=True, combat_occurred=False, used_spy_assassinate=used_spy_assassinate, talk_gifts=gifts
+            )
 
     combat_result = resolve_challenge_combat(
         request.tactics,

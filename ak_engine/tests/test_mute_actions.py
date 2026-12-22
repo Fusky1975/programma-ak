@@ -1,0 +1,292 @@
+"""Orders that used to leave no text in the report: a wand used in a duel (which did nothing at all), Give, Say,
+Fulfill without a deal or with a broken one, a Trail that fails, and the places that answered with silence."""
+
+from __future__ import annotations
+
+import random
+
+from ak_engine.models.advanced_ability import AdvancedAbility
+from ak_engine.models.alignment import Alignment
+from ak_engine.models.enums import Ability, Maneuver, Spell
+from ak_engine.models.feature import Feature, FeatureType
+from ak_engine.models.game_state import GameState, KingdomState, LeaderState, ProvinceState
+from ak_engine.models.kingdom import SkillTable
+from ak_engine.models.map import HexCoord, Terrain
+from ak_engine.models.monster import Monster
+from ak_engine.models.power import Power
+from ak_engine.models.race import Race
+from ak_engine.models.treasure import Treasure
+from ak_engine.report.turn_report import (
+    _to_first_person,
+    describe_challenge,
+    describe_feature_power_attempt,
+    describe_search,
+    describe_trail,
+)
+from ak_engine.turn.challenge_execution import execute_challenge, resolve_challenge_combat
+from ak_engine.turn.challenge_pursue_decode import ChallengeRequest
+from ak_engine.turn.encounter import Combatant
+from ak_engine.turn.feature_power_execution import FeaturePowerAttemptResult
+from ak_engine.turn.search_decode import SearchRequest, SearchTactic
+from ak_engine.turn.search_execution import execute_search
+from ak_engine.turn.trail_execution import TrailExecutionResult
+
+HERE = HexCoord(4, 4)
+
+
+def _state() -> tuple[GameState, int, int]:
+    """Gvidon (#1) and Borak (#2) in one province with a Troll's Crypt; Gvidon holds a Wand of Fire and a book."""
+
+    state = GameState()
+    state.turn_number = 5
+    state.add_kingdom(KingdomState(1, "K1", Race.HUMAN, Alignment.GOOD, HERE))
+    state.add_kingdom(KingdomState(2, "K2", Race.HUMAN, Alignment.EVIL, HexCoord(9, 9)))
+    state.add_province(ProvinceState(HERE, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=1))
+    state.add_leader(LeaderState(1, 1, "Gvidon", HERE))
+    state.add_leader(LeaderState(2, 2, "Borak", HERE))
+    state.features[7] = Feature(7, HERE, FeatureType.CRYPT, guardian_monster=Monster.TROLL)
+    wand = state.add_item(Treasure.WAND_FIREBALL, owner_leader_id=1, charges=3).item_id
+    book = state.add_item(Treasure.BOOK_SAGE, owner_leader_id=1).item_id
+    return state, wand, book
+
+
+def _use(item_id: int) -> SearchTactic:
+    return SearchTactic(Maneuver.USE_MI, item_id)
+
+
+def _say(text: str) -> SearchTactic:
+    return SearchTactic(Maneuver.SAY, say_text=text)
+
+
+MELEE = SearchTactic(Maneuver.MELEE)
+FLEE = SearchTactic(Maneuver.FLEE)
+TALK = SearchTactic(Maneuver.TALK)
+
+
+def _duel(state, tactics, seed=1):
+    request = ChallengeRequest(2, 0, tactics)
+    result = execute_challenge(state, 1, request, rng=random.Random(seed))
+    result.request = request  # stamped by the dispatcher in a real turn
+    lines = describe_challenge(
+        result, challenger_leader_id=1, challenger_name="Gvidon", target_name="Borak", province_name="Hotspot",
+        rng=random.Random(seed), state=state,
+    )
+    return result, lines
+
+
+def _search(state, tactics, seed=1):
+    result = execute_search(state, 1, SearchRequest(7, 0, tactics), rng=random.Random(seed))
+    lines = describe_search(
+        result, state=state, character_name="Gvidon", feature_name="Crypt", rng=random.Random(seed), leader_id=1
+    )
+    return result, lines
+
+
+# -- wands in a duel ---------------------------------------------------------------------------------
+
+
+def test_a_wand_casts_its_spell_in_a_duel_and_spends_a_charge():
+    state, wand, _book = _state()
+
+    result, lines = _duel(state, [_use(wand), MELEE])
+
+    assert state.items[wand].charges == 2
+    event = result.cast_events[0]
+    assert (event.spell, event.succeeded, event.wand) == (Spell.FIREBALL, True, Treasure.WAND_FIREBALL)
+    assert event.damage_dealt > 0  # a Fireball from a wand succeeds by itself, with no magic talent at all
+    text = " ".join(lines)
+    assert text.index("Wand of Fire") < text.index("Fireball")
+
+
+def test_a_wand_alone_is_a_combat_plan():
+    state, wand, _book = _state()
+
+    result, _lines = _duel(state, [_use(wand)])
+
+    assert result.combat_occurred
+    assert state.items[wand].charges == 2
+
+
+def test_a_wand_has_no_limit_per_fight_and_crumbles_with_its_last_charge():
+    state, wand, _book = _state()
+    state.items[wand].charges = 2
+    caster = Combatant(name="Gvidon", hit_points=200, melee_skill=0)
+    target = Combatant(name="Borak", hit_points=200, melee_skill=0)
+
+    outcome = resolve_challenge_combat(
+        [_use(wand)] * 3 + [FLEE], state.leaders[1], caster, state.leaders[2], target, state, random.Random(1)
+    )
+
+    spells = [event for event in outcome.cast_events if event.wand is Treasure.WAND_FIREBALL]
+    assert [event.wand_exhausted for event in spells] == [False, True]  # the third order finds no wand
+    assert wand not in state.items
+
+
+def test_a_wand_of_the_other_side_is_used_too():
+    state, _wand, _book = _state()
+    theirs = state.add_item(Treasure.WAND_FIREBALL, owner_leader_id=2, charges=2).item_id
+    caster = Combatant(name="Gvidon", hit_points=200, melee_skill=0)
+    target = Combatant(name="Borak", hit_points=200, melee_skill=0)
+
+    outcome = resolve_challenge_combat(
+        [FLEE, MELEE], state.leaders[1], caster, state.leaders[2], target, state, random.Random(1),
+        target_tactics=[_use(theirs)],
+    )
+
+    assert any(event.by_target and event.wand is Treasure.WAND_FIREBALL for event in outcome.cast_events)
+    assert state.items[theirs].charges == 1
+
+
+# -- Give and Say ------------------------------------------------------------------------------------
+
+
+def test_a_gift_made_in_a_duel_is_told():
+    state, _wand, book = _state()
+
+    _result, lines = _duel(state, [SearchTactic(Maneuver.GIVE, book), FLEE])
+
+    assert state.items[book].owner_leader_id == 2
+    assert "Gvidon gave the Library of Science to Borak." in lines
+
+
+def test_a_gift_after_an_opening_talk_is_told():
+    state, _wand, book = _state()
+
+    _result, lines = _duel(state, [TALK, SearchTactic(Maneuver.GIVE, book)])
+
+    assert "Gvidon gave the Library of Science to Borak." in lines
+
+
+def test_a_wandering_monster_takes_no_gift():
+    state, _wand, book = _state()
+    caster = Combatant(name="Gvidon", hit_points=200, melee_skill=0)
+    target = Combatant(name="Troll", hit_points=5, melee_skill=0)
+    stand_in = LeaderState(900, None, "Troll", HERE)
+
+    outcome = resolve_challenge_combat(
+        [SearchTactic(Maneuver.GIVE, book), MELEE], state.leaders[1], caster, stand_in, target, state, random.Random(1),
+        target_monster=Monster.TROLL,
+    )
+
+    assert state.items[book].owner_leader_id == 1
+    assert any(marker[0] == "give_refused" for marker in outcome.round_markers)
+
+
+def test_the_words_of_say_are_told_in_a_duel_without_costing_a_round():
+    state, _wand, _book = _state()
+
+    result, lines = _duel(state, [_say("$Ayield, <villain>  "), MELEE])
+
+    assert 'Sayeth Gvidon, "yield, <villain>"' in lines
+    assert [marker[0] for marker in result.round_markers].count("say") == 1
+
+
+def test_say_alone_is_told_in_a_peaceful_meeting():
+    state, _wand, _book = _state()
+
+    result, lines = _duel(state, [_say("good day")])
+
+    assert not result.combat_occurred
+    assert 'Sayeth Gvidon, "good day"' in lines
+
+
+def test_say_in_first_person_keeps_the_words_as_written():
+    assert _to_first_person('Sayeth Gvidon, "Gvidon is here"', "Gvidon") == 'Sayeth I, "Gvidon is here"'
+
+
+def test_the_words_of_say_are_told_in_a_search_even_after_the_guardian_fell():
+    for seed in range(1, 60):
+        state, _wand, _book = _state()
+        skills = [0] * 31
+        skills[Ability.MELEE.value * 2] = 9
+        state.leaders[1].skills = SkillTable(skills)
+        state.add_item(Treasure.WEAPON_2, owner_leader_id=1)
+        result, lines = _search(state, [MELEE, _say("3")], seed)
+        if result.winner == "leader":
+            break
+    assert result.winner == "leader"
+    assert lines.count('Sayeth Gvidon, "3"') == 1
+
+
+def test_a_question_asked_to_a_looted_place_is_told():
+    state, _wand, _book = _state()
+    state.features[7].looted = True
+
+    _result, lines = _search(state, [SearchTactic(Maneuver.SCOUT), _say("3")])
+
+    assert 'Sayeth Gvidon, "3"' in lines
+
+
+# -- Give and Fulfill in a Search --------------------------------------------------------------------
+
+
+def test_a_guardian_that_takes_nothing_says_so():
+    state, _wand, book = _state()
+
+    _result, lines = _search(state, [SearchTactic(Maneuver.GIVE, book)])
+
+    assert state.items[book].owner_leader_id == 1
+    assert "Gvidon offered the Library of Science to the Troll, but the Troll would not take it." in lines
+
+
+def test_the_druid_trade_is_told():
+    state, _wand, book = _state()
+    state.features[7].treasure = Treasure.WEAPON_2
+    state.leaders[1].advanced_abilities.add(AdvancedAbility.DRUIDIC_TRADES)
+
+    _result, lines = _search(state, [SearchTactic(Maneuver.GIVE, book)])
+
+    text = " ".join(lines)
+    assert "Gvidon gave the Library of Science to the Troll." in text
+    assert "Shadow Sword" in text
+
+
+def test_fulfill_without_a_deal_gets_the_guardians_answer():
+    state, _wand, _book = _state()
+
+    _result, lines = _search(state, [SearchTactic(Maneuver.FULFILL)])
+
+    assert any("Fulfill what?" in line and "Troll" in line for line in lines)
+
+
+def test_a_broken_deal_is_told():
+    for seed in range(60):
+        state, _wand, _book = _state()
+        state.features[7].pending_deal_leader_id = 1
+        result, lines = _search(state, [SearchTactic(Maneuver.FULFILL)], seed)
+        if result.winner != "leader":
+            break
+    assert any("tricked" in line or "deceived" in line for line in lines)
+
+
+# -- Trail and the places ----------------------------------------------------------------------------
+
+
+def test_a_trail_that_fails_tells_the_search():
+    result = TrailExecutionResult(spied_on=False, reason="did not find the target this phase")
+
+    line = describe_trail(
+        result, trailer_name="Gvidon", target_name="Borak", province_name="Hotspot", rng=random.Random(1)
+    )
+
+    assert line in ("Gvidon wandered in search of Borak.", "Gvidon travelled in search of Borak.")
+
+
+def test_places_never_answer_with_silence():
+    state, _wand, _book = _state()
+    outcomes = [
+        FeaturePowerAttemptResult(power=Power.MAP_FEAT, applied=True, revealed_feature_id=7),
+        FeaturePowerAttemptResult(power=Power.MAP_PROV, applied=True, revealed_province_coords=(HERE,)),
+        FeaturePowerAttemptResult(power=Power.UP_APT, applied=True, at_limit=True, ability=Ability.MARCH),
+        FeaturePowerAttemptResult(power=Power.ORAC_GOLD, applied=False, reason="not a King", oracle_target_leader_id=77),
+        FeaturePowerAttemptResult(power=Power.ORAC_TREAS, applied=True, oracle_feature_id=7),
+        *(
+            FeaturePowerAttemptResult(power=power, applied=False, reason="invalid target")
+            for power in (Power.ORAC_ALIGN, Power.ORAC_POWER, Power.ORAC_OFFICE, Power.ORAC_TREAS)
+        ),
+    ]
+
+    for outcome in outcomes:
+        line = describe_feature_power_attempt(outcome, random.Random(1), state=state, character_name="Gvidon")
+        assert line, outcome.power
+        assert "^" not in line and "@" not in line and "&" not in line, line

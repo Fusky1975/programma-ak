@@ -196,6 +196,7 @@ from ak_engine.turn.challenge_execution import (
     _talk_snapshot,
     play_gifts_after_talk,
     plan_needs_combat_dispatch,
+    words_of_peaceful_plan,
     resolve_challenge_combat,
     stamp_opening_talk,
     target_evades_via_sense_danger,
@@ -338,6 +339,10 @@ class PursueExecutionResult:
     talk_hire_price: int | None = None
     talk_revealed_alignment: "Alignment | None" = None
     talk_revealed_temper: "Temper | None" = None
+    # The magic items handed over by the Give tactics that follow an opening Talk.
+    talk_gifts: tuple = ()
+    # What a Say tactic said in a meeting where nothing else was played.
+    spoken: tuple[str, ...] = ()
     combat_occurred: bool = False
     winner_leader_id: int | None = None
     loser_leader_id: int | None = None
@@ -600,15 +605,16 @@ def _execute_pursue(
     pursuer.location = target.location
 
     talk = _talk_snapshot(state, pursuer_leader_id, request)
-    if not plan_needs_combat_dispatch(request):
+    if not plan_needs_combat_dispatch(request, state, pursuer.leader_id):
         peaceful = PursueExecutionResult(caught_up=True, combat_occurred=False, guessed_distance=guessed_distance)
+        peaceful.spoken = words_of_peaceful_plan(state, pursuer.leader_id, request.tactics)
         if talk is not None:
             stamp_opening_talk(peaceful, state, pursuer_leader_id, request.target_character_id, talk)
         return peaceful
 
     has_spy_assassinate = AdvancedAbility.SPY_ASSASSINATE in pursuer.advanced_abilities
     # [3.12]: the King limits do not apply to a plan without combat tactics or spells (a Steal-only Pursue).
-    limits_apply = has_hostile_combat_intent(request)
+    limits_apply = has_hostile_combat_intent(request, state, pursuer.leader_id)
     accepted = is_encounter_accepted(
         target_is_king=target.is_king and limits_apply,
         target_leads_army=target_leads_army and limits_apply,
@@ -664,7 +670,7 @@ def _execute_pursue(
         # 2026-12-12), the same as an Encounter.
         talked = PursueExecutionResult(caught_up=True, combat_occurred=False, guessed_distance=guessed_distance)
         stamp_opening_talk(talked, state, pursuer_leader_id, request.target_character_id, talk)
-        play_gifts_after_talk(state, request.tactics, pursuer, target)
+        talked.talk_gifts = play_gifts_after_talk(state, request.tactics, pursuer, target)
         return talked
 
     combat_result = resolve_challenge_combat(

@@ -10036,11 +10036,13 @@ def test_describe_feature_power_attempt_up_apt_success():
     assert "aptitude in Sageness" in line
 
 
-def test_describe_feature_power_attempt_up_apt_at_limit_has_no_recovered_message():
+def test_describe_feature_power_attempt_up_apt_at_limit_is_told():
+    # No recovered POWMSG id: a project-original sentence, so the place never answers with silence.
     outcome = FeaturePowerAttemptResult(
         power=Power.UP_APT, applied=True, at_limit=True, ability=Ability.SAGE, magic_feature=MagicFeature.LAMP
     )
-    assert describe_feature_power_attempt(outcome, ScriptedRandom([0.1] * 4)) is None
+    line = describe_feature_power_attempt(outcome, ScriptedRandom([0.1] * 4))
+    assert line.endswith("increases your aptitude in Sageness, but yours can rise no further, so go now in peace.")
 
 
 def test_describe_feature_power_attempt_dn_skill_success():
