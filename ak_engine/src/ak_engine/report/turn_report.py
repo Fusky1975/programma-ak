@@ -9587,6 +9587,16 @@ def describe_king_raised_by_stranger(state: GameState, kingdom_id: int) -> list[
     return lines
 
 
+def describe_undead_departures(state: GameState, kingdom_id: int) -> list[str]:
+    """SAY.PAS ``_LWoff`` (S_Red): at year's end the character became fully undead and wandered off into the darkness."""
+
+    return [
+        f"at year's end, {name} became fully undead and wandered off into the darkness."
+        for departed_kingdom_id, name in state.undead_departures
+        if departed_kingdom_id == kingdom_id
+    ]
+
+
 def describe_charm_wear_off(state: GameState, kingdom_id: int) -> list[str]:
     """`_LPsych` (S_Adv): "< loyally returned to [, the Charm spell having worn off." -- a hero held by a protected Charm (Analytical
     Psychology) goes back to his own King at the end of the turn; told to the Kingdom that held him and to the one he went back to."""
@@ -14797,6 +14807,23 @@ def render_hero_deserted(character_name: str, king_name: str, rng: random.Random
     return render(variant, values, rng=rng)
 
 
+# SAY.PAS ``_LStandby``: the other outcome of the desertion roll -- the Hero went unpaid and stayed.
+_LSTANDBY_TEMPLATE = "< went unpaid this turn, but still stands loyally with [."
+
+
+def describe_standby_heroes(
+    result: MaintenanceResult, state: GameState, *, king_name: str, rng: random.Random
+) -> list[str]:
+    """One line per Hero the treasury could not pay who stayed loyal (``MaintenanceResult.standby_leader_ids``)."""
+
+    lines: list[str] = []
+    for leader_id in result.standby_leader_ids:
+        character_name = _leader_name(state, leader_id)
+        if character_name is not None:
+            lines.append(render(_LSTANDBY_TEMPLATE, {"<": character_name, "[": king_name}, rng=rng))
+    return lines
+
+
 def describe_desertions(result: MaintenanceResult, state: GameState, *, king_name: str, rng: random.Random) -> list[str]:
     """Assembles one LDESERT.X sentence per Hero who deserted this turn
     (Phase 599) -- ``result.deserted_leader_ids``, from ``turn/
@@ -17440,6 +17467,14 @@ def _describe_search_lines(
                 lines.append(render_feature_runes(outcome, [*intro_parts, power_line], rng))
             else:
                 lines.append(power_line)
+        else:
+            outcome = result.feature_power_outcome
+            # No sentence for the attempt (an always-on place, an Oracle listing armies, a Chance that did nothing): the
+            # first discovery still tells what the place does. A missing SA argument tells it in its own way below.
+            if result.feature_described and outcome.condition_refused is None and outcome.reason != "no SA argument given":
+                parts = _feature_power_description_parts(outcome, rng, character_name=character_name)
+                if parts and outcome.magic_feature is not None:
+                    lines.append(render_feature_runes(outcome, parts, rng))
         # Phase 804: ORAC_POWER's own real "has armies" narration (one
         # `_ArmSay` line per commanded army) -- only ever non-empty when
         # `power_line` above was `None` for a real ORAC_POWER has-armies
@@ -18251,6 +18286,7 @@ def describe_finances_report(
         story_sink.extend(describe_army_promotions(maintenance, state, rng))
         story_sink.append(render_finance_army_costs(army_cost, rng))
         story_sink.extend(describe_desertions(maintenance, state, king_name=king_name, rng=rng))
+        story_sink.extend(describe_standby_heroes(maintenance, state, king_name=king_name, rng=rng))
     lines.append(f"Expected Expenses: {compute_expected_expenses(state, kingdom_id):>3}")
     lines.append("")
     lines.append(_FINANCES_DISCOVERIES_INTRO)
@@ -25941,6 +25977,7 @@ def _compose_letter_report(
     story_lines = story_lines + state.own_province_spell_notices_by_kingdom.get(kingdom_id, [])
     story_lines = story_lines + describe_skeletal_graves(state, kingdom_id, rng)
     story_lines = story_lines + describe_charm_wear_off(state, kingdom_id)
+    story_lines = story_lines + describe_undead_departures(state, kingdom_id)
     story_lines = story_lines + describe_king_raised_by_stranger(state, kingdom_id)
     story_lines = story_lines + describe_summon_nullifications(state, kingdom_id)
     finance_sentences: list[str] = []
