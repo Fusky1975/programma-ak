@@ -6612,8 +6612,8 @@ _MANTI_TEMPLATE = (
 def render_spell_stopped(
     caster_name: str, spell_name: str, why: str, rng: random.Random, *, place_name: str = ""
 ) -> str:
-    """A combat spell that was cast and stopped: ``why`` is "warded" (the victim's amulet or office) or "antimagic"
-    (the place forbids its school)."""
+    """A combat spell that was cast and stopped: ``why`` is "warded" (the victim's amulet or office), "no_effect" (a
+    victim it cannot touch, a spell not mastered, no combat cast left) or "antimagic" (the place forbids its school)."""
 
     template = _MANTI_TEMPLATE if why == "antimagic" else _SFIZZ_TEMPLATE
     return render(template, {"<": caster_name, "~": spell_name, "&": place_name}, rng=rng)
@@ -10980,8 +10980,8 @@ def _describe_encounter_combat_lines(
                     lines.append(render_spell_disrupted(caster_label))
                 elif getattr(event, "blocked", False):
                     lines.append(render_spell_blocked(caster_label, SPELL_NAME[event.spell], rng))
-                elif getattr(event, "detail", "") == "warded":
-                    lines.append(render_spell_stopped(caster_label, SPELL_NAME[event.spell], "warded", rng))
+                elif getattr(event, "detail", "") in ("warded", "no_effect"):
+                    lines.append(render_spell_stopped(caster_label, SPELL_NAME[event.spell], event.detail, rng))
                 elif event.succeeded:
                     cast_line = render_combat_spell_cast(
                         caster_label, target_label, event.spell, event.damage_dealt, rng, is_sea=is_sea,
@@ -11179,8 +11179,8 @@ def describe_random_encounter_combat(
                 lines.append(render_spell_disrupted(caster))
             elif getattr(event, "blocked", False):
                 lines.append(render_spell_blocked(caster, SPELL_NAME[event.spell], rng))
-            elif getattr(event, "detail", "") == "warded":
-                lines.append(render_spell_stopped(caster, SPELL_NAME[event.spell], "warded", rng))
+            elif getattr(event, "detail", "") in ("warded", "no_effect"):
+                lines.append(render_spell_stopped(caster, SPELL_NAME[event.spell], event.detail, rng))
             elif event.succeeded:
                 cast_line = render_combat_spell_cast(
                     caster, target, event.spell, event.damage_dealt, rng, is_sea=is_sea,
@@ -17124,7 +17124,7 @@ def _describe_search_lines(
                     lines.append(render_spell_disrupted(caster_name))
                 elif getattr(event, "blocked", False):
                     lines.append(render_spell_blocked(caster_name, SPELL_NAME[event.spell], rng))
-                elif getattr(event, "detail", "") in ("warded", "antimagic"):
+                elif getattr(event, "detail", "") in ("warded", "antimagic", "no_effect"):
                     lines.append(
                         render_spell_stopped(
                             caster_name, SPELL_NAME[event.spell], event.detail, rng, place_name=feature_name

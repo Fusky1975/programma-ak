@@ -353,3 +353,31 @@ def test_a_spell_of_a_banned_school_is_told_in_a_search():
     assert result.cast_events[0].detail == "antimagic"
     assert any("strange anti-magic field in the Crypt!" in line for line in lines)
     assert state.items[wand].charges == 3  # the field stops it before the item acts
+
+
+def test_an_order_the_spell_cannot_carry_out_is_never_silent():
+    """A victim it cannot touch, a secret spell not mastered, a combat cast already used."""
+
+    skills = [0] * 31
+    for ability in (Ability.NECROMANCY, Ability.ELEMENTAL):
+        skills[ability.value * 2] = 1
+    cases = [
+        [Spell.CONTROL_UNDEAD],  # on the living
+        [Spell.GATE_DEMON],  # not mastered
+        [Spell.LAVA_POOL],
+        [Spell.FIREBALL, Spell.FIREBALL],  # one combat cast only
+    ]
+    for spells in cases:
+        state, _wand, _book = _state()
+        state.leaders[1].skills = SkillTable(skills)
+        result, lines = _duel(state, [SearchTactic(Maneuver.CAST, spell.value) for spell in spells] + [FLEE])
+        assert len(result.cast_events) == len(spells), spells
+        state, _wand, _book = _state()
+        state.leaders[1].skills = SkillTable(skills)
+        result, lines = _search(state, [SearchTactic(Maneuver.CAST, spell.value) for spell in spells] + [FLEE])
+        assert len([event for event in result.cast_events if event.caster_name == "leader"]) == len(spells), spells
+
+    state, _wand, _book = _state()
+    state.leaders[1].skills = SkillTable(skills)
+    _result, lines = _duel(state, [SearchTactic(Maneuver.CAST, Spell.GATE_DEMON.value), FLEE])
+    assert "the Gate Demon spell cast by Gvidon seemed to have no effect." in lines

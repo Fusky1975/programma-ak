@@ -3071,6 +3071,7 @@ def _resolve_search_encounter_body(
                     return None
                 return _outcome_from(EncounterCombatResult(winner=caster_slot, rounds=0))
             target.hit_points = control_undead_failure_new_hit_points(target.hit_points, rng)
+            fizzled_spells.append(("leader" if caster_is_leader else "monster", spell))  # it failed: told as bungled
             return None
 
         if spell is Spell.KILL_ENEMY and succeeded:
@@ -3852,6 +3853,13 @@ def _resolve_search_encounter_body(
                 cast_events.append(
                     CombatCastEvent(side, other, Spell(tactic.sub_object), False, detail=COMBAT_CAST_DETAIL.get())
                 )
+            except (ValueError, TypeError):
+                pass
+        elif caster_is_leader and outcome is None:
+            # Every other way out of the resolver (a guardian the spell cannot touch, a secret spell not mastered, no
+            # combat cast left...) is told too: an order is never silent.
+            try:
+                cast_events.append(CombatCastEvent(side, other, Spell(tactic.sub_object), False, detail="no_effect"))
             except (ValueError, TypeError):
                 pass
         if outcome is not None:

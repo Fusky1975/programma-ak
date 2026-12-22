@@ -40486,3 +40486,9 @@ Controllo richiesto dall'utente.
 - Scuola vietata dal luogo speciale (Anti-Magic): `_MAnti`, "... the spell fizzled, seemingly because there is a strange anti-magic field in the &!".
 - Luogo "Cast Spell" / "Pray" il cui incantesimo fallisce (terreno sbagliato, nessun bersaglio): `_SFizz` con il luogo come autore.
 - L'uso di `_SFizz` per amuleti e luoghi è dedotto dal testo. Test: `tests/test_mute_actions.py`.
+
+### 2026-12-22 — Nessun lancio resta senza riga
+
+- Un incantesimo che il risolutore lascia cadere (bersaglio che non può toccare, incantesimo segreto sotto il livello 5, lanci di combattimento esauriti) ora si legge "the ~ spell cast by < seemed to have no effect." (`_SFizz`, uso dedotto).
+- Augur Combat lanciato dopo, che fa fuggire in duello: ora è raccontata la fuga.
+- Control Undead fallito (la vittima si rinforza): raccontato come lancio non riuscito.

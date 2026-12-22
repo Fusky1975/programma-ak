@@ -1096,6 +1096,18 @@ def _resolve_personal_combat_cast(
                 caster.name, target.name, spell, False, by_target=bool(kwargs.get("is_defensive")), detail="warded"
             )
         )
+    elif caster_leader is not None and not kwargs.get("summon_probe"):
+        # Every other way out of the resolver (a victim the spell cannot touch, a secret spell not mastered, no combat
+        # cast left...) is told too: an order is never silent.
+        by_target = bool(kwargs.get("is_defensive"))
+        if result == "fled" and spell is Spell.AUGUR_COMBAT:  # a later Augur Combat that shirked: the flight is told
+            cast_events.append(
+                CombatCastEvent(caster.name, target.name, spell, True, by_target=by_target, outcome="fled")
+            )
+        elif result is None:
+            cast_events.append(
+                CombatCastEvent(caster.name, target.name, spell, False, by_target=by_target, detail="no_effect")
+            )
     if wand_applied:
         treasure = wand.treasure
         exhausted = _spend_wand_charge(state, wand)
@@ -1442,6 +1454,8 @@ def _resolve_personal_combat_cast_inner(
                 return None
             return "a"
         target.hit_points = control_undead_failure_new_hit_points(target.hit_points, rng)
+        if fizzled_spells is not None:
+            fizzled_spells.append((caster.name, spell))  # it failed (and the victim grew stronger): told as bungled
         return None
 
     if spell is Spell.KILL_ENEMY and succeeded:
