@@ -32,7 +32,9 @@
       <a class="button" href="{{ url_for('armies_list', slug=meta.slug) }}">Edit Armies &rarr;</a>
     </p>
     <p>
+      {% if state.turn_number <= 1 %}
       <a class="button" href="{{ url_for('turn_zero_list', slug=meta.slug) }}">View Turn 0 Reports &rarr;</a>
+      {% endif %}
       <a class="button" href="{{ url_for('turns_hub', slug=meta.slug) }}">Process Turns &rarr;</a>
     </p>
   </div>

@@ -3316,6 +3316,21 @@ def create_app(games_root: Path | None = None) -> Flask:
             return redirect(url_for("provinces_list", slug=slug, _anchor=f"province-{x}-{y}"))
         return redirect(url_for("feature_edit", slug=slug, feature_id=feature_id))
 
+    def _turn_zero_closed(slug: str, state):
+        """The Turn 0 reports are rebuilt from the *current* state, so once a turn has been processed they would show that
+        later state under a "Turn 0" label (user report 2026-12-21: the button was on a game at its fifth turn): from the
+        first processed turn on they are closed, and the turn's own reports (with their XK files) take over."""
+
+        if state.turn_number <= 1:
+            return None
+        return redirect(
+            url_for(
+                "turns_hub",
+                slug=slug,
+                error="Turn 0 reports exist only before the first turn is processed: open the reports of a processed turn instead.",
+            )
+        )
+
     @app.get("/games/<slug>/turn0")
     def turn_zero_list(slug: str):
         root: Path = app.config["GAMES_ROOT"]
@@ -3323,6 +3338,9 @@ def create_app(games_root: Path | None = None) -> Flask:
             meta, state = open_game(root, slug)
         except GameNotFoundError:
             return redirect(url_for("games_list", error="Game not found."))
+        closed = _turn_zero_closed(slug, state)
+        if closed is not None:
+            return closed
         return render_template("turn_zero_list.html", meta=meta, state=state, error=request.args.get("error"))
 
     @app.get("/games/<slug>/turn0/<int:kingdom_id>")
@@ -3332,6 +3350,9 @@ def create_app(games_root: Path | None = None) -> Flask:
             meta, state = open_game(root, slug)
         except GameNotFoundError:
             return redirect(url_for("games_list", error="Game not found."))
+        closed = _turn_zero_closed(slug, state)
+        if closed is not None:
+            return closed
         if kingdom_id not in state.kingdoms:
             return redirect(url_for("turn_zero_list", slug=slug, error="Kingdom not found."))
         return render_template(
@@ -3349,6 +3370,9 @@ def create_app(games_root: Path | None = None) -> Flask:
             meta, state = open_game(root, slug)
         except GameNotFoundError:
             return redirect(url_for("games_list", error="Game not found."))
+        closed = _turn_zero_closed(slug, state)
+        if closed is not None:
+            return closed
         if kingdom_id not in state.kingdoms:
             return redirect(url_for("turn_zero_list", slug=slug, error="Kingdom not found."))
         lines = turn_zero_report(state, kingdom_id)
@@ -3370,6 +3394,9 @@ def create_app(games_root: Path | None = None) -> Flask:
             meta, state = open_game(root, slug)
         except GameNotFoundError:
             return redirect(url_for("games_list", error="Game not found."))
+        closed = _turn_zero_closed(slug, state)
+        if closed is not None:
+            return closed
         if kingdom_id not in state.kingdoms:
             return redirect(url_for("turn_zero_list", slug=slug, error="Kingdom not found."))
         try:

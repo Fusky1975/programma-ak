@@ -6181,6 +6181,31 @@ def test_turn_zero_list_shows_every_kingdom(tmp_path):
     assert b"Elara" in response.data
 
 
+def test_the_turn_zero_button_is_gone_once_a_turn_has_been_processed(tmp_path):
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+    assert b"View Turn 0 Reports" in client.get(f"/games/{meta.slug}/world").data  # a game still at turn 0 has it
+
+    _meta, state = open_game(tmp_path, meta.slug)
+    state.turn_number = 5  # four turns processed
+    save_game(tmp_path, meta.slug, state)
+
+    assert b"View Turn 0 Reports" not in client.get(f"/games/{meta.slug}/world").data
+
+
+def test_the_turn_zero_pages_are_closed_once_a_turn_has_been_processed(tmp_path):
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+    _meta, state = open_game(tmp_path, meta.slug)
+    state.turn_number = 5
+    save_game(tmp_path, meta.slug, state)
+
+    for path in ("turn0", "turn0/1", "turn0/1/download", "turn0/1/download/xk"):
+        response = client.get(f"/games/{meta.slug}/{path}", follow_redirects=True)
+        assert response.status_code == 200
+        assert b"Turn 0 reports exist only before the first turn is processed" in response.data, path
+
+
 def test_turn_zero_view_shows_the_report_and_no_action_report_section(tmp_path):
     client = _client(tmp_path)
     meta = _game_with_world(tmp_path, client)
