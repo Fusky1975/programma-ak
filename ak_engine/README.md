@@ -40403,3 +40403,11 @@ Richiesta dell'utente dopo il Move di Calabrimbor verso `#0002` (7 province da A
 - Salvando le mosse composte, l'editor elenca ogni Move verso una provincia non adiacente a quella in cui sarà l'eroe: distanza, primo passo del viaggio e il fatto che gli ordini delle fasi successive cedono al viaggio. L'ordine viene salvato come digitato (è valido: il motore avanza di una provincia per fase).
 - La posizione è seguita fase per fase attraverso i Move adiacenti; dopo un Pursue, un Trail o un primo viaggio lungo non è prevedibile e il controllo si ferma per quell'eroe. Gli ordini degli eroi appena assoldati o sedotti (piani annidati) non sono controllati.
 - Test: `tests/test_moves_compose.py`, `tests/test_webapp_app.py`.
+
+### 2026-12-22 — Move «further than … could move»: segue la pratica alternativa
+
+Segnalazione dell'utente (partita 0__, turno 5, Aegir): dopo «I was ordered to move from Urubamba to Turku, further than my army could move» non seguiva nessuna pratica, a differenza degli altri Move impossibili.
+
+- Il caso «punti movimento finiti» (`MovementExhaustedError`, ILLMOVE scelta 3) non era tra quelli che danno l'ordine alternativo ([2.2]).
+- Nei report veri la frase è sempre seguita da una pratica («So, I really tried hard to improve my Tactics …», «Instead, he worked hard on his Tactics …»: G3/SE3__T11.K1, T6.K2, T8.K5, T8.K6, T9.K1). Ora vale anche qui.
+- Test: `tests/test_recruit_alternate_order.py`.

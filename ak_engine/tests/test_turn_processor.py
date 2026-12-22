@@ -517,7 +517,7 @@ def test_run_turn_multi_attacker_lmove_rejects_a_mover_with_no_movement_points()
         rng=random.Random(0),
     )
 
-    by_leader = {r.leader_id: r for r in results}
+    by_leader = {r.leader_id: r for r in results if r.alternate is None}
     assert isinstance(by_leader[10].result, MultiAttackerMoveResult)
     assert isinstance(by_leader[20].result, MultiAttackerMoveResult)
     assert by_leader[30].result is None
@@ -526,6 +526,8 @@ def test_run_turn_multi_attacker_lmove_rejects_a_mover_with_no_movement_points()
     # -= cost` applied unconditionally, driving its already-0 movement
     # points negative with no recorded error at all.
     assert isinstance(by_leader[30].error, ValueError)
+    # ... and, as for every Move that can't be carried out, a Practice takes its place ([2.2])
+    assert [r.action for r in results if r.leader_id == 30] == [ActionCode.LMOVE, ActionCode.PRACTICE]
 
 
 def _united_invasion_state(march_level: int) -> GameState:
