@@ -1052,6 +1052,10 @@ class LeaderState:
     is_king: bool = False
     # Phantasmal Armies' strength bonus level (Phase 59) -- see module docstring.
     phantasmal_armies_level: int = 0
+    # The independent province this free Hero governs, noted by ``run_turn`` while he commands armies there and
+    # kept until the province is conquered: a lord whose garrison was destroyed without a conquest (Plague, Tornado,
+    # ...) still governs it and cannot be Hired (user ruling 2026-12-22). ``None`` = governs nothing.
+    governed_province: HexCoord | None = None
     # Oratory idempotency flag (Phase 59) -- see module docstring. Reset
     # to False at the end of every `run_turn()` call (Phase 573).
     oratory_boosted_this_turn: bool = False

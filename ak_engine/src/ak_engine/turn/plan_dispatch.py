@@ -405,7 +405,7 @@ from ak_engine.turn.command_experience import (
     award_sage_practice_experience,
 )
 from ak_engine.models.enums import Ability, ActionCode, Spell
-from ak_engine.models.game_state import GameState, MeritTally
+from ak_engine.models.game_state import GameState, LeaderState, MeritTally
 from ak_engine.models.leader import Leader
 from ak_engine.models.office import Office
 from ak_engine.models.plan import ActionPlan, PlanPhase
@@ -1756,6 +1756,34 @@ def _dispatch_disband(phase: PlanPhase, state: GameState, leader_id: int) -> Arm
 PHASE_START_RULERS: ContextVar[frozenset[int]] = ContextVar("phase_start_rulers", default=frozenset())
 
 
+def _still_governs(state: GameState, hero: LeaderState) -> bool:
+    """A free Hero standing in the independent province he governs, not conquered since -- armies or no armies (user
+    ruling 2026-12-22: a lord whose garrison a Plague or a Tornado destroyed cannot be Hired)."""
+
+    if hero.governed_province is None or hero.governed_province != hero.location:
+        return False
+    province = state.provinces.get(hero.governed_province)
+    return province is not None and province.owner_kingdom_id is None
+
+
+def note_governed_provinces(state: GameState) -> None:
+    """Records (``LeaderState.governed_province``) who governs each independent province, and forgets it once the
+    province is conquered or the lord has entered a Kingdom's service. ``run_turn`` calls it at the start of every
+    phase, before anything that can destroy a garrison."""
+
+    for hero in state.leaders.values():
+        if hero.kingdom_id is not None:
+            hero.governed_province = None
+            continue
+        if hero.governed_province is not None:
+            held = state.provinces.get(hero.governed_province)
+            if held is None or held.owner_kingdom_id is not None:
+                hero.governed_province = None
+        here = state.provinces.get(hero.location)
+        if here is not None and here.owner_kingdom_id is None and state.armies_commanded_by(hero.leader_id):
+            hero.governed_province = hero.location
+
+
 def _dispatch_hire(
     phase: PlanPhase, state: GameState, kingdom_id: int, leader_id: int, rng: random.Random | None = None
 ) -> HireExecutionResult:
@@ -1792,12 +1820,15 @@ def _dispatch_hire(
         # have a kingdom_id set, which isn't guaranteed by is_king alone.
         return HireExecutionResult(request, hired=False, reason="cannot hire a King")
     if hero.kingdom_id is None and (
-        hero.leader_id in PHASE_START_RULERS.get() or state.armies_commanded_by(hero.leader_id)
+        hero.leader_id in PHASE_START_RULERS.get()
+        or state.armies_commanded_by(hero.leader_id)
+        or _still_governs(state, hero)
     ):
         # rulebook [3.5]: "Un Eroe che governa la propria provincia non può essere assoldato" -- an
         # independent lord governs his province through the armies he commands there (the model's
-        # own convention, `worldgen/generate_new_game.py`); a lord whose province was conquered
-        # lost them and is an ordinary, dearer to hire, free Hero again ([7.6]).
+        # own convention, `worldgen/generate_new_game.py`), and goes on governing it if they are
+        # destroyed without a conquest (``_still_governs``); a lord whose province was conquered
+        # is an ordinary, dearer to hire, free Hero again ([7.6]).
         return HireExecutionResult(request, hired=False, reason="hero rules his own province")
     # Phase 729: AdvancedAbility.SPY_DOUBLE_AGENT -- "If a foreign king
     # tries to hire the Spy, the hiring will appear to be successful,

@@ -347,6 +347,7 @@ from ak_engine.turn.search_decode import decode_search_phase
 from ak_engine.turn.alternate_order import move_could_not_be_carried_out
 from ak_engine.turn.plan_dispatch import (
     PHASE_START_RULERS,
+    note_governed_provinces,
     PhaseDispatchResult,
     _alternate_practice,
     _has_spy_super_sleuth,
@@ -661,6 +662,7 @@ def _run_turn_inner(
         XP_PHASE.set(label)  # the GM's experience log says in which phase each point was earned
         # Who governed a province at the start of this phase: a Hire in this phase can't take him even if a battle
         # earlier in the same phase already stripped his armies ([3.5]; see ``PHASE_START_RULERS``).
+        note_governed_provinces(state)  # ... and keeps governing it if a spell or a plague destroys his garrison
         PHASE_START_RULERS.set(
             frozenset(
                 lid
