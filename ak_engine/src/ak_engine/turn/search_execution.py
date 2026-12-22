@@ -2884,6 +2884,7 @@ def _resolve_search_encounter_body(
         # no `cast_attempt_applied`, same "ineligible means nothing
         # happened" shape as `caster.blocked_from_cast` above.
         if feature_power_event.power is Power.DAMP_COLLEGE and ability is feature_power_event.ability_parameter:
+            COMBAT_CAST_DETAIL.set("antimagic")  # told as `_MAnti`, never silent
             return None
 
         # Control Undead's own eligibility precondition -- checked before
@@ -3049,6 +3050,7 @@ def _resolve_search_encounter_body(
                 or _necromancer_mage_resists_spell(state, leader_id, rng)
             )
         ):
+            COMBAT_CAST_DETAIL.set("warded")  # told as `_SFizz`, never silent
             return None
 
         # A spell the Searcher cast that came off earns its school experience ([3.13]); a wand's casts count only
@@ -3069,6 +3071,7 @@ def _resolve_search_encounter_body(
                     return None
                 return _outcome_from(EncounterCombatResult(winner=caster_slot, rounds=0))
             target.hit_points = control_undead_failure_new_hit_points(target.hit_points, rng)
+            fizzled_spells.append(("leader" if caster_is_leader else "monster", spell))  # it failed: told as bungled
             return None
 
         if spell is Spell.KILL_ENEMY and succeeded:
@@ -3845,6 +3848,20 @@ def _resolve_search_encounter_body(
             )
         elif len(fizzled_spells) > fizzles_before:
             cast_events.append(CombatCastEvent(side, other, fizzled_spells[-1][1], False))
+        elif COMBAT_CAST_DETAIL.get() in ("warded", "antimagic"):
+            try:
+                cast_events.append(
+                    CombatCastEvent(side, other, Spell(tactic.sub_object), False, detail=COMBAT_CAST_DETAIL.get())
+                )
+            except (ValueError, TypeError):
+                pass
+        elif caster_is_leader and outcome is None:
+            # Every other way out of the resolver (a guardian the spell cannot touch, a secret spell not mastered, no
+            # combat cast left...) is told too: an order is never silent.
+            try:
+                cast_events.append(CombatCastEvent(side, other, Spell(tactic.sub_object), False, detail="no_effect"))
+            except (ValueError, TypeError):
+                pass
         if outcome is not None:
             outcome.cast_events = tuple(cast_events)  # a spell that ended the encounter hands back its own result
             outcome.round_markers = tuple(round_markers)
