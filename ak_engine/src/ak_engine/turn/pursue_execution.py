@@ -215,7 +215,7 @@ from ak_engine.turn.encounter import (
     MeleeSwing,
     archery_free_attack_bonus,
     bow_of_elven_kings_archery_damage_bonus,
-    bow_of_elven_kings_archery_hit_multiplier,
+    bow_of_elven_kings_archery_hit_bonus,
     loot_defeated_leader,
     melee_mastery_damage_bonus,
     combine_melee_hit_multipliers,
@@ -305,7 +305,7 @@ def _leader_combatant(
         melee_damage_dealt_bonus=(
             melee_mastery_damage_bonus(leader.advanced_abilities) + weapon_melee_damage_bonus(weapon)
         ),
-        archery_hit_multiplier=bow_of_elven_kings_archery_hit_multiplier(holds_bow),
+        archery_hit_bonus=bow_of_elven_kings_archery_hit_bonus(holds_bow),
         missile_damage_dealt_bonus=bow_of_elven_kings_archery_damage_bonus(holds_bow),
         defensive_hit_multiplier=weapon_defensive_hit_multiplier(weapon),
         is_invisible=weapon_grants_auto_invisibility(weapon),

@@ -118,7 +118,7 @@ from ak_engine.turn.encounter import (
     MeleeSwing,
     archery_free_attack_bonus,
     bow_of_elven_kings_archery_damage_bonus,
-    bow_of_elven_kings_archery_hit_multiplier,
+    bow_of_elven_kings_archery_hit_bonus,
     melee_mastery_damage_bonus,
     combine_melee_hit_multipliers,
     melee_mastery_offensive_hit_multiplier,
@@ -288,7 +288,7 @@ def _leader_combatant(leader: LeaderState, state: GameState) -> Combatant:
         melee_damage_dealt_bonus=(
             melee_mastery_damage_bonus(leader.advanced_abilities) + weapon_melee_damage_bonus(weapon)
         ),
-        archery_hit_multiplier=bow_of_elven_kings_archery_hit_multiplier(holds_bow),
+        archery_hit_bonus=bow_of_elven_kings_archery_hit_bonus(holds_bow),
         missile_damage_dealt_bonus=bow_of_elven_kings_archery_damage_bonus(holds_bow),
         is_humanoid=is_humanoid,
         has_duellists_medal_ability=AdvancedAbility.MELEE_DUELLISTS_MEDAL in leader.advanced_abilities,

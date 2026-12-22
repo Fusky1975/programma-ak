@@ -40445,3 +40445,13 @@ Controllo chiesto dall'utente sulla Shadow Sword.
 - Corretti altri refusi visti nelle stesse lettere: «position.then» (usciva «Then me swang»), «Finally me found», «conserving his energy», «from his bottle».
 - La spada è sguainata anche nel duello nato da un Kill Enemy fallito.
 - Test: `tests/test_shadow_sword_report.py`, `tests/test_encounter.py`.
+
+### 2026-12-22 — Arco degli Re Elfici, Ascia dei Signori dei Nani, Scimitarra degli Orchi
+
+Controllo chiesto dall'utente su funzionamento e testi.
+
+- Ascia (+20%, +3) e Scimitarra (+20%, +2) coincidono con l'originale (`AK.OVR` 0x6DC); la frase di battaglia (`_BRWeap`) e il +1 di qualità alle armate della razza funzionano.
+- Arco: il +25% era moltiplicato per la probabilità del tiro; ora sono **25 punti aggiunti** prima delle protezioni, come nell'originale e come per le armi da mischia.
+- Arco senza altre armi: ora è sguainato a inizio incontro («I wielded my Bow of the Elven Kings»), come nell'originale (0xEAC9). Con un'altra arma resta questa in mano (nell'originale l'arco può togliere il bonus da mischia ad Ascia e Scimitarra: non riprodotto).
+- Con più armi vale quella col numero più basso, come l'originale (prima: la prima ricevuta).
+- Test: `tests/test_leadership_weapons.py`, `tests/test_discovery_effects.py`.

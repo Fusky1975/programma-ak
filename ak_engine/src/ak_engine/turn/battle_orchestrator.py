@@ -241,7 +241,7 @@ from ak_engine.turn.encounter import (
     archery_free_attack_bonus,
     loot_defeated_leader,
     bow_of_elven_kings_archery_damage_bonus,
-    bow_of_elven_kings_archery_hit_multiplier,
+    bow_of_elven_kings_archery_hit_bonus,
     weapon_defensive_hit_multiplier,
     melee_mastery_damage_bonus,
     combine_melee_hit_multipliers,
@@ -1911,7 +1911,7 @@ def _commander_combatant(
     has_melee_hit_points_ability = False
     offensive_hit_multiplier = 1.0
     melee_damage_dealt_bonus = 0
-    archery_hit_multiplier = 1.0
+    archery_hit_bonus = 0.0
     missile_damage_dealt_bonus = 0
     is_humanoid = False
     has_duellists_medal_ability = False
@@ -1943,7 +1943,7 @@ def _commander_combatant(
         melee_damage_dealt_bonus = melee_mastery_damage_bonus(leader.advanced_abilities) + weapon_melee_damage_bonus(
             weapon
         )
-        archery_hit_multiplier = bow_of_elven_kings_archery_hit_multiplier(holds_bow)
+        archery_hit_bonus = bow_of_elven_kings_archery_hit_bonus(holds_bow)
         missile_damage_dealt_bonus = bow_of_elven_kings_archery_damage_bonus(holds_bow)
         effective_race = leader.race
         if effective_race is None and leader.kingdom_id is not None:
@@ -1969,7 +1969,7 @@ def _commander_combatant(
         has_melee_hit_points_ability=has_melee_hit_points_ability,
         offensive_hit_multiplier=offensive_hit_multiplier,
         melee_damage_dealt_bonus=melee_damage_dealt_bonus,
-        archery_hit_multiplier=archery_hit_multiplier,
+        archery_hit_bonus=archery_hit_bonus,
         missile_damage_dealt_bonus=missile_damage_dealt_bonus,
         is_humanoid=is_humanoid,
         has_duellists_medal_ability=has_duellists_medal_ability,

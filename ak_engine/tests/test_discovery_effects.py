@@ -458,22 +458,23 @@ def test_equipped_combat_weapon_returns_the_single_held_weapon():
     assert equipped_combat_weapon(state, 1) is Treasure.WEAPON_3
 
 
-def test_equipped_combat_weapon_ignores_the_bow_of_the_elven_kings():
-    # The Bow (LEADERSHIP_ELVEN) never occupies the equip slot.
+def test_equipped_combat_weapon_is_the_bow_only_when_there_is_nothing_else():
+    # AK.OVR 0xEAC9 takes up every weapon owned, the Bow included; it never takes the place of a Melee weapon here.
     state = make_state()
     state.add_item(Treasure.LEADERSHIP_ELVEN, owner_leader_id=1)
+    assert equipped_combat_weapon(state, 1) is Treasure.LEADERSHIP_ELVEN
 
-    assert equipped_combat_weapon(state, 1) is None
+    state.add_item(Treasure.LEADERSHIP_DWARVEN, owner_leader_id=1)
+    assert equipped_combat_weapon(state, 1) is Treasure.LEADERSHIP_DWARVEN
 
 
-def test_equipped_combat_weapon_picks_the_lowest_item_id_when_multiple_are_held():
-    # Documented tie-break, not a sourced priority rule -- see the
-    # function's own docstring.
+def test_equipped_combat_weapon_is_the_lowest_numbered_of_several():
+    # AK.OVR 0xEAC9: from 43 down to 35, each replacing the one before.
     state = make_state()
-    state.add_item(Treasure.LEADERSHIP_HUMAN, owner_leader_id=1)  # item_id 0
-    state.add_item(Treasure.WEAPON_1, owner_leader_id=1)  # item_id 1, held second
+    state.add_item(Treasure.LEADERSHIP_HUMAN, owner_leader_id=1)
+    state.add_item(Treasure.WEAPON_1, owner_leader_id=1)  # picked up second, lower number
 
-    assert equipped_combat_weapon(state, 1) is Treasure.LEADERSHIP_HUMAN
+    assert equipped_combat_weapon(state, 1) is Treasure.WEAPON_1
 
 
 def test_holds_bow_of_elven_kings_false_when_not_held():
