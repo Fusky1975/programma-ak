@@ -40501,3 +40501,20 @@ Controllati anche gli oggetti usati come azione (bacchette, libri) e Pursue/Trai
 - Eroe non pagato che resta: `SAY.PAS` `_LStandby`, "< went unpaid this turn, but still stands loyally with [."
 - Re del contratto di non-morte che a fine anno se ne va: `_LWoff`, "at year's end, <3 became fully undead and wandered off into the darkness."
 - Test: `tests/test_mute_actions.py`.
+
+### 2026-12-22 — Prova automatica su turni interi con ordini a caso
+
+`tests/random_play.py` crea una partita dall'interfaccia web, riempie a caso la pagina «Compose Moves» di ogni Regno ed
+elabora il turno; lo stesso seme rigioca la stessa partita. Cerca ordini che vanno in errore, ordini senza una riga nel
+report, segni di modello non sostituiti, tesoro o cariche negativi, armate lontane dal loro comandante.
+`tests/test_random_play.py` ne gioca due nella serie di test; per giocarne di più:
+`PYTHONPATH=src python tests/random_play.py [partite] [turni] [primo_seme]`.
+
+Difetti trovati e **non ancora corretti** (elencati in `KNOWN_FAULTS` del test, da togliere man mano):
+
+- **Leave** consegna le armate a un personaggio che si trova in un'altra provincia (l'originale lo rifiuta: «could not
+  leave … to … because … was not in …»); poi il Move del generale non parte e il report tace.
+- **Move** verso la provincia in cui si è già, verso una provincia non raggiungibile o di un Regno neutrale: si legge solo
+  il Practice sostitutivo, senza il motivo del rifiuto.
+- **Pursue**: una fase successiva in cui l'inseguitore non trova nessuno e non si sposta non ha nessuna riga.
+- **Fire, Hire, Trade, Trail, Pursue** con un bersaglio che non c'è più, o **Trade** non consentito: nessuna riga.
