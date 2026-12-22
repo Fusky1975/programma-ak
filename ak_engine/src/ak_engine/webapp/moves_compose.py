@@ -1199,8 +1199,10 @@ from ak_engine.turn.cast_decode import (
 from ak_engine.turn.cast_execution import is_unfinalized_royal_heir
 from ak_engine.turn.combat import QUALITY_NAME, Quality
 from ak_engine.turn.discovery_effects import effective_skill_level
-from ak_engine.turn.hex_numbering import encode_hex_number
+from ak_engine.turn.hex_numbering import decode_hex_number, encode_hex_number
 from ak_engine.turn.leader_queries import find_king_of_kingdom
+from ak_engine.turn.move_execution import _classify_hex_ownership
+from ak_engine.turn.movement import MapBounds, hex_distance, step_toward_non_adjacent_target
 from ak_engine.turn.office_holder import resolve_office_holder
 from ak_engine.turn.plan_dispatch import SUPPORTED_ACTIONS
 from ak_engine.turn.recruit import is_army_type_compatible_with_race, recruit_limit, resolve_recruit
@@ -5418,6 +5420,55 @@ def _check_valhalla_visitor_limits(phases: list[ComposedPhaseInput], leader_id: 
         raise InvalidComposedMovesError(
             f"{visitor.name} is visiting from Valhalla and has the patience to Practice in only one phase."
         )
+
+
+def move_distance_notices(state: GameState, kingdom: Kingdom, kingdom_id: int) -> list[str]:
+    """What the GM should double-check in the composed Moves (user-requested, 2026-12-22, after a mistyped destination
+    seven provinces away): every Move to a province not adjacent to where the hero will be, with the distance and the
+    first province on the way. The order is valid and saved as typed -- the engine marches one province per phase toward
+    it -- so these are notices, not errors. The hero's position is followed phase by phase through his adjacent Moves;
+    it can't be foreseen after a Pursue or a Trail, or once he is on a long march, so checking stops there for him."""
+
+    bounds = MapBounds(state.board_width, state.board_height)
+    notices: list[str] = []
+    for leader in kingdom.leaders:
+        leader_state = state.leaders.get(leader.leader_id)
+        if leader_state is None:
+            continue
+        position = leader_state.location
+        phases = leader.plan.segments[0].phases if leader.plan.segments else {}
+        for n in range(PHASE_COUNT):
+            phase = phases.get(f"P{n}")
+            if phase is None:
+                continue
+            if phase.action is ActionCode.TRAIL or (phase.action is ActionCode.PURSUE and phase.obj != leader.leader_id):
+                break  # where the chase takes him is not known yet
+            if phase.action is not ActionCode.LMOVE:
+                continue
+            try:
+                target = decode_hex_number(phase.obj, state.board_width)
+            except ValueError:
+                continue  # "no order"
+            distance = hex_distance(position, target, state.board_width)
+            if distance <= 1:
+                position = target
+                continue
+            step = step_toward_non_adjacent_target(
+                position, target, bounds, lambda coord: _classify_hex_ownership(state, kingdom_id, coord)
+            )
+            notice = (
+                f"{leader_state.name} (#{leader.leader_id}) P{n}: Move to #{real_province_number(target)} is not "
+                f"adjacent -- it is {distance} provinces from #{real_province_number(position)}"
+            )
+            if step is not None:
+                notice += f"; this phase he only tries to reach #{real_province_number(step)}, on the way there"
+            if n < PHASE_COUNT - 1:
+                notice += ", and his orders for the later phases give way to the march"
+            if AdvancedAbility.NAVAL_HUG_COASTLINE in leader_state.advanced_abilities and distance == 2:
+                notice += " (unless Hug Coastline takes him straight there)"
+            notices.append(notice + ".")
+            break
+    return notices
 
 
 def build_composed_kingdom(

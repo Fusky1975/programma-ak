@@ -24,6 +24,8 @@ rulebook [5.6]).
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 import tempfile
@@ -35,15 +37,17 @@ from ak_engine.models.enums import ABILITY_NAME, Ability, ActionCode, Maneuver, 
 from ak_engine.models.feature import Feature, FeatureType
 from ak_engine.models.game_state import ArmyState, BlackmailClaim, GameState, KingdomState, LeaderState, ProvinceState
 from ak_engine.models.kingdom import SkillTable
+from ak_engine.models.leader import Leader
 from ak_engine.models.map import HexCoord, Terrain
 from ak_engine.models.monster import Monster
+from ak_engine.models.plan import ActionPlan, PlanPhase, PlanSegment
 from ak_engine.models.race import Race
 from ak_engine.models.treasure import Treasure
 from ak_engine.parser.k1_moves import parse_k1_moves_file
 from ak_engine.parser.k1_moves_writer import write_k1_moves_file
 from ak_engine.turn.army_list_decode import ALL_ARMIES_SENTINEL
 from ak_engine.turn.combat import Quality
-from ak_engine.turn.hex_numbering import decode_hex_number
+from ak_engine.turn.hex_numbering import decode_hex_number, encode_hex_number
 from ak_engine.webapp.moves_compose import (
     CAST_ACTION_SPELLS,
     CAST_CHARACTER_TARGET_SPELLS,
@@ -74,6 +78,7 @@ from ak_engine.webapp.moves_compose import (
     leave_army_target_options,
     leave_target_options,
     nested_hero_option_bundle,
+    move_distance_notices,
     parse_phase_inputs,
     pick_up_army_target_options,
     practice_ability_options,
@@ -5793,3 +5798,43 @@ def test_the_new_army_number_fields_and_the_recruit_code_reach_a_nested_hero():
     assert remapped["leave_army_number_7_1_2"] == "61"
     assert remapped["disband_target_number_7_1_1"] == "62"
     assert remapped["recruit_type_code_7_1_0"] == "GA"
+
+
+# -- destinations to double-check (user-requested, 2026-12-22) -------------------------------------------------------------
+
+
+def _notices_for(*targets: tuple[ActionCode, HexCoord | int]) -> list[str]:
+    state = _state()
+    state.board_width, state.board_height = 18, 7
+    state.leaders[KING_ID].location = HexCoord(11, 2)
+    phases = {
+        f"P{n}": PlanPhase(
+            label=f"P{n}", action=action,
+            obj=encode_hex_number(target, 18) if isinstance(target, HexCoord) else target, extra=[0],
+        )
+        for n, (action, target) in enumerate(targets)
+    }
+    plan = ActionPlan(leader_id=KING_ID, segments=[PlanSegment(0, 4, (), phases)])
+    kingdom = SimpleNamespace(leaders=[Leader(leader_id=KING_ID, name="Aldric", plan=plan)])
+    return move_distance_notices(state, kingdom, 1)
+
+
+def test_a_move_far_away_is_reported_with_its_distance_and_the_first_province_on_the_way():
+    # the real case: ordered to #0002 from Arada (#1102) instead of #1002
+    notices = _notices_for((ActionCode.LMOVE, HexCoord(0, 2)))
+    assert len(notices) == 1
+    assert "P0: Move to #0002 is not adjacent -- it is 7 provinces from #1102" in notices[0]
+    assert "#1202" in notices[0] and "later phases" in notices[0]
+
+
+def test_adjacent_moves_are_followed_phase_by_phase_without_a_notice():
+    assert _notices_for((ActionCode.LMOVE, HexCoord(12, 2)), (ActionCode.LMOVE, HexCoord(13, 2))) == []
+
+
+def test_the_distance_is_measured_from_where_the_earlier_moves_leave_him():
+    notices = _notices_for((ActionCode.LMOVE, HexCoord(12, 2)), (ActionCode.LMOVE, HexCoord(10, 2)))
+    assert len(notices) == 1 and "it is 2 provinces from #1202" in notices[0]
+
+
+def test_nothing_is_said_after_a_pursue_or_a_trail():
+    assert _notices_for((ActionCode.TRAIL, 7), (ActionCode.LMOVE, HexCoord(0, 2))) == []
