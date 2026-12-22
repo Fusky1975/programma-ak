@@ -40369,3 +40369,11 @@ Segnalazione dell'utente (partita SE0, turno 5, Re 6): due Hide Feature lanciati
 - **Causa**: il GM sceglie il Luogo (menu «Feature»), ma l'ordine veniva codificato con la sola provincia (`obj`=Hide Feature, `extra[0]`=provincia, come nei file reali), e `_execute_hide_feature()` nascondeva *ogni* feature della provincia (scelta documentata come «giudizio non sorgente» perché l'ordine reale non nomina il feature).
 - **Correzione**: l'ordine composto porta anche il numero del feature in `extra[1]` (`CastRequest.feature_id`); con quel numero l'incantesimo nasconde solo quel feature (se non è nella provincia: nulla da nascondere) e il report nomina solo quello. Un ordine senza numero (file reali) continua a nascondere tutti i feature della provincia. Vale anche per la bacchetta Hide Feature (Use Magic Item).
 - Test: `tests/test_hide_feature_spell.py`, `tests/test_moves_compose.py`.
+
+### 2026-12-22 — GM: niente report «Turn 0» dopo il primo turno processato
+
+Segnalazione dell'utente (partita 0__ al quinto turno): sulla pagina del mondo c'era ancora «View Turn 0 Reports», e il report dentro conteneva i dati del turno 5 con l'impaginazione del turno 0.
+
+- **Causa**: i report Turn 0 non sono salvati, vengono rigenerati ogni volta dallo stato *attuale* (`turn_zero_report(state, ...)`); il pulsante era sempre visibile.
+- **Correzione**: dal primo turno processato (`state.turn_number > 1`) il pulsante sparisce e le quattro pagine `/turn0...` rimandano al centro turni con il messaggio «Turn 0 reports exist only before the first turn is processed»; i report di un turno processato (con il loro Download XK) restano in «Process Turns».
+- Test: `tests/test_webapp_app.py`.
