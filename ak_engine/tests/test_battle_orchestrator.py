@@ -3769,7 +3769,7 @@ def test_commander_combatant_reads_bow_of_the_elven_kings_archery_bonus():
 
     combatant = _commander_combatant(commander, state)
 
-    assert combatant.archery_hit_multiplier == pytest.approx(1.25)
+    assert combatant.archery_hit_bonus == pytest.approx(0.25)
     assert combatant.missile_damage_dealt_bonus == 2
     assert combatant.offensive_hit_multiplier == 1.0
     assert combatant.melee_damage_dealt_bonus == 0

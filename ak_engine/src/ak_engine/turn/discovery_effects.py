@@ -336,24 +336,18 @@ def equipped_combat_weapon(state: GameState, leader_id: int) -> Treasure | None:
     items (``models/treasure.py COMBAT_WEAPON_SLOT_TREASURES``)
     ``leader_id`` is currently wielding, or ``None`` if they hold none.
 
-    This project has no ``Use_MI``/order-level "equip this weapon"
-    concept (AKGEN_reverse_engineering_report (4).md SS7.3 confirms the
-    real engine applies/removes the equipped state automatically on
-    possession change, event ``_LWield``, not a separate command) and no
-    persistent "currently equipped item" field anywhere -- so a leader
-    holding more than one of these 8 weapons at once is an unmodeled edge
-    case the dossier gives no tie-break for. The lowest-``item_id`` held
-    instance wins, the same tie-break convention this project's own
-    Enhanced Charm item selection already uses -- a documented
-    simplification, not a guess at a real priority rule.
+    This project has no ``Use_MI``/order-level "equip this weapon" concept: the original takes the weapons up
+    by itself when an encounter begins (AK.OVR 0xEAC9: every weapon owned, from number 43 down to 35, each
+    replacing the one before), so with several the lowest number stays in hand. The Bow of the Elven Kings is
+    returned only when there is nothing else -- its bonus is for Archery and comes from possession -- so that
+    its owner is seen taking it up (``_LWield``) without losing another weapon's Melee bonus to it.
     """
 
-    candidates = [
-        item for item in state.items_held_by(leader_id) if item.treasure in COMBAT_WEAPON_SLOT_TREASURES
-    ]
-    if not candidates:
-        return None
-    return min(candidates, key=lambda item: item.item_id).treasure
+    held = {item.treasure for item in state.items_held_by(leader_id)}
+    candidates = held & COMBAT_WEAPON_SLOT_TREASURES
+    if candidates:
+        return min(candidates, key=lambda treasure: treasure.value)
+    return Treasure.LEADERSHIP_ELVEN if Treasure.LEADERSHIP_ELVEN in held else None
 
 
 def holds_bow_of_elven_kings(state: GameState, leader_id: int) -> bool:

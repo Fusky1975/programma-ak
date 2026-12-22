@@ -837,7 +837,7 @@ def test_kill_enemy_combatant_reads_bow_of_the_elven_kings_archery_bonus():
 
     combatant = _kill_enemy_combatant(state, state.leaders[CASTER_ID], temper=Temper.BERSERK)
 
-    assert combatant.archery_hit_multiplier == pytest.approx(1.25)
+    assert combatant.archery_hit_bonus == pytest.approx(0.25)
     assert combatant.missile_damage_dealt_bonus == 2
 
 

@@ -3342,6 +3342,7 @@ class Combatant:
     # effects.py holds_bow_of_elven_kings()``. Default 1.0 leaves every
     # pre-Phase-535 caller unaffected.
     archery_hit_multiplier: float = 1.0
+    archery_hit_bonus: float = 0.0  # added to the chance to hit before any multiplier (Bow of the Elven Kings)
     # Phase 535 -- the flat damage counterpart to ``archery_hit_
     # multiplier`` above (SS7.2's own ``damage += 2`` in the same
     # branch) -- the attacker-side equivalent of ``melee_damage_dealt_
@@ -3519,20 +3520,17 @@ def weapon_melee_damage_bonus(weapon: "Treasure | None") -> int:
     return WEAPON_DAMAGE_BONUS.get(weapon, 0)
 
 
-def bow_of_elven_kings_archery_hit_multiplier(holds_bow: bool) -> float:
-    """Phase 535: Bow of the Elven Kings' own Archery-only to-hit bonus
-    (SS7.2's separate ``if attack_is_archery`` branch), as a multiplier.
-    ``holds_bow`` is the caller's own ``turn/discovery_effects.py holds_
-    bow_of_elven_kings()`` result. Meant to seed a builder's own
-    ``Combatant(archery_hit_multiplier=...)``.
-    """
+def bow_of_elven_kings_archery_hit_bonus(holds_bow: bool) -> float:
+    """Bow of the Elven Kings, Archery only: +25 points on the chance to hit, added before protections
+    (AK.OVR 0x6DC archery branch: ``0x19`` to the weapon bonus, summed with ``50 + 5 x level``), like every
+    magic weapon's bonus in Melee. ``holds_bow`` is ``holds_bow_of_elven_kings()``."""
 
-    return 1.0 + BOW_OF_ELVEN_KINGS_ARCHERY_HIT_BONUS / 100 if holds_bow else 1.0
+    return BOW_OF_ELVEN_KINGS_ARCHERY_HIT_BONUS / 100 if holds_bow else 0.0
 
 
 def bow_of_elven_kings_archery_damage_bonus(holds_bow: bool) -> int:
     """The flat damage counterpart to ``bow_of_elven_kings_archery_hit_
-    multiplier()`` above. Meant to seed a builder's own ``Combatant
+    bonus()`` above. Meant to seed a builder's own ``Combatant
     (missile_damage_dealt_bonus=...)``.
     """
 
@@ -4166,7 +4164,7 @@ def augur_combat_archery_value(attacker: "Combatant", defender: "Combatant", com
     faces = max(1, high - low + 1)
     chance = min(
         1.0,
-        max(0.0, fire_arrow_hit_chance(skill) * attacker.archery_hit_multiplier * defender.defensive_hit_multiplier),
+        max(0.0, (fire_arrow_hit_chance(skill) + attacker.archery_hit_bonus) * attacker.archery_hit_multiplier * defender.defensive_hit_multiplier),
     )
     hit_percent = int(chance * 100 + 1e-6)
     return max(0, shots * faces * hit_percent * 11 // (20 * max(1, defender.hit_points)))
@@ -4470,6 +4468,7 @@ def roll_fire_arrow_attack(
     damage_range: tuple[int, int] = FIRE_ARROW_DAMAGE_RANGE,
     *,
     hit_chance_multiplier: float = 1.0,
+    hit_chance_bonus: float = 0.0,
 ) -> int:
     """Rulebook [5.2]: one Fire Arrow shot. Returns damage dealt (0 on a miss).
 
@@ -4481,7 +4480,7 @@ def roll_fire_arrow_attack(
     apply Holy Symbol's/Invisibility's own hit-chance reduction.
     """
 
-    if rng.random() < fire_arrow_hit_chance(archery_skill) * hit_chance_multiplier:
+    if rng.random() < (fire_arrow_hit_chance(archery_skill) + hit_chance_bonus) * hit_chance_multiplier:
         return rng.randint(*damage_range)
     return 0
 
@@ -5166,6 +5165,7 @@ def resolve_fire_arrow_duel(
                 rng,
                 damage_range=side.shooter.missile_damage_range,
                 hit_chance_multiplier=side.shooter.archery_hit_multiplier * side.target.defensive_hit_multiplier * side.long_range_multiplier,
+                hit_chance_bonus=side.shooter.archery_hit_bonus,
             )
             damage = _fire_arrow_landed_damage(raw_damage, side.shooter, side.target)
             shots.append(FireArrowShot(shooter=side.label, hit=raw_damage > 0, damage=damage))

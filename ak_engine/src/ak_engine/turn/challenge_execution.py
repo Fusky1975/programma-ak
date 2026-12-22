@@ -351,7 +351,7 @@ from ak_engine.turn.encounter import (
     blocks_cast_and_archery,
     hand_of_death_cast_and_archery_block,
     bow_of_elven_kings_archery_damage_bonus,
-    bow_of_elven_kings_archery_hit_multiplier,
+    bow_of_elven_kings_archery_hit_bonus,
     control_undead_anti_holy_resist_chance,
     initiative_tiebreak,
     melee_swing_terms,
@@ -966,7 +966,7 @@ def _leader_combatant(
         melee_damage_dealt_bonus=(
             melee_mastery_damage_bonus(leader.advanced_abilities) + weapon_melee_damage_bonus(weapon)
         ),
-        archery_hit_multiplier=bow_of_elven_kings_archery_hit_multiplier(holds_bow),
+        archery_hit_bonus=bow_of_elven_kings_archery_hit_bonus(holds_bow),
         missile_damage_dealt_bonus=bow_of_elven_kings_archery_damage_bonus(holds_bow),
         is_humanoid=is_humanoid,
         has_duellists_medal_ability=AdvancedAbility.MELEE_DUELLISTS_MEDAL in leader.advanced_abilities,
