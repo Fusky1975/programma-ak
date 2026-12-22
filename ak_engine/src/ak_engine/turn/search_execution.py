@@ -1108,6 +1108,8 @@ class SearchExecutionResult:
     # Where the range changed / a shot was refused, with how many casts, shots, swings and channels had happened by then
     # (see ``turn/challenge_execution.py``'s ``round_markers``): ``(kind, side, range, casts, shots, swings, channels)``.
     round_markers: tuple[tuple, ...] = ()
+    # Say tactics the plan had not reached when the guardian fell (or whose place had already been looted): still said.
+    last_words: tuple[str, ...] = ()
     # 2026-11-21: every Hand of Death cast that engaged but did NOT end the
     # fight, one ``(caster side "leader"/"monster", squeeze hits dealt
     # before the end, interrupting damage)`` entry each -- the victim's own
@@ -2370,9 +2372,10 @@ def _resolve_search_encounter(
     steal_notes: list[str] = []
     steal_notes_token = _STEAL_NOTES.set(steal_notes)
     wielded_weapon = opening_weapon or equipped_combat_weapon(state, leader_id)
+    exchanges: list[tuple] = []  # the Say / Give / Fulfill markers, for a result that keeps no markers of its own
     try:
         result = _resolve_search_encounter_body(
-            state, leader_id, request, rng, gold_log, quest_log, opening_weapon=opening_weapon
+            state, leader_id, request, rng, gold_log, quest_log, opening_weapon=opening_weapon, exchanges=exchanges
         )
     finally:
         _TREASURES_TAKEN.reset(token)
@@ -2380,6 +2383,13 @@ def _resolve_search_encounter(
         _STEAL_LOG.reset(steal_token)
         _STEAL_NOTES.reset(steal_notes_token)
     result.wielded_weapon = wielded_weapon
+    if not result.round_markers:
+        result.round_markers = tuple(exchanges)
+    says = [t.say_text for t in request.tactics if t.maneuver is Maneuver.SAY and t.say_text]
+    if result.scouted_dead_guardian_feature:
+        result.last_words = tuple(says)
+    elif result.combat_resolved and result.winner == "leader" and not result.leader_killed:
+        result.last_words = tuple(says[sum(1 for marker in exchanges if marker[0] == "say"):])
     result.steal_notes = tuple(steal_notes)
     result.gold_found = sum(gold_log)
     result.treasures_taken = tuple(taken)
@@ -2407,6 +2417,7 @@ def _resolve_search_encounter_body(
     quest_log: list[tuple[QuestNote, MonsterTalkReply]] | None = None,
     *,
     opening_weapon: Treasure | None = None,
+    exchanges: list[tuple] | None = None,
 ) -> SearchExecutionResult:
     """The real Search-encounter resolution body -- see module docstring
     for exactly which cases resolve real combat and which honestly
@@ -4155,6 +4166,8 @@ def _resolve_search_encounter_body(
         round_markers.append(
             (kind, side, to_range, len(cast_events), len(fire_arrow_shots), len(melee_swings), 0)
         )
+        if exchanges is not None and kind in ("say", "give", "give_refused", "given_for", "no_deal", "tricked"):
+            exchanges.append(round_markers[-1])
 
     def _close(side: str, goal: CombatRange) -> None:
         """``side`` spends its round moving one tier toward ``goal`` ([5.2]/[5.3]: closing costs the round)."""
@@ -5112,6 +5125,7 @@ def _resolve_search_encounter_body(
         """
 
         if feature.pending_deal_leader_id != leader_id:
+            _mark("no_deal")  # SAY.PAS `_LFNoAg`: "Fulfill what? We have not talked over any agreement!"
             return None
         if feature.guardian_talk_reply_id == MonsterTalkReply.R_SLAVE.value:
             return _resolve_slave_fulfill()
@@ -5152,6 +5166,7 @@ def _resolve_search_encounter_body(
             return SearchExecutionResult(
                 accepted=True, combat_resolved=False, winner="leader", guardian_pacified_by_fulfill=pacified
             )
+        _mark("tricked")  # SAY.PAS `_LHaHa`: it breaks its word
         return None  # not honored -- the plan continues to its next tactic
 
     def _resolve_give_tactic(tactic: SearchTactic) -> SearchExecutionResult | None:
@@ -5205,19 +5220,25 @@ def _resolve_search_encounter_body(
         convention.
         """
 
-        if AdvancedAbility.DRUIDIC_TRADES not in leader.advanced_abilities:
-            return None
-        if feature.guardian_monster is None or feature.looted or feature.treasure is None:
-            return None
         item = state.items.get(tactic.sub_object) if tactic.sub_object is not None else None
         if item is None or item.owner_leader_id != leader_id:
+            return None
+        offered = item.treasure
+        if (
+            AdvancedAbility.DRUIDIC_TRADES not in leader.advanced_abilities
+            or feature.guardian_monster is None or feature.looted or feature.treasure is None
+        ):
+            _mark("give_refused", "a", offered)  # the guardian takes nothing: told, never silent
             return None
         say_tactic = next((t for t in request.tactics if t.maneuver is Maneuver.SAY), None)
         if say_tactic is not None and say_tactic.say_text:
             requested_treasure = parse_sa_argument(say_tactic.say_text)
             if requested_treasure is not None and requested_treasure != feature.treasure.value:
+                _mark("give_refused", "a", offered)
                 return None  # asked for a specific treasure the monster doesn't have
         state.remove_item(item.item_id)
+        _mark("give", "a", offered)
+        _mark("given_for", "a", feature.treasure)
         _grant_search_treasure(state, leader_id, feature.treasure, rng, gold_log)
         feature.treasure = None
         return None  # peaceful -- the plan continues to its next tactic
@@ -5477,9 +5498,9 @@ def _resolve_search_encounter_body(
                 return outcome
             continue
         if tactic.maneuver is Maneuver.SAY:
-            # Phase 240: "non fa consumare tempo di combattimento" --
-            # a documented no-op, not an oversight (see `turn/
-            # encounter.py`'s own Phase 240 addendum).
+            # "non fa consumare tempo di combattimento": no effect of its own, the words are told (SAY.PAS `Say_Stuff`).
+            if tactic.say_text:
+                _mark("say", "a", tactic.say_text)
             continue
         if tactic.maneuver is Maneuver.BEG:
             outcome = _resolve_beg()

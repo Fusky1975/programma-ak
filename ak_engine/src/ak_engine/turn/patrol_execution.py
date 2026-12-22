@@ -144,6 +144,7 @@ from ak_engine.turn.challenge_execution import (
     _talk_snapshot,
     play_gifts_after_talk,
     plan_needs_combat_dispatch,
+    words_of_peaceful_plan,
     resolve_challenge_combat,
     stamp_opening_talk,
     target_evades_via_sense_danger,
@@ -379,6 +380,10 @@ class PatrolExecutionResult:
     talk_hire_price: int | None = None
     talk_revealed_alignment: "Alignment | None" = None
     talk_revealed_temper: "Temper | None" = None
+    # The magic items handed over by the Give tactics that follow an opening Talk.
+    talk_gifts: tuple = ()
+    # What a Say tactic said in a meeting where nothing else was played.
+    spoken: tuple[str, ...] = ()
     combat_occurred: bool = False
     winner_leader_id: int | None = None
     loser_leader_id: int | None = None
@@ -458,8 +463,9 @@ def execute_patrol(
 
     # (a Patrol meets its intruder in the next hex too -- rule (i) -- so the two need not stand in the same one)
     talk = _talk_snapshot(state, patroller_leader_id, request, require_colocated=False)
-    if not plan_needs_combat_dispatch(request):
+    if not plan_needs_combat_dispatch(request, state, patroller.leader_id):
         peaceful = PatrolExecutionResult(intercepted=True, target_leader_id=target.leader_id, combat_occurred=False)
+        peaceful.spoken = words_of_peaceful_plan(state, patroller.leader_id, request.tactics)
         if talk is not None:
             stamp_opening_talk(peaceful, state, patroller_leader_id, target.leader_id, talk)
         return peaceful
@@ -515,7 +521,7 @@ def execute_patrol(
         # 2026-12-12), the same as an Encounter.
         talked = PatrolExecutionResult(intercepted=True, target_leader_id=target.leader_id, combat_occurred=False)
         stamp_opening_talk(talked, state, patroller_leader_id, target.leader_id, talk)
-        play_gifts_after_talk(state, request.tactics, patroller, target)
+        talked.talk_gifts = play_gifts_after_talk(state, request.tactics, patroller, target)
         return talked
 
     combat_result = resolve_challenge_combat(

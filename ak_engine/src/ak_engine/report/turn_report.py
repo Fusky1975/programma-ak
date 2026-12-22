@@ -4538,6 +4538,16 @@ _CONDITION_REFUSAL_TEMPLATES: dict[str, str] = {
 }
 
 
+# Project-original sentences: the original's message file (POWMSG.X2) has none for these outcomes, and a Scout must
+# never get silence back from the place.
+_PLACE_UP_APT_AT_LIMIT = "The $\\ increases your aptitude in ^, but yours can rise no further, so go now in peace."
+_PLACE_MAP_FEAT = "By the power of the $\\, I reveal to you the & in the province of @."
+_PLACE_MAP_PROV = "By the power of the $\\, I reveal to you the lands of ^L^V."
+_PLACE_ORACLE_KNOWS_NOTHING = "The $\\ knows nothing of what you ask."
+_PLACE_ORACLE_NO_TREASURE = "There is no treasure in the &."
+_ORACLE_POWERS = (Power.ORAC_ALIGN, Power.ORAC_POWER, Power.ORAC_OFFICE, Power.ORAC_GOLD, Power.ORAC_TREAS)
+
+
 def describe_feature_power_attempt(
     outcome: FeaturePowerAttemptResult,
     rng: random.Random,
@@ -4642,9 +4652,11 @@ def describe_feature_power_attempt(
         return render(_POWMSG_UP_SKILL_ROLL_FAILED, values, rng=rng)
 
     if outcome.power is Power.UP_APT and outcome.ability is not None:
-        if outcome.applied and not outcome.at_limit:
+        if outcome.at_limit:
+            return render(_PLACE_UP_APT_AT_LIMIT, values, rng=rng)
+        if outcome.applied:
             return render(_POWMSG_UP_APT_SUCCESS, values, rng=rng)
-        return None  # no recovered POWMSG id for UP_APT's own at-limit case
+        return None
 
     if outcome.power is Power.DN_SKILL and outcome.ability is not None:
         template = _POWMSG_DN_SKILL_AT_LIMIT if outcome.at_limit else _POWMSG_DN_SKILL_SUCCESS
@@ -4657,12 +4669,20 @@ def describe_feature_power_attempt(
     if outcome.power is Power.MAP_FEAT:
         if outcome.reason == "no more features to reveal":
             return render(_POWMSG_MAP_FEAT_EXHAUSTED, values, rng=rng)
-        return None  # a successful reveal has no recovered POWMSG id
+        revealed = state.features.get(outcome.revealed_feature_id) if state is not None else None
+        if not outcome.applied or revealed is None:
+            return None
+        values["&"] = FEATURE_TYPE_NAMES[revealed.kind]
+        values["@"] = _province_label(state, revealed.coord)
+        return render(_PLACE_MAP_FEAT, values, rng=rng)
 
     if outcome.power is Power.MAP_PROV:
         if outcome.reason == "no more provinces to reveal":
             return render(_POWMSG_MAP_PROV_EXHAUSTED, values, rng=rng)
-        return None  # a successful reveal has no recovered POWMSG id
+        if not outcome.applied or state is None or not outcome.revealed_province_coords:
+            return None
+        names = [_province_label(state, coord) for coord in outcome.revealed_province_coords]
+        return render(_PLACE_MAP_PROV, values, rng=rng, lists={"^V": names})
 
     if outcome.power is Power.SAGE_DISC:
         if outcome.reason == "no more discoveries to reveal":
@@ -4683,6 +4703,12 @@ def describe_feature_power_attempt(
     # `state` to resolve another leader's/kingdom's own name; `None`
     # renders nothing rather than guess at a name (same stance as every
     # other "can't resolve it" case above).
+    if outcome.power in _ORACLE_POWERS and (
+        outcome.reason == "invalid target"
+        or (outcome.power is Power.ORAC_GOLD and state is not None and outcome.oracle_target_leader_id not in state.leaders)
+    ):
+        return render(_PLACE_ORACLE_KNOWS_NOTHING, values, rng=rng)  # a number that names no one and nothing
+
     if outcome.power is Power.ORAC_ALIGN:
         if not outcome.applied or outcome.oracle_target_leader_id is None or outcome.oracle_alignment is None:
             return None
@@ -4760,14 +4786,14 @@ def describe_feature_power_attempt(
         return render(_POWMSG_ORAC_GOLD_SUCCESS, values, rng=rng)
 
     if outcome.power is Power.ORAC_TREAS:
-        if not outcome.applied or outcome.oracle_feature_id is None or outcome.oracle_treasure is None:
-            return None  # a real, treasure-less Feature has no recovered POWMSG id either
-        if state is None:
+        if not outcome.applied or outcome.oracle_feature_id is None or state is None:
             return None
         target_feature = state.features.get(outcome.oracle_feature_id)
         if target_feature is None:
             return None
         values["&"] = _province_label(state, target_feature.coord)
+        if outcome.oracle_treasure is None:
+            return render(_PLACE_ORACLE_NO_TREASURE, values, rng=rng)
         values["\\"] = treasure_report_name(outcome.oracle_treasure)
         return render(_POWMSG_ORAC_TREAS_SUCCESS, values, rng=rng)
 
@@ -10921,6 +10947,12 @@ def _describe_encounter_combat_lines(
             # Every spell tried, in the order it was cast: a fizzle (SBUNGLE.X) or what the spell did.
             for event in cast_events[done["cast"]:upto]:
                 caster_label, target_label = (b_name, a_name) if getattr(event, "by_target", False) else (a_name, b_name)
+                if getattr(event, "wand", None) is not None:
+                    lines.append(render_wand_invoked(caster_label, event.wand, rng))  # `_LUse`
+                if getattr(event, "detail", "") == "wand_only":
+                    if event.wand_exhausted:
+                        lines.append(render_wand_exhausted(event.wand))
+                    continue
                 if getattr(event, "disrupted", False):
                     lines.append(render_spell_disrupted(caster_label))
                 elif getattr(event, "blocked", False):
@@ -10938,6 +10970,8 @@ def _describe_encounter_combat_lines(
                         _tell_demon_swings()
                 else:
                     lines.append(render_spell_fizzled_in_combat(caster_label, SPELL_NAME[event.spell], rng))
+                if getattr(event, "wand_exhausted", False):
+                    lines.append(render_wand_exhausted(event.wand))  # `_TrDust`
         elif done["cast"] == 0:
             for caster_name, spell in result.fizzled_spells:
                 lines.append(render_spell_fizzled_in_combat(caster_name, SPELL_NAME[spell], rng))
@@ -11020,6 +11054,9 @@ def _describe_encounter_combat_lines(
                 lines.append(render_character_fled(a_name, rng))  # FLED.X: he got away from the encounter
             elif kind == "flee_failed":
                 lines.append(_capitalized(render_flee_failure(a_name, b_name, rng, is_sea=is_sea)))  # FLEEFAIL.X
+            elif kind in ("say", "give", "give_refused"):
+                speaker, other = (a_name, b_name) if side == "a" else (b_name, a_name)
+                lines.append(_exchange_marker_line(kind, to_range, speaker, other, rng))
         _tell_steal()
         _tell_swings(len(result.melee_swings))
         _tell_casts(len(cast_events))
@@ -11107,6 +11144,12 @@ def describe_random_encounter_combat(
         for event in result.cast_events[done["cast"]:upto]:
             caster, target = _who(event.caster_name), _who(event.target_name)
             # In the order they were cast.
+            if getattr(event, "wand", None) is not None:
+                lines.append(render_wand_invoked(caster, event.wand, rng))  # `_LUse`
+            if getattr(event, "detail", "") == "wand_only":
+                if event.wand_exhausted:
+                    lines.append(render_wand_exhausted(event.wand))
+                continue
             if getattr(event, "disrupted", False):
                 lines.append(render_spell_disrupted(caster))
             elif getattr(event, "blocked", False):
@@ -11124,6 +11167,8 @@ def describe_random_encounter_combat(
                     _tell_demon_swings()
             else:
                 lines.append(render_spell_fizzled_in_combat(caster, SPELL_NAME[event.spell], rng))
+            if getattr(event, "wand_exhausted", False):
+                lines.append(render_wand_exhausted(event.wand))  # `_TrDust`
         done["cast"] = max(done["cast"], upto)
 
     monster_ranged = MONSTER_RANGED_WEAPON.get(result.monster) if result.monster is not None else None
@@ -11208,6 +11253,11 @@ def describe_random_encounter_combat(
                 lines.append(f"{character_name} could not fire a bow because {opponent_name} was too close.")
             elif kind == "blocked_shot":
                 lines.append(render_shot_blocked(character_name))
+            elif kind in ("say", "give", "give_refused"):
+                speaker, other = (
+                    (character_name, opponent_name) if side == "a" else (opponent_name, character_name)
+                )
+                lines.append(_exchange_marker_line(kind, to_range, speaker, other, rng))
         _tell_swings(len(result.melee_swings))
         _tell_casts(len(result.cast_events))
         _tell_shots(len(result.fire_arrow_shots))
@@ -11391,7 +11441,7 @@ def describe_encounter_talk(
     meeting did not happen (the refusal is told elsewhere)."""
 
     if not result.talked:
-        return []
+        return [render_character_says(challenger_name, text) for text in getattr(result, "spoken", ())]
     lines = [render_talk_hail(challenger_name, target_name, rng, is_sea=is_sea)]
     if result.talk_target_serves_a_king or result.talk_hire_price is None:
         lines.append(render(_LINFO_TEMPLATE, {"<": challenger_name, "[": target_name}, rng=rng, is_sea=is_sea))
@@ -11401,7 +11451,29 @@ def describe_encounter_talk(
     if traits:
         # Project-original wording (no source sentence exists): the talk also shows what manner of Hero he is.
         lines.append(f"{target_name}, {challenger_name} found, is of {traits}.")
+    for treasure in getattr(result, "talk_gifts", ()):
+        lines.append(render_item_give(challenger_name, target_name, TREASURE_NAME[treasure], rng))
     return lines
+
+
+def render_character_says(character_name: str, text: str) -> str:
+    """SAY.PAS ``Say_Stuff`` (the SA tactic): "Sayeth <, " and the words between quotes, a leading ``$A`` dropped and
+    trailing blanks cut. The words are never run through ``render()``: they are the player's own."""
+
+    words = text[2:] if text.startswith("$A") else text
+    return f'Sayeth {character_name}, "{words.rstrip()}"'
+
+
+def _exchange_marker_line(kind: str, payload: object, speaker: str, other: str, rng: random.Random) -> str | None:
+    """The line of a Say or Give marker of a fight (``payload``: the words, or the item)."""
+
+    if kind == "say":
+        return render_character_says(speaker, payload)
+    if kind == "give":
+        return render_item_give(speaker, other, TREASURE_NAME[payload], rng)
+    if kind == "give_refused":  # project-original: the original has no sentence for it
+        return f"{speaker} offered the {TREASURE_NAME[payload]} to {other}, but {other} would not take it."
+    return None
 
 
 def _describe_known_traits(alignment: Alignment | None, temper: Temper | None) -> str:
@@ -11497,12 +11569,14 @@ def describe_trail(
     with ``describe_pursue()`` above -- the same ``_LCatch`` sentence,
     confirmed a real Pursue/Trail sibling by its own docstring.
 
-    Returns ``None`` when ``result.spied_on`` is ``False`` (a failed
-    catch-up roll, Trail's own no-army restriction rejecting the order,
-    or the trailer/target not found).
+    A chase that did not find the target this phase tells the search (``_LConfu``, "< wandered/Rtravelled in search
+    of [.", the sentence a Pursue uses; applying it to Trail is inferred). Returns ``None`` for an order that never
+    started (Trail's own no-army restriction, the trailer or target not found).
     """
 
     if not result.spied_on:
+        if result.reason == "did not find the target this phase":
+            return render(_CONFU_TEMPLATE, {"<": trailer_name, "[": target_name}, rng=rng)
         return None
     return render_caught_up(trailer_name, target_name, province_name, rng)
 
@@ -16499,6 +16573,13 @@ def render_guardian_quest_fulfilled(
     return lines
 
 
+def _guardian_speech(text: str) -> str:
+    """A guardian's quoted words, spaced and capitalized like the rest of its speeches."""
+
+    text = _tidy_sentences(re.sub(r'([.!?]"?)(?=[A-Za-z(])', r"\1 ", text))
+    return text[0].upper() + text[1:]
+
+
 def render_quest_fulfill_notes(
     character_name: str, monster_name: str, notes: tuple[QuestNote, ...], reply: MonsterTalkReply | None, rng: random.Random
 ) -> list[str]:
@@ -17172,6 +17253,24 @@ def _describe_search_lines(
                 lines.append(f"{character_name} could not fire a bow because {foe} was too close.")
             elif kind == "blocked_shot":
                 lines.append(render_shot_blocked(character_name))
+            elif kind in ("say", "give", "give_refused"):
+                lines.append(_exchange_marker_line(kind, to_range, character_name, foe, rng))
+            elif kind == "given_for":  # the Druid's trade: what the guardian gave in return
+                lines.append(
+                    render_treasure_secured(
+                        character_name, GOLD_HOARD_DISPLAY_NAME.get(to_range) or TREASURE_NAME[to_range], rng,
+                        is_sea=is_sea,
+                    )
+                )
+                lines.extend(describe_treasure_examined(character_name, to_range))
+            elif kind == "no_deal":
+                lines.append(_guardian_speech(render_quest_no_agreement(foe, rng)))
+            elif kind == "tricked":
+                lines.append(
+                    _guardian_speech(
+                        render_quest_mockery(foe, rng) + render(_MONSTER_THREAT_DEATH_TEMPLATES[1], {"[1": foe}, rng=rng)
+                    )
+                )
         _tell_swings(len(result.melee_swings))
         _tell_casts(len(result.cast_events))
         _tell_aborts()
@@ -17261,6 +17360,7 @@ def _describe_search_lines(
     # own Phase 790 docstring), narrated right before any Feature->Power
     # outcome below -- "found a magic item (or not)" precedes "here's
     # what using it did/needs" in narrative order.
+    lines.extend(render_character_says(character_name, text) for text in getattr(result, "last_words", ()))
     if result.magic_feature_discovered is not None:
         lines.append(
             render_magic_feature_discovery(
@@ -24320,6 +24420,9 @@ def _to_first_person(sentence: str, name: str, units: Iterable[str] = ()) -> str
 
     if name not in sentence:
         return sentence
+    if sentence.startswith(f'Sayeth {name}, "'):
+        # The words between the quotes are the player's own: only who says them changes person.
+        return "Sayeth I" + sentence[len(f"Sayeth {name}"):]
     masked: dict[str, str] = {}
     for index, unit in enumerate(sorted((u for u in units if u != name and name in u), key=len, reverse=True)):
         if unit in sentence:

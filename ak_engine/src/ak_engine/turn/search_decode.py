@@ -97,6 +97,9 @@ class SearchTactic:
     # sub_object with a different type/meaning, per this module's own
     # docstring addendum above.
     say_text: str | None = None
+    # Not part of the wire format: set when a Use Item tactic naming a wand is read, in a duel, as the Cast of its
+    # spell (``turn/weapon_switch.py wand_cast_tactic()``) -- the item whose charge the cast spends.
+    wand_item_id: int | None = None
 
 
 @dataclass(slots=True)
