@@ -756,7 +756,7 @@ from ak_engine.models.office import Office
 from ak_engine.models.race import HUMANOID_RACES, Race
 from ak_engine.turn.sea_transport import apply_carrier_destruction
 from ak_engine.models.temper import Temper
-from ak_engine.models.treasure import ENHANCED_CHARM_ELIGIBLE_CATEGORIES, TREASURE_CATEGORY
+from ak_engine.models.treasure import ENHANCED_CHARM_ELIGIBLE_CATEGORIES, TREASURE_CATEGORY, Treasure
 from ak_engine.turn.sickness import make_sick
 from ak_engine.models.valhalla import VALHALLA_VISITOR_LEADER_ID
 from ak_engine.turn.cast_decode import CHARACTER_TARGET_SPELLS, CastRequest
@@ -1110,6 +1110,7 @@ class CastExecutionResult:
     # `resolve_melee_duel(caster_combatant, target_combatant, rng)` is
     # called in below). Empty unless `kill_enemy_berserk_winner` is set.
     melee_swings: tuple[MeleeSwing, ...] = ()
+    wielded_weapons: tuple[Treasure | None, Treasure | None] = (None, None)  # (caster, target) in that duel (_LWield)
     # Phase 492: High Chancellor's own Crystal Ball addendum -- "It will
     # also list all offices and titles held by the kingdom of the
     # spied-upon character." Set only by a Chancellor-cast Clairvoyance
@@ -2225,6 +2226,7 @@ def _execute_kill_enemy(
                 kill_enemy_berserk_winner="a",
                 looted_item_ids=[item.item_id for item in looted_items],
                 melee_swings=combat_result.melee_swings,
+                wielded_weapons=(caster_combatant.equipped_weapon, target_combatant.equipped_weapon),
             )
         if combat_result.winner == "b":  # the retaliating target killed the caster
             state.remove_leader(leader_id)
@@ -2236,6 +2238,7 @@ def _execute_kill_enemy(
                 kill_enemy_berserk_winner="b",
                 looted_item_ids=[item.item_id for item in looted_items],
                 melee_swings=combat_result.melee_swings,
+                wielded_weapons=(caster_combatant.equipped_weapon, target_combatant.equipped_weapon),
             )
         return CastExecutionResult(request, applied=False, reason=reason)
 

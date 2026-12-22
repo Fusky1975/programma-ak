@@ -6345,6 +6345,13 @@ def _describe_kill_enemy_berserk_lines(
         if proc_line is not None:
             swing_lines.append(proc_line)
 
+    wielding = [
+        render_weapon_wielded(fighter, weapon, rng)
+        for fighter, weapon in zip((caster_name, target_name), result.wielded_weapons)
+        if weapon is not None
+    ]
+    swing_lines = wielding + swing_lines
+
     lines: list[str] = []
     if swing_lines:
         swing_lines[0] = onset + swing_lines[0]
@@ -7202,7 +7209,7 @@ _SWANGAT_TEMPLATES: list[str] = [
     "{seeking/Rhoping to exploit/Rtake_advantage_of ^A gap/Rweak_point "
     "in ['s defenses/Rprotection, }< {skillfully/Rdeftly }$S [",
     "{< maneuvered/Rshifted_over for/Rto a better/Rgood "
-    "attacking/Rdefensive position/Rvantage.then }< $S [{ with all > "
+    "attacking/Rdefensive position/Rvantage.  Then }< $S [{ with all > "
     "might/Rstrength}",
     "{< forced/Rturned back/Raway [ with > aggressive/Rspirited "
     "assault/Rtactics.}< then $S [{ with terrific/Rmaximum force/Rstrength}",
@@ -7586,9 +7593,11 @@ def render_shadow_sword_drain(wielder_name: str, opponent_name: str, new_hit_poi
     """
 
     variant = pick_variant(_SHADTR_TEMPLATES, rng)
+    # A variant with no "<2" never names the wielder: "his" would read as the victim's, and a letter of the wielder
+    # could not turn it into "my".
     values = {
         "<2": wielder_name,
-        ">": _own(wielder_name),
+        ">": _own(wielder_name) if "<2" in variant else f"{wielder_name}'s",
         "[": opponent_name,
         "]": f"{opponent_name}'s",
         "#": str(new_hit_points),
@@ -10761,6 +10770,8 @@ def describe_encounter_combat(
     table: dict[str, str] = {}
     if state is not None:
         b_leader_id = b_leader_id if b_leader_id is not None else getattr(result, "target_leader_id", None)
+        if b_leader_id is None:  # a Challenge / Pursue names him in the order
+            b_leader_id = getattr(getattr(result, "request", None), "target_character_id", None)
         table[a_name] = _possessive_for(state, a_leader_id)
         if b_leader_id is not None:
             table[b_name] = _possessive_for(state, b_leader_id)
@@ -24281,7 +24292,7 @@ def _first_person_verbs(sentence: str) -> str:
 
 _WRITER_POSSESSIVE = re.compile(
     r"(\bI\b[^.!?\"]*?)\b(?:his|her|its|their) "
-    r"((?:vaunted |fearsome |hated |feared )?(?:nemesis|enemy|foe)\b|men on\b|courage\b|wits\b|weapon\b|will\b|strength\b|aim\b|might\b|sword\b|(?:aggressive|spirited) (?:assault|tactics)\b|(?:unseemly|tragic) end\b)"
+    r"((?:vaunted |fearsome |hated |feared )?(?:nemesis|enemy|foe)\b|men on\b|courage\b|wits\b|weapon\b|will\b|strength\b|energy\b|(?:flask|bottle) of\b|aim\b|might\b|sword\b|(?:aggressive|spirited) (?:assault|tactics)\b|(?:unseemly|tragic) end\b)"
 )
 # CCAST.X opening in the writer's own letter ("Weaving his silver words of magic into a mighty Invisibility spell, I gestured
 # with his arms"): every possessive of the clause that has "I" for subject is the writer's own, "my" (the real reports tell "I
@@ -24311,6 +24322,12 @@ def _to_first_person(sentence: str, name: str, units: Iterable[str] = ()) -> str
             sentence = sentence.replace(unit, token)
     escaped = re.escape(name)
     standalone = rf"(?<![\w-]){escaped}(?![\w-])"
+    # SHADTR.X: "the Shadow Sword transferred the life energy to Gvidon and his hit points rose" -> "... and my hit points".
+    sentence = re.sub(
+        rf"(Shadow Sword\b[^.!?]*?\b(?:to|imbued|infused) {standalone}[^.!?]*?)\b(?:his|her|their) hit points",
+        r"\1my hit points",
+        sentence,
+    )
     # "Samantha wasn't in A so she conducted espionage in B" (SPY.X after ``_LExpDiff``): the writer's pronouns too.
     sentence = re.sub(
         r"(wasn't in [^.]*? so )(?:he|she|they)\b([^.]*)",
@@ -24324,7 +24341,7 @@ def _to_first_person(sentence: str, name: str, units: Iterable[str] = ()) -> str
         sentence,
     )
     sentence = re.sub(
-        rf"(^|[.!?] {{0,2}}|, |; | and | but | or | while | as | when | if | that | then | because | after | before | for | so | did | does |Then |And |But ){standalone}(?= (?!(?:{_FIRST_PERSON_OBJECT_WORDS})\b)[a-z])",
+        rf"(^|[.!?] {{0,2}}|, |; | and | but | or | while | as | when | if | that | then | because | after | before | for | so | did | does |Then |And |But |Finally ){standalone}(?= (?!(?:{_FIRST_PERSON_OBJECT_WORDS})\b)[a-z])",
         lambda m: m.group(1) + "I",
         sentence,
     )

@@ -3674,15 +3674,11 @@ def apply_weapon_on_hit_effects(
         return None
     weapon = attacker.equipped_weapon
     if weapon is Treasure.WEAPON_2:  # Shadow Sword
-        # Phase 1050 bug fix -- no source gives a Trunc-vs-round direction
-        # for this 50% fraction (`models/treasure.py`'s own text: "Half
-        # the hit points... are used to restore..."), the same unsourced-
-        # rounding situation `Discovery.ASBESTOS_CLOTHING`'s own comment
-        # above documents this project's real default for: "reuse this
-        # project's own established round() default." This was the one
-        # unsourced-percentage site in this module still using `int()`
-        # truncation instead.
-        drain = round(damage_dealt * SHADOW_SWORD_LIFE_DRAIN_FRACTION)
+        # AK.OVR 0x6AF8: nothing happens to an unwounded wielder (no sentence either); else half the blow,
+        # truncated (``shr``), up to the full life, told even when a 1-point blow restores nothing.
+        if attacker.hit_points >= CHARACTER_HIT_POINTS:
+            return None
+        drain = int(damage_dealt * SHADOW_SWORD_LIFE_DRAIN_FRACTION)
         attacker.hit_points = min(CHARACTER_HIT_POINTS, attacker.hit_points + drain)
         return "shadow_sword_drain"
     elif weapon is Treasure.WEAPON_3:  # Flaming Scimitar
