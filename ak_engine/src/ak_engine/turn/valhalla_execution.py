@@ -145,6 +145,7 @@ import random
 
 from ak_engine.models.alignment import Alignment
 from ak_engine.models.game_state import GameState, LeaderState
+from ak_engine.models.treasure import TREASURE_CATEGORY, VALHALLA_WAND_CHARGES, TreasureCategory
 from ak_engine.models.valhalla import (
     VALHALLA_ROSTER,
     VALHALLA_VISITOR_LEADER_ID,
@@ -331,7 +332,9 @@ def _spawn_valhalla_visitor(
     grant_advanced_abilities_for_skills(state, visitor)
 
     if template.fixed_item is not None:
-        item = state.add_item(template.fixed_item, owner_leader_id=visitor.leader_id)
+        is_wand = TREASURE_CATEGORY.get(template.fixed_item) is TreasureCategory.SPELL_WAND
+        charges = VALHALLA_WAND_CHARGES if is_wand else 0
+        item = state.add_item(template.fixed_item, owner_leader_id=visitor.leader_id, charges=charges)
         visitor.valhalla_fixed_item_id = item.item_id
 
     return visitor

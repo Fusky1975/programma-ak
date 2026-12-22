@@ -676,7 +676,14 @@ from ak_engine.turn.encounter import (
     words_of_healing_heal,
 )
 from ak_engine.models.item import ItemInstance
-from ak_engine.models.treasure import TREASURE_CATEGORY, TREASURE_NAME, TREASURE_WAND_SPELL, Treasure, TreasureCategory
+from ak_engine.models.treasure import (
+    TREASURE_CATEGORY,
+    TREASURE_NAME,
+    TREASURE_WAND_SPELL,
+    Treasure,
+    TreasureCategory,
+    initial_wand_charges,
+)
 from ak_engine.turn.challenge_execution import (
     COMBAT_CAST_DETAIL,
     COMBAT_CAST_ILLUSION_LOG,
@@ -2286,7 +2293,7 @@ def _grant_search_treasure(
         if king is not None:
             state.add_item(treasure, king.leader_id)
             return
-    state.add_item(treasure, leader_id)
+    state.add_item(treasure, leader_id, initial_wand_charges(treasure, rng))
 
 
 def _melee_swing_from_reactive(attacker: str, result: ReactiveMeleeSwingResult) -> MeleeSwing:

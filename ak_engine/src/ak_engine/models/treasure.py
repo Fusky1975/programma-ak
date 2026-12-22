@@ -385,6 +385,19 @@ TREASURE_CATEGORY: dict[Treasure, TreasureCategory] = {
     t: category for category, lo, hi in _CATEGORY_RANGES for t in Treasure if lo <= t.value <= hi
 }
 
+# Charges of the wand a Valhalla visitor brings with him (user ruling; ``RUMORS.PAS`` ``Add_Tr`` passes 1).
+VALHALLA_WAND_CHARGES = 2
+
+
+def initial_wand_charges(treasure: Treasure, rng) -> int:
+    """Charges of a wand captured from a feature: 2d5 (``Oggetti Magici.md``). Anything else has none,
+    and no dice are rolled for it."""
+
+    if TREASURE_CATEGORY.get(treasure) is not TreasureCategory.SPELL_WAND:
+        return 0
+    return rng.randint(1, 5) + rng.randint(1, 5)
+
+
 # The three confirmed 1:1 positional mappings onto existing enums (see
 # module docstring) -- derived from each group's starting ordinal so they
 # can't drift out of sync with Ability/Spell.
