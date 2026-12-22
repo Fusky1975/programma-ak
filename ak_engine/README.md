@@ -40422,3 +40422,15 @@ Segnalazione dell'utente (partita 0__, turno 5): il visitatore del Valhalla Gvid
 - Partite già salvate: al caricamento una bacchetta a 0 cariche viene ricaricata (quelle esaurite si disintegrano, quindi una a 0 cariche è solo un residuo del difetto). I report già scritti non cambiano.
 - Se il visitatore esaurisce la propria bacchetta, il suo numero non resta «prenotato»: un oggetto catturato dopo non viene scambiato per la bacchetta e perso alla partenza.
 - Test: `tests/test_wand_initial_charges.py`.
+
+### 2026-12-22 — SPY: la copertura vale anche nel GENERAL INTELLIGENCE REPORT
+
+Controllo chiesto dall'utente sul comando Spy.
+
+- La copertura di Spy/Trail e Steal (regolamento [4.3.3]) valeva per la ricerca Patrol e per il rapporto CHARACTERS, ma non per le notizie: gli altri Reami leggevano viaggi, esplorazioni, ricerche e incontri della spia.
+- Originale (`SAY.PAS Assign_Phase`/`Say`): a ogni fase `undercov := Random > ISpy_Cover(personaggio)`; le notizie fino a `S_Adv` diventano private. Probabilità di passare inosservato: livello 1 = 50%, 2 = 75%, 3 = 88%, 4+ = 95%.
+- Nascosti: viaggio senza armate (e luoghi scoperti per strada), Explore, Search, incontri casuali, Trail riuscito. Sempre visibili: marcia con armate, volo, reclutamento, Leave/Pick Up/Disband, battaglie e conquiste.
+- La notizia nascosta non arriva nemmeno al proprietario della provincia o alle sue spie; arriva a chi ha una Clairvoyance sul personaggio.
+- Non riprodotto: un rifiuto di combattimento dentro una Search (`_LAvoid`, `S_Batt`) nell'originale rompe la copertura per il resto della fase.
+- Il furto di scoperte è collegato e usa la formula ricavata da `DISCVAL.md`: invariato.
+- Test: `tests/test_spy_cover_news.py`.

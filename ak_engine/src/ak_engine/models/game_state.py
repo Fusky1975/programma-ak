@@ -1758,6 +1758,9 @@ class WorldEvent:
     # Read with ``getattr(event, "leader_ids", ())``: saved games predate it.
     leader_ids: tuple[int, ...] = ()
     present_leader_ids: tuple[int, ...] = ()
+    # The character did it under Spy/Thief cover (``turn/spy_cover.py acted_unnoticed()``): the others do not
+    # read it, except a Kingdom whose Clairvoyance watches him. Read with ``getattr(event, "under_cover", False)``.
+    under_cover: bool = False
 
 
 @dataclass(slots=True)
@@ -3093,6 +3096,7 @@ class GameState:
         severity: int = 8,
         leader_ids: tuple[int, ...] = (),
         present_leader_ids: tuple[int, ...] = (),
+        under_cover: bool = False,
     ) -> None:
         """Appends one ``WorldEvent`` at ``coord`` -- see that class's own
         docstring for GENERAL INTELLIGENCE REPORT's own real raw material
@@ -3102,7 +3106,7 @@ class GameState:
 
         event = WorldEvent(
             coord, lines, kind, phase, actor_kingdom_id, section_kingdom_ids, involved_kingdom_ids, involved_view,
-            seasonal, leader_id, severity, leader_ids, present_leader_ids,
+            seasonal, leader_id, severity, leader_ids, present_leader_ids, under_cover,
         )
         if after_leader and leader_id is not None:
             for index in range(len(self.world_events) - 1, -1, -1):

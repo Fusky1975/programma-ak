@@ -12,12 +12,15 @@ Table's 0/50/75/88/95% "chance of escaping notice").
 
 The cover covers the whole turn, from the plan alone: it is computed once, when the turn's
 plans are collected (``compute_cover_ability()``, stored on ``LeaderState.cover_ability``), and
-read by the two things that can "notice" a character: a Patrol (rule [12.e]: "A Patrol may be
-unable to detect an enemy character if he is using his Spy or Thief ability that gameturn")
-and the other Kings' CHARACTERS report (``turn/leader_visibility.py``).
+read by the three things that can "notice" a character: a Patrol (rule [12.e]: "A Patrol may be
+unable to detect an enemy character if he is using his Spy or Thief ability that gameturn"),
+the other Kings' CHARACTERS report (``turn/leader_visibility.py``) and the news of what he does
+in their GENERAL INTELLIGENCE REPORT (``acted_unnoticed()``).
 """
 
 from __future__ import annotations
+
+import random
 
 from ak_engine.models.enums import Ability, ActionCode, Maneuver
 from ak_engine.models.game_state import GameState, LeaderState
@@ -100,3 +103,17 @@ def notice_chance_of(state: GameState, leader: LeaderState) -> float:
     from ak_engine.turn.discovery_effects import effective_skill_level
 
     return notice_chance(effective_skill_level(state, leader, leader.cover_ability))
+
+
+def acted_unnoticed(state: GameState, leader_id: int, phase: str) -> bool:
+    """Whether what the character did in ``phase`` escapes the others' news (``SAY.PAS Assign_Phase``:
+    ``undercov := Random > ISpy_Cover(_attl)``, drawn once per character and phase, the same for every reader).
+
+    It only hides news up to ``S_Adv`` (a journey without armies, an exploration, a Search, an encounter,
+    catching up on a Trail): marching with armies, flying, recruiting or fighting a battle is always seen."""
+
+    leader = state.leaders.get(leader_id) or state.dead_leaders.get(leader_id)
+    if leader is None or leader.cover_ability is None:
+        return False
+    draw = random.Random(f"spy-cover:{state.game_number}:{state.turn_number}:{leader_id}:{phase}").random()
+    return draw > notice_chance_of(state, leader)
