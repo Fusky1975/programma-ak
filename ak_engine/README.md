@@ -40510,11 +40510,20 @@ report, segni di modello non sostituiti, tesoro o cariche negativi, armate lonta
 `tests/test_random_play.py` ne gioca due nella serie di test; per giocarne di più:
 `PYTHONPATH=src python tests/random_play.py [partite] [turni] [primo_seme]`.
 
-Difetti trovati e **non ancora corretti** (elencati in `KNOWN_FAULTS` del test, da togliere man mano):
+### 2026-12-22 — Correzione dei difetti trovati dalla prova automatica
 
-- **Leave** consegna le armate a un personaggio che si trova in un'altra provincia (l'originale lo rifiuta: «could not
-  leave … to … because … was not in …»); poi il Move del generale non parte e il report tace.
-- **Move** verso la provincia in cui si è già, verso una provincia non raggiungibile o di un Regno neutrale: si legge solo
-  il Practice sostitutivo, senza il motivo del rifiuto.
-- **Pursue**: una fase successiva in cui l'inseguitore non trova nessuno e non si sposta non ha nessuna riga.
-- **Fire, Hire, Trade, Trail, Pursue** con un bersaglio che non c'è più, o **Trade** non consentito: nessuna riga.
+- **Leave** verso un personaggio che si trova in un'altra provincia è rifiutato («could not leave … to … because … was not
+  in …», ILLEG.X2 e report veri). Un Move porta solo le armate che sono con il personaggio (nelle partite già salvate con
+  un'armata comandata da lontano, quell'armata resta dov'è).
+- **Move** nella provincia in cui si è già («was already in … and could make no sense of the order») o in quella di un Re
+  neutrale («couldn't because it is owned by …, a Neutral player-King»): il motivo si legge, prima del Practice
+  sostitutivo. Un attacco congiunto si forma solo tra chi è adiacente e non è fermato dalla neutralità.
+- **Incontro reciproco** (due personaggi che si cercano a vicenda): non si leggeva in nessuna delle due lettere, duello
+  compreso.
+- **Pursue**: una fase successiva senza novità ripete la ricerca (deduzione: nessun report vero mostra il caso).
+- **Bersaglio che non c'è più** (Fire, Hire, Give, Trail, Pursue) e **Give di oro non consentito**: ora una riga. Le frasi
+  senza fonte nell'originale sono marcate «project» nel codice.
+
+**Ancora aperto**: un eroe licenziato esegue gli ordini delle fasi successive dello stesso turno; da indipendente può fare
+Pick Up di bande mercenarie (che a fine turno si spostano senza di lui) e un suo Search di un luogo sconosciuto non lascia
+righe. Da decidere con la regola.

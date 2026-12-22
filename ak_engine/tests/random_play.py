@@ -21,12 +21,13 @@ from ak_engine.models.game_state import ArmyState, ArmyType, Quality
 from ak_engine.models.kingdom import SkillTable
 from ak_engine.models.treasure import Treasure
 from ak_engine.report.turn_report import describe_turn_results
+from ak_engine.turn.valhalla_execution import VALHALLA_VISITOR_LEADER_ID
 from ak_engine.webapp.app import create_app
 from ak_engine.webapp.games import create_game, game_dir, open_game, save_game
 from ak_engine.webapp.turn_processing import process_and_save_current_turn
 
 # Errors that are game refusals (the report tells them), not faults of the program.
-GAME_REFUSALS = ("MovementExhaustedError", "IllegalMoveFromContestedError", "TransportIllegalMoveError")
+GAME_REFUSALS = ("AlreadyThereMoveError", "MovementExhaustedError", "IllegalMoveFromContestedError", "TransportIllegalMoveError")
 # Marks of the report templates that must never reach a letter (``#`` is a number sign, legitimately).
 UNRENDERED = re.compile(r"[<^\\$\[\]{}~|@]|(?<!  )(?<! is )\bNone\b(?! at present)|\(\)|\bnan\b")
 SILENT_ACTIONS = (ActionCode.WAIT, ActionCode.NO_ACTION, ActionCode.MOVE_ABORT)
@@ -167,6 +168,10 @@ def _told_elsewhere(state, entry) -> bool:
     went back to Valhalla, and a march that ends in a battle is told by the battle."""
 
     leader = state.leaders.get(entry.leader_id)
+    if entry.leader_id == VALHALLA_VISITOR_LEADER_ID and "not found" in str(getattr(entry.result, "reason", "")):
+        return True  # a visitor's order for a phase after he has gone
+    if getattr(entry.result, "mutual_initiator_id", None) not in (None, entry.leader_id):
+        return True  # the meeting two characters share is told once
     if leader is None or leader.is_royal_heir or type(entry.result).__name__ == "NoOpResult":
         return True
     return getattr(entry.result, "battle_report", None) is not None

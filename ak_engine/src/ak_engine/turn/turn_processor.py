@@ -337,7 +337,7 @@ from ak_engine.turn.move_execution import (
     reveal_adjacent_provinces,
     wind_walking_army_ids_of,
 )
-from ak_engine.turn.movement import MapBounds, neighbors, resolve_move
+from ak_engine.turn.movement import MapBounds, is_adjacent, neighbors, resolve_move
 from ak_engine.turn.search_execution import note_quest_visits
 from ak_engine.turn.office_holder import apply_battle_fool_aptitude_escalation, apply_cravenest_temperament_escalation
 from ak_engine.turn.discovery_effects import effective_skill_level
@@ -350,6 +350,7 @@ from ak_engine.turn.plan_dispatch import (
     note_governed_provinces,
     PhaseDispatchResult,
     _alternate_practice,
+    marching_army_ids,
     _has_spy_super_sleuth,
     dispatch_phase,
     forced_rebattle_label,
@@ -893,7 +894,12 @@ def _run_turn_inner(
         for target, indices in target_groups.items():
             if len(indices) < 2:
                 continue
-            attacking = [i for i in indices if _sees_nonallied_defender(entries[i], target, state)]
+            attacking = [
+                i
+                for i in indices
+                if _sees_nonallied_defender(entries[i], target, state)
+                and _can_join_combined_attack(entries[i], target, state, board_width)
+            ]
             if len(attacking) >= 2:
                 multi_attacker_groups.append((target, attacking))
 
@@ -2675,6 +2681,10 @@ def _dispatch_mutual_encounter(
             has_spy_super_sleuth=_has_spy_super_sleuth(state, tl.leader.leader_id),
         )
 
+    # The report is composed from the order: without it the shared encounter was told to neither of the two.
+    result.request = request
+    result.mutual_initiator_id = tl.leader.leader_id
+
     return [
         PhaseDispatchResult(entry[0].leader.leader_id, entry[1], entry[2].label, entry[2].action, result, None)
         for entry in (entry_a, entry_b)
@@ -3435,6 +3445,21 @@ def _order_same_kingdom_pursuits_after_their_target(
     return order
 
 
+def _can_join_combined_attack(
+    entry: tuple[TurnLeader, int, PlanPhase], target: HexCoord, state: GameState, board_width: int
+) -> bool:
+    """Only a mover next to the province, and not held back by neutral relations ([8.1]), attacks together with others;
+    anyone else moves on his own, through ``execute_move()``, which marches him nearer or refuses the order."""
+
+    tl, _segment_index, _phase = entry
+    leader = state.leaders.get(tl.leader.leader_id)
+    if leader is None or not is_adjacent(leader.location, target, MapBounds(board_width, state.board_height)):
+        return False
+    province = state.provinces.get(target)
+    owner = province.owner_kingdom_id if province is not None else None
+    return owner is None or state.diplomatic_relations.get(frozenset({owner, tl.kingdom_id})) is not DiplomaticRelation.NEUTRAL
+
+
 def _sees_nonallied_defender(
     entry: tuple[TurnLeader, int, PlanPhase], target: HexCoord, state: GameState
 ) -> bool:
@@ -3573,7 +3598,7 @@ def _dispatch_multi_attacker_lmove(
     valid: list[tuple[TurnLeader, int, PlanPhase, list[int], HexCoord, int | None]] = []
 
     for tl, segment_index, phase in movers:
-        army_ids = [army.army_id for army in state.armies_commanded_by(tl.leader.leader_id)]
+        army_ids = marching_army_ids(state, tl.leader.leader_id)
         armies = [state.armies[army_id] for army_id in army_ids]
         origin = armies[0].location if armies else state.leaders[tl.leader.leader_id].location
 

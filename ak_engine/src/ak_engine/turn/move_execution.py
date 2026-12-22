@@ -309,6 +309,7 @@ from ak_engine.turn.sea_transport import (
     disembark_army,
 )
 from ak_engine.turn.movement import (
+    AlreadyThereMoveError,
     HexOwnershipTier,
     MapBounds,
     is_adjacent,
@@ -635,6 +636,8 @@ class MoveExecutionResult:
     # separate "stuck" mechanic, it falls out of reapplying this same
     # rule phase after phase.
     blocked_by_neutral_relations: bool = False
+    blocked_destination: HexCoord | None = None
+    blocked_owner_kingdom_id: int | None = None
     # [3.1] "Quando un personaggio muove in una provincia per la prima volta, tutte le province adiacenti ancora
     # inesplorate vengono descritte in termini generali (terreno, razza e governante)": the neighbors this entry
     # revealed to the mover's Kingdom -- the report describes each one (BINOCPR.X + _PFiteAs).
@@ -1903,6 +1906,8 @@ def execute_move(
             raise MovementExhaustedError(origin_coord=current, destination_coord=target)
     else:
         current = state.leaders[leader_id].location
+    if current == target:
+        raise AlreadyThereMoveError(current)
 
     # Phase 715 -- an army moving without its own current carrier (the
     # carrier's own id isn't part of this same move) naturally leaves
@@ -2075,6 +2080,8 @@ def execute_move(
             reached_target=False,
             stopped_chasing=True,
             blocked_by_neutral_relations=True,
+            blocked_destination=actual_target,
+            blocked_owner_kingdom_id=target_province.owner_kingdom_id,
             # Phase 1044 bug fix -- same omission as the stopped-chasing
             # return just above; this branch is gated on `armies` being
             # truthy (line ~1657), so `moved_without_armies` is always
