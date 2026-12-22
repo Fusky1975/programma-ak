@@ -1538,6 +1538,7 @@ from ak_engine.turn.tax_base import compute_invention_bonus_percent, compute_tax
 from ak_engine.turn.trade_execution import CuratorResearchResult, TradeExecutionResult
 from ak_engine.turn.trail_execution import KingIntelligence, TrailExecutionResult
 from ak_engine.turn.use_mi_execution import UseMIExecutionResult
+from ak_engine.turn.spy_cover import acted_unnoticed
 from ak_engine.turn.world_events import is_visible_to
 
 # HostAK/TP/PROSE/PLUS1.X .. PLUS5.X, MINUS1.X .. MINUS5.X, ZERO.X --
@@ -23142,14 +23143,17 @@ def record_ordinary_move_world_events(
         sentence = describe_move(result, state, character_name=name, rng=rng)
         if not sentence:
             continue
-        announced.add(entry.leader_id)
+        # A man alone can slip by under Spy/Thief cover; armies on the march cannot.
+        hidden = not armies and acted_unnoticed(state, entry.leader_id, entry.phase_label)
+        if not hidden:
+            announced.add(entry.leader_id)
         # SAY.PAS: a march with armies is ``FD('march', S_Admin)``, a character travelling alone ``FD('trav', S_Adv)`` --
         # both below S_Army, so only the owner of the province and the spies hear it, and it is filed under the Kingdom
         # of the one who moves ("Kingdom of Babba Sissoko (#0): In spring, Hope (#94) journeyed to Kerry.").
         state.record_world_event(
             new_location, [_season_phrase_for_phase_label(entry.phase_label) + sentence], phase=entry.phase_label,
             leader_id=entry.leader_id, section_kingdom_ids=(leader.kingdom_id,),
-            severity=_SEVERITY_ADMIN if armies else _SEVERITY_ADV,
+            severity=_SEVERITY_ADMIN if armies else _SEVERITY_ADV, under_cover=hidden,
         )
         # A Special Place the Move turned up is news too.
         for feature in getattr(result, "discovered_features", ()):
@@ -23158,6 +23162,7 @@ def record_ordinary_move_world_events(
                 [_feature_discovery_news(feature, leader.name, _province_label(state, feature.coord), rng)],
                 phase=entry.phase_label, seasonal=True, leader_id=entry.leader_id,
                 section_kingdom_ids=(leader.kingdom_id,) if leader.kingdom_id is not None else (),
+                under_cover=hidden,
             )
 
 
@@ -23198,20 +23203,24 @@ def record_exploration_world_events(
             continue
         province = state.provinces.get(coord)
         is_sea = province is not None and province.terrain_for_report() is Terrain.SEA
-        name = _gir_name(state, entry.leader_id, announced)
+        hidden = acted_unnoticed(state, entry.leader_id, entry.phase_label)
+        name = _gir_name(state, entry.leader_id, set(announced) if hidden else announced)
         province_name = _province_label(state, coord)
         prefix = _season_phrase_for_phase_label(entry.phase_label)
         if result.fully_explored and result.delta_applied == 0:
             sentence = render_explore_already_maxed(name, province_name, rng)
         else:
             sentence = render_explore_progress(name, province_name, result.new_percent, rng, is_sea=is_sea)
-        state.record_world_event(coord, [prefix + sentence], phase=entry.phase_label, leader_id=entry.leader_id)
+        state.record_world_event(
+            coord, [prefix + sentence], phase=entry.phase_label, leader_id=entry.leader_id, under_cover=hidden
+        )
         for feature in result.discovered_features:
             state.record_world_event(
                 feature.coord,
                 [_feature_discovery_news(feature, leader.name, _province_label(state, feature.coord), rng)],
                 phase=entry.phase_label, seasonal=True, leader_id=entry.leader_id,
                 section_kingdom_ids=(leader.kingdom_id,) if leader.kingdom_id is not None else (),
+                under_cover=hidden,
             )
 
 
@@ -23228,9 +23237,11 @@ def record_encounter_world_events(
     for entry in results:
         result = entry.result
         leader = state.leaders.get(entry.leader_id)
+        hidden = acted_unnoticed(state, entry.leader_id, entry.phase_label)
+        told = set(announced) if hidden else announced
         if isinstance(result, RandomEncounterResult):
             coord = result.coord
-            name = _gir_name(state, entry.leader_id, announced)
+            name = _gir_name(state, entry.leader_id, told)
             if name is None:
                 continue
             lines = describe_random_encounter(result, state, name, rng, summary_only=True)
@@ -23240,7 +23251,7 @@ def record_encounter_world_events(
             if feature is None or result.reason == "feature not found":
                 continue  # a place hidden from the leader's Kingdom (Hide Feature) is no news to the others either
             coord = feature.coord
-            name = _gir_name(state, entry.leader_id, announced)
+            name = _gir_name(state, entry.leader_id, told)
             if name is None:
                 continue
             province = state.provinces.get(coord)
@@ -23256,7 +23267,9 @@ def record_encounter_world_events(
             continue
         prefix = _season_phrase_for_phase_label(entry.phase_label)
         lines[0] = prefix + (lines[0][:1].lower() + lines[0][1:] if prefix and lines[0].split(" ", 1)[0] in _LOWERCASE_AFTER_PREFIX else lines[0])
-        state.record_world_event(coord, lines, phase=entry.phase_label, leader_id=entry.leader_id)
+        state.record_world_event(
+            coord, lines, phase=entry.phase_label, leader_id=entry.leader_id, under_cover=hidden
+        )
 
 
 def record_recruit_world_events(
@@ -23333,6 +23346,7 @@ def record_low_severity_world_events(
         if leader is None or leader.kingdom_id is None or coord is None:
             continue
         severity = _SEVERITY_AA
+        hidden = False
         lines: list[str] = []
         if action in (ActionCode.LEAVE, ActionCode.PICK_UP, ActionCode.DISBAND) and isinstance(
             entry.result, ArmyListExecutionResult
@@ -23362,17 +23376,20 @@ def record_low_severity_world_events(
             if not entry.result.spied_on or entry.result.request is None:
                 continue
             target = state.leaders.get(entry.result.request.target_character_id)
-            name = _gir_name(state, entry.leader_id, announced)
+            hidden = acted_unnoticed(state, entry.leader_id, entry.phase_label)
+            told_to = set(announced) if hidden else announced
+            name = _gir_name(state, entry.leader_id, told_to)
             if target is None or name is None:
                 continue
             severity = _SEVERITY_ADV
-            lines = [render_caught_up(name, _gir_name(state, target.leader_id, announced) or target.name,
+            lines = [render_caught_up(name, _gir_name(state, target.leader_id, told_to) or target.name,
                                       _province_label(state, coord), rng)]
         if not lines:
             continue
         state.record_world_event(
             coord, lines[:1] + lines[1:], phase=entry.phase_label, seasonal=True,
             section_kingdom_ids=(leader.kingdom_id,), leader_id=entry.leader_id, severity=severity,
+            under_cover=hidden,
         )
 
 
@@ -23862,6 +23879,8 @@ def describe_general_intelligence_report(
             if actor != kingdom_id and state.has_met(kingdom_id, actor):
                 file_under(actor, event)
             continue
+        if getattr(event, "under_cover", False) and _clairvoyant_caster(state, kingdom_id, event) is None:
+            continue  # done under Spy/Thief cover: not even the province's owner or his spies hear of it
         involved = getattr(event, "involved_kingdom_ids", ())
         view = getattr(event, "involved_view", "")
         if view == "hide" and kingdom_id in involved:
