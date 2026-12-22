@@ -328,6 +328,36 @@ def test_defend_phase_reads_a_hand_typed_province_number_when_the_dropdown_is_em
     assert decode_hex_number(phases[2].obj, BOARD_WIDTH) == HexCoord(3, 2)
 
 
+def test_a_typed_province_number_wins_over_the_dropdown_choice():
+    # 2026-12-22, user-requested: the number typed on purpose wins over whatever the dropdown still shows, for Move and
+    # Defend like for every other typed field.
+    form = _all_defend_form(KING_ID)
+    form[f"action_{KING_ID}_2"] = str(int(ActionCode.DEFEND))
+    form[f"defend_target_{KING_ID}_2"] = "2,2"
+    form[f"defend_target_number_{KING_ID}_2"] = "0302"
+    form[f"action_{KING_ID}_3"] = str(int(ActionCode.LMOVE))
+    form[f"move_target_{KING_ID}_3"] = "2,2"
+    form[f"move_target_number_{KING_ID}_3"] = "#0302"
+
+    phases = parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=_state())
+
+    assert decode_hex_number(phases[2].obj, BOARD_WIDTH) == HexCoord(3, 2)
+    assert decode_hex_number(phases[3].obj, BOARD_WIDTH) == HexCoord(3, 2)
+
+
+def test_a_mistyped_province_number_is_rejected_and_does_not_fall_back_to_the_dropdown():
+    form = _all_defend_form(KING_ID)
+    form[f"action_{KING_ID}_2"] = str(int(ActionCode.LMOVE))
+    form[f"move_target_{KING_ID}_2"] = "3,2"
+    form[f"move_target_number_{KING_ID}_2"] = "03o2"
+
+    try:
+        parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=_state())
+        assert False, "expected InvalidComposedMovesError"
+    except InvalidComposedMovesError as exc:
+        assert "choose a Move destination" in str(exc)
+
+
 def test_defend_phase_without_a_chosen_target_is_rejected():
     form = _all_defend_form(KING_ID)
     form[f"defend_target_{KING_ID}_0"] = ""

@@ -2917,27 +2917,28 @@ def _parse_extra(raw: str) -> list[int]:
 
 def _resolve_province_target_raw(form: dict[str, str], *, primary_field: str, number_field: str) -> str:
     """Move's own destination field (2026-11-15, user-requested),
-    generalized (2026-11-16) for Defend's own target field too: reads
-    the dropdown's own ``primary_field`` first, same as always; if
-    that's empty, falls back to the sibling ``number_field`` free-text
-    field, a hand-typed real province "#<N>" ordinal (``report/turn_
-    report.py real_province_number()``'s own ``x*100 + y`` convention)
-    -- for a destination this Kingdom knows the number of (e.g. from a
-    report) but ``province_options()``'s own now-filtered dropdown
-    (``known_to_kingdom()``) doesn't currently offer by name. Converts
-    it into the exact same ``"x,y"`` string the dropdown itself would
-    have posted, so the one real parser the caller still uses
-    afterward does all the real validation either way. Returns ``""``
-    (unresolved) if neither field is filled in, or the number isn't a
-    plain non-negative whole number -- the caller's own existing
-    empty-destination/real-province checks already cover both cases
-    with a clear error.
+    generalized (2026-11-16) for Defend's own target field too: the
+    sibling ``number_field`` free-text field, a hand-typed real province
+    "#<N>" ordinal (``report/turn_report.py real_province_number()``'s own
+    ``x*100 + y`` convention) -- for a destination this Kingdom knows the
+    number of (e.g. from a report) but ``province_options()``'s own
+    filtered dropdown (``known_to_kingdom()``) doesn't offer -- wins over
+    whatever ``primary_field``'s dropdown still shows, like every other
+    typed field (``_resolve_target_raw()``; 2026-12-22, user-requested:
+    it used to be read only when the dropdown was empty, so a typed number
+    was silently ignored). Converts it into the exact same ``"x,y"``
+    string the dropdown itself would have posted, so the one real parser
+    the caller still uses afterward does all the real validation either
+    way. Returns ``""`` (unresolved) if neither field is filled in, or the
+    typed text isn't a plain non-negative whole number -- the dropdown is
+    not used in its place then: the caller's own empty-destination check
+    rejects the order with a clear error.
     """
 
-    dropdown_raw = form.get(primary_field, "")
-    if dropdown_raw:
-        return dropdown_raw
-    number_raw = form.get(number_field, "").strip().lstrip("#")
+    number_raw = form.get(number_field, "").strip()
+    if not number_raw:
+        return form.get(primary_field, "")
+    number_raw = number_raw.lstrip("#")
     if not number_raw.isdigit():
         return ""
     x, y = divmod(int(number_raw), 100)
