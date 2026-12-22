@@ -115,6 +115,7 @@ from ak_engine.webapp.moves_compose import (
     TRADE_ITEM_NUMBER_VALUE,
     InvalidComposedMovesError,
     build_composed_kingdom,
+    move_distance_notices,
     election_compose_context,
     cast_character_target_options,
     cast_spell_options,
@@ -3993,16 +3994,17 @@ def create_app(games_root: Path | None = None) -> Flask:
             return _compose_error(f"Couldn't save the composed moves: {exc}")
         # What was filled in is kept, for the hub's "Modify" button (saved after the file: saving it clears older fields).
         save_composed_form(game_dir(root, slug), state.turn_number, kingdom_id, request.form.to_dict())
+        # Valid orders the GM may not have meant (a Move to a province that isn't adjacent): saved as typed, and listed.
+        notices = move_distance_notices(state, kingdom, kingdom_id)
         if wants_json:
-            return jsonify(ok=True, redirect=url_for("turns_hub", slug=slug), warnings=warnings)
+            return jsonify(ok=True, redirect=url_for("turns_hub", slug=slug), warnings=warnings, notices=notices)
+        messages = []
         if warnings:
-            return redirect(
-                url_for(
-                    "turns_hub",
-                    slug=slug,
-                    error="Moves saved, but check these orders (saved as no order): " + " | ".join(warnings),
-                )
-            )
+            messages.append("Moves saved, but check these orders (saved as no order): " + " | ".join(warnings))
+        if notices:
+            messages.append("Moves saved, check these destinations: " + " | ".join(notices))
+        if messages:
+            return redirect(url_for("turns_hub", slug=slug, error=" ".join(messages)))
         return redirect(url_for("turns_hub", slug=slug))
 
     @app.post("/games/<slug>/turns/process")

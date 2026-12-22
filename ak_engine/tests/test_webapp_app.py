@@ -9895,7 +9895,28 @@ def test_a_good_compose_save_over_fetch_answers_json_with_the_hub_to_go_to(tmp_p
     )
 
     assert response.status_code == 200
-    assert response.get_json() == {"ok": True, "redirect": f"/games/{meta.slug}/turns", "warnings": []}
+    assert response.get_json() == {"ok": True, "redirect": f"/games/{meta.slug}/turns", "warnings": [], "notices": []}
+
+
+def test_a_compose_save_with_a_far_move_destination_is_saved_as_typed_and_says_so(tmp_path):
+    from ak_engine.turn.movement import hex_distance
+
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+    _, state = open_game(tmp_path, meta.slug)
+    roster_ids = [leader.leader_id for leader in kingdom_leaders_for_compose(state, 1)]
+    king = next(leader for leader in state.leaders.values() if leader.kingdom_id == 1 and leader.is_king)
+    far = next(c for c in state.provinces if hex_distance(king.location, c, state.board_width) >= 3)
+    form = _compose_form(roster_ids)
+    form[f"action_{king.leader_id}_0"] = str(int(ActionCode.LMOVE))
+    form[f"move_target_number_{king.leader_id}_0"] = f"{far.x * 100 + far.y:04d}"
+
+    response = client.post(f"/games/{meta.slug}/turns/1/compose", data=form, headers={"X-Requested-With": "fetch"})
+
+    body = response.get_json()
+    assert body["ok"] is True and body["warnings"] == []
+    assert len(body["notices"]) == 1 and "is not adjacent" in body["notices"][0]
+    assert list((tmp_path / meta.slug).rglob("*.K1")), "saved all the same"
 
 
 def test_a_plain_compose_post_with_a_doubtful_order_saves_and_redirects_with_the_warning(tmp_path):

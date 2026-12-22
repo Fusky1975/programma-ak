@@ -40395,3 +40395,11 @@ Richiesta dell'utente dopo il controllo della mossa di Calabrimbor (partita 0__,
 - Per Move e Defend il campo «province #» era letto solo se il menu a tendina era vuoto: con una voce già selezionata il numero digitato veniva ignorato in silenzio.
 - Ora, come in tutti gli altri campi, il numero digitato vince sul menu. Un numero scritto male (es. `03o2`) rifiuta l'ordine invece di ripiegare sul menu.
 - Test: `tests/test_moves_compose.py`.
+
+### 2026-12-22 — GM: avviso per un Move verso una provincia non adiacente
+
+Richiesta dell'utente dopo il Move di Calabrimbor verso `#0002` (7 province da Arada) invece di `#1002`.
+
+- Salvando le mosse composte, l'editor elenca ogni Move verso una provincia non adiacente a quella in cui sarà l'eroe: distanza, primo passo del viaggio e il fatto che gli ordini delle fasi successive cedono al viaggio. L'ordine viene salvato come digitato (è valido: il motore avanza di una provincia per fase).
+- La posizione è seguita fase per fase attraverso i Move adiacenti; dopo un Pursue, un Trail o un primo viaggio lungo non è prevedibile e il controllo si ferma per quell'eroe. Gli ordini degli eroi appena assoldati o sedotti (piani annidati) non sono controllati.
+- Test: `tests/test_moves_compose.py`, `tests/test_webapp_app.py`.
