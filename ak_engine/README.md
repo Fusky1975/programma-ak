@@ -40387,3 +40387,11 @@ Ruling dell'utente: un signore indipendente la cui guarnigione sparisce senza ch
 - Nelle partite già in corso il dato viene annotato dal primo turno processato; un signore che avesse già perso la guarnigione prima di allora resta assoldabile.
 - Charm non cambia: il regolamento lo lega solo al fatto che l'Eroe non comandi unità militari.
 - Test: `tests/test_hire_ruler_same_phase.py`.
+
+### 2026-12-22 — GM: il numero di provincia digitato vince sul menu (Move e Defend)
+
+Richiesta dell'utente dopo il controllo della mossa di Calabrimbor (partita 0__, turno 5: scelto `#0002` dal menu invece di `#1002`; il difetto qui sotto non aveva inciso, la casella era vuota).
+
+- Per Move e Defend il campo «province #» era letto solo se il menu a tendina era vuoto: con una voce già selezionata il numero digitato veniva ignorato in silenzio.
+- Ora, come in tutti gli altri campi, il numero digitato vince sul menu. Un numero scritto male (es. `03o2`) rifiuta l'ordine invece di ripiegare sul menu.
+- Test: `tests/test_moves_compose.py`.
