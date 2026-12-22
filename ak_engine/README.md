@@ -40455,3 +40455,15 @@ Controllo chiesto dall'utente su funzionamento e testi.
 - Arco senza altre armi: ora è sguainato a inizio incontro («I wielded my Bow of the Elven Kings»), come nell'originale (0xEAC9). Con un'altra arma resta questa in mano (nell'originale l'arco può togliere il bonus da mischia ad Ascia e Scimitarra: non riprodotto).
 - Con più armi vale quella col numero più basso, come l'originale (prima: la prima ricevuta).
 - Test: `tests/test_leadership_weapons.py`, `tests/test_discovery_effects.py`.
+
+### 2026-12-22 — Più armi magiche: si cambiano con Use Item, senza perdere il round
+
+Regola indicata dall'utente; regolamento [5.1] e `AK.OVR` 0xD41A.
+
+- Nel Piano d'Incontro, Use Item su un'arma la impugna e passa subito alla tattica successiva.
+- Messo in testa al piano sceglie l'arma con cui si comincia; altrimenti si usa quella col numero più basso. Poi si può cambiare in qualsiasi punto, quante volte si vuole.
+- Vale in Search, Challenge, Pursue, Patrol, incontri casuali, duelli in battaglia e nel Piano Speciale d'Incontro (prima: nei duelli il comando era ignorato e nelle Search valeva solo per le bacchette).
+- Cambiando arma spariscono gli effetti di quella riposta (bonus, protezione della Holy Sword, invisibilità della Invisible Sword; un incantesimo Invisibility resta) e il report dice quale arma è stata impugnata.
+- Scegliere un'arma non conta come atto aggressivo; dopo la scelta, Talk e Steal valgono ancora come prima tattica.
+- Editor mosse: il menu di Use Item offre anche le armi.
+- Test: `tests/test_weapon_switch.py`, `tests/test_moves_compose.py`.

@@ -1183,6 +1183,7 @@ from ak_engine.models.treasure import (
     TREASURE_CATEGORY,
     TREASURE_NAME,
     TREASURE_WAND_SPELL,
+    WIELDABLE_WEAPONS,
     TreasureCategory,
 )
 from ak_engine.models.valhalla import VALHALLA_VISITOR_LEADER_ID
@@ -1747,6 +1748,10 @@ def item_options(state: GameState, leader_id: int) -> list[tuple[str, str]]:
 
     options = []
     for item in sorted(state.items_held_by(leader_id), key=lambda item: item.item_id):
+        if item.treasure in WIELDABLE_WEAPONS:
+            name = TREASURE_NAME.get(item.treasure, item.treasure.name.replace("_", " ").title())
+            options.append((str(item.item_id), f"#{item.item_id} {name} -- take it in hand (no round lost)"))
+            continue
         if TREASURE_CATEGORY.get(item.treasure) is not TreasureCategory.SPELL_WAND:
             continue
         spell = TREASURE_WAND_SPELL.get(item.treasure)
@@ -4768,6 +4773,7 @@ def _parse_search_tactics(
     has_steal = False
     has_flee = False
     has_shoot = False
+    opening_weapons = 0  # weapons taken in hand before anything else: "first tactic" means the one after them
     stopped_at: int | None = None
     previous_maneuver: Maneuver | None = None
     previous_sub_object: int | None = None
@@ -4833,7 +4839,7 @@ def _parse_search_tactics(
                     "Plan -- only in an active plan, generated after a Search (SE), Challenge (EN), Trail (TR) "
                     "or Pursue (PU) order."
                 )
-            if slot != 0:
+            if slot != opening_weapons:
                 raise InvalidComposedMovesError(
                     f"{phase_label}: Talk can only be the first tactic in the Encounter Plan."
                 )
@@ -4844,7 +4850,7 @@ def _parse_search_tactics(
             cast_invisibility_precedes = (
                 previous_maneuver is Maneuver.CAST and previous_sub_object == int(Spell.INVISIBILITY)
             )
-            if slot != 0 and not cast_invisibility_precedes:
+            if slot != opening_weapons and not cast_invisibility_precedes:
                 raise InvalidComposedMovesError(
                     f"{phase_label}: tactic slot {slot + 1}: Steal can only be the first tactic in the "
                     "Encounter Plan, or come right after casting Invisibility."
@@ -4903,6 +4909,11 @@ def _parse_search_tactics(
             item = state.items.get(item_id) if item_id is not None else None
             if item is None or item.owner_leader_id != leader_id:
                 raise InvalidComposedMovesError(f"{phase_label}: tactic slot {slot + 1}: choose an item to Use.")
+            if item.treasure in WIELDABLE_WEAPONS:  # a change of weapon: nothing else to check
+                tokens.append(item_id)
+                if slot == opening_weapons:
+                    opening_weapons += 1
+                continue
             item_spell = TREASURE_WAND_SPELL.get(item.treasure)
             if (
                 TREASURE_CATEGORY.get(item.treasure) is not TreasureCategory.SPELL_WAND

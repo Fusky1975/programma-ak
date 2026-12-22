@@ -3362,6 +3362,9 @@ class Combatant:
     # already performs. ``None`` (every monster combatant, and any
     # leader with nothing equipped) is a no-op.
     equipped_weapon: Treasure | None = None
+    # What an Invisibility *spell* cast in this fight does to the chance to be hit; it stays if the Invisible Sword is
+    # put away (``wield_weapon()``).
+    invisibility_spell_multiplier: float | None = None
     # Phase 682 -- this combatant's own nature: `True` iff its own
     # alignment (a leader) or species (a monster) is Undead/Anti-Holy.
     # Read from the *opponent's* own side by `apply_temper_melee_
@@ -3724,6 +3727,45 @@ def _fire_arrow_landed_damage(raw_damage: int, attacker: "Combatant", defender: 
     if raw_damage <= 0:
         return 0
     return max(1, raw_damage + attacker.missile_damage_dealt_bonus - defender.damage_reduction)  # a landed shot does 1 at least
+
+
+def wield_weapon(
+    combatant: "Combatant", weapon: "Treasure", *, opponent: "Combatant | None" = None, setup_done: bool = False
+) -> None:
+    """Puts the weapon in hand down and takes ``weapon`` up in the middle of a fight (AK.OVR 0x341D): every effect
+    of the old one goes (to-hit and damage points, the Holy Sword's protection, the Invisible Sword's
+    invisibility) and those of the new one come in. ``setup_done``: ``apply_temper_melee_setup()`` has already
+    run, so the Holy Sword's figures against the Undead apply at once (before that, the setup swaps them in)."""
+
+    old = combatant.equipped_weapon
+    if weapon is old:
+        return
+    against_undead = setup_done and opponent is not None and opponent.is_undead_or_anti_holy
+
+    def terms(held: "Treasure | None") -> tuple[int, int, float]:
+        if held is Treasure.WEAPON_1:
+            protection = holy_symbol_hit_chance(
+                1.0, HOLY_SWORD_AUTO_PROTECTION_LEVEL, target_is_undead_or_anti_holy=against_undead
+            )
+            if against_undead:
+                return HOLY_SWORD_HIT_BONUS_VS_UNDEAD, HOLY_SWORD_DAMAGE_BONUS_VS_UNDEAD, protection
+            return WEAPON_HIT_BONUS[held], WEAPON_DAMAGE_BONUS[held], protection
+        return WEAPON_HIT_BONUS.get(held, 0), WEAPON_DAMAGE_BONUS.get(held, 0), 1.0
+
+    spell = combatant.invisibility_spell_multiplier
+
+    def hidden(held: "Treasure | None") -> float:
+        if held is Treasure.WEAPON_5:
+            return INVISIBILITY_HIT_CHANCE_MULTIPLIER
+        return spell if spell is not None else 1.0
+
+    old_hit, old_damage, old_protection = terms(old)
+    new_hit, new_damage, new_protection = terms(weapon)
+    combatant.offensive_hit_multiplier += (new_hit - old_hit) / 100
+    combatant.melee_damage_dealt_bonus += new_damage - old_damage
+    combatant.defensive_hit_multiplier *= new_protection * hidden(weapon) / (old_protection * hidden(old))
+    combatant.is_invisible = weapon is Treasure.WEAPON_5 or spell is not None
+    combatant.equipped_weapon = weapon
 
 
 def apply_temper_melee_setup(a: "Combatant", b: "Combatant", rng: random.Random) -> None:
