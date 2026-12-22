@@ -149,6 +149,21 @@ def test_a_move_the_army_cannot_make_for_want_of_transport_becomes_a_practice():
     assert any(line.startswith(("So, Marlboro", "Instead, Marlboro")) for line in lines), lines
 
 
+def test_a_move_further_than_the_army_could_move_becomes_a_practice():
+    # user report 2026-12-22: the army had spent its movement -- the real reports always follow it with a Practice
+    state = _state()
+    near = HexCoord(3, 3)
+    state.add_province(ProvinceState(near, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=1, name="Nearby"))
+    state.add_army(ArmyState(50, 1, ArmyType.BOWMEN, Quality.AVERAGE, HERE, commanded_by=1, movement_points=0))
+
+    results = run_leader_plan(_move_plan(near), state, 1, board_width=18, rng=random.Random(2))
+
+    assert results[0].action is ActionCode.LMOVE and results[0].error is not None
+    assert results[1].action is ActionCode.PRACTICE and results[1].alternate in ("So,", "Instead,")
+    text = " ".join(describe_turn_results(results, state, random.Random(1), ability_names={a: a.name.title() for a in Ability}))
+    assert "further than" in text and ("So, Marlboro" in text or "Instead, Marlboro" in text), text
+
+
 def test_a_legal_move_has_no_alternative_order():
     state = _state()
     near = HexCoord(3, 3)
