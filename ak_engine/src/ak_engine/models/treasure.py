@@ -519,6 +519,8 @@ BOW_OF_ELVEN_KINGS_ARCHERY_DAMAGE_BONUS = 2
 # ``WEAPON_HIT_BONUS``/``WEAPON_DAMAGE_BONUS`` key) -- ``LEADERSHIP_ELVEN``
 # is excluded, per the same addendum.
 COMBAT_WEAPON_SLOT_TREASURES: frozenset[Treasure] = frozenset(WEAPON_HIT_BONUS)
+# What a Use Item tactic can take in hand in the middle of a fight: the eight above and the Bow of the Elven Kings.
+WIELDABLE_WEAPONS: frozenset[Treasure] = COMBAT_WEAPON_SLOT_TREASURES | {Treasure.LEADERSHIP_ELVEN}
 
 # Phase 430: the real ADVENTURE-report display name for a gold-hoard
 # feature ("Large Hoard of Gold (#N): 10-25 gold" etc.), confirmed

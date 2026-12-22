@@ -568,6 +568,7 @@ from ak_engine.models.power import Power
 from ak_engine.models.race import HUMANOID_RACES
 from ak_engine.models.temper import Temper
 from ak_engine.models.valhalla import VALHALLA_VISITOR_LEADER_ID
+from ak_engine.turn.weapon_switch import split_opening_weapons, weapon_of_tactic
 from ak_engine.turn.cast_execution import PLACES_ABILITY_FOR_ABILITY, PLACES_FEATURE_TYPES
 from ak_engine.turn.exploration import feature_hidden_from
 from ak_engine.turn.discovery_effects import (
@@ -613,6 +614,7 @@ from ak_engine.turn.encounter import (
     MONSTER_TALK_REPLY_OUTCOME,
     TalkReplyOutcome,
     apply_temper_melee_setup,
+    wield_weapon,
     archery_free_attack_bonus,
     blocks_cast_and_archery,
     hand_of_death_cast_and_archery_block,
@@ -1269,7 +1271,10 @@ def execute_search(
     leader = state.leaders.get(leader_id)
     if leader is not None and leader.analytical_psychology_revert_kingdom_id is not None:
         return SearchExecutionResult(accepted=False, reason=ANALYTICAL_PSYCHOLOGY_REFUSAL)
-    result = _resolve_search_encounter(state, leader_id, request, rng)
+    # Use Item orders at the head of the plan choose the weapon the Search begins with; the plan proper follows.
+    opening_weapon, plan = split_opening_weapons(state, leader_id, request.tactics)
+    request = replace(request, tactics=plan)
+    result = _resolve_search_encounter(state, leader_id, request, rng, opening_weapon=opening_weapon)
     if result.accepted:
         _register_search_target_known(state, leader, request, result)
         if leader is not None:
@@ -2349,6 +2354,8 @@ def _resolve_search_encounter(
     leader_id: int,
     request: SearchRequest,
     rng: random.Random,
+    *,
+    opening_weapon: Treasure | None = None,
 ) -> SearchExecutionResult:
     """``_resolve_search_encounter_body()`` plus the gold a captured Hoard paid out, for the report."""
 
@@ -2362,9 +2369,11 @@ def _resolve_search_encounter(
     steal_token = _STEAL_LOG.set(steals)
     steal_notes: list[str] = []
     steal_notes_token = _STEAL_NOTES.set(steal_notes)
-    wielded_weapon = equipped_combat_weapon(state, leader_id)
+    wielded_weapon = opening_weapon or equipped_combat_weapon(state, leader_id)
     try:
-        result = _resolve_search_encounter_body(state, leader_id, request, rng, gold_log, quest_log)
+        result = _resolve_search_encounter_body(
+            state, leader_id, request, rng, gold_log, quest_log, opening_weapon=opening_weapon
+        )
     finally:
         _TREASURES_TAKEN.reset(token)
         _TREASURES_STOLEN.reset(stolen_token)
@@ -2396,6 +2405,8 @@ def _resolve_search_encounter_body(
     rng: random.Random,
     gold_log: list[int],
     quest_log: list[tuple[QuestNote, MonsterTalkReply]] | None = None,
+    *,
+    opening_weapon: Treasure | None = None,
 ) -> SearchExecutionResult:
     """The real Search-encounter resolution body -- see module docstring
     for exactly which cases resolve real combat and which honestly
@@ -2447,6 +2458,8 @@ def _resolve_search_encounter_body(
         )
 
     leader_combatant = _leader_combatant(state, leader)
+    if opening_weapon is not None:
+        wield_weapon(leader_combatant, opening_weapon)
     # Temper Table: a Brave, Cautious or Cowardly character (a King too) "may flee without being ordered to flee,
     # regardless of his tactical plan" -- by AK.OVR's own rule for a character (hit points against the opponent's
     # biggest blow, once he has been hurt), then the [5.6] chance to get away from this monster's speed. Berserk never
@@ -3238,6 +3251,8 @@ def _resolve_search_encounter_body(
 
         if spell is Spell.INVISIBILITY:
             if caster.is_invisible:
+                if caster.invisibility_spell_multiplier is None:
+                    caster.invisibility_spell_multiplier = INVISIBILITY_HIT_CHANCE_MULTIPLIER
                 # Already invisible (the Invisible Sword, or an Invisibility cast earlier in this fight): the spell does
                 # not stack its halving of the hit chance a second time.
                 COMBAT_CAST_DETAIL.set(
@@ -3279,6 +3294,9 @@ def _resolve_search_encounter_body(
                     else INVISIBILITY_HIT_CHANCE_MULTIPLIER
                 )
                 caster.defensive_hit_multiplier *= multiplier
+                caster.invisibility_spell_multiplier = multiplier
+            else:
+                caster.invisibility_spell_multiplier = 1.0
             caster.is_invisible = True
             return None
 
@@ -4108,7 +4126,7 @@ def _resolve_search_encounter_body(
     # A thief creeping up on a guardian (a plan of Invisibility casts, then a Steal) has not been noticed yet: the guardian
     # does not close in, cast or fight until it has caught him -- a failed Steal the thief did not evade. While he is
     # still unnoticed (the Steal worked or went unseen) his Flee is automatic (user rule 2026-12-08, [5.5]).
-    monster_unaware = _is_stealth_plan(request.tactics)
+    monster_unaware = _is_stealth_plan([t for t in request.tactics if weapon_of_tactic(state, leader_id, t) is None])
     steal_notes: list[str] = _STEAL_NOTES.get() if _STEAL_NOTES.get() is not None else []
     flee_failures: list[int] = []  # a Flee that did not work (one entry each), for the report
     stunned_opponent_rounds = 0  # rounds a stunning spell cost the guardian that the plan has not spent on swings
@@ -5250,6 +5268,13 @@ def _resolve_search_encounter_body(
             continue  # dissolved together with the guardian's own summon
         if steal_ended_unnoticed and tactic.maneuver is not Maneuver.SCOUT:
             continue  # the thief has already walked away: only the Scout is still done
+        weapon = weapon_of_tactic(state, leader_id, tactic)
+        if weapon is not None:
+            # Use Item on a weapon: it changes here, at no cost in rounds.
+            if weapon is not leader_combatant.equipped_weapon:
+                wield_weapon(leader_combatant, weapon, opponent=monster_combatant, setup_done=melee_setup_done)
+                _mark("wield", "a", weapon)
+            continue
         leader_tactic_cursor = tactic_index + 1
         round_number += 1
         _mark("round")

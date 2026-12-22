@@ -11014,6 +11014,8 @@ def _describe_encounter_combat_lines(
                 lines.append(render_shot_blocked(shooter))
             elif kind == "steal":
                 _tell_steal()
+            elif kind == "wield":  # Use Item: ``to_range`` carries the weapon taken up
+                lines.append(render_weapon_wielded(a_name if side == "a" else b_name, to_range, rng))
             elif kind == "fled":
                 lines.append(render_character_fled(a_name, rng))  # FLED.X: he got away from the encounter
             elif kind == "flee_failed":
@@ -11200,6 +11202,8 @@ def describe_random_encounter_combat(
                     lines.append(render_move_to_bow_range(mover, rng, is_sea=is_sea))
                 elif to_range is CombatRange.MELEE_RANGE:
                     lines.append(render_move_to_melee_range(mover, rng, is_sea=is_sea))
+            elif kind == "wield":
+                lines.append(render_weapon_wielded(character_name if side == "a" else opponent_name, to_range, rng))
             elif kind == "skip_shot":
                 lines.append(f"{character_name} could not fire a bow because {opponent_name} was too close.")
             elif kind == "blocked_shot":
@@ -17162,6 +17166,8 @@ def _describe_search_lines(
                     lines.append(render_move_to_bow_range(mover, rng, is_sea=is_sea))
                 elif to_range is CombatRange.MELEE_RANGE:
                     lines.append(render_move_to_melee_range(mover, rng, is_sea=is_sea))
+            elif kind == "wield":
+                lines.append(render_weapon_wielded(character_name, to_range, rng))
             elif kind == "skip_shot":
                 lines.append(f"{character_name} could not fire a bow because {foe} was too close.")
             elif kind == "blocked_shot":

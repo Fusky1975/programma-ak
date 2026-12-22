@@ -5838,3 +5838,14 @@ def test_the_distance_is_measured_from_where_the_earlier_moves_leave_him():
 
 def test_nothing_is_said_after_a_pursue_or_a_trail():
     assert _notices_for((ActionCode.TRAIL, 7), (ActionCode.LMOVE, HexCoord(0, 2))) == []
+
+
+def test_use_item_offers_the_weapons_and_keeps_a_steal_first_after_choosing_one():
+    state = _state()
+    sword = state.add_item(Treasure.WEAPON_5, KING_ID)
+    assert str(sword.item_id) in {value for value, _ in item_options(state, KING_ID)}
+
+    form = _search_form(tactics={0: int(Maneuver.USE_MI), 1: int(Maneuver.STEAL)}, items={0: sword.item_id})
+    phases = parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)
+
+    assert phases[0].extra == [0, int(Maneuver.USE_MI), sword.item_id, int(Maneuver.STEAL), -1]

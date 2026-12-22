@@ -347,6 +347,7 @@ from ak_engine.turn.encounter import (
     FireArrowShot,
     MeleeSwing,
     apply_temper_melee_setup,
+    wield_weapon,
     archery_free_attack_bonus,
     blocks_cast_and_archery,
     hand_of_death_cast_and_archery_block,
@@ -419,6 +420,7 @@ from ak_engine.turn.sickness import make_sick
 from ak_engine.turn.sep_decode import plan_intent, sep_accepts_challenge, target_uses_special_encounter_plan
 from ak_engine.turn.hire_pay import required_pay
 from ak_engine.turn.command_experience import award_talk_experience
+from ak_engine.turn.weapon_switch import split_opening_weapons, weapon_of_tactic
 
 _COMBAT_MANEUVERS = frozenset({Maneuver.MELEE, Maneuver.SHOOT})
 
@@ -1612,6 +1614,8 @@ def _resolve_personal_combat_cast_inner(
 
     if spell is Spell.INVISIBILITY:
         if caster.is_invisible:
+            if caster.invisibility_spell_multiplier is None:
+                caster.invisibility_spell_multiplier = INVISIBILITY_HIT_CHANCE_MULTIPLIER
             # Already invisible (the Invisible Sword, or an earlier Invisibility cast): no second halving of the hit chance.
             COMBAT_CAST_DETAIL.set("sword_invisible" if caster.equipped_weapon is Treasure.WEAPON_5 else "already_invisible")
             return None
@@ -1645,6 +1649,9 @@ def _resolve_personal_combat_cast_inner(
                 else INVISIBILITY_HIT_CHANCE_MULTIPLIER
             )
             caster.defensive_hit_multiplier *= multiplier
+            caster.invisibility_spell_multiplier = multiplier
+        else:
+            caster.invisibility_spell_multiplier = 1.0
         caster.is_invisible = True
         return None
 
@@ -2713,6 +2720,27 @@ def resolve_challenge_combat(
     round_markers: list[tuple] = []
     round_number = 0
 
+    # Use Item orders at the head of a plan choose the weapon the fight begins with (``turn/weapon_switch.py``).
+    caster_id = caster_leader.leader_id if caster_leader is not None else None
+    target_id = target_leader.leader_id if target_leader is not None else None
+    opening, tactics = split_opening_weapons(state, caster_id, tactics)
+    if opening is not None:
+        wield_weapon(caster, opening)
+    if target_tactics is not None:
+        opening, target_tactics = split_opening_weapons(state, target_id, target_tactics)
+        if opening is not None:
+            wield_weapon(target, opening)
+    opening_weapons = (caster.equipped_weapon, target.equipped_weapon)
+
+    def _switch_weapon(side: str, weapon: Treasure) -> None:
+        """A later Use Item: the weapon changes where the plan says, at no cost in rounds."""
+
+        holder, other = (caster, target) if side == "a" else (target, caster)
+        if weapon is holder.equipped_weapon:
+            return
+        wield_weapon(holder, weapon, opponent=other, setup_done=melee_setup_done)
+        _mark("wield", side, weapon)
+
     def _mark(kind: str, side: str | None = None, to_range: CombatRange | None = None) -> None:
         round_markers.append(
             (kind, side, to_range, len(cast_events), len(fire_arrow_shots), len(melee_swings), len(hand_of_death_channels))
@@ -2846,7 +2874,7 @@ def resolve_challenge_combat(
             cast_successes=tuple(cast_successes),
             cast_events=tuple(cast_events),
             round_markers=tuple(round_markers),
-            wielded_weapons=(caster.equipped_weapon, target.equipped_weapon),
+            wielded_weapons=opening_weapons,
         )
 
     def _round_outcome(round_result: str | None) -> ChallengeCombatOutcome:
@@ -2871,6 +2899,11 @@ def resolve_challenge_combat(
         plan = target_tactics or ()
         while target_tactic_index < len(plan):
             current = plan[target_tactic_index]
+            weapon = weapon_of_tactic(state, target_id, current)
+            if weapon is not None:
+                _switch_weapon("b", weapon)
+                target_tactic_index += 1
+                continue
             if current.maneuver is Maneuver.SHOOT:
                 target_tactic_index += 1
                 continue
@@ -2897,7 +2930,10 @@ def resolve_challenge_combat(
 
     def _target_has_more_casts_pending() -> bool:
         pending = (Maneuver.CAST, Maneuver.FLEE) if target_retreats_when_wounded else (Maneuver.CAST,)
-        return any(t.maneuver in pending for t in (target_tactics or ())[target_tactic_index:])
+        return any(
+            t.maneuver in pending or weapon_of_tactic(state, target_id, t) is not None
+            for t in (target_tactics or ())[target_tactic_index:]
+        )
 
     def _is_summon_cast(tactic: SearchTactic) -> bool:
         if tactic.maneuver is not Maneuver.CAST or tactic.sub_object is None:
@@ -3165,6 +3201,10 @@ def resolve_challenge_combat(
     for index, tactic in enumerate(tactics):
         if index in consumed_caster_tactics:
             continue  # dissolved together with the target's own summon
+        weapon = weapon_of_tactic(state, caster_id, tactic)
+        if weapon is not None:
+            _switch_weapon("a", weapon)
+            continue
         caster_tactic_cursor = index + 1
         round_number += 1
         _mark("round")
@@ -3812,7 +3852,7 @@ def play_gifts_after_talk(
     """A plan that opens with Talk (TA) ends with the talk, no fight following -- but the Give (GI) tactics after it still
     take place: the gifts are handed over in order, anything else after the Talk is not played (user ruling, 2026-12-12)."""
 
-    for tactic in tactics[1:]:
+    for tactic in split_opening_weapons(state, challenger.leader_id, tactics)[1][1:]:
         if tactic.maneuver is Maneuver.GIVE:
             _give_item_tactic(state, tactic, challenger, target)
 
@@ -3825,7 +3865,8 @@ def _talk_snapshot(
     open with Talk or the two are not together. An independent Hero names the gold per turn he asks of the challenger's
     King (``required_pay``); a Hero (not a King) also lets his Alignment and Temper be known."""
 
-    if not request.tactics or request.tactics[0].maneuver is not Maneuver.TALK:
+    plan = split_opening_weapons(state, challenger_leader_id, request.tactics)[1]
+    if not plan or plan[0].maneuver is not Maneuver.TALK:
         return None
     challenger = state.leaders.get(challenger_leader_id)
     target = state.leaders.get(request.target_character_id)
@@ -4052,7 +4093,7 @@ def _execute_challenge(
         target_combatant = _leader_combatant(target, state, office_cache=office_cache)
         # An Encounter whose plan opens with Talk (TA) ends with the talk: no fight follows, whatever tactics come after
         # (user ruling, 2026-12-12). The meeting itself was still checked above (acceptance, refusal by temper).
-        if request.tactics[0].maneuver is Maneuver.TALK:
+        if split_opening_weapons(state, challenger.leader_id, request.tactics)[1][0].maneuver is Maneuver.TALK:
             play_gifts_after_talk(state, request.tactics, challenger, target)
             return ChallengeExecutionResult(accepted=True, combat_occurred=False, used_spy_assassinate=used_spy_assassinate)
 

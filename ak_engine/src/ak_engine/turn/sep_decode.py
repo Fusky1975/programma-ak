@@ -126,6 +126,7 @@ from __future__ import annotations
 from ak_engine.models.enums import Maneuver, Spell
 from ak_engine.models.game_state import GameState, LeaderState
 from ak_engine.models.plan import PlanSegment
+from ak_engine.models.treasure import WIELDABLE_WEAPONS
 from ak_engine.turn.search_decode import SearchTactic, decode_tactic_tokens
 from ak_engine.turn.use_mi_execution import USE_MI_NON_AGGRESSIVE_WANDS
 
@@ -166,7 +167,7 @@ def _use_mi_is_exempt(tactic: SearchTactic, state: GameState | None) -> bool:
     item = state.items.get(tactic.sub_object)
     if item is None:
         return False
-    return item.treasure in USE_MI_NON_AGGRESSIVE_WANDS
+    return item.treasure in USE_MI_NON_AGGRESSIVE_WANDS or item.treasure in WIELDABLE_WEAPONS
 
 
 def plan_intent(tactics: list[SearchTactic], state: GameState | None = None) -> Maneuver:
