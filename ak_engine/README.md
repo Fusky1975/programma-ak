@@ -40536,3 +40536,19 @@ licenzia un altro (il Re), perde anche l'ordine della fase in corso quando chi l
 (Iniziativa più alta, a parità numero d'ordine più basso; un Defend è sempre l'ultimo), passo di marcia o di
 inseguimento, Patrol e Defend compresi. Chi lo riassume in seguito gli dà i propri. Lo stesso vale per il Piano d'incontro e il Patrol di chi se ne va perché non pagato. Test:
 `tests/test_dismissed_hero.py`.
+
+### 2026-12-23 — «Compose Moves» alleggerita
+
+La pagina di una partita nuova pesava 42 MB. Ora:
+
+- gli ordini dei personaggi assunti, incantati o resuscitati (Hire, Cast, Use Magic Item) non fanno parte della pagina:
+  si chiedono al server quando il comando viene scelto, come già i livelli più profondi;
+- un piano d'incontro arriva con 7 righe; «+ Add tactic» (o una mossa salvata) crea le altre, fino a 25;
+- la pagina è inviata senza i rientri.
+
+«Modify» tiene spento Save finché ha rimesso tutti i valori salvati, e avvisa di quelli che non riesce a rimettere.
+`tests/test_compose_browser.py` compila, salva, riapre e risalva in un browser vero e confronta i file (saltato se mancano
+Node e Playwright).
+
+Corretto anche il salvataggio rifiutato («segment is missing phase 'P2'») quando tra due ordini di un eroe assunto o
+incantato restava una riga vuota: la riga è scritta come Wait, a ogni livello.

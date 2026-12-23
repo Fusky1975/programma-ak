@@ -94,9 +94,8 @@
      real list every other row already uses. A Hire/Cast/Use_MI chosen
      *inside* a nested row opens a further editor, fetched as an HTML fragment
      (/compose/nested_editor, _nested_plan_editor.html) -- X hires Y, Y hires Z,
-     and so on, as far as the five phases allow. The macro itself now lives in
-     _nested_row.html. #}
-  {% from "_nested_row.html" import nested_row, nested_sep_row with context %}
+     and so on, as far as the five phases allow. The leader's own Hire/Cast/Use_MI
+     editors are fetched the same way, when the command is chosen. #}
 
   <form method="post" id="compose-form" action="{{ url_for('turns_compose_save', slug=meta.slug, kingdom_id=kingdom_id) }}">
     <div id="compose-error" class="error-banner" role="alert" hidden></div>
@@ -140,11 +139,11 @@
         entirely empty plan reads as an aggressive stance, the same real default every leader's own move file
         already carries.
       </p>
-      <table class="data-table compose-encounter-plan compose-sep-plan">
+      <table class="data-table compose-encounter-plan compose-sep-plan" data-max-slots="{{ tactic_max_slot_count }}">
         <thead><tr><th>Tactic</th><th>Say text</th><th>Spell</th><th>Item</th><th>Give Item</th></tr></thead>
         <tbody>
           {% for slot in sep_tactic_slot_numbers %}
-            <tr{% if slot >= sep_default_visible_slot_count %} class="compose-sep-extra-row" style="display:none"{% endif %}>
+            <tr>
               <td>
                 <select class="compose-tactic-slot" name="sep_tactic_{{ leader.leader_id }}_0_{{ slot }}">
                   <option value="">-- no tactic --</option>
@@ -264,11 +263,11 @@
                   {% endfor %}
                 </select>
                 <br><span class="hex-map-legend-note">Encounter Plan (empty slots stop the list there):</span>
-                <table class="data-table compose-encounter-plan compose-tactic-plan">
+                <table class="data-table compose-encounter-plan compose-tactic-plan" data-max-slots="{{ tactic_max_slot_count }}">
                   <thead><tr><th>Tactic</th><th>Say text</th><th>Spell</th><th>Item</th></tr></thead>
                   <tbody>
                     {% for slot in tactic_slot_numbers %}
-                      <tr{% if slot >= tactic_default_visible_slot_count %} class="compose-tactic-extra-row" style="display:none"{% endif %}>
+                      <tr>
                         <td>
                           <select class="compose-tactic-slot" name="tactic_{{ leader.leader_id }}_{{ n }}_{{ slot }}">
                             <option value="">-- no tactic --</option>
@@ -440,11 +439,11 @@
                   {% endfor %}
                 </select>
                 <br><span class="hex-map-legend-note">Encounter Plan (empty slots stop the list there):</span>
-                <table class="data-table compose-encounter-plan compose-tactic-plan">
+                <table class="data-table compose-encounter-plan compose-tactic-plan" data-max-slots="{{ tactic_max_slot_count }}">
                   <thead><tr><th>Tactic</th><th>Say text</th><th>Spell</th><th>Item</th><th>Give Item</th></tr></thead>
                   <tbody>
                     {% for slot in tactic_slot_numbers %}
-                      <tr{% if slot >= tactic_default_visible_slot_count %} class="compose-tactic-extra-row" style="display:none"{% endif %}>
+                      <tr>
                         <td>
                           <select class="compose-tactic-slot" name="challenge_tactic_{{ leader.leader_id }}_{{ n }}_{{ slot }}">
                             <option value="">-- no tactic --</option>
@@ -496,11 +495,11 @@
                 </select>
                 or <input type="text" name="pursue_target_number_{{ leader.leader_id }}_{{ n }}" placeholder="king/hero #" size="6">
                 <br><span class="hex-map-legend-note">Encounter Plan, used if/when the chase catches up (empty slots stop the list there):</span>
-                <table class="data-table compose-encounter-plan compose-tactic-plan">
+                <table class="data-table compose-encounter-plan compose-tactic-plan" data-max-slots="{{ tactic_max_slot_count }}">
                   <thead><tr><th>Tactic</th><th>Say text</th><th>Spell</th><th>Item</th><th>Give Item</th></tr></thead>
                   <tbody>
                     {% for slot in tactic_slot_numbers %}
-                      <tr{% if slot >= tactic_default_visible_slot_count %} class="compose-tactic-extra-row" style="display:none"{% endif %}>
+                      <tr>
                         <td>
                           <select class="compose-tactic-slot" name="pursue_tactic_{{ leader.leader_id }}_{{ n }}_{{ slot }}">
                             <option value="">-- no tactic --</option>
@@ -559,22 +558,7 @@
                 </select>
                 {% if n < 4 %}
                   <br><span class="hex-map-legend-note">Hired Hero's own orders, starting next phase (empty rows mean no order that phase):</span>
-                  <table class="data-table compose-nested-plan">
-                    <thead>
-                      <tr>
-                        <th>Phase</th><th>Action</th><th>Defend</th><th>Move Destination</th><th>Explore</th><th>Search Feature</th>
-                        <th>Recruit</th><th>Disband</th><th>Leave</th><th>Pick Up</th><th>Give</th><th>Practice</th>
-                        <th>Trail</th><th>Challenge</th><th>Pursue</th><th>Hire</th><th>Fire</th><th>Cast</th><th>Spy</th>
-                        <th>Use Magic Item</th><th>Object</th><th>Extra</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {{ nested_sep_row("hire_nested", leader, n) }}
-                      {% for nested_n in range(n + 1, 5) %}
-                        {{ nested_row("hire_nested", leader, n, nested_n) }}
-                      {% endfor %}
-                    </tbody>
-                  </table>
+                  <div class="compose-nested-deeper" data-load="shown" data-prefix="hire_nested" data-leader-id="{{ leader.leader_id }}" data-path="{{ n }}" data-start="{{ n }}"></div>
                 {% else %}
                   <br><span class="hex-map-legend-note">No further orders possible -- Hire at the last phase.</span>
                 {% endif %}
@@ -663,22 +647,7 @@
                 <span class="compose-cast-nested-cell">
                   {% if n < 4 %}
                     <br><span class="hex-map-legend-note">The (re)joined character's own orders, starting next phase:</span>
-                    <table class="data-table compose-nested-plan">
-                      <thead>
-                        <tr>
-                          <th>Phase</th><th>Action</th><th>Defend</th><th>Move Destination</th><th>Explore</th><th>Search Feature</th>
-                          <th>Recruit</th><th>Disband</th><th>Leave</th><th>Pick Up</th><th>Give</th><th>Practice</th>
-                          <th>Trail</th><th>Challenge</th><th>Pursue</th><th>Hire</th><th>Fire</th><th>Cast</th><th>Spy</th>
-                          <th>Use Magic Item</th><th>Object</th><th>Extra</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {{ nested_sep_row("cast_nested", leader, n) }}
-                        {% for nested_n in range(n + 1, 5) %}
-                          {{ nested_row("cast_nested", leader, n, nested_n) }}
-                        {% endfor %}
-                      </tbody>
-                    </table>
+                    <div class="compose-nested-deeper" data-load="shown" data-prefix="cast_nested" data-leader-id="{{ leader.leader_id }}" data-path="{{ n }}" data-start="{{ n }}"></div>
                   {% else %}
                     <br><span class="hex-map-legend-note">No further orders possible -- Cast at the last phase.</span>
                   {% endif %}
@@ -756,22 +725,7 @@
                 <span class="compose-use-mi-nested-cell">
                   {% if n < 4 %}
                     <br><span class="hex-map-legend-note">The (re)joined character's own orders, starting next phase:</span>
-                    <table class="data-table compose-nested-plan">
-                      <thead>
-                        <tr>
-                          <th>Phase</th><th>Action</th><th>Defend</th><th>Move Destination</th><th>Explore</th><th>Search Feature</th>
-                          <th>Recruit</th><th>Disband</th><th>Leave</th><th>Pick Up</th><th>Give</th><th>Practice</th>
-                          <th>Trail</th><th>Challenge</th><th>Pursue</th><th>Hire</th><th>Fire</th><th>Cast</th><th>Spy</th>
-                          <th>Use Magic Item</th><th>Object</th><th>Extra</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {{ nested_sep_row("use_mi_nested", leader, n) }}
-                        {% for nested_n in range(n + 1, 5) %}
-                          {{ nested_row("use_mi_nested", leader, n, nested_n) }}
-                        {% endfor %}
-                      </tbody>
-                    </table>
+                    <div class="compose-nested-deeper" data-load="shown" data-prefix="use_mi_nested" data-leader-id="{{ leader.leader_id }}" data-path="{{ n }}" data-start="{{ n }}"></div>
                   {% else %}
                     <br><span class="hex-map-legend-note">No further orders possible -- Use Magic Item at the last phase.</span>
                   {% endif %}
@@ -1201,11 +1155,30 @@
     });
   }
 
-  // A deeper level (X hires Y, Y hires Z, ...): the placeholder gets its editor the first time a hero is chosen.
+  // Editors and hero menus still on their way from the server: "Modify" waits for them before it lets anything be saved.
+  var composePending = 0;
+
+  function track(promise) {
+    composePending += 1;
+    return promise.finally(function () {
+      composePending -= 1;
+    });
+  }
+
+  // The orders of a hired or charmed character are not part of the page: they are asked for when the command that opens
+  // them is chosen (first level) or when a character is chosen (deeper levels: X hires Y, Y hires Z, ...).
   function ensureDeeperEditor(container) {
-    if (container.querySelector(".compose-nested-plan")) {
-      return Promise.resolve(container.querySelector(".compose-nested-plan"));
+    if (!container.editorPromise) {
+      container.editorPromise = track(requestEditor(container));
+      container.editorPromise.catch(function () {
+        container.editorPromise = null;  // the next change of the command or of the character tries again
+        container.textContent = "These fields could not be loaded: choose the command again.";
+      });
     }
+    return container.editorPromise;
+  }
+
+  function requestEditor(container) {
     var query =
       "?prefix=" + encodeURIComponent(container.getAttribute("data-prefix")) +
       "&leader_id=" + encodeURIComponent(container.getAttribute("data-leader-id")) +
@@ -1213,6 +1186,7 @@
       "&start=" + encodeURIComponent(container.getAttribute("data-start"));
     return fetch(NESTED_EDITOR_URL + query)
       .then(function (response) {
+        if (!response.ok) throw new Error(response.status);
         return response.text();
       })
       .then(function (html) {
@@ -1256,11 +1230,38 @@
       apply({});
       return;
     }
-    fetch(HERO_OPTIONS_URL + "?hero_id=" + encodeURIComponent(select.value))
+    track(fetch(HERO_OPTIONS_URL + "?hero_id=" + encodeURIComponent(select.value))
       .then(function (response) {
         return response.json();
       })
-      .then(apply);
+      .then(apply));
+  }
+
+  function isShown(el, within) {
+    for (; el && el !== within.parentElement; el = el.parentElement) {
+      if (el.style && el.style.display === "none") return false;
+    }
+    return true;
+  }
+
+  // First level: the editors of the commands now chosen (Hire; Charm or Resurrection by Cast or by Magic Item).
+  function loadShownEditors(scope) {
+    scope.querySelectorAll('.compose-nested-deeper[data-load="shown"]').forEach(function (container) {
+      var cell = container.closest(".compose-special-cell");
+      if (container.editorPromise || !cell || !isShown(container, cell)) return;
+      openEditor(container);
+    });
+  }
+
+  function openEditor(container) {
+    var cell = container.closest(".compose-special-cell");
+    ensureDeeperEditor(container).then(function () {
+      // a character chosen before the fields arrived
+      var chosen = ownedBy(cell, ".compose-nested-trigger, .compose-nested-trigger-number").filter(function (trigger) {
+        return trigger.value && isShown(trigger, cell);
+      });
+      if (chosen.length) updateNestedTrigger(chosen[chosen.length - 1]);
+    }, function () {});
   }
 
   document.addEventListener("change", function (event) {
@@ -1283,22 +1284,41 @@
   // Every Encounter Plan tactic table's own "add/remove tactic"
   // buttons (2026-11-16, user-requested, Special Encounter Plan only;
   // 2026-11-18, user-requested again for Search's/Challenge's/
-  // Pursue's own ordinary per-phase tables): each table pre-renders
-  // every real row up to EXPANDABLE_TACTIC_SLOT_COUNT (far more than
-  // the handful most leaders ever need), starting with only its own
-  // first *_default_visible_slot_count of them shown -- Add reveals
-  // the next hidden one, Remove hides (and clears, so a hidden row
-  // never silently resubmits a stale value) the last visible one.
-  // Progressive enhancement only, same as the rest of this page: every
-  // row's own fields are always real and submittable either way, and
-  // the real no-gaps rule is still enforced server-side
-  // (_parse_search_tactics()) regardless of which rows a button
+  // Pursue's own ordinary per-phase tables): each table comes with
+  // TACTIC_SLOT_COUNT rows; Add shows a removed one again or makes the
+  // next, up to EXPANDABLE_TACTIC_SLOT_COUNT (data-max-slots), and
+  // Remove hides (and clears, so a hidden row never silently resubmits a
+  // stale value) the last visible one. The real no-gaps rule is still
+  // enforced server-side (_parse_search_tactics()) regardless of which
+  // rows a button
   // happens to leave visible. One shared implementation, parametrized
   // by each table's own marker class, since a phase's Search/
   // Challenge/Pursue table (nested arbitrarily deep inside that
   // phase's own cell) and a leader's one SEP table both need the same
   // "find the nearest preceding table of mine, not some other one on
   // the page" scoping.
+  // A new row is a copy of the last one (every slot after the first offers the same choices), with the next number.
+  function growTacticRows(table, count) {
+    var body = table.tBodies[0];
+    var max = parseInt(table.getAttribute("data-max-slots"), 10);
+    while (body.rows.length < Math.min(count, max)) {
+      var slot = body.rows.length;
+      var row = body.rows[slot - 1].cloneNode(true);
+      row.style.display = "";
+      row.querySelectorAll("[name]").forEach(function (field) {
+        field.name = field.name.replace(/_\d+$/, "_" + slot);
+        if (field.tagName === "SELECT") field.selectedIndex = 0;
+        else field.value = "";
+      });
+      row.querySelectorAll("option").forEach(function (option) {
+        option.disabled = false;
+      });
+      body.appendChild(row);
+      row.querySelectorAll(".compose-tactic-slot").forEach(updateTacticSubCell);
+    }
+    updateEncounterPlan(table);
+  }
+
   function findPrecedingTableWithClass(el, className) {
     var node = el.previousElementSibling;
     while (node && !node.classList.contains(className)) {
@@ -1313,13 +1333,14 @@
       button.addEventListener("click", function () {
         var table = findPrecedingTableWithClass(button, tableClassName);
         if (!table) return;
-        var rows = table.querySelectorAll("tbody tr");
+        var rows = table.tBodies[0].rows;
         for (var i = 0; i < rows.length; i++) {
           if (rows[i].style.display === "none") {
             rows[i].style.display = "";
             return;
           }
         }
+        growTacticRows(table, rows.length + 1);
       });
     });
 
@@ -1360,21 +1381,36 @@
 
   wireTacticAddRemoveButtons("compose-sep-plan", "compose-sep-add-row", "compose-sep-remove-row");
   wireTacticAddRemoveButtons("compose-tactic-plan", "compose-tactic-add-row", "compose-tactic-remove-row");
+
+  // Registered last: by now the listeners above have shown or hidden the cells of the changed row.
+  document.addEventListener("change", function (event) {
+    var row = event.target.closest && event.target.closest("tr");
+    if (row) loadShownEditors(row);
+  });
+  loadShownEditors(document);  // what the browser kept from before a reload
 </script>
 
 {% if modify_form is not none %}
 <script id="compose-modify-form" type="application/json">{{ modify_form|tojson }}</script>
 <script>
   // "Modify": put back, field by field, what the GM filled in when these moves were saved, so only the part to change has
-  // to be touched. Many fields only exist after another one is set (a hired hero's own orders arrive from the server once
-  // his number is chosen, a tactic row is hidden until it is needed), so the saved values are applied in repeated passes
-  // -- each field as soon as its place on the page exists -- until a few passes in a row change nothing.
+  // to be touched. Many fields only exist after another one is set (a hired hero's own orders arrive from the server, a
+  // later row of an Encounter Plan is made when needed), so the saved values are applied in repeated passes -- each field
+  // as soon as its place on the page exists -- until a few passes in a row change nothing and nothing is on its way.
+  // Save is off until then: saving a page only half put back would lose the rest.
   (function () {
     var saved = JSON.parse(document.getElementById("compose-modify-form").textContent);
     var form = document.getElementById("compose-form");
-    var names = Object.keys(saved).filter(function (name) { return saved[name] !== ""; });
+    var button = form.querySelector('button[type="submit"]');
+    var buttonText = button.textContent;
+    var names = Object.keys(saved).filter(function (name) {
+      // "0" is what an untouched Object box holds, also in the orders of characters nobody is hiring
+      return saved[name] !== "" && !(/(^|_)obj_/.test(name) && saved[name] === "0");
+    });
     var quiet = 0;
     var passes = 0;
+    button.disabled = true;
+    button.textContent = "Putting the saved moves back...";
 
     function reveal(el) {
       var row = el.closest("tr");
@@ -1384,17 +1420,40 @@
       }
     }
 
-    function applyOnce() {
-      var changed = false;
-      // One sweep of the page per pass: this form has tens of thousands of fields, so a lookup by name for each saved
-      // value would cost far more than one pass over all of them.
+    // Editors holding saved values, even under a command since changed: they were saved, so they come back.
+    function openSavedEditors() {
+      form.querySelectorAll('.compose-nested-deeper[data-load="shown"]').forEach(function (container) {
+        var owner = new RegExp("^" + container.getAttribute("data-prefix") + "_[a-z_]+_" +
+          container.getAttribute("data-leader-id") + "_" + container.getAttribute("data-path") + "_\\d");
+        if (names.some(function (name) { return owner.test(name); })) openEditor(container);
+      });
+    }
+
+    function fieldsByName() {
       var byName = {};
       Array.prototype.forEach.call(form.querySelectorAll("select[name], input[name]"), function (field) {
         byName[field.name] = field;
       });
+      return byName;
+    }
+
+    function applyOnce() {
+      var changed = false;
+      // One sweep of the page per pass: a lookup by name for each saved value would cost far more.
+      var byName = fieldsByName();
       names.forEach(function (name) {
         var el = byName[name];
-        if (!el) return;  // not on the page (yet)
+        if (!el) {
+          // a later row of an Encounter Plan: make it (the row of slot 0 tells which table)
+          var slot = name.indexOf("tactic") !== -1 && /^(.*)_(\d+)$/.exec(name);
+          var first = slot && byName[slot[1] + "_0"];
+          var table = first && first.closest(".compose-encounter-plan");
+          if (table && table.tBodies[0].rows.length <= Number(slot[2]) && Number(slot[2]) < Number(table.getAttribute("data-max-slots"))) {
+            growTacticRows(table, Number(slot[2]) + 1);
+            changed = true;
+          }
+          return;  // not on the page (yet)
+        }
         var want = saved[name];
         if (el.value === want) return;
         if (el.tagName === "SELECT" && !Array.prototype.some.call(el.options, function (o) { return o.value === want; })) return;
@@ -1408,15 +1467,33 @@
       return changed;
     }
 
+    function finish() {
+      var byName = fieldsByName();
+      var missing = names.filter(function (name) {
+        return !byName[name] || byName[name].value !== saved[name];
+      });
+      if (missing.length) {
+        var banner = document.getElementById("compose-error");
+        banner.textContent = missing.length + " saved value(s) could not be put back (an army, item or character may no " +
+          "longer be there), and saving now would drop them: " + missing.join(", ");
+        banner.hidden = false;
+      }
+      button.disabled = false;
+      button.textContent = buttonText;
+      form.setAttribute("data-modify-missing", String(missing.length));
+      form.setAttribute("data-modify-state", "done");
+    }
+
     function step() {
       passes += 1;
-      quiet = applyOnce() ? 0 : quiet + 1;
-      if (quiet < 4 && passes < 60) {
+      quiet = applyOnce() || composePending > 0 ? 0 : quiet + 1;
+      if (quiet < 4 && passes < 240) {
         setTimeout(step, 250);
       } else {
-        form.setAttribute("data-modify-state", "done");
+        finish();
       }
     }
+    openSavedEditors();
     step();
   })();
 </script>

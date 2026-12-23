@@ -11,11 +11,11 @@
           order himself, wandering monsters included). Empty slots stop the list there; left empty it reads as the usual
           default, Flee.
         </span>
-        <table class="data-table compose-encounter-plan compose-tactic-plan">
+        <table class="data-table compose-encounter-plan compose-tactic-plan" data-max-slots="{{ tactic_max_slot_count }}">
           <thead><tr><th>Tactic</th><th>Say text</th><th>Spell</th><th>Item</th><th>Give Item</th></tr></thead>
           <tbody>
             {% for slot in sep_tactic_slot_numbers %}
-              <tr{% if slot >= sep_default_visible_slot_count %} class="compose-tactic-extra-row" style="display:none"{% endif %}>
+              <tr>
                 <td>
                   <select class="compose-tactic-slot" name="{{ field_prefix }}_nsep_tactic_{{ leader.leader_id }}_{{ outer_n }}_{{ slot }}">
                     <option value="">-- no tactic --</option>
@@ -88,11 +88,11 @@
         <option value="">-- choose a feature --</option>
       </select>
       <br><span class="hex-map-legend-note">Encounter Plan (empty slots stop the list there):</span>
-      <table class="data-table compose-encounter-plan compose-tactic-plan">
+      <table class="data-table compose-encounter-plan compose-tactic-plan" data-max-slots="{{ tactic_max_slot_count }}">
         <thead><tr><th>Tactic</th><th>Say text</th><th>Spell</th><th>Item</th></tr></thead>
         <tbody>
           {% for slot in tactic_slot_numbers %}
-            <tr{% if slot >= tactic_default_visible_slot_count %} class="compose-tactic-extra-row" style="display:none"{% endif %}>
+            <tr>
               <td>
                 <select class="compose-tactic-slot" name="{{ field_prefix }}_tactic_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}_{{ slot }}">
                   <option value="">-- no tactic --</option>
@@ -229,11 +229,11 @@
         <option value="">-- choose a Challenge target --</option>
       </select>
       <br><span class="hex-map-legend-note">Encounter Plan (empty slots stop the list there):</span>
-      <table class="data-table compose-encounter-plan compose-tactic-plan">
+      <table class="data-table compose-encounter-plan compose-tactic-plan" data-max-slots="{{ tactic_max_slot_count }}">
         <thead><tr><th>Tactic</th><th>Say text</th><th>Spell</th><th>Item</th><th>Give Item</th></tr></thead>
         <tbody>
           {% for slot in tactic_slot_numbers %}
-            <tr{% if slot >= tactic_default_visible_slot_count %} class="compose-tactic-extra-row" style="display:none"{% endif %}>
+            <tr>
               <td>
                 <select class="compose-tactic-slot" name="{{ field_prefix }}_challenge_tactic_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}_{{ slot }}">
                   <option value="">-- no tactic --</option>
@@ -275,11 +275,11 @@
         <option value="">-- choose a Pursue target --</option>
       </select>
       <br><span class="hex-map-legend-note">Encounter Plan, used if/when the chase catches up (empty slots stop the list there):</span>
-      <table class="data-table compose-encounter-plan compose-tactic-plan">
+      <table class="data-table compose-encounter-plan compose-tactic-plan" data-max-slots="{{ tactic_max_slot_count }}">
         <thead><tr><th>Tactic</th><th>Say text</th><th>Spell</th><th>Item</th><th>Give Item</th></tr></thead>
         <tbody>
           {% for slot in tactic_slot_numbers %}
-            <tr{% if slot >= tactic_default_visible_slot_count %} class="compose-tactic-extra-row" style="display:none"{% endif %}>
+            <tr>
               <td>
                 <select class="compose-tactic-slot" name="{{ field_prefix }}_pursue_tactic_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}_{{ slot }}">
                   <option value="">-- no tactic --</option>

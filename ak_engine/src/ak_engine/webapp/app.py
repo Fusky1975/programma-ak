@@ -464,6 +464,12 @@ def display_name(value) -> str:
 DEFAULT_GAMES_ROOT = Path.home() / "ak_games"
 
 
+def _without_indentation(page: str) -> str:
+    """The page without the templates' indentation and blank lines, which were over a third of the compose page."""
+
+    return re.sub(r"\n\s+", "\n", page)
+
+
 def create_app(games_root: Path | None = None) -> Flask:
     app = Flask(__name__)
     app.config["GAMES_ROOT"] = games_root if games_root is not None else DEFAULT_GAMES_ROOT
@@ -3750,19 +3756,13 @@ def create_app(games_root: Path | None = None) -> Flask:
             pursue_tactic_choices_by_slot=[
                 tactic_options(slot, allow_give=True) for slot in range(EXPANDABLE_TACTIC_SLOT_COUNT)
             ],
-            # 2026-11-16 (user-requested, Special Encounter Plan), then
-            # 2026-11-18 (user-requested, the ordinary per-phase tables
-            # too): a much larger slot ceiling than every real phase's
-            # own TACTIC_SLOT_COUNT, pre-rendered but mostly hidden --
-            # tactic_default_visible_slot_count/sep_default_visible_
-            # slot_count below, not tactic_slot_numbers/sep_tactic_slot_
-            # numbers, drives each table's own visible row count; see
-            # EXPANDABLE_TACTIC_SLOT_COUNT's own docstring.
+            # An Encounter Plan table comes with TACTIC_SLOT_COUNT rows;
+            # the page makes the others, up to EXPANDABLE_TACTIC_SLOT_
+            # COUNT, when "+ Add tactic" or a saved plan asks for them.
             sep_tactic_choices_by_slot=[
                 tactic_options(slot, passive=True) for slot in range(EXPANDABLE_TACTIC_SLOT_COUNT)
             ],
-            sep_tactic_slot_numbers=range(EXPANDABLE_TACTIC_SLOT_COUNT),
-            sep_default_visible_slot_count=TACTIC_SLOT_COUNT,
+            sep_tactic_slot_numbers=range(TACTIC_SLOT_COUNT),
             defend_action_value=int(ActionCode.DEFEND),
             hire_action_value=int(ActionCode.HIRE),
             hire_target_choices_by_leader={
@@ -3825,8 +3825,8 @@ def create_app(games_root: Path | None = None) -> Flask:
             feature_choices_by_leader={
                 leader.leader_id: feature_options(state, leader_id=leader.leader_id) for leader in roster
             },
-            tactic_slot_numbers=range(EXPANDABLE_TACTIC_SLOT_COUNT),
-            tactic_default_visible_slot_count=TACTIC_SLOT_COUNT,
+            tactic_slot_numbers=range(TACTIC_SLOT_COUNT),
+            tactic_max_slot_count=EXPANDABLE_TACTIC_SLOT_COUNT,
             tactic_choices_by_slot=[
                 tactic_options(slot, allow_give=True, allow_fulfill_scout=True)
                 for slot in range(EXPANDABLE_TACTIC_SLOT_COUNT)
@@ -3880,12 +3880,12 @@ def create_app(games_root: Path | None = None) -> Flask:
             modify_form = load_composed_form(directory, state.turn_number, kingdom_id) if has_saved_moves else None
             if modify_form is None:
                 modify_error = "These moves were not saved from this page, so there is nothing to modify: compose them again."
-        return render_template(
+        return _without_indentation(render_template(
             "turns_compose.html",
             error=request.args.get("error") or modify_error,
             modify_form=modify_form,
             **_compose_template_context(meta, state, kingdom_id, roster),
-        )
+        ))
 
     @app.get("/games/<slug>/turns/<int:kingdom_id>/compose/hero_options")
     def turns_compose_hero_options(slug: str, kingdom_id: int):
@@ -3913,11 +3913,12 @@ def create_app(games_root: Path | None = None) -> Flask:
 
     @app.get("/games/<slug>/turns/<int:kingdom_id>/compose/nested_editor")
     def turns_compose_nested_editor(slug: str, kingdom_id: int):
-        """HTML fragment (``_nested_plan_editor.html``) of the nested-plan editor for a Hire/Charm/Resurrection chosen
-        INSIDE a nested row: X hires Y (editor), Y hires Z (this fragment), Z hires W, ... as far as the phases allow.
-        ``prefix`` is the field prefix of that deeper level (``hire_nested_cast_nested``...: one ``<kind>_nested`` per
-        level), ``leader_id`` the top-level leader, ``path`` the trigger phases so far (``1_2``) and ``start`` the phase
-        of the triggering row -- the new editor offers only the phases after it."""
+        """HTML fragment (``_nested_plan_editor.html``) of the editor for the orders of a hired, charmed or resurrected
+        character. None of them is part of the compose page (they were most of its weight): the page asks for one when the
+        command that opens it is chosen. ``prefix`` is the field prefix of the level (``hire_nested`` for a leader's own
+        Hire, ``hire_nested_cast_nested``... below it, one ``<kind>_nested`` per level), ``leader_id`` the top-level
+        leader, ``path`` the trigger phases so far (``1``, ``1_2``) and ``start`` the phase of the triggering row -- the
+        editor offers only the phases after it."""
 
         root: Path = app.config["GAMES_ROOT"]
         try:
@@ -3931,22 +3932,23 @@ def create_app(games_root: Path | None = None) -> Flask:
         leader_id = request.args.get("leader_id", type=int)
         start = request.args.get("start", type=int)
         if (
-            not re.fullmatch(r"(?:hire|cast|use_mi)_nested(?:_(?:hire|cast|use_mi)_nested)+", prefix)
-            or not re.fullmatch(r"\d+(?:_\d+)+", path)
+            not re.fullmatch(r"(?:hire|cast|use_mi)_nested(?:_(?:hire|cast|use_mi)_nested)*", prefix)
+            or not re.fullmatch(r"\d+(?:_\d+)*", path)
+            or len(path.split("_")) != prefix.count("_nested")
             or leader_id is None
             or start is None
             or not 0 <= start < PHASE_COUNT - 1
         ):
             return "Invalid nested editor request.", 400
         context = _compose_template_context(meta, state, kingdom_id, [])
-        return render_template(
+        return _without_indentation(render_template(
             "_nested_plan_editor.html",
             field_prefix=prefix,
             leader=SimpleNamespace(leader_id=leader_id),
             outer_path=path,
             start=start,
             **context,
-        )
+        ))
 
     @app.post("/games/<slug>/turns/<int:kingdom_id>/compose")
     def turns_compose_save(slug: str, kingdom_id: int):

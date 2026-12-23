@@ -4,9 +4,9 @@ screen only; later phases add their own route tests)."""
 from __future__ import annotations
 
 import re
-
 from io import BytesIO
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -7538,11 +7538,27 @@ def test_turns_compose_save_patrol_order_is_rejected_when_leading_an_army(tmp_pa
     assert b"may not be ordered to Patrol" in response.data
 
 
+_EDITOR_PLACE = re.compile(r'data-load="shown" data-prefix="(\w+)" data-leader-id="(\d+)" data-path="(\d+)" data-start="(\d+)"')
+
+
+def _page_with_editors(client, slug: str, kingdom_id: int = 1):
+    """The compose page together with the editors it asks for when a Hire, a Charm or a Resurrection is chosen."""
+
+    url = f"/games/{slug}/turns/{kingdom_id}/compose"
+    page = client.get(url)
+    html = page.data.decode()
+    parts = [html]
+    for prefix, leader, path, start in _EDITOR_PLACE.findall(html):
+        query = f"?prefix={prefix}&leader_id={leader}&path={path}&start={start}"
+        parts.append(client.get(f"{url}/nested_editor{query}").data.decode())
+    return SimpleNamespace(status_code=page.status_code, data="".join(parts).encode())
+
+
 def test_turns_compose_shows_a_hire_target_dropdown_and_nested_plan_editor(tmp_path):
     client = _client(tmp_path)
     meta = _game_with_world(tmp_path, client)
 
-    response = client.get(f"/games/{meta.slug}/turns/1/compose")
+    response = _page_with_editors(client, meta.slug)
 
     assert response.status_code == 200
     assert b"hire_target_" in response.data
@@ -7583,6 +7599,49 @@ def test_turns_compose_save_hire_order_encodes_the_target_gold_and_nested_plan(t
     assert hire_phase.nested_plan is not None
     assert hire_phase.nested_plan.leader_id == hero_id
     assert hire_phase.nested_plan.segments[0].phases["P1"].action is ActionCode.WAIT
+
+
+def test_turns_compose_a_row_left_empty_between_two_orders_of_a_hired_hero_is_a_wait(tmp_path):
+    # User report 2026-12-23: orders in two phases with an empty one between them refused the whole Kingdom's save
+    # ("segment is missing phase 'P2'"), though the page says an empty row means no order. Same one level further down.
+    from ak_engine.models.game_state import LeaderState
+    from ak_engine.parser.k1_moves import parse_k1_moves_file
+
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+    _, state = open_game(tmp_path, meta.slug)
+    king = next(leader for leader in state.leaders.values() if leader.kingdom_id == 1 and leader.is_king)
+    y_id = max(state.leaders) + 1
+    z_id = y_id + 1
+    state.add_leader(LeaderState(y_id, None, "Hero Y", king.location))
+    state.add_leader(LeaderState(z_id, None, "Hero Z", king.location))
+    save_game(tmp_path, meta.slug, state)
+
+    k = king.leader_id
+    form = _compose_form([leader.leader_id for leader in kingdom_leaders_for_compose(state, 1)])
+    form[f"action_{k}_0"] = str(int(ActionCode.HIRE))
+    form[f"hire_target_{k}_0"] = str(y_id)
+    form[f"hire_gold_{k}_0"] = "2"
+    form[f"hire_nested_action_{k}_0_1"] = str(int(ActionCode.HIRE))
+    form[f"hire_nested_hire_target_{k}_0_1"] = str(z_id)
+    form[f"hire_nested_hire_gold_{k}_0_1"] = "3"
+    form[f"hire_nested_hire_nested_action_{k}_0_1_2"] = str(int(ActionCode.EXPLORE))
+    form[f"hire_nested_hire_nested_action_{k}_0_1_4"] = str(int(ActionCode.EXPLORE))
+    form[f"hire_nested_action_{k}_0_3"] = str(int(ActionCode.EXPLORE))
+
+    response = client.post(f"/games/{meta.slug}/turns/1/compose", data=form, headers={"X-Requested-With": "fetch"})
+
+    assert response.status_code == 200, response.get_json()
+    saved = game_dir(tmp_path, meta.slug) / "moves" / "turn_1" / "AKThird_CampaignT1.K1"
+    block = next(leader for leader in parse_k1_moves_file(saved).leaders if leader.leader_id == k)
+    y_phases = block.plan.segments[0].phases["P0"].nested_plan.segments[0].phases
+    assert {label: phase.action for label, phase in y_phases.items()} == {
+        "P1": ActionCode.HIRE, "P2": ActionCode.WAIT, "P3": ActionCode.EXPLORE,
+    }
+    z_phases = y_phases["P1"].nested_plan.segments[0].phases
+    assert {label: phase.action for label, phase in z_phases.items()} == {
+        "P2": ActionCode.EXPLORE, "P3": ActionCode.WAIT, "P4": ActionCode.EXPLORE,
+    }
 
 
 def test_turns_compose_save_hire_order_with_no_target_chosen_shows_an_error(tmp_path):
@@ -7663,7 +7722,7 @@ def test_turns_compose_shows_a_top_level_cast_spell_dropdown(tmp_path):
     client = _client(tmp_path)
     meta = _game_with_world(tmp_path, client)
 
-    response = client.get(f"/games/{meta.slug}/turns/1/compose")
+    response = _page_with_editors(client, meta.slug)
 
     assert response.status_code == 200
     assert b"cast_spell_" in response.data
@@ -7717,7 +7776,7 @@ def test_turns_compose_shows_a_rich_nested_plan_table_with_hero_scoped_fields_em
     _, state = open_game(tmp_path, meta.slug)
     king = next(leader for leader in state.leaders.values() if leader.kingdom_id == 1 and leader.is_king)
 
-    response = client.get(f"/games/{meta.slug}/turns/1/compose")
+    response = _page_with_editors(client, meta.slug)
 
     assert response.status_code == 200
     html = response.data.decode()
@@ -7971,7 +8030,7 @@ def test_turns_compose_shows_a_use_mi_item_dropdown(tmp_path):
     book = state.add_item(Treasure.BOOK_MELEE, king.leader_id)
     save_game(tmp_path, meta.slug, state)
 
-    response = client.get(f"/games/{meta.slug}/turns/1/compose")
+    response = _page_with_editors(client, meta.slug)
 
     assert response.status_code == 200
     assert f'name="use_mi_item_{king.leader_id}_0"'.encode() in response.data
@@ -8776,7 +8835,7 @@ def test_turns_compose_table_headers_include_defend_and_pursue_columns(tmp_path)
     client = _client(tmp_path)
     meta = _game_with_world(tmp_path, client)
 
-    response = client.get(f"/games/{meta.slug}/turns/1/compose")
+    response = _page_with_editors(client, meta.slug)
 
     assert response.status_code == 200
     html = response.data.decode()
@@ -10621,7 +10680,7 @@ def test_the_compose_page_gives_each_nested_row_a_placeholder_for_the_next_edito
     _, state = open_game(tmp_path, meta.slug)
     king = next(leader for leader in state.leaders.values() if leader.kingdom_id == 1 and leader.is_king)
 
-    html = client.get(f"/games/{meta.slug}/turns/1/compose").data.decode()
+    html = _page_with_editors(client, meta.slug).data.decode()
 
     assert (
         f'data-prefix="hire_nested_hire_nested" data-leader-id="{king.leader_id}" data-path="0_1" data-start="1"' in html
@@ -10824,7 +10883,7 @@ def test_nested_editors_offer_the_special_encounter_plan_of_the_joining_characte
     assert 'name="hire_nested_hire_nested_nsep_tactic_say_7_0_1_0"' in fragment
     assert 'name="hire_nested_hire_nested_nsep_tactic_give_item_7_0_1_0"' in fragment
 
-    page = client.get(f"/games/{meta.slug}/turns/1/compose").data.decode()
+    page = _page_with_editors(client, meta.slug).data.decode()
     leader_id = 1
     for prefix in ("hire_nested", "cast_nested", "use_mi_nested"):
         assert f'name="{prefix}_nsep_tactic_{leader_id}_0_0"' in page, prefix
@@ -10970,3 +11029,26 @@ def test_the_report_of_the_vote_turn_tells_the_election_the_coronation_and_ranks
         standings = [line for line in text.splitlines() if re.match(r"(Aldric|Elara|Borga)\s+\w+\s+\w+\s+\d\s+[\d.]+\s+\d+\s+\d+", line)]
         assert len(standings) == 3  # one row for every King, with rank, points, tax base and treasury
         assert standings[0].startswith("Aldric") and standings[0].split()[3] == "1"
+
+
+def test_the_compose_page_carries_no_editor_for_a_hired_character_until_one_is_asked_for(tmp_path):
+    # User-requested 2026-12-23: they, the hidden rows of the plans and the indentation made the page of a new game 42 MB.
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+
+    page = client.get(f"/games/{meta.slug}/turns/1/compose").data.decode()
+
+    assert '<table class="data-table compose-nested-plan">' not in page
+    assert len(_EDITOR_PLACE.findall(page)) == 12 * page.count('name="action_') // 5  # Hire, Cast, Use_MI in P0..P3
+    assert "\n  " not in page
+    assert len(page) < 6_000_000
+
+
+@pytest.mark.parametrize("query", ("prefix=hire_nested&path=0_1", "prefix=hire_nested_hire_nested&path=0"))
+def test_nested_editor_fragment_needs_one_trigger_phase_for_each_level(tmp_path, query):
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+
+    url = f"/games/{meta.slug}/turns/1/compose/nested_editor?{query}&leader_id=7&start=1"
+
+    assert client.get(url).status_code == 400
