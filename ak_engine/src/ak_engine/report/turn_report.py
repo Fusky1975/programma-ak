@@ -8950,6 +8950,15 @@ _ACCHIRE_TEMPLATES: list[str] = [
 # SAY.PAS ``_LTaBase`` ("After talking to [, ") + ``_LChEst`` ("< judged [ $ to have ."): what the hirer made of the Hero, as
 # the real reports tell it after every successful Hire ("After talking to Marlboro, I judged him (a Human well known for
 # Tactics) to have an Evil, Brave nature."). The ``Align_Est``/``Temper_Est`` estimate is made by ``_dispatch_hire()``.
+def _judged_traits(alignment: Alignment | None, temper: Temper | None) -> str | None:
+    """RUMORS.PAS ``^Y``: "^A <alignment>, <temper>" before "nature/character". ``None`` when neither is known."""
+
+    if alignment is None:
+        return None if temper is None else TEMPER_NAME[temper]
+    article = "an" if alignment.value[:1] in "AEIOU" else "a"
+    return f"{article} {alignment.value}" + ("" if temper is None else f", {TEMPER_NAME[temper]}")
+
+
 def render_hire_judgment(
     character_name: str,
     hireling_name: str,
@@ -8961,17 +8970,10 @@ def render_hire_judgment(
 ) -> str | None:
     """``_LTaBase`` + ``_LChEst``. ``None`` when neither the alignment nor the temper is known."""
 
-    if alignment is None and temper is None:
+    traits = _judged_traits(alignment, temper)
+    if traits is None:
         return None
-    if alignment is not None and temper is not None:
-        traits = f"{{article}} {alignment.value}, {TEMPER_NAME[temper]}"
-    elif alignment is not None:
-        traits = f"{{article}} {alignment.value}"
-    else:
-        traits = f"{TEMPER_NAME[temper]}"  # type: ignore[index]
     template = "After talking to [, < judged [2 " + ability_description + " to have " + traits + " character/Rnature."
-    article = "an" if alignment is not None and alignment.value[:1] in "AEIOU" else "a"
-    template = template.replace("{article}", article)
     return render(template, {"[": hireling_name, "<": character_name, "[2": hireling_objective}, rng=rng)
 
 
@@ -10772,11 +10774,18 @@ def _describe_pursuit_journey(
     Quantara Roo. Charious caught up with Kahn in Quantara Roo." -- ``_LCPurs`` (SAY.PAS, "< travelled/Rjourneyed in search of
     [.") when the order is given, ``_LConfu`` ("< wandered/Rtravelled in search of [.") when the chase does not find the target in
     this phase, and TRAV.X ("journeyed to @") for the province the pursuer reaches. A later phase of a chase that is still going
-    on tells only the province he moves into. Nothing for an order that was ignored or refused before the chase began."""
+    on tells only the province he moves into. Nothing for an order that was ignored or refused before the chase began.
+    A Trail ([3.17], "simile al Pursue") tells its journey the same way (inferred: no real report shows a Trail)."""
 
     result = entry.result
-    caught = result.caught_up
-    still_chasing = (not caught) and result.reason == "did not catch up this phase"
+    if isinstance(result, TrailExecutionResult):
+        caught = result.spied_on
+        still_chasing = (not caught) and result.reason == "did not find the target this phase"
+        start_location = result.trailer_start_location
+    else:
+        caught = result.caught_up
+        still_chasing = (not caught) and result.reason == "did not catch up this phase"
+        start_location = result.pursuer_start_location
     if not caught and not still_chasing:
         return []
     lines: list[str] = []
@@ -10784,7 +10793,7 @@ def _describe_pursuit_journey(
     if first_phase:
         template = _CPURS_TEMPLATE if caught else _CONFU_TEMPLATE
         lines.append(render(template, {"<": pursuer_name, "[": target_name}, rng=rng))
-    if result.pursuer_start_location is not None and result.pursuer_start_location == chase_location:
+    if start_location is not None and start_location == chase_location:
         # He was in that province already (the target's own): nothing to travel. A later phase that found nobody would
         # otherwise say nothing at all, so it tells the search again (inferred: no real report shows this case).
         if still_chasing and not lines:
@@ -11631,27 +11640,19 @@ def describe_trail(
     return render_caught_up(trailer_name, target_name, province_name, rng)
 
 
-# Phase 212 -- [3.17]'s own intelligence payload (temper, alignment, race,
-# treasures owned, armies led, and a King's finances/allies/controlled
-# provinces) has no confirmed PROSE source anywhere in the available
-# archive, unlike the SAY.PAS-sourced ASpy templates above. These eleven
-# templates are project-original, written on direct user instruction
-# ("Prosa originale del progetto") after confirming no source exists --
-# see `turn/trail_execution.py`'s own module docstring for the data
-# layer these narrate (Phases 159/164/165/166), already fully computed
-# and simply never rendered before this phase.
+# [3.17]'s intelligence, in the original's own words (SAY.PAS, the messages numbered right after ``_LTrSpy``):
+# ``_LChEst``, ``_LHasT``, ``_LOwns``, ``_LSTBase``, ``_LKEn``, ``_LKAll``; the armies are told with ``_LSLeads``
+# (``render_spy_leads()``), as a Spy report does. A fact with nothing to tell (no treasures, no armies, no allies) has
+# no sentence in the original and is left out. The order of the sentences follows the message numbers (inferred: the
+# routine that sends them is in a compiled overlay). The skills and offices of Spy Expanded Spying are project text.
 # SAY.PAS ``_LPatrol`` / ``_LHearPat``: a character on Patrol (a Pursue order on himself).
 PATROLLED_TEMPLATE = "< patrolled @ and the surrounding provinces for enemy characters."
 HEAR_PATROL_TEMPLATE = "<, patrolling @, learned/Rgot_wind of a nearby intrusion by [."
 # SAY.PAS ``_LTrSpy``: the lead-in of the information a trail/spy brings back.
 TRAIL_INTRO_TEMPLATE = "< discovered the following information:"
-TRAIL_TEMPER_TEMPLATE = "< learned that [ has temper |."
-TRAIL_ALIGNMENT_TEMPLATE = "< learned that [ is | in alignment."
-TRAIL_RACE_TEMPLATE = "< learned that [ is ^A |."
-TRAIL_TREASURES_TEMPLATE = "< learned that [ owns ^L^V."
-TRAIL_NO_TREASURES_TEMPLATE = "< learned that [ owns no treasures."
-TRAIL_ARMIES_LED_TEMPLATE = "< learned that [ leads ^L^V."
-TRAIL_NO_ARMIES_LED_TEMPLATE = "< learned that [ leads no armies."
+TRAIL_HAS_TREASURES_TEMPLATE = "[ has the ^L^V."
+# SAY.PAS ``_LANoTr``.
+TRAIL_ARMY_LEADER_TEMPLATE = "< could not Trail [ because > armies could not follow along on such a mission."
 # Phase 832 -- `AdvancedAbility.SPY_EXPANDED_SPYING`'s own "estimates
 # are gained for... offices held" (Phase 705, `TrailExecutionResult.
 # offices_held`) has the identical "computed, no confirmed PROSE
@@ -11662,55 +11663,58 @@ TRAIL_NO_ARMIES_LED_TEMPLATE = "< learned that [ leads no armies."
 TRAIL_OFFICES_HELD_TEMPLATE = "< learned that [ holds the office of ^L^V."
 # `AdvancedAbility.SPY_EXPANDED_SPYING`'s "estimates are gained for skills" (project-original text, no source sentence).
 TRAIL_SKILLS_TEMPLATE = "< estimated that [ has the skills ^L^V."
-TRAIL_KING_FINANCES_TEMPLATE = "< learned that [ commands a treasury of # gold."
-TRAIL_KING_ALLIES_TEMPLATE = "< learned that [ is allied with ^L^V."
-TRAIL_KING_NO_ALLIES_TEMPLATE = "< learned that [ has no allies."
-# 2026-11-04 -- "enemies" closes turn/trail_execution.py's own real
-# [3.17] "alliances, enemies and controlled provinces" triple, now that
-# GameState.diplomatic_relation() tracks a real Enemy state to read --
-# same project-original template shape as its ALLIES sibling right
-# above (no confirmed PROSE source for the exact wording either way).
-TRAIL_KING_ENEMIES_TEMPLATE = "< learned that [ is at war with ^L^V."
-TRAIL_KING_NO_ENEMIES_TEMPLATE = "< learned that [ has no enemies."
-TRAIL_KING_PROVINCES_TEMPLATE = "< learned that [ controls ^L^V."
-TRAIL_KING_NO_PROVINCES_TEMPLATE = "< learned that [ controls no provinces."
+TRAIL_KING_PROVINCES_TEMPLATE = "[ owns ^L^V."
+TRAIL_KING_TAX_BASE_TEMPLATE = "['s Kingdom has a total tax base of approximately # gold."
+TRAIL_KING_ENEMY_TEMPLATE = "^K is an Enemy."
+TRAIL_KING_ALLY_TEMPLATE = "^K is an Ally."
 
 
-def render_trail_temper(trailer_name: str, target_name: str, temper_name: str, rng: random.Random) -> str:
-    values = {"<": trailer_name, "[": target_name, "|": temper_name}
-    return render(TRAIL_TEMPER_TEMPLATE, values, rng=rng)
+def render_trail_judgment(
+    trailer_name: str,
+    target_name: str,
+    ability_description: str,
+    alignment: Alignment | None,
+    temper: Temper | None,
+    rng: random.Random,
+) -> str | None:
+    """``_LChEst``: "< judged [ $ to have ." -- "Ningarl judged Dreux (a Human well known for Tactics) to have an
+    Evil, Berserk nature." ``None`` when neither the alignment nor the temper is known."""
+
+    traits = _judged_traits(alignment, temper)
+    if traits is None:
+        return None
+    template = "< judged [ " + ability_description + " to have " + traits + " character/Rnature."
+    return render(template, {"[": target_name, "<": trailer_name}, rng=rng)
 
 
-def render_trail_alignment(trailer_name: str, target_name: str, alignment_name: str, rng: random.Random) -> str:
-    values = {"<": trailer_name, "[": target_name, "|": alignment_name}
-    return render(TRAIL_ALIGNMENT_TEMPLATE, values, rng=rng)
+def render_trail_treasures(target_name: str, treasure_names: list[str], rng: random.Random) -> str:
+    """``_LHasT``."""
+
+    return render(TRAIL_HAS_TREASURES_TEMPLATE, {"[": target_name}, rng=rng, lists={"^V": treasure_names})
 
 
-def render_trail_race(trailer_name: str, target_name: str, race_name: str, rng: random.Random) -> str:
-    values = {"<": trailer_name, "[": target_name, "|": race_name}
-    return render(TRAIL_RACE_TEMPLATE, values, rng=rng)
+def render_trail_king_provinces(king_name: str, province_names: list[str], rng: random.Random) -> str:
+    """``_LOwns``."""
+
+    return render(TRAIL_KING_PROVINCES_TEMPLATE, {"[": king_name}, rng=rng, lists={"^V": province_names})
 
 
-def render_trail_treasures(
-    trailer_name: str, target_name: str, treasure_names: list[str], rng: random.Random
-) -> str:
-    values = {"<": trailer_name, "[": target_name}
-    return render(TRAIL_TREASURES_TEMPLATE, values, rng=rng, lists={"^V": treasure_names})
+def render_trail_king_tax_base(king_name: str, tax_base: int, rng: random.Random) -> str:
+    """``_LSTBase``."""
+
+    return render(TRAIL_KING_TAX_BASE_TEMPLATE, {"[": king_name, "#": str(tax_base)}, rng=rng)
 
 
-def render_trail_no_treasures(trailer_name: str, target_name: str, rng: random.Random) -> str:
-    values = {"<": trailer_name, "[": target_name}
-    return render(TRAIL_NO_TREASURES_TEMPLATE, values, rng=rng)
+def render_trail_king_enemy(enemy_name: str, rng: random.Random) -> str:
+    """``_LKEn``."""
+
+    return render(TRAIL_KING_ENEMY_TEMPLATE, {"^K": enemy_name}, rng=rng)
 
 
-def render_trail_armies_led(trailer_name: str, target_name: str, army_names: list[str], rng: random.Random) -> str:
-    values = {"<": trailer_name, "[": target_name}
-    return render(TRAIL_ARMIES_LED_TEMPLATE, values, rng=rng, lists={"^V": army_names})
+def render_trail_king_ally(ally_name: str, rng: random.Random) -> str:
+    """``_LKAll``."""
 
-
-def render_trail_no_armies_led(trailer_name: str, target_name: str, rng: random.Random) -> str:
-    values = {"<": trailer_name, "[": target_name}
-    return render(TRAIL_NO_ARMIES_LED_TEMPLATE, values, rng=rng)
+    return render(TRAIL_KING_ALLY_TEMPLATE, {"^K": ally_name}, rng=rng)
 
 
 def render_trail_skills(trailer_name: str, target_name: str, skills: list[str], rng: random.Random) -> str:
@@ -11736,43 +11740,6 @@ def render_trail_offices_held(trailer_name: str, target_name: str, office_names:
 
     values = {"<": trailer_name, "[": target_name}
     return render(TRAIL_OFFICES_HELD_TEMPLATE, values, rng=rng, lists={"^V": office_names})
-
-
-def render_trail_king_finances(trailer_name: str, king_name: str, treasury: int, rng: random.Random) -> str:
-    values = {"<": trailer_name, "[": king_name, "#": str(treasury)}
-    return render(TRAIL_KING_FINANCES_TEMPLATE, values, rng=rng)
-
-
-def render_trail_king_allies(trailer_name: str, king_name: str, ally_names: list[str], rng: random.Random) -> str:
-    values = {"<": trailer_name, "[": king_name}
-    return render(TRAIL_KING_ALLIES_TEMPLATE, values, rng=rng, lists={"^V": ally_names})
-
-
-def render_trail_king_no_allies(trailer_name: str, king_name: str, rng: random.Random) -> str:
-    values = {"<": trailer_name, "[": king_name}
-    return render(TRAIL_KING_NO_ALLIES_TEMPLATE, values, rng=rng)
-
-
-def render_trail_king_enemies(trailer_name: str, king_name: str, enemy_names: list[str], rng: random.Random) -> str:
-    values = {"<": trailer_name, "[": king_name}
-    return render(TRAIL_KING_ENEMIES_TEMPLATE, values, rng=rng, lists={"^V": enemy_names})
-
-
-def render_trail_king_no_enemies(trailer_name: str, king_name: str, rng: random.Random) -> str:
-    values = {"<": trailer_name, "[": king_name}
-    return render(TRAIL_KING_NO_ENEMIES_TEMPLATE, values, rng=rng)
-
-
-def render_trail_king_provinces(
-    trailer_name: str, king_name: str, province_names: list[str], rng: random.Random
-) -> str:
-    values = {"<": trailer_name, "[": king_name}
-    return render(TRAIL_KING_PROVINCES_TEMPLATE, values, rng=rng, lists={"^V": province_names})
-
-
-def render_trail_king_no_provinces(trailer_name: str, king_name: str, rng: random.Random) -> str:
-    values = {"<": trailer_name, "[": king_name}
-    return render(TRAIL_KING_NO_PROVINCES_TEMPLATE, values, rng=rng)
 
 
 # Phase 713 -- AdvancedAbility.SPY_BLACKMAIL's own real demand-delivery
@@ -11849,53 +11816,10 @@ def _province_label(state: GameState, coord: HexCoord) -> str:
 def describe_trail_intelligence(
     result: TrailExecutionResult, *, state: GameState, trailer_name: str, target_name: str, rng: random.Random
 ) -> list[str]:
-    """Renders [3.17]'s own intelligence payload from an already-computed
-    ``TrailExecutionResult`` (``turn/trail_execution.py execute_trail()``,
-    Phases 52/159/164/165/166) -- a separate function from
-    ``describe_trail()`` above (which only narrates the catch-up moment
-    itself, ``_LCatch``) rather than folding this in, so
-    ``describe_trail()``'s own existing signature/callers stay
-    untouched.
-
-    Returns ``[]`` when ``result.spied_on`` is ``False`` -- nothing was
-    learned. Each of the five sourced fields ([3.17]'s "Actions" stays
-    unrendered -- see ``turn/trail_execution.py``'s own module docstring
-    for why it's structurally unbuildable) renders exactly one line,
-    skipped only when the field itself is ``None`` (temper/alignment/
-    race, the same "no data recorded" convention the data layer already
-    uses) -- the list-shaped fields (treasures/armies led) always render
-    one line, choosing between a populated-list template and a
-    dedicated "none" template rather than skipping silently, since an
-    empty list is itself a real, learned fact ("Trailer learned Target
-    owns nothing"), not missing data.
-
-    ``result.king_intelligence`` (only set when the target is a King)
-    adds up to four further lines the same way: finances always
-    renders (a treasury of 0 gold is still a real fact); allies,
-    enemies (2026-11-04), and controlled provinces each choose between
-    their populated/"none" template pair. Kingdom names are resolved via
-    ``GameState.kingdoms``; province names via ``ProvinceState.name``,
-    falling back to a raw coordinate the same way
-    ``describe_armies_report()``'s own Phase 158 precedent already
-    does for an unnamed province.
-
-    **Phase 832 additions** -- two more real, previously-computed-but-
-    never-rendered facts, both project-original (see the module comments
-    above ``GUESSED_DISTANCE_TEMPLATE``/``TRAIL_OFFICES_HELD_TEMPLATE``):
-    ``result.guessed_distance`` (``AdvancedAbility.SPY_SUPER_SLEUTH``)
-    renders first, ahead of every other fact, mirroring the ability's
-    own text naming it as an unconditional companion to a successful
-    catch-up rather than one more item in the intelligence-payload list.
-    ``result.offices_held`` (``AdvancedAbility.SPY_EXPANDED_SPYING``)
-    renders right after armies led -- the last leader-scoped fact before
-    the King-only cluster -- but, unlike every other list-shaped field
-    here, is skipped entirely when empty: an empty tuple is genuinely
-    ambiguous between "the caster doesn't hold this ability" and "the
-    ability applies, but the target holds no offices" (this result type
-    exposes no separate flag to tell them apart), so this deliberately
-    doesn't claim the stronger "learned that they hold none" fact the
-    other fields can safely claim.
-    """
+    """[3.17]'s intelligence payload of a successful Trail (``turn/trail_execution.py``), one original sentence per
+    fact (see the comment above ``TRAIL_HAS_TREASURES_TEMPLATE``). ``[]`` when ``result.spied_on`` is ``False``.
+    The target's Actions are not a sentence here: they reach the trailer's Kingdom through the watch on the target's
+    province (``turn/spy_watch.py``, RUMORS.PAS ``Set_Intel``)."""
 
     if not result.spied_on:
         return []
@@ -11903,24 +11827,24 @@ def describe_trail_intelligence(
     lines: list[str] = []
     if result.guessed_distance is not None:
         lines.append(render_guessed_distance(trailer_name, target_name, result.guessed_distance, rng))
-    if result.temper is not None:
-        lines.append(render_trail_temper(trailer_name, target_name, TEMPER_NAME[result.temper], rng))
-    if result.alignment is not None:
-        lines.append(render_trail_alignment(trailer_name, target_name, result.alignment.value, rng))
-    if result.race is not None:
-        lines.append(render_trail_race(trailer_name, target_name, RACE_NAME[result.race], rng))
 
-    treasure_names = [TREASURE_NAME[item.treasure] for item in result.treasures_owned]
-    if treasure_names:
-        lines.append(render_trail_treasures(trailer_name, target_name, treasure_names, rng))
-    else:
-        lines.append(render_trail_no_treasures(trailer_name, target_name, rng))
+    request = result.request
+    target = None
+    if request is not None:
+        target = state.leaders.get(request.target_character_id) or state.dead_leaders.get(request.target_character_id)
+    if target is not None:
+        judged = render_trail_judgment(
+            trailer_name, target_name, _leader_ability_description(state, target), result.alignment, result.temper, rng
+        )
+        if judged is not None:
+            lines.append(judged)
 
-    army_names = [_trail_army_name(state, army) for army in result.armies_led]
-    if army_names:
-        lines.append(render_trail_armies_led(trailer_name, target_name, army_names, rng))
-    else:
-        lines.append(render_trail_no_armies_led(trailer_name, target_name, rng))
+    if result.treasures_owned:
+        lines.append(
+            render_trail_treasures(target_name, [TREASURE_NAME[item.treasure] for item in result.treasures_owned], rng)
+        )
+    if result.army_estimate:
+        lines.append(render_spy_leads(target_name, _spy_estimate_phrases(result.army_estimate), rng))
 
     if result.skill_estimates:
         skills = [f"{ABILITY_NAME[ability]} {level}" for ability, level in result.skill_estimates]
@@ -11931,29 +11855,16 @@ def describe_trail_intelligence(
 
     king = result.king_intelligence
     if king is not None:
-        lines.append(render_trail_king_finances(trailer_name, target_name, king.treasury, rng))
-
-        ally_names = [
-            state.kingdoms[kid].name for kid in king.allied_kingdom_ids if kid in state.kingdoms
-        ]
-        if ally_names:
-            lines.append(render_trail_king_allies(trailer_name, target_name, ally_names, rng))
-        else:
-            lines.append(render_trail_king_no_allies(trailer_name, target_name, rng))
-
-        enemy_names = [
-            state.kingdoms[kid].name for kid in king.enemy_kingdom_ids if kid in state.kingdoms
-        ]
-        if enemy_names:
-            lines.append(render_trail_king_enemies(trailer_name, target_name, enemy_names, rng))
-        else:
-            lines.append(render_trail_king_no_enemies(trailer_name, target_name, rng))
-
-        province_names = [_province_label(state, coord) for coord in king.controlled_provinces]
-        if province_names:
-            lines.append(render_trail_king_provinces(trailer_name, target_name, province_names, rng))
-        else:
-            lines.append(render_trail_king_no_provinces(trailer_name, target_name, rng))
+        if king.controlled_provinces:
+            province_names = [_province_label(state, coord) for coord in king.controlled_provinces]
+            lines.append(render_trail_king_provinces(target_name, province_names, rng))
+        lines.append(render_trail_king_tax_base(target_name, king.tax_base_estimate, rng))
+        for kingdom_id in king.enemy_kingdom_ids:
+            if kingdom_id in state.kingdoms:
+                lines.append(render_trail_king_enemy(_king_full_name(state, kingdom_id, with_number=False), rng))
+        for kingdom_id in king.allied_kingdom_ids:
+            if kingdom_id in state.kingdoms:
+                lines.append(render_trail_king_ally(_king_full_name(state, kingdom_id, with_number=False), rng))
 
     return lines
 
@@ -12236,8 +12147,9 @@ def _illegal_order_lines(entry: PhaseDispatchResult, state: GameState, who: str)
                 return [f"{who} could not encounter {target} because {subject(target_id)} led an army and {who} didn't."]
             # _LNoPuI (SAY.PAS): "< decided not to pursue [ after learning that [1 led no armies."
             return [f"{who} decided not to pursue {target} after learning that {subject(target_id)} led no armies."]
-        if reason == "a character leading an army may not be ordered to Trail":  # project
-            return [f"{who} could not {encounter} {target} because {who} led an army."]
+        if reason == "a character leading an army may not be ordered to Trail":  # SAY.PAS _LANoTr
+            values = {"<": who, "[": target, ">": _possessive_for(state, entry.leader_id)}
+            return [render(TRAIL_ARMY_LEADER_TEMPLATE, values)]
         return []
     if isinstance(result, SearchExecutionResult) and not result.accepted and reason == "not co-located with feature":
         feature = state.features.get(result.request.feature_id)
@@ -13464,12 +13376,21 @@ def describe_turn_results(
             target_name = _leader_name(state, request.target_character_id)
             if target_name is None:
                 continue
-            province_name = _province_label(state, _leader_location(state, entry.leader_id))
-            catch_up_line = describe_trail(
-                entry.result, trailer_name=caster_name, target_name=target_name, province_name=province_name, rng=rng
+            chase_location = entry.result.trailer_location or _leader_location(state, entry.leader_id)
+            province_name = _province_label(state, chase_location)
+            lines.extend(
+                _describe_pursuit_journey(
+                    entry, state, pursuer_name=caster_name, target_name=target_name, province_name=province_name,
+                    chase_location=chase_location, rng=rng,
+                )
             )
-            if catch_up_line is not None:
-                lines.append(catch_up_line)
+            if entry.result.spied_on:
+                lines.append(
+                    describe_trail(
+                        entry.result, trailer_name=caster_name, target_name=target_name, province_name=province_name,
+                        rng=rng,
+                    )
+                )
             intelligence = describe_trail_intelligence(
                 entry.result, state=state, trailer_name=caster_name, target_name=target_name, rng=rng
             )
@@ -24641,6 +24562,8 @@ def _to_first_person(sentence: str, name: str, units: Iterable[str] = ()) -> str
     sentence = re.sub(r"\b(I decided to split) (?:his|her|their) forces\b", r"\1 my forces", sentence)
     sentence = re.sub(r"(\bI decided to defend only [^.]*?, as) (?:his|her|their) forces\b", r"\1 my forces", sentence)
     sentence = re.sub(r"\b(I (?:incanted|chanted|uttered)) (?:his|her|their) ", r"\1 my ", sentence)  # CCAST.X: "I chanted my strange words"
+    # _LANoTr: "I could not Trail Kahn because my armies could not follow along on such a mission."
+    sentence = re.sub(r"(\bI could not Trail [^.]*? because) (?:his|her|their) armies\b", r"\1 my armies", sentence)
     # TGETAWAY.X: "after I had stolen it I examined it more carefully and discovered to my chagrin" (not "it me examined ... his").
     sentence = re.sub(r"\b(after I had (?:stolen|taken) it) me\b", r"\1 I", sentence)
     sentence = re.sub(r"\b(I\b[^.!?]*?\bto) (?:his|her|their) (chagrin|dismay)\b", r"\1 my \2", sentence)

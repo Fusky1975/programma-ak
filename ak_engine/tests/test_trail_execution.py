@@ -17,6 +17,7 @@ from ak_engine.turn.combat import Quality
 from ak_engine.turn.movement import NORMAL_MAP_BOUNDS, MapBounds, hex_distance
 from ak_engine.turn.office_holder import OfficeHolder
 from ak_engine.turn.trail_decode import TrailRequest
+from ak_engine.turn.tax_base import compute_tax_base
 from ak_engine.turn.trail_execution import KingIntelligence, TrailExecutionResult, advance_trail, execute_trail
 
 from _helpers import ScriptedRandom
@@ -217,7 +218,7 @@ def test_execute_trail_success_reports_none_race_when_kingdom_id_is_dangling():
     assert result.race is None
 
 
-def test_execute_trail_king_intelligence_treasury_defaults_to_zero_when_kingdom_id_is_dangling():
+def test_execute_trail_king_intelligence_tax_base_is_zero_without_taxed_provinces():
     # Same Phase 1041 bug fix, for _build_king_intelligence()'s own
     # identical bare state.kingdoms[kingdom_id] subscript.
     state = _base_state()
@@ -227,7 +228,7 @@ def test_execute_trail_king_intelligence_treasury_defaults_to_zero_when_kingdom_
 
     result = execute_trail(state, 1, _request(2), rng=ScriptedRandom([0.0, 0.5, 0.5]))
 
-    assert result.king_intelligence.treasury == 0
+    assert result.king_intelligence.tax_base_estimate == 0
 
 
 def test_execute_trail_success_reports_king_intelligence_for_a_king_target():
@@ -245,7 +246,7 @@ def test_execute_trail_success_reports_king_intelligence_for_a_king_target():
     result = execute_trail(state, 1, _request(2), rng=ScriptedRandom([0.0, 0.5, 0.5]))
 
     assert result.king_intelligence == KingIntelligence(
-        treasury=77,
+        tax_base_estimate=0,  # the province of this test has no recorded tax value
         allied_kingdom_ids=(3,),
         enemy_kingdom_ids=(4,),
         controlled_provinces=(FIELD,),
@@ -618,3 +619,59 @@ def test_execute_trail_skill_estimates_only_with_expanded_spying_and_only_for_sk
     # Spy skill 4 -> 15% margin of error: 4 -> 3..5 (rounded), 2 -> 2 (1.7..2.3)
     assert 3 <= estimated[Ability.MARCH] <= 5
     assert estimated[Ability.ARCHERY] == 2
+
+
+# -- 2026-12-23: the Trail moves as a Pursue does, and reports estimates --------------------------------
+
+
+def _chase(distance: int) -> tuple[GameState, HexCoord, HexCoord]:
+    state = _base_state()
+    start = HexCoord(0, 0)
+    target = HexCoord(distance, 0)
+    state.add_leader(LeaderState(1, kingdom_id=1, name="Trailer", location=start))
+    state.add_leader(LeaderState(2, kingdom_id=2, name="Target", location=target, is_king=True))
+    return state, start, target
+
+
+def test_a_successful_trail_takes_the_trailer_to_the_target():
+    state, start, target = _chase(2)
+
+    result = execute_trail(state, 1, _request(2), rng=ScriptedRandom([0.0, 0.5, 0.5]))
+
+    assert result.spied_on is True
+    assert state.leaders[1].location == target
+    assert (result.trailer_start_location, result.trailer_location) == (start, target)
+
+
+def test_a_failed_trail_still_moves_one_province_toward_the_target():
+    state, start, target = _chase(3)
+
+    result = execute_trail(state, 1, _request(2), rng=ScriptedRandom([0.99]))
+
+    assert result.spied_on is False
+    assert hex_distance(state.leaders[1].location, target, state.board_width) == 2
+    assert (result.trailer_start_location, result.trailer_location) == (start, state.leaders[1].location)
+
+
+def test_an_army_leader_refused_a_trail_goes_nowhere_even_mid_chase():
+    state, start, _target = _chase(3)
+    state.add_army(ArmyState(301, 1, ArmyType.GARRISON, Quality.GREEN, start, commanded_by=1))
+
+    for result in (execute_trail(state, 1, _request(2)), advance_trail(state, 1, _request(2))):
+        assert result.spied_on is False
+        assert state.leaders[1].location == start
+
+
+def test_the_trail_estimates_the_targets_armies_and_tax_base():
+    state, _start, target = _chase(1)
+    state.add_province(ProvinceState(target, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=2, tax=10))
+    for army_id in (401, 402):
+        state.add_army(ArmyState(army_id, 2, ArmyType.GARRISON, Quality.GREEN, target, commanded_by=2))
+
+    result = execute_trail(state, 1, _request(2), rng=ScriptedRandom([0.0, 0.5, 0.5]))
+
+    ((army_type, count),) = result.army_estimate
+    assert army_type is ArmyType.GARRISON and 1 <= count <= 4  # two armies, 70% margin of error at Spy 0
+    exact = compute_tax_base(state, 2)
+    assert exact > 0
+    assert 0 <= result.king_intelligence.tax_base_estimate <= round(exact * 1.7)

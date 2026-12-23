@@ -404,19 +404,7 @@ from ak_engine.report.turn_report import (
     render_take_gold,
     render_take_items,
     render_trade_deal_failed,
-    render_trail_alignment,
-    render_trail_armies_led,
-    render_trail_king_allies,
-    render_trail_king_finances,
-    render_trail_king_no_allies,
-    render_trail_king_no_provinces,
-    render_trail_king_provinces,
-    render_trail_no_armies_led,
-    render_trail_no_treasures,
     render_trail_offices_held,
-    render_trail_race,
-    render_trail_temper,
-    render_trail_treasures,
     render_troll_regeneration,
     render_uncontested_conquest,
     render_vampiric_bite,
@@ -485,6 +473,7 @@ from ak_engine.turn.search_decode import SearchRequest
 from ak_engine.turn.encounter import MonsterTalkReply as _TalkReply
 from ak_engine.turn.search_execution import SearchExecutionResult
 from ak_engine.turn.trade_execution import CuratorResearchResult, TradeExecutionResult
+from ak_engine.turn.trail_decode import TrailRequest
 from ak_engine.turn.trail_execution import KingIntelligence, TrailExecutionResult
 from ak_engine.turn.use_mi_execution import UseMIExecutionResult
 
@@ -9242,185 +9231,79 @@ def test_describe_trail_renders_nothing_when_not_spied_on():
     assert line is None
 
 
-# -- Phase 212: Trail's own intelligence payload (project-original prose) --
-
-
-def test_render_trail_temper():
-    rng = ScriptedRandom([0.1] * 4)
-    result = render_trail_temper("Aldric", "Borin", "Brave", rng)
-    assert result == "Aldric learned that Borin has temper Brave."
-
-
-def test_render_trail_alignment():
-    rng = ScriptedRandom([0.1] * 4)
-    result = render_trail_alignment("Aldric", "Borin", "Good", rng)
-    assert result == "Aldric learned that Borin is Good in alignment."
-
-
-def test_render_trail_race():
-    rng = ScriptedRandom([0.1] * 4)
-    result = render_trail_race("Aldric", "Borin", "Human", rng)
-    assert result == "Aldric learned that Borin is a Human."
-
-
-def test_render_trail_treasures():
-    rng = ScriptedRandom([0.1] * 4)
-    result = render_trail_treasures("Aldric", "Borin", ["Sword of Truth", "Shield of Faith"], rng)
-    assert result == "Aldric learned that Borin owns Sword of Truth and Shield of Faith."
-
-
-def test_render_trail_no_treasures():
-    rng = ScriptedRandom([0.1] * 4)
-    result = render_trail_no_treasures("Aldric", "Borin", rng)
-    assert result == "Aldric learned that Borin owns no treasures."
-
-
-def test_render_trail_armies_led():
-    rng = ScriptedRandom([0.1] * 4)
-    result = render_trail_armies_led("Aldric", "Borin", ["241st Axemen"], rng)
-    assert result == "Aldric learned that Borin leads 241st Axemen."
-
-
-def test_render_trail_no_armies_led():
-    rng = ScriptedRandom([0.1] * 4)
-    result = render_trail_no_armies_led("Aldric", "Borin", rng)
-    assert result == "Aldric learned that Borin leads no armies."
-
-
-def test_render_trail_king_finances():
-    rng = ScriptedRandom([0.1] * 4)
-    result = render_trail_king_finances("Aldric", "King Borin", 500, rng)
-    assert result == "Aldric learned that King Borin commands a treasury of 500 gold."
-
-
-def test_render_trail_king_allies():
-    rng = ScriptedRandom([0.1] * 4)
-    result = render_trail_king_allies("Aldric", "King Borin", ["Alliedland"], rng)
-    assert result == "Aldric learned that King Borin is allied with Alliedland."
-
-
-def test_render_trail_king_no_allies():
-    rng = ScriptedRandom([0.1] * 4)
-    result = render_trail_king_no_allies("Aldric", "King Borin", rng)
-    assert result == "Aldric learned that King Borin has no allies."
-
-
-def test_render_trail_king_provinces():
-    rng = ScriptedRandom([0.1] * 4)
-    result = render_trail_king_provinces("Aldric", "King Borin", ["Greenfield"], rng)
-    assert result == "Aldric learned that King Borin controls Greenfield."
-
-
-def test_render_trail_king_no_provinces():
-    rng = ScriptedRandom([0.1] * 4)
-    result = render_trail_king_no_provinces("Aldric", "King Borin", rng)
-    assert result == "Aldric learned that King Borin controls no provinces."
+# -- [3.17]'s intelligence, in the original's own sentences (SAY.PAS) --
 
 
 def _trail_intel_state() -> GameState:
     state = GameState()
     state.add_kingdom(KingdomState(1, "Testia", Race.HUMAN, Alignment.GOOD, HexCoord(0, 0)))
     state.add_kingdom(KingdomState(2, "Alliedland", Race.HUMAN, Alignment.GOOD, HexCoord(5, 5)))
+    state.add_leader(LeaderState(2, kingdom_id=1, name="Borin", location=HexCoord(0, 0), race=Race.ELVEN))
     return state
 
 
+def _trail_intel(result: TrailExecutionResult, state: GameState | None = None) -> list[str]:
+    result.request = TrailRequest(target_character_id=2, unconfirmed_extra0=0)
+    return describe_trail_intelligence(
+        result, state=state or _trail_intel_state(), trailer_name="Aldric", target_name="Borin",
+        rng=ScriptedRandom([0.1] * 20),
+    )
+
+
 def test_describe_trail_intelligence_empty_when_not_spied_on():
-    result = TrailExecutionResult(spied_on=False, reason="did not catch up this phase")
-    rng = ScriptedRandom([0.1] * 4)
-
-    lines = describe_trail_intelligence(result, state=_trail_intel_state(), trailer_name="Aldric", target_name="Borin", rng=rng)
-
-    assert lines == []
+    assert _trail_intel(TrailExecutionResult(spied_on=False, reason="did not find the target this phase")) == []
 
 
-def test_describe_trail_intelligence_omits_none_fields():
-    result = TrailExecutionResult(spied_on=True, temper=None, alignment=None, race=None)
-    rng = ScriptedRandom([0.1] * 20)
+def test_describe_trail_intelligence_says_nothing_of_what_there_is_not():
+    """No "owns no treasures" / "leads no armies": the original has no such sentence."""
 
-    lines = describe_trail_intelligence(result, state=_trail_intel_state(), trailer_name="Aldric", target_name="Borin", rng=rng)
-
-    assert lines == [
-        "Aldric learned that Borin owns no treasures.",
-        "Aldric learned that Borin leads no armies.",
-    ]
+    assert _trail_intel(TrailExecutionResult(spied_on=True)) == []
 
 
-def test_describe_trail_intelligence_renders_temper_alignment_race():
-    result = TrailExecutionResult(spied_on=True, temper=Temper.BRAVE, alignment=Alignment.GOOD, race=Race.ELVEN)
-    rng = ScriptedRandom([0.1] * 20)
+def test_describe_trail_intelligence_judges_the_target_in_one_sentence():
+    """``_LChEst``: race, best Talent, alignment and temperament together."""
 
-    lines = describe_trail_intelligence(result, state=_trail_intel_state(), trailer_name="Aldric", target_name="Borin", rng=rng)
+    lines = _trail_intel(TrailExecutionResult(spied_on=True, temper=Temper.BRAVE, alignment=Alignment.EVIL))
 
-    assert lines[:3] == [
-        "Aldric learned that Borin has temper Brave.",
-        "Aldric learned that Borin is Good in alignment.",
-        "Aldric learned that Borin is an Elf.",
-    ]
+    assert lines == ["Aldric judged Borin (an Elf noted for Tactics) to have an Evil, Brave character."]
 
 
 def test_describe_trail_intelligence_renders_treasures_and_armies_led():
+    """``_LHasT`` and ``_LSLeads``."""
+
     item = ItemInstance(1, Treasure.ABILITY_TACTICAL, 2)
-    army = ArmyState(1, 1, ArmyType.BOWMEN, Quality.AVERAGE, HexCoord(0, 0))
-    result = TrailExecutionResult(spied_on=True, treasures_owned=(item,), armies_led=(army,))
-    rng = ScriptedRandom([0.1] * 20)
+    result = TrailExecutionResult(spied_on=True, treasures_owned=(item,), army_estimate=((ArmyType.BOWMEN, 3),))
 
-    lines = describe_trail_intelligence(result, state=_trail_intel_state(), trailer_name="Aldric", target_name="Borin", rng=rng)
-
-    assert lines[0] == f"Aldric learned that Borin owns {TREASURE_NAME[Treasure.ABILITY_TACTICAL]}."
-    assert lines[1] == f"Aldric learned that Borin leads {make_army_name(1, ArmyType.BOWMEN, Race.HUMAN)}."
+    assert _trail_intel(result) == [
+        f"Borin has the {TREASURE_NAME[Treasure.ABILITY_TACTICAL]}.",
+        "Borin leads approximately 3 Bowmen.",
+    ]
 
 
-def test_describe_trail_intelligence_no_king_lines_when_no_king_intelligence():
-    result = TrailExecutionResult(spied_on=True, king_intelligence=None)
-    rng = ScriptedRandom([0.1] * 20)
+def test_describe_trail_intelligence_tells_a_kings_provinces_tax_base_enemies_and_allies():
+    """``_LOwns``, ``_LSTBase``, ``_LKEn``, ``_LKAll``, one sentence for each enemy and ally."""
 
-    lines = describe_trail_intelligence(result, state=_trail_intel_state(), trailer_name="Aldric", target_name="Borin", rng=rng)
-
-    assert not any("treasury" in line or "allied" in line or "controls" in line for line in lines)
-
-
-def test_describe_trail_intelligence_king_lines_with_allies_and_provinces():
-    state = _trail_intel_state()
-    state.add_province(ProvinceState(HexCoord(0, 0), None, Race.HUMAN, owner_kingdom_id=1, name="Capital City"))
-    king = KingIntelligence(
-        treasury=500, allied_kingdom_ids=(2,), enemy_kingdom_ids=(), controlled_provinces=(HexCoord(0, 0),)
-    )
-    result = TrailExecutionResult(spied_on=True, king_intelligence=king)
-    rng = ScriptedRandom([0.1] * 20)
-
-    lines = describe_trail_intelligence(result, state=state, trailer_name="Aldric", target_name="Borin", rng=rng)
-
-    assert "Aldric learned that Borin commands a treasury of 500 gold." in lines
-    assert "Aldric learned that Borin is allied with Alliedland." in lines
-    assert "Aldric learned that Borin has no enemies." in lines
-    assert "Aldric learned that Borin controls Capital City." in lines
-
-
-def test_describe_trail_intelligence_king_lines_with_no_allies_or_provinces():
-    king = KingIntelligence(treasury=0, allied_kingdom_ids=(), enemy_kingdom_ids=(), controlled_provinces=())
-    result = TrailExecutionResult(spied_on=True, king_intelligence=king)
-    rng = ScriptedRandom([0.1] * 20)
-
-    lines = describe_trail_intelligence(
-        result, state=_trail_intel_state(), trailer_name="Aldric", target_name="Borin", rng=rng
-    )
-
-    assert "Aldric learned that Borin commands a treasury of 0 gold." in lines
-    assert "Aldric learned that Borin has no allies." in lines
-    assert "Aldric learned that Borin has no enemies." in lines
-    assert "Aldric learned that Borin controls no provinces." in lines
-
-
-def test_describe_trail_intelligence_king_lines_with_enemies():
     state = _trail_intel_state()
     state.add_kingdom(KingdomState(3, "Enemyland", Race.HUMAN, Alignment.EVIL, HexCoord(9, 9)))
-    king = KingIntelligence(treasury=0, allied_kingdom_ids=(), enemy_kingdom_ids=(3,), controlled_provinces=())
-    result = TrailExecutionResult(spied_on=True, king_intelligence=king)
-    rng = ScriptedRandom([0.1] * 20)
+    state.add_province(ProvinceState(HexCoord(0, 0), None, Race.HUMAN, owner_kingdom_id=1, name="Capital City"))
+    king = KingIntelligence(
+        tax_base_estimate=40, allied_kingdom_ids=(2,), enemy_kingdom_ids=(3,), controlled_provinces=(HexCoord(0, 0),)
+    )
 
-    lines = describe_trail_intelligence(result, state=state, trailer_name="Aldric", target_name="Borin", rng=rng)
+    assert _trail_intel(TrailExecutionResult(spied_on=True, king_intelligence=king), state) == [
+        "Borin owns Capital City.",
+        "Borin's Kingdom has a total tax base of approximately 40 gold.",
+        "Enemyland is an Enemy.",
+        "Alliedland is an Ally.",
+    ]
 
-    assert "Aldric learned that Borin is at war with Enemyland." in lines
+
+def test_describe_trail_intelligence_of_a_king_with_nothing_tells_the_tax_base_only():
+    king = KingIntelligence(tax_base_estimate=0, allied_kingdom_ids=(), enemy_kingdom_ids=(), controlled_provinces=())
+
+    assert _trail_intel(TrailExecutionResult(spied_on=True, king_intelligence=king)) == [
+        "Borin's Kingdom has a total tax base of approximately 0 gold.",
+    ]
 
 
 # -- Phase 832: SPY_SUPER_SLEUTH's own "guessed distance" (Pursue/Trail)
