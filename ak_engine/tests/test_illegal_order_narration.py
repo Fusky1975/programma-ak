@@ -221,7 +221,6 @@ _UNREAD_RESULT_FIELDS_LOOKED_AT = {
     "aspy_execution.SpyReport": {"recruitable_army_types"},  # no recruit line in the real spy reports seen
     "assassin_guild.GrandfatherOfAssassinsAttemptResult": {"titleholder_leader_id", "success_chance"},
     "battle_orchestrator.BattleReport": {"stay_decision_note"},  # GM log
-    "trail_execution.TrailExecutionResult": {"armies_led"},  # the report tells the estimate, ``army_estimate``
     "battle_orchestrator._DuelOutcome": {"loser_side", "loser_fled", "loser_died", "challenger_side"},
     "battle_resolution.BattleColumnResult": {"attacker_won"},
     "battle_resolution.BattleResult": {"total_bres", "attacker_columns_won", "defender_columns_won"},

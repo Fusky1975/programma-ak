@@ -9287,7 +9287,7 @@ def test_describe_trail_intelligence_tells_a_kings_provinces_tax_base_enemies_an
     state.add_kingdom(KingdomState(3, "Enemyland", Race.HUMAN, Alignment.EVIL, HexCoord(9, 9)))
     state.add_province(ProvinceState(HexCoord(0, 0), None, Race.HUMAN, owner_kingdom_id=1, name="Capital City"))
     king = KingIntelligence(
-        tax_base_estimate=40, allied_kingdom_ids=(2,), enemy_kingdom_ids=(3,), controlled_provinces=(HexCoord(0, 0),)
+        tax_base=40, allied_kingdom_ids=(2,), enemy_kingdom_ids=(3,), controlled_provinces=(HexCoord(0, 0),)
     )
 
     assert _trail_intel(TrailExecutionResult(spied_on=True, king_intelligence=king), state) == [
@@ -9298,8 +9298,27 @@ def test_describe_trail_intelligence_tells_a_kings_provinces_tax_base_enemies_an
     ]
 
 
+def test_describe_trail_intelligence_of_an_exact_trail():
+    """Unit names, the tax base without "approximately", the treasury and the true skill levels."""
+
+    army = ArmyState(1, 1, ArmyType.BOWMEN, Quality.AVERAGE, HexCoord(0, 0))
+    king = KingIntelligence(
+        tax_base=40, treasury=500, allied_kingdom_ids=(), enemy_kingdom_ids=(), controlled_provinces=()
+    )
+    result = TrailExecutionResult(
+        spied_on=True, exact=True, armies_led=(army,), skill_estimates=((Ability.MARCH, 4),), king_intelligence=king
+    )
+
+    assert _trail_intel(result) == [
+        f"Borin leads {make_army_name(1, ArmyType.BOWMEN, Race.HUMAN)}.",
+        "Aldric learned that Borin has the skills Marches 4.",
+        "Borin's Kingdom has a total tax base of 40 gold.",
+        "Borin's treasury holds 500 gold.",
+    ]
+
+
 def test_describe_trail_intelligence_of_a_king_with_nothing_tells_the_tax_base_only():
-    king = KingIntelligence(tax_base_estimate=0, allied_kingdom_ids=(), enemy_kingdom_ids=(), controlled_provinces=())
+    king = KingIntelligence(tax_base=0, allied_kingdom_ids=(), enemy_kingdom_ids=(), controlled_provinces=())
 
     assert _trail_intel(TrailExecutionResult(spied_on=True, king_intelligence=king)) == [
         "Borin's Kingdom has a total tax base of approximately 0 gold.",

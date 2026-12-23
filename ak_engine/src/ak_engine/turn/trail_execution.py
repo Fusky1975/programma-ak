@@ -208,6 +208,11 @@ from ak_engine.turn.tax_base import compute_tax_base
 from ak_engine.turn.trail_decode import TrailRequest
 
 
+# User ruling 2026-12-23: a successful Trail has a 10% chance for each Spy level of bringing exact information
+# (unit names, tax base, treasury, skill levels); otherwise the armies, tax base and skills are estimates.
+TRAIL_EXACT_CHANCE_PER_SPY_LEVEL = 0.10
+
+
 def _spy_skill_of(state: GameState, leader: LeaderState) -> int:
     return effective_skill_level(state, leader, Ability.SPY)
 
@@ -218,13 +223,15 @@ class KingIntelligence:
     2026-11-04. See module docstring for the full "enemies" sourcing.
 
     The "finances" are the Kingdom's tax base, the only figure the original tells (``_LSTBase``: "[''s Kingdom has a
-    total tax base of approximately # gold."), with the trailer's Spy Table margin of error.
+    total tax base of approximately # gold."), with the trailer's Spy Table margin of error -- or the true figure
+    when the Trail is exact, which also learns the treasury (``None`` otherwise).
     """
 
-    tax_base_estimate: int
+    tax_base: int
     allied_kingdom_ids: tuple[int, ...]
     enemy_kingdom_ids: tuple[int, ...]
     controlled_provinces: tuple[HexCoord, ...]
+    treasury: int | None = None
 
 
 @dataclass(slots=True)
@@ -283,11 +290,13 @@ class TrailExecutionResult:
     # own Phase 713 addendum.
     blackmail_claim: BlackmailClaim | None = None
     # The armies the target leads as the report tells them: how many of each type, estimated by the trailer
-    # (``_LSLeads``: "[ leads approximately ^L^V.", the same estimate a Spy report makes).
+    # (``_LSLeads``: "[ leads approximately ^L^V.", the same estimate a Spy report makes). Empty when ``exact``.
     army_estimate: tuple[tuple[ArmyType, int], ...] = ()
     # Where the trailer stood when the phase began, and where he stands at the end of it (the report's journey).
     trailer_start_location: HexCoord | None = None
     trailer_location: HexCoord | None = None
+    # The roll of ``TRAIL_EXACT_CHANCE_PER_SPY_LEVEL``: exact information instead of estimates.
+    exact: bool = False
 
 
 def execute_trail(
@@ -426,10 +435,14 @@ def _execute_trail(
     target_kingdom = state.kingdoms.get(target.kingdom_id) if target.kingdom_id is not None else None
     # The character's own race first (an Elf Hero serving a Human King is an Elf), the Kingdom's only as a fallback.
     race = target.race if target.race is not None else (target_kingdom.race if target_kingdom is not None else None)
+    exact_chance = TRAIL_EXACT_CHANCE_PER_SPY_LEVEL * _spy_skill_of(state, trailer)
+    exact = exact_chance > 0 and rng.random() < exact_chance  # no roll without Spy: nothing to draw
     king_intelligence = (
-        _build_king_intelligence(state, target.kingdom_id, trailer) if target.is_king and target.kingdom_id is not None else None
+        _build_king_intelligence(state, target.kingdom_id, trailer, exact=exact)
+        if target.is_king and target.kingdom_id is not None
+        else None
     )
-    army_estimate = _estimate_forces(
+    army_estimate = () if exact else _estimate_forces(
         list(target_armies), _spy_skill_of(state, trailer), state, trailer, f"trail-{target.leader_id}"
     )
     offices_held = (
@@ -448,7 +461,9 @@ def _execute_trail(
         for ability in Ability:
             level = effective_skill_level(state, target, ability)
             if level > 0:
-                estimates.append((ability, estimate_reported_value(level, trailer_spy_skill, rng)))
+                estimates.append(
+                    (ability, level if exact else estimate_reported_value(level, trailer_spy_skill, rng))
+                )
         skill_estimates = tuple(estimates)
     blackmail_claim = maybe_detect_blackmail(state, trailer, target, rng) if caster_has_spy_blackmail else None
 
@@ -460,6 +475,7 @@ def _execute_trail(
         treasures_owned=tuple(state.items_held_by(target.leader_id)),
         armies_led=tuple(target_armies),
         army_estimate=army_estimate,
+        exact=exact,
         king_intelligence=king_intelligence,
         guessed_distance=guessed_distance,
         offices_held=offices_held,
@@ -468,7 +484,9 @@ def _execute_trail(
     )
 
 
-def _build_king_intelligence(state: GameState, kingdom_id: int, trailer: LeaderState) -> KingIntelligence:
+def _build_king_intelligence(
+    state: GameState, kingdom_id: int, trailer: LeaderState, *, exact: bool
+) -> KingIntelligence:
     allied_kingdom_ids = tuple(
         other_id for other_id in state.kingdoms if other_id != kingdom_id and state.is_allied(kingdom_id, other_id)
     )
@@ -480,11 +498,14 @@ def _build_king_intelligence(state: GameState, kingdom_id: int, trailer: LeaderS
     controlled_provinces = tuple(
         province.coord for province in state.provinces.values() if province.owner_kingdom_id == kingdom_id
     )
+    # Phase 1041 bug fix -- same `.get()` guard as the `race` lookup above, for a dangling `kingdom_id`.
+    kingdom = state.kingdoms.get(kingdom_id)
     # Its own derived stream, so the estimate never shifts any other roll (as ``_estimate_forces()``).
     stream = random.Random(f"trail-tax:{state.game_number}:{state.turn_number}:{trailer.leader_id}:{kingdom_id}")
     tax_base = compute_tax_base(state, kingdom_id)
     return KingIntelligence(
-        tax_base_estimate=estimate_reported_value(tax_base, _spy_skill_of(state, trailer), stream),
+        tax_base=tax_base if exact else estimate_reported_value(tax_base, _spy_skill_of(state, trailer), stream),
+        treasury=kingdom.treasury if exact and kingdom is not None else None,
         allied_kingdom_ids=allied_kingdom_ids,
         enemy_kingdom_ids=enemy_kingdom_ids,
         controlled_provinces=controlled_provinces,

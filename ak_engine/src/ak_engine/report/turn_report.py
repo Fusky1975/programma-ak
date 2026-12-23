@@ -11642,7 +11642,8 @@ def describe_trail(
 
 # [3.17]'s intelligence, in the original's own words (SAY.PAS, the messages numbered right after ``_LTrSpy``):
 # ``_LChEst``, ``_LHasT``, ``_LOwns``, ``_LSTBase``, ``_LKEn``, ``_LKAll``; the armies are told with ``_LSLeads``
-# (``render_spy_leads()``), as a Spy report does. A fact with nothing to tell (no treasures, no armies, no allies) has
+# (``render_spy_leads()``), as a Spy report does. An exact Trail (``result.exact``, user ruling 2026-12-23) says the
+# same without "approximately", names the units and adds the treasury (project text). A fact with nothing to tell (no treasures, no armies, no allies) has
 # no sentence in the original and is left out. The order of the sentences follows the message numbers (inferred: the
 # routine that sends them is in a compiled overlay). The skills and offices of Spy Expanded Spying are project text.
 # SAY.PAS ``_LPatrol`` / ``_LHearPat``: a character on Patrol (a Pursue order on himself).
@@ -11651,6 +11652,11 @@ HEAR_PATROL_TEMPLATE = "<, patrolling @, learned/Rgot_wind of a nearby intrusion
 # SAY.PAS ``_LTrSpy``: the lead-in of the information a trail/spy brings back.
 TRAIL_INTRO_TEMPLATE = "< discovered the following information:"
 TRAIL_HAS_TREASURES_TEMPLATE = "[ has the ^L^V."
+# An exact Trail.
+TRAIL_LEADS_TEMPLATE = "[ leads ^L^V."
+TRAIL_EXACT_SKILLS_TEMPLATE = "< learned that [ has the skills ^L^V."
+TRAIL_KING_EXACT_TAX_BASE_TEMPLATE = "[\'s Kingdom has a total tax base of # gold."
+TRAIL_KING_TREASURY_TEMPLATE = "[\'s treasury holds # gold."
 # SAY.PAS ``_LANoTr``.
 TRAIL_ARMY_LEADER_TEMPLATE = "< could not Trail [ because > armies could not follow along on such a mission."
 # Phase 832 -- `AdvancedAbility.SPY_EXPANDED_SPYING`'s own "estimates
@@ -11699,10 +11705,23 @@ def render_trail_king_provinces(king_name: str, province_names: list[str], rng: 
     return render(TRAIL_KING_PROVINCES_TEMPLATE, {"[": king_name}, rng=rng, lists={"^V": province_names})
 
 
-def render_trail_king_tax_base(king_name: str, tax_base: int, rng: random.Random) -> str:
-    """``_LSTBase``."""
+def render_trail_leads(target_name: str, army_names: list[str], rng: random.Random) -> str:
+    """The units by name, of an exact Trail."""
 
-    return render(TRAIL_KING_TAX_BASE_TEMPLATE, {"[": king_name, "#": str(tax_base)}, rng=rng)
+    return render(TRAIL_LEADS_TEMPLATE, {"[": target_name}, rng=rng, lists={"^V": army_names})
+
+
+def render_trail_king_tax_base(king_name: str, tax_base: int, rng: random.Random, *, exact: bool = False) -> str:
+    """``_LSTBase``, without "approximately" when the Trail is exact."""
+
+    template = TRAIL_KING_EXACT_TAX_BASE_TEMPLATE if exact else TRAIL_KING_TAX_BASE_TEMPLATE
+    return render(template, {"[": king_name, "#": str(tax_base)}, rng=rng)
+
+
+def render_trail_king_treasury(king_name: str, treasury: int, rng: random.Random) -> str:
+    """The treasury, of an exact Trail."""
+
+    return render(TRAIL_KING_TREASURY_TEMPLATE, {"[": king_name, "#": str(treasury)}, rng=rng)
 
 
 def render_trail_king_enemy(enemy_name: str, rng: random.Random) -> str:
@@ -11717,11 +11736,14 @@ def render_trail_king_ally(ally_name: str, rng: random.Random) -> str:
     return render(TRAIL_KING_ALLY_TEMPLATE, {"^K": ally_name}, rng=rng)
 
 
-def render_trail_skills(trailer_name: str, target_name: str, skills: list[str], rng: random.Random) -> str:
+def render_trail_skills(
+    trailer_name: str, target_name: str, skills: list[str], rng: random.Random, *, exact: bool = False
+) -> str:
     """`SPY_EXPANDED_SPYING`'s skill estimates ("Marches 3, Archery 1 and Tactics 2"); only called with a non-empty list."""
 
     values = {"<": trailer_name, "[": target_name}
-    return render(TRAIL_SKILLS_TEMPLATE, values, rng=rng, lists={"^V": skills})
+    template = TRAIL_EXACT_SKILLS_TEMPLATE if exact else TRAIL_SKILLS_TEMPLATE
+    return render(template, values, rng=rng, lists={"^V": skills})
 
 
 def render_trail_offices_held(trailer_name: str, target_name: str, office_names: list[str], rng: random.Random) -> str:
@@ -11843,12 +11865,14 @@ def describe_trail_intelligence(
         lines.append(
             render_trail_treasures(target_name, [TREASURE_NAME[item.treasure] for item in result.treasures_owned], rng)
         )
-    if result.army_estimate:
+    if result.exact and result.armies_led:
+        lines.append(render_trail_leads(target_name, [_trail_army_name(state, army) for army in result.armies_led], rng))
+    elif result.army_estimate:
         lines.append(render_spy_leads(target_name, _spy_estimate_phrases(result.army_estimate), rng))
 
     if result.skill_estimates:
         skills = [f"{ABILITY_NAME[ability]} {level}" for ability, level in result.skill_estimates]
-        lines.append(render_trail_skills(trailer_name, target_name, skills, rng))
+        lines.append(render_trail_skills(trailer_name, target_name, skills, rng, exact=result.exact))
     if result.offices_held:
         office_names = [OFFICE_NAME[office] for office in result.offices_held]
         lines.append(render_trail_offices_held(trailer_name, target_name, office_names, rng))
@@ -11858,7 +11882,9 @@ def describe_trail_intelligence(
         if king.controlled_provinces:
             province_names = [_province_label(state, coord) for coord in king.controlled_provinces]
             lines.append(render_trail_king_provinces(target_name, province_names, rng))
-        lines.append(render_trail_king_tax_base(target_name, king.tax_base_estimate, rng))
+        lines.append(render_trail_king_tax_base(target_name, king.tax_base, rng, exact=result.exact))
+        if king.treasury is not None:
+            lines.append(render_trail_king_treasury(target_name, king.treasury, rng))
         for kingdom_id in king.enemy_kingdom_ids:
             if kingdom_id in state.kingdoms:
                 lines.append(render_trail_king_enemy(_king_full_name(state, kingdom_id, with_number=False), rng))
