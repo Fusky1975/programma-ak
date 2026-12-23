@@ -2495,7 +2495,9 @@ def test_run_turn_unresolved_trail_preempts_p1_and_continues_the_chase():
     assert p1_entry.segment_index == -1
     assert p1_entry.action is ActionCode.TRAIL
     assert p1_entry.result.spied_on is True
-    assert state.leaders[10].location == CHASE_STEP
+    # As a Pursue: one step in the phase that failed, then into the target's province when the Trail succeeds.
+    assert p1_entry.result.trailer_start_location == CHASE_STEP
+    assert state.leaders[10].location == CHASE_TARGET
 
     p2_entry = by_label[(10, "P2")]
     assert p2_entry.segment_index == 0
@@ -4237,6 +4239,44 @@ def test_the_benefactor_waits_for_a_newcomer_who_is_moving_into_his_province():
     entries = _collect_phase_entries(turn_leaders, "P1", state, BOARD_WIDTH)
 
     assert [tl.leader.leader_id for tl, _segment_index, _phase in entries] == [70, 71]
+
+
+def test_the_benefactor_waits_for_a_newcomer_who_trails_him_from_the_next_province():
+    # A Trail moves in the phase it is ordered, as a Pursue does (2026-12-23).
+    state = _ordering_state({70: 0, 71: 3})
+    state.leaders[70].location = TARGET  # next to ORIGIN2, where B stands
+    state.leaders[71].location = ORIGIN2
+    turn_leaders = _turn_leaders(
+        (70, 1, "P1", _trail_phase("P1", 71)),
+        (71, 1, "P1", _recruit_phase("P1", target_leader_id=70)),
+    )
+
+    entries = _collect_phase_entries(turn_leaders, "P1", state, BOARD_WIDTH)
+
+    assert [tl.leader.leader_id for tl, _segment_index, _phase in entries] == [70, 71]
+
+
+def test_run_turn_a_trail_tells_its_journey_and_what_it_learned():
+    state = _chase_state()
+    state.leaders[20].alignment = Alignment.EVIL  # every generated character has one
+    trailer = _three_phase_leader(
+        10, "Pursuer", _trail_phase("P0", 20), _lmove_phase("P1", DECOY),
+        PlanPhase(label="P2", action=ActionCode.WAIT, obj=0, extra=[0]),
+    )
+
+    results = run_turn(
+        [TurnLeader(trailer, 1)], state, board_width=BOARD_WIDTH, rng=ScriptedRandom([0.9, 0.1, 0.5, 0.5, 0.0, 0.0])
+    )
+    from ak_engine.report.turn_report import describe_turn_results
+
+    lines = [line for entry in results for line in describe_turn_results([entry], state, random.Random(1))]
+
+    assert lines[0].endswith(" in search of Target.")  # not found yet: "wandered/travelled in search of"
+    assert len([line for line in lines if " in search of Target." in line]) == 1
+    assert any(line.startswith("Pursuer caught up with Target in ") for line in lines)
+    assert "Pursuer discovered the following information:" in lines
+    # "character/Rnature": either word
+    assert lines[-1].startswith("Pursuer judged Target (a Human noted for Tactics) to have an Evil ")
 
 
 def test_the_benefactor_still_goes_first_when_the_beneficiary_moves_elsewhere():

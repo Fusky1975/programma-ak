@@ -141,6 +141,12 @@ directly, the exact same shape `allied_kingdom_ids` already uses for
 `is_allied()` -- a Neutral kingdom still correctly reports as neither
 allied nor enemy, not guessed into either list.
 
+**2026-12-23 -- movement and report brought in line with Pursue.** The trailer now goes to the target's province when
+the Trail succeeds and takes one step toward it in a phase that fails (the first one too), and the intelligence is told
+in the original's own sentences (``SAY.PAS``: ``_LChEst``, ``_LHasT``, ``_LSLeads``, ``_LOwns``, ``_LSTBase``,
+``_LKEn``, ``_LKAll``). Older paragraphs below that describe project-original sentences or a trailer who stays where he
+is are kept only as history.
+
 **Phase 68 -- the same scoped multi-phase chase step Phase 66 added for
 Pursue.** [3.17] itself draws the parallel explicitly: "Like the Pursue
 order, the Trail order ends when the character finds and has spied on
@@ -183,13 +189,14 @@ from dataclasses import dataclass
 
 from ak_engine.models.alignment import Alignment
 from ak_engine.models.enums import Ability, ActionCode
-from ak_engine.models.game_state import ArmyState, BlackmailClaim, GameState, LeaderState
+from ak_engine.models.game_state import ArmyState, ArmyType, BlackmailClaim, GameState, LeaderState
 from ak_engine.models.item import ItemInstance
 from ak_engine.models.map import HexCoord
 from ak_engine.models.office import Office
 from ak_engine.models.race import Race
 from ak_engine.models.temper import Temper
 from ak_engine.parser.gw_world import DiplomaticRelation
+from ak_engine.turn.aspy_execution import _estimate_forces
 from ak_engine.turn.blackmail import maybe_detect_blackmail
 from ak_engine.turn.discovery_effects import effective_skill_level
 from ak_engine.turn.experience import add_experience
@@ -197,6 +204,7 @@ from ak_engine.turn.movement import MapBounds, hex_distance
 from ak_engine.turn.office_holder import resolve_all_office_holders
 from ak_engine.turn.pursue_execution import step_toward_target
 from ak_engine.turn.spy_table import estimate_reported_value, pursue_catch_up_chance
+from ak_engine.turn.tax_base import compute_tax_base
 from ak_engine.turn.trail_decode import TrailRequest
 
 
@@ -208,9 +216,12 @@ def _spy_skill_of(state: GameState, leader: LeaderState) -> int:
 class KingIntelligence:
     """[3.17]'s King-target aggregate case -- Phase 166, Enemies closed
     2026-11-04. See module docstring for the full "enemies" sourcing.
+
+    The "finances" are the Kingdom's tax base, the only figure the original tells (``_LSTBase``: "[''s Kingdom has a
+    total tax base of approximately # gold."), with the trailer's Spy Table margin of error.
     """
 
-    treasury: int
+    tax_base_estimate: int
     allied_kingdom_ids: tuple[int, ...]
     enemy_kingdom_ids: tuple[int, ...]
     controlled_provinces: tuple[HexCoord, ...]
@@ -271,9 +282,56 @@ class TrailExecutionResult:
     # outstanding claim against that Kingdom). See `execute_trail()`'s
     # own Phase 713 addendum.
     blackmail_claim: BlackmailClaim | None = None
+    # The armies the target leads as the report tells them: how many of each type, estimated by the trailer
+    # (``_LSLeads``: "[ leads approximately ^L^V.", the same estimate a Spy report makes).
+    army_estimate: tuple[tuple[ArmyType, int], ...] = ()
+    # Where the trailer stood when the phase began, and where he stands at the end of it (the report's journey).
+    trailer_start_location: HexCoord | None = None
+    trailer_location: HexCoord | None = None
 
 
 def execute_trail(
+    state: GameState,
+    trailer_leader_id: int,
+    request: TrailRequest,
+    rng: random.Random | None = None,
+    *,
+    has_spy_super_sleuth: bool = False,
+    caster_has_spy_expanded_spying: bool = False,
+    caster_has_spy_blackmail: bool = False,
+    step_when_not_caught: bool = True,
+) -> TrailExecutionResult:
+    """One phase of a Trail order (see ``_execute_trail``), plus the trailer's movement, the same as a Pursue's
+    (``turn/pursue_execution.py execute_pursue()``; [3.17] "simile al Pursue"): a successful Trail takes him to the
+    target's province ("il personaggio raggiunge il suo bersaglio e lo spia"), a chase that did not find the target
+    moves him one province toward it. ``advance_trail()``, which has already taken its own step, asks for
+    ``step_when_not_caught=False``."""
+
+    trailer = state.leaders.get(trailer_leader_id)
+    start_location = trailer.location if trailer is not None else None
+    result = _execute_trail(
+        state,
+        trailer_leader_id,
+        request,
+        rng,
+        has_spy_super_sleuth=has_spy_super_sleuth,
+        caster_has_spy_expanded_spying=caster_has_spy_expanded_spying,
+        caster_has_spy_blackmail=caster_has_spy_blackmail,
+    )
+    result.trailer_start_location = start_location
+    target = state.leaders.get(request.target_character_id)
+    if trailer is not None and target is not None:
+        if result.spied_on:
+            trailer.location = target.location
+        elif step_when_not_caught and result.reason == "did not find the target this phase":
+            bounds = MapBounds(state.board_width, state.board_height)
+            trailer.location = step_toward_target(trailer.location, target.location, bounds)
+    if trailer is not None:
+        result.trailer_location = trailer.location
+    return result
+
+
+def _execute_trail(
     state: GameState,
     trailer_leader_id: int,
     request: TrailRequest,
@@ -369,7 +427,10 @@ def execute_trail(
     # The character's own race first (an Elf Hero serving a Human King is an Elf), the Kingdom's only as a fallback.
     race = target.race if target.race is not None else (target_kingdom.race if target_kingdom is not None else None)
     king_intelligence = (
-        _build_king_intelligence(state, target.kingdom_id) if target.is_king and target.kingdom_id is not None else None
+        _build_king_intelligence(state, target.kingdom_id, trailer) if target.is_king and target.kingdom_id is not None else None
+    )
+    army_estimate = _estimate_forces(
+        list(target_armies), _spy_skill_of(state, trailer), state, trailer, f"trail-{target.leader_id}"
     )
     offices_held = (
         tuple(
@@ -398,6 +459,7 @@ def execute_trail(
         race=race,
         treasures_owned=tuple(state.items_held_by(target.leader_id)),
         armies_led=tuple(target_armies),
+        army_estimate=army_estimate,
         king_intelligence=king_intelligence,
         guessed_distance=guessed_distance,
         offices_held=offices_held,
@@ -406,7 +468,7 @@ def execute_trail(
     )
 
 
-def _build_king_intelligence(state: GameState, kingdom_id: int) -> KingIntelligence:
+def _build_king_intelligence(state: GameState, kingdom_id: int, trailer: LeaderState) -> KingIntelligence:
     allied_kingdom_ids = tuple(
         other_id for other_id in state.kingdoms if other_id != kingdom_id and state.is_allied(kingdom_id, other_id)
     )
@@ -418,11 +480,11 @@ def _build_king_intelligence(state: GameState, kingdom_id: int) -> KingIntellige
     controlled_provinces = tuple(
         province.coord for province in state.provinces.values() if province.owner_kingdom_id == kingdom_id
     )
-    # Phase 1041 bug fix -- same `.get()` guard as the `race` lookup
-    # above, for the same reachable dangling-`kingdom_id` reason.
-    kingdom = state.kingdoms.get(kingdom_id)
+    # Its own derived stream, so the estimate never shifts any other roll (as ``_estimate_forces()``).
+    stream = random.Random(f"trail-tax:{state.game_number}:{state.turn_number}:{trailer.leader_id}:{kingdom_id}")
+    tax_base = compute_tax_base(state, kingdom_id)
     return KingIntelligence(
-        treasury=kingdom.treasury if kingdom is not None else 0,
+        tax_base_estimate=estimate_reported_value(tax_base, _spy_skill_of(state, trailer), stream),
         allied_kingdom_ids=allied_kingdom_ids,
         enemy_kingdom_ids=enemy_kingdom_ids,
         controlled_provinces=controlled_provinces,
@@ -461,10 +523,12 @@ def advance_trail(
     if trailer is None or target is None:
         return TrailExecutionResult(spied_on=False, reason="trailer or target not found")
 
-    bounds = MapBounds(board_width, board_height)
-    trailer.location = step_toward_target(trailer.location, target.location, bounds)
+    start_location = trailer.location
+    if not state.armies_commanded_by(trailer_leader_id):  # an army leader may not Trail: he goes nowhere
+        bounds = MapBounds(board_width, board_height)
+        trailer.location = step_toward_target(trailer.location, target.location, bounds)
 
-    return execute_trail(
+    result = execute_trail(
         state,
         trailer_leader_id,
         request,
@@ -472,4 +536,7 @@ def advance_trail(
         has_spy_super_sleuth=has_spy_super_sleuth,
         caster_has_spy_expanded_spying=caster_has_spy_expanded_spying,
         caster_has_spy_blackmail=caster_has_spy_blackmail,
+        step_when_not_caught=False,
     )
+    result.trailer_start_location = start_location
+    return result

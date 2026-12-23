@@ -105,7 +105,9 @@ def test_pursue_and_trail_refusals_are_told():
     pursue = PursueExecutionResult(caught_up=False, reason="army-leading mismatch, order ignored", request=PursueRequest(32, 0))
     assert _lines(state, ActionCode.PURSUE, pursue) == ["Aldric could not encounter Borin because he led an army and Aldric didn't."]
     trail = TrailExecutionResult(spied_on=False, reason="a character leading an army may not be ordered to Trail", request=TrailRequest(32, 0))
-    assert _lines(state, ActionCode.TRAIL, trail) == ["Aldric could not trail Borin because Aldric led an army."]
+    assert _lines(state, ActionCode.TRAIL, trail) == [
+        "Aldric could not Trail Borin because his armies could not follow along on such a mission."
+    ]
 
 
 def test_a_challenge_of_someone_not_in_the_province_says_it_could_not_find_him():
@@ -219,6 +221,7 @@ _UNREAD_RESULT_FIELDS_LOOKED_AT = {
     "aspy_execution.SpyReport": {"recruitable_army_types"},  # no recruit line in the real spy reports seen
     "assassin_guild.GrandfatherOfAssassinsAttemptResult": {"titleholder_leader_id", "success_chance"},
     "battle_orchestrator.BattleReport": {"stay_decision_note"},  # GM log
+    "trail_execution.TrailExecutionResult": {"armies_led"},  # the report tells the estimate, ``army_estimate``
     "battle_orchestrator._DuelOutcome": {"loser_side", "loser_fled", "loser_died", "challenger_side"},
     "battle_resolution.BattleColumnResult": {"attacker_won"},
     "battle_resolution.BattleResult": {"total_bres", "attacker_columns_won", "defender_columns_won"},

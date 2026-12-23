@@ -40552,3 +40552,15 @@ Node e Playwright).
 
 Corretto anche il salvataggio rifiutato («segment is missing phase 'P2'») quando tra due ordini di un eroe assunto o
 incantato restava una riga vuota: la riga è scritta come Wait, a ogni livello.
+
+### 2026-12-23 — Controllo dell'ordine Trail ([3.17])
+
+**Difetti corretti.**
+
+1. **Il personaggio non si muoveva.** Un Trail riuscito lasciava chi pedina nella sua provincia, e il report diceva "caught up with" nominando la provincia sbagliata. Ora si comporta come il Pursue ("il Trail è simile al Pursue"): se riesce raggiunge la provincia del bersaglio; se fallisce avanza di una provincia verso di lui, anche nella fase in cui l'ordine è dato. Di conseguenza anche chi aspetta un nuovo arrivato nella sua provincia tiene conto del Trail, come del Pursue.
+2. **Il viaggio non era raccontato.** Ora il report usa le stesse frasi del Pursue: "travelled/journeyed in search of", "wandered/travelled in search of" quando non lo trova, e la provincia in cui passa. Che l'originale raccontasse il Trail allo stesso modo è dedotto: fra i report veri non c'è nessun Trail.
+3. **Le informazioni erano in frasi inventate.** `SAY.PAS` ha le frasi originali, ora usate: `_LChEst` ("X judged Y (a Human well known for Tactics) to have an Evil, Berserk nature."), `_LHasT` ("Y has the …"), `_LSLeads` ("Y leads approximately …"), e per un Re `_LOwns` ("Y owns …"), `_LSTBase` ("Y's Kingdom has a total tax base of approximately N gold."), `_LKEn` e `_LKAll` (una frase per ogni nemico e alleato). Quando non c'è niente da dire (niente tesori, niente unità, nessun alleato) non si scrive nulla. L'ordine delle frasi segue la numerazione dei messaggi originali (dedotto: la routine è in un overlay compilato).
+4. **Unità e finanze sono stime.** Le unità sono contate per tipo con il margine d'errore della Tabella Spy, come in un rapporto Spy; del Regno si dice la base fiscale stimata, non il tesoro esatto.
+5. **Rifiuto per chi guida un esercito.** Ora è la frase originale `_LANoTr`: "X could not Trail Y because his armies could not follow along on such a mission." In un Trail già in corso, chi nel frattempo guida un esercito non si muove più.
+
+Restano testo del progetto le frasi dell'abilità Expanded Spying (talenti e uffici) e la distanza indovinata di Super Sleuth.

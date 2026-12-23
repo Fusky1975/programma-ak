@@ -869,7 +869,8 @@ def test_describe_turn_results_renders_trail_catch_up_and_intelligence():
     state = _state_with_leaders(_leader(1, "Aldric"), _leader(2, "Borin"))
     state.provinces[HexCoord(0, 0)] = ProvinceState(HexCoord(0, 0), Terrain.PLAINS, Race.HUMAN, name="Eldoria")
     result = TrailExecutionResult(
-        spied_on=True, request=TrailRequest(target_character_id=2, unconfirmed_extra0=0)
+        spied_on=True, request=TrailRequest(target_character_id=2, unconfirmed_extra0=0),
+        trailer_start_location=HexCoord(0, 0), trailer_location=HexCoord(0, 0),
     )
     results = [
         PhaseDispatchResult(leader_id=1, segment_index=0, phase_label="P0", action=ActionCode.TRAIL, result=result, error=None)
@@ -877,11 +878,8 @@ def test_describe_turn_results_renders_trail_catch_up_and_intelligence():
 
     lines = describe_turn_results(results, state, ScriptedRandom([0.1] * 20))
 
-    assert lines[0] == "Aldric caught up with Borin in Eldoria."
-    # SAY.PAS `_LTrSpy` leads in the information the trail brings back.
-    assert lines[1] == "Aldric discovered the following information:"
-    assert "Aldric learned that Borin owns no treasures." in lines
-    assert "Aldric learned that Borin leads no armies." in lines
+    assert lines[0].startswith("Aldric ") and lines[0].endswith(" in search of Borin.")
+    assert "Aldric caught up with Borin in Eldoria." in lines
 
 
 def test_describe_turn_results_skips_search_without_a_request():
@@ -1230,6 +1228,8 @@ def test_describe_turn_results_renders_the_skill_estimates_of_expanded_spying():
     result = TrailExecutionResult(
         spied_on=True,
         request=TrailRequest(target_character_id=2, unconfirmed_extra0=0),
+        trailer_start_location=HexCoord(0, 0),
+        trailer_location=HexCoord(0, 0),
         skill_estimates=((Ability.MARCH, 3), (Ability.ARCHERY, 1)),
     )
     results = [

@@ -3210,12 +3210,12 @@ def _beneficiary_is_moving_into_benefactors_province(
     waits for the newcomer ([3]: "quando il personaggio A sta entrando in una provincia in cui il
     personaggio B ha in programma di fare qualcosa per A ... B aspetterà A").
 
-    A Move there, a longer march whose step of this phase goes through it, or a Pursue of someone
-    standing there from the next province (a Trail does not move in the phase it is ordered, and a
-    chase already under way moves before every order of the phase)."""
+    A Move there, a longer march whose step of this phase goes through it, or a Pursue or Trail of
+    someone standing there from the next province (a chase already under way moves before every order
+    of the phase)."""
 
     tl, _segment_index, phase = beneficiary_entry
-    if phase.action not in (ActionCode.LMOVE, ActionCode.PURSUE):
+    if phase.action not in (ActionCode.LMOVE, ActionCode.PURSUE, ActionCode.TRAIL):
         return False
     beneficiary = state.leaders.get(tl.leader.leader_id)
     benefactor = state.leaders.get(benefactor_tl.leader.leader_id)
@@ -3223,7 +3223,7 @@ def _beneficiary_is_moving_into_benefactors_province(
         return False
     width = board_width if board_width is not None else state.board_width
     bounds = MapBounds(width, state.board_height)
-    if phase.action is ActionCode.PURSUE:
+    if phase.action in (ActionCode.PURSUE, ActionCode.TRAIL):
         chased = state.leaders.get(phase.obj)
         return (
             chased is not None
