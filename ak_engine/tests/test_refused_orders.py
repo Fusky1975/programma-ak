@@ -10,7 +10,7 @@ import pytest
 from ak_engine.models.army_type import ArmyType
 from ak_engine.models.enums import ActionCode, Maneuver
 from ak_engine.models.game_state import ArmyState, DiplomaticRelation, LeaderState, ProvinceState
-from ak_engine.models.map import Terrain
+from ak_engine.models.map import HexCoord, Terrain
 from ak_engine.models.race import Race
 from ak_engine.models.plan import PlanPhase
 from ak_engine.report.turn_report import describe_turn_results
@@ -33,7 +33,16 @@ from ak_engine.turn.trail_execution import TrailExecutionResult
 from ak_engine.turn.turn_processor import TurnLeader, run_turn
 
 from test_illegal_order_narration import HERE, _lines, _state
-from test_turn_processor import BOARD_WIDTH, ORIGIN, TARGET, _base_state, _leader_with_phase, _lmove_phase
+from test_turn_processor import (
+    BOARD_WIDTH,
+    ORIGIN,
+    TARGET,
+    _base_state,
+    _leader_with_phase,
+    _lmove_phase,
+    _ordering_state,
+    _turn_leaders,
+)
 
 ELSEWHERE = type(HERE)(3, 2)
 
@@ -211,3 +220,26 @@ def test_two_characters_who_seek_each_other_are_told_of_their_meeting(action):
     for leader_id in (10, 20):  # each character's own letter tells it too
         own = [r for r in results if r.leader_id == leader_id]
         assert describe_turn_results(own, state, random.Random(1), board_width=BOARD_WIDTH), leader_id
+
+
+@pytest.mark.parametrize(
+    "start, order, accepted",
+    (
+        (HexCoord(2, 1), _lmove_phase("P0", ORIGIN), True),  # enters from the next province: the Leave waits for him
+        (HexCoord(2, 1), _lmove_phase("P0", HexCoord(0, 1)), True),  # his march goes through the province
+        (HexCoord(2, 1), PlanPhase("P0", ActionCode.PURSUE, 10, [0]), True),  # he comes after the one who leaves
+        (HexCoord(3, 1), _lmove_phase("P0", ORIGIN), False),  # two provinces away: not there this phase
+    ),
+)
+def test_a_leave_waits_for_the_character_who_is_coming_in(start, order, accepted):
+    state = _ordering_state({10: 4, 20: 0})  # the one who leaves has the higher Initiative
+    for x in range(BOARD_WIDTH):
+        state.add_province(ProvinceState(HexCoord(x, 1), Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=1))
+    state.leaders[20].location = start
+    state.add_army(ArmyState(101, 1, ArmyType.BOWMEN, Quality.AVERAGE, ORIGIN, movement_points=3, commanded_by=10))
+    orders = _turn_leaders((10, 1, "P0", PlanPhase("P0", ActionCode.LEAVE, 0, [20, 101, -1])), (20, 1, "P0", order))
+
+    results = run_turn(orders, state, board_width=BOARD_WIDTH, rng=random.Random(1))
+
+    leave = next(r.result for r in results if r.action is ActionCode.LEAVE)
+    assert (101 in leave.succeeded) is accepted

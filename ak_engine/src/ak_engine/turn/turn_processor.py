@@ -329,6 +329,7 @@ from ak_engine.turn.move_execution import (
     MovementExhaustedError,
     TransportIllegalMoveError,
     _unclaimed_flat_movement_bonus,
+    _classify_hex_ownership,
     apply_pending_mercenary_follows,
     award_move_experience,
     find_transport_illegality,
@@ -337,7 +338,7 @@ from ak_engine.turn.move_execution import (
     reveal_adjacent_provinces,
     wind_walking_army_ids_of,
 )
-from ak_engine.turn.movement import MapBounds, is_adjacent, neighbors, resolve_move
+from ak_engine.turn.movement import MapBounds, is_adjacent, neighbors, resolve_move, step_toward_non_adjacent_target
 from ak_engine.turn.search_execution import note_quest_visits
 from ak_engine.turn.office_holder import apply_battle_fool_aptitude_escalation, apply_cravenest_temperament_escalation
 from ak_engine.turn.discovery_effects import effective_skill_level
@@ -3108,23 +3109,43 @@ def _beneficiary_is_moving_into_benefactors_province(
     state: GameState,
     board_width: int | None,
 ) -> bool:
-    """Whether the beneficiary's own order this phase is a Move into the province where the
-    benefactor stands (and the beneficiary is not already there) -- the case where it is the
-    benefactor who waits for the newcomer ([3]: "quando il personaggio A sta entrando in una
-    provincia in cui il personaggio B ha in programma di fare qualcosa per A ... B aspetterà A")."""
+    """Whether the beneficiary's own order this phase brings him into the province where the
+    benefactor stands (and he is not already there) -- the case where it is the benefactor who
+    waits for the newcomer ([3]: "quando il personaggio A sta entrando in una provincia in cui il
+    personaggio B ha in programma di fare qualcosa per A ... B aspetterà A").
+
+    A Move there, a longer march whose step of this phase goes through it, or a Pursue of someone
+    standing there from the next province (a Trail does not move in the phase it is ordered, and a
+    chase already under way moves before every order of the phase)."""
 
     tl, _segment_index, phase = beneficiary_entry
-    if phase.action is not ActionCode.LMOVE:
+    if phase.action not in (ActionCode.LMOVE, ActionCode.PURSUE):
         return False
     beneficiary = state.leaders.get(tl.leader.leader_id)
     benefactor = state.leaders.get(benefactor_tl.leader.leader_id)
     if beneficiary is None or benefactor is None or beneficiary.location == benefactor.location:
         return False
+    width = board_width if board_width is not None else state.board_width
+    bounds = MapBounds(width, state.board_height)
+    if phase.action is ActionCode.PURSUE:
+        chased = state.leaders.get(phase.obj)
+        return (
+            chased is not None
+            and chased.location == benefactor.location
+            and is_adjacent(beneficiary.location, benefactor.location, bounds)
+        )
     try:
-        destination = decode_hex_number(phase.obj, board_width if board_width is not None else state.board_width)
+        destination = decode_hex_number(phase.obj, width)
     except ValueError:
         return False
-    return destination == benefactor.location
+    if destination == benefactor.location:
+        return True
+    if destination == beneficiary.location or is_adjacent(beneficiary.location, destination, bounds):
+        return False
+    step = step_toward_non_adjacent_target(
+        beneficiary.location, destination, bounds, lambda coord: _classify_hex_ownership(state, tl.kingdom_id, coord)
+    )
+    return step == benefactor.location
 
 
 def _order_phase_units(

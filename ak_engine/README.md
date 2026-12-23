@@ -40515,6 +40515,9 @@ report, segni di modello non sostituiti, tesoro o cariche negativi, armate lonta
 - **Leave** verso un personaggio che si trova in un'altra provincia è rifiutato («could not leave … to … because … was not
   in …», ILLEG.X2 e report veri). Un Move porta solo le armate che sono con il personaggio (nelle partite già salvate con
   un'armata comandata da lontano, quell'armata resta dov'è).
+  Chi lascia le armate **aspetta** chi sta entrando nella sua provincia in quella fase, anche con Iniziativa più alta:
+  un Move dalla provincia accanto (anche solo di passaggio in una marcia) o un Pursue dalla provincia accanto. Un Trail
+  appena ordinato non sposta nessuno, e da due province non si arriva: il Leave è rifiutato.
 - **Move** nella provincia in cui si è già («was already in … and could make no sense of the order») o in quella di un Re
   neutrale («couldn't because it is owned by …, a Neutral player-King»): il motivo si legge, prima del Practice
   sostitutivo. Un attacco congiunto si forma solo tra chi è adiacente e non è fermato dalla neutralità.
