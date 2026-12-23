@@ -748,7 +748,7 @@ def _steal_request(target_id: int) -> PursueRequest:
     return PursueRequest(target_character_id=target_id, unconfirmed_extra0=0, tactics=[SearchTactic(Maneuver.STEAL)])
 
 
-def test_execute_patrol_give_only_plan_now_reaches_combat_dispatch_and_transfers_the_item():
+def test_execute_patrol_give_only_plan_hands_over_the_item_without_a_fight():
     # Backlog #6: a Give-only Patrol plan used to bypass combat dispatch
     # entirely -- has_combat_intent()'s own [3.12]-scoped definition
     # doesn't count Give as combat intent either, and execute_patrol()'s
@@ -777,7 +777,7 @@ def test_execute_patrol_give_only_plan_now_reaches_combat_dispatch_and_transfers
         )
 
     assert result.intercepted is True
-    assert result.combat_occurred is True
+    assert result.combat_occurred is False  # a visit with gifts: no melee follows (2026-12-23)
     assert state.items[item.item_id].owner_leader_id == 2
 
 

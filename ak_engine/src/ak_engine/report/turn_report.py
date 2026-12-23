@@ -1537,7 +1537,14 @@ from ak_engine.turn.recruit_execution import RecruitExecutionResult
 from ak_engine.turn.feature_power_execution import FeaturePowerAttemptResult
 from ak_engine.turn.search_execution import QuestNote, SearchExecutionResult
 from ak_engine.turn.tax_base import compute_invention_bonus_percent, compute_tax_base, province_tax_yield
-from ak_engine.turn.trade_execution import CuratorResearchResult, TradeExecutionResult
+from ak_engine.turn.trade_execution import (
+    INDEPENDENT_RECIPIENT_REASON,
+    NO_GOLD_REASON,
+    NO_MORE_GIFTS_REASON,
+    NOT_OWNED_REASON,
+    CuratorResearchResult,
+    TradeExecutionResult,
+)
 from ak_engine.turn.trail_execution import KingIntelligence, TrailExecutionResult
 from ak_engine.turn.use_mi_execution import UseMIExecutionResult
 from ak_engine.turn.spy_cover import acted_unnoticed
@@ -11111,7 +11118,7 @@ def _describe_encounter_combat_lines(
                 lines.append(render_character_fled(a_name, rng))  # FLED.X: he got away from the encounter
             elif kind == "flee_failed":
                 lines.append(_capitalized(render_flee_failure(a_name, b_name, rng, is_sea=is_sea)))  # FLEEFAIL.X
-            elif kind in ("say", "give", "give_refused"):
+            elif kind in _EXCHANGE_MARKERS:
                 speaker, other = (a_name, b_name) if side == "a" else (b_name, a_name)
                 lines.append(_exchange_marker_line(kind, to_range, speaker, other, rng))
         _tell_steal()
@@ -11312,7 +11319,7 @@ def describe_random_encounter_combat(
                 lines.append(f"{character_name} could not fire a bow because {opponent_name} was too close.")
             elif kind == "blocked_shot":
                 lines.append(render_shot_blocked(character_name))
-            elif kind in ("say", "give", "give_refused"):
+            elif kind in _EXCHANGE_MARKERS:
                 speaker, other = (
                     (character_name, opponent_name) if side == "a" else (opponent_name, character_name)
                 )
@@ -11499,8 +11506,12 @@ def describe_encounter_talk(
     price comes from ``required_pay()``, fixed when the talk took place). Nothing when the plan did not open with Talk or the
     meeting did not happen (the refusal is told elsewhere)."""
 
+    gifts = [render_item_give(challenger_name, target_name, TREASURE_NAME[treasure], rng)
+             for treasure in getattr(result, "talk_gifts", ())]
+    gifts += [_exchange_marker_line(kind, payload, challenger_name, target_name, rng)
+              for kind, payload in getattr(result, "gifts_refused", ())]
     if not result.talked:
-        return [render_character_says(challenger_name, text) for text in getattr(result, "spoken", ())]
+        return [render_character_says(challenger_name, text) for text in getattr(result, "spoken", ())] + gifts
     lines = [render_talk_hail(challenger_name, target_name, rng, is_sea=is_sea)]
     if result.talk_target_serves_a_king or result.talk_hire_price is None:
         lines.append(render(_LINFO_TEMPLATE, {"<": challenger_name, "[": target_name}, rng=rng, is_sea=is_sea))
@@ -11510,9 +11521,7 @@ def describe_encounter_talk(
     if traits:
         # Project-original wording (no source sentence exists): the talk also shows what manner of Hero he is.
         lines.append(f"{target_name}, {challenger_name} found, is of {traits}.")
-    for treasure in getattr(result, "talk_gifts", ()):
-        lines.append(render_item_give(challenger_name, target_name, TREASURE_NAME[treasure], rng))
-    return lines
+    return lines + gifts
 
 
 def render_character_says(character_name: str, text: str) -> str:
@@ -11521,6 +11530,9 @@ def render_character_says(character_name: str, text: str) -> str:
 
     words = text[2:] if text.startswith("$A") else text
     return f'Sayeth {character_name}, "{words.rstrip()}"'
+
+
+_EXCHANGE_MARKERS = ("say", "give", "give_refused", "give_missing", "give_bound")
 
 
 def _exchange_marker_line(kind: str, payload: object, speaker: str, other: str, rng: random.Random) -> str | None:
@@ -11532,6 +11544,10 @@ def _exchange_marker_line(kind: str, payload: object, speaker: str, other: str, 
         return render_item_give(speaker, other, TREASURE_NAME[payload], rng)
     if kind == "give_refused":  # project-original: the original has no sentence for it
         return f"{speaker} offered the {TREASURE_NAME[payload]} to {other}, but {other} would not take it."
+    if kind == "give_missing":  # ILLEG.X2 record 53
+        return f"{speaker} could not give treasure {payload} to {other} because {speaker} did not own it."
+    if kind == "give_bound":  # project-original
+        return f"{speaker} could not give {other} the item brought from Valhalla."
     return None
 
 
@@ -12133,10 +12149,16 @@ def _illegal_order_lines(entry: PhaseDispatchResult, state: GameState, who: str)
             return [_target_gone_line(state, who, "give anything to", recipient_id)]
         if recipient is None:
             return []
-        if reason == "only a King may Give Gold":
-            # ILLEG.X2's own words; that a Hero's Give of gold is told with them is inferred (a Hero has no treasury).
+        if reason in (NOT_OWNED_REASON, "only a King may Give Gold"):  # ILLEG.X2 record 53
+            return [f"{who} could not give treasure {result.request.obj} to {recipient} because {who} did not own it."]
+        if reason == NO_GOLD_REASON:  # ILLEG.X2 record 89
             possessive = _possessive_for(state, entry.leader_id)
             return [f"{who} could give nothing to {recipient} because {who} had no gold in {possessive} treasury."]
+        if reason == NO_MORE_GIFTS_REASON:  # ILLEG.X2 record 88
+            possessive = _possessive_for(state, entry.leader_id)
+            return [f"{who} could give nothing to {recipient} because {possessive} nobles would permit no more gifts to foreign powers."]
+        if reason == INDEPENDENT_RECIPIENT_REASON:  # project
+            return [f"{who} could give no gold to {recipient} because {recipient} serves no King."]
         if reason == "gold Give recipient must belong to a different Kingdom":  # project
             return [f"{who} could give no gold to {recipient} because they serve the same Kingdom."]
         if reason == "the Valhalla visitor's own fixed item cannot be given away":  # project
@@ -12312,6 +12334,69 @@ class IncomingEncounter:
     initiator_id: int
 
 
+@dataclass(slots=True)
+class IncomingGift:
+    """A Give another character made to the one whose story this entry is part of (the entry's ``leader_id``)."""
+
+    result: TradeExecutionResult
+    initiator_id: int
+
+
+def _incoming_gift_entries(results: list[PhaseDispatchResult], target_ids: set[int]) -> list[PhaseDispatchResult]:
+    """The gifts made to the characters in ``target_ids``, re-keyed to the receiver so that his letter (or the King's
+    report) tells them: every item or gold received, and a gift of gold the giver could not afford (the user's own
+    description of the order: "non aveva con se abbastanza oro da darti")."""
+
+    incoming: list[PhaseDispatchResult] = []
+    for entry in results:
+        result = entry.result
+        if entry.error is not None or not isinstance(result, TradeExecutionResult) or result.request is None:
+            continue
+        target_id = result.request.target_leader_id
+        if target_id is None or target_id not in target_ids or target_id == entry.leader_id:
+            continue
+        if not result.applied and not _is_gold_shortage(result.reason):
+            continue
+        incoming.append(
+            PhaseDispatchResult(
+                target_id, entry.segment_index, entry.phase_label, entry.action, IncomingGift(result, entry.leader_id), None
+            )
+        )
+    return incoming
+
+
+def _is_gold_shortage(reason: str | None) -> bool:
+    return reason is not None and (
+        reason.startswith("exceeds 10% treasury cap") or reason in (NO_GOLD_REASON, NO_MORE_GIFTS_REASON)
+    )
+
+
+def _describe_incoming_gift(entry: PhaseDispatchResult, state: GameState, rng: random.Random) -> list[str]:
+    incoming = entry.result
+    result = incoming.result
+    giver_name = _leader_name(state, incoming.initiator_id)
+    recipient_name = _leader_name(state, entry.leader_id)
+    if giver_name is None or recipient_name is None:
+        return []
+    if not result.applied:  # the same words the giver reads
+        own = PhaseDispatchResult(
+            incoming.initiator_id, entry.segment_index, entry.phase_label, entry.action, result, None
+        )
+        return _illegal_order_lines(own, state, giver_name) or [
+            render_insufficient_gold(giver_name, recipient_name, result.request.obj, rng)
+        ]
+    line = describe_give(
+        result,
+        giver_name=giver_name,
+        recipient_name=recipient_name,
+        item_name=TREASURE_NAME[result.item.treasure] if result.item is not None else None,
+        gold_requested=result.request.obj,
+        giver_possessive=_possessive_for(state, incoming.initiator_id),
+        rng=rng,
+    )
+    return [line] if line is not None else []
+
+
 def _incoming_encounter_entries(
     results: list[PhaseDispatchResult], target_ids: set[int]
 ) -> list[PhaseDispatchResult]:
@@ -12344,7 +12429,16 @@ def _incoming_encounter_entries(
     return incoming
 
 
+_GIFT_NOT_MADE = re.compile(r" could not give .*( because .* did not own it\.| the item brought from Valhalla\.)$")
+
+
 def _describe_incoming_encounter(entry: PhaseDispatchResult, state: GameState, rng: random.Random) -> list[str]:
+    """``_describe_met_character()`` without the gifts that were never made: the one sought knows nothing of them."""
+
+    return [line for line in _describe_met_character(entry, state, rng) if not _GIFT_NOT_MADE.search(line)]
+
+
+def _describe_met_character(entry: PhaseDispatchResult, state: GameState, rng: random.Random) -> list[str]:
     """What the sought character's own letter says of an encounter started on him: the meeting and the fight as the initiator's
     report tells them, without what only the initiator knew (the search, the catch-up, the patrol's warning)."""
 
@@ -12647,6 +12741,10 @@ def describe_turn_results(
 
         if isinstance(entry.result, IncomingEncounter):
             lines.extend(_describe_incoming_encounter(entry, state, rng))
+            continue
+
+        if isinstance(entry.result, IncomingGift):
+            lines.extend(_describe_incoming_gift(entry, state, rng))
             continue
 
         initiator_id = getattr(entry.result, "mutual_initiator_id", None)
@@ -13264,6 +13362,7 @@ def describe_turn_results(
                 recipient_name=recipient_name,
                 item_name=item_name,
                 gold_requested=request.obj,
+                giver_possessive=_possessive_for(state, entry.leader_id),
                 rng=rng,
             )
         elif entry.action is ActionCode.TRADE and isinstance(entry.result, CuratorResearchResult):
@@ -16041,31 +16140,45 @@ def render_item_give(giver_name: str, recipient_name: str, item_name: str, rng: 
 GOLD_GIVE_TEMPLATE = "< gave/Rdonated to [ # gold from > treasury/Rown_funds."
 
 
-def render_gold_give(giver_name: str, recipient_name: str, gold_amount: int, rng: random.Random) -> str:
+def render_gold_give(
+    giver_name: str, recipient_name: str, gold_amount: int, rng: random.Random, *, possessive: str = "his"
+) -> str:
     """Renders ``_LGGive``'s sentence: a successful gold Give -- ``turn/
     trade_execution.py execute_give()``'s own success case.
     """
 
-    values = {"<": giver_name, "[": recipient_name, "#": str(gold_amount), ">": f"{giver_name}'s"}
+    values = {"<": giver_name, "[": recipient_name, "#": str(gold_amount), ">": possessive}
     return render(GOLD_GIVE_TEMPLATE, values, rng=rng)
 
 
-# HostAK/TP/SAY.PAS _LNHave -- a single, real, hardcoded template (no
-# file). Transcribed as-is, including its trailing "so " -- no
-# continuation is found anywhere else in the available source, the
-# same honest-fragment-transcription convention as Phase 129's
-# _LHaHa/_LWTake/_LWErrand. See module docstring's Phase 133 addendum.
-INSUFFICIENT_GOLD_TEMPLATE = "< didn't have on hand the full # gold requested, so "
+# HostAK/TP/SAY.PAS _LNHave: "< didn't have on hand the full # gold requested, so " -- the sentence goes on with what
+# he did give (_LGGive: a short gift is made in part, user ruling 2026-12-23); with nothing to give it ends in the words
+# of the sibling refusals of ILLEG.X2 ("< could give nothing to [ because ...").
+SHORT_GIFT_TEMPLATE = "< didn't have on hand the full # gold requested, so "
+INSUFFICIENT_GOLD_TEMPLATE = "< didn't have on hand the full # gold requested, so < could give nothing to [."
 
 
-def render_insufficient_gold(giver_name: str, gold_requested: int, rng: random.Random) -> str:
-    """Renders ``_LNHave``'s (fragment) sentence: the giver's treasury didn't hold
-    enough gold to cover the requested amount -- ``turn/
-    trade_execution.py execute_give()``'s own 10%-cap failure case.
-    """
+def render_insufficient_gold(giver_name: str, recipient_name: str, gold_requested: int, rng: random.Random) -> str:
+    """The sentence of a gold Give of which [3.18]'s 10% cap (or the treasury) allows nothing."""
 
-    values = {"<": giver_name, "#": str(gold_requested)}
+    values = {"<": giver_name, "[": recipient_name, "#": str(gold_requested)}
     return render(INSUFFICIENT_GOLD_TEMPLATE, values, rng=rng)
+
+
+def render_partial_gold_give(
+    giver_name: str,
+    recipient_name: str,
+    gold_requested: int,
+    gold_given: int,
+    rng: random.Random,
+    *,
+    possessive: str = "his",
+) -> str:
+    """``_LNHave`` followed by ``_LGGive``: the King gave only part of what was ordered."""
+
+    opening = render(SHORT_GIFT_TEMPLATE, {"<": giver_name, "#": str(gold_requested)}, rng=rng)
+    gift = render_gold_give(giver_name, recipient_name, gold_given, rng, possessive=possessive)
+    return f"{opening.rstrip()} {gift}"
 
 
 # HostAK/TP/SAY.PAS _LNDeal -- a single, real, hardcoded template (no
@@ -16100,6 +16213,7 @@ def describe_give(
     recipient_name: str,
     item_name: str | None = None,
     gold_requested: int | None = None,
+    giver_possessive: str = "his",
     rng: random.Random,
 ) -> str | None:
     """Assembles the one-sentence Give narrative from an already-computed
@@ -16135,12 +16249,16 @@ def describe_give(
         return render_item_give(giver_name, recipient_name, item_name, rng)
 
     if result.applied and result.gold_transferred > 0:
-        return render_gold_give(giver_name, recipient_name, result.gold_transferred, rng)
+        if gold_requested is not None and result.gold_transferred < gold_requested:
+            return render_partial_gold_give(
+                giver_name, recipient_name, gold_requested, result.gold_transferred, rng, possessive=giver_possessive
+            )
+        return render_gold_give(giver_name, recipient_name, result.gold_transferred, rng, possessive=giver_possessive)
 
     if not result.applied and result.reason is not None and result.reason.startswith("exceeds 10% treasury cap"):
         if gold_requested is None:
             return None
-        return render_insufficient_gold(giver_name, gold_requested, rng)
+        return render_insufficient_gold(giver_name, recipient_name, gold_requested, rng)
 
     return None
 
@@ -17350,7 +17468,7 @@ def _describe_search_lines(
                 lines.append(f"{character_name} could not fire a bow because {foe} was too close.")
             elif kind == "blocked_shot":
                 lines.append(render_shot_blocked(character_name))
-            elif kind in ("say", "give", "give_refused"):
+            elif kind in _EXCHANGE_MARKERS:
                 lines.append(_exchange_marker_line(kind, to_range, character_name, foe, rng))
             elif kind == "given_for":  # the Druid's trade: what the guardian gave in return
                 lines.append(
@@ -24590,6 +24708,8 @@ def _to_first_person(sentence: str, name: str, units: Iterable[str] = ()) -> str
     sentence = re.sub(r"\b(I (?:incanted|chanted|uttered)) (?:his|her|their) ", r"\1 my ", sentence)  # CCAST.X: "I chanted my strange words"
     # _LANoTr: "I could not Trail Kahn because my armies could not follow along on such a mission."
     sentence = re.sub(r"(\bI could not Trail [^.]*? because) (?:his|her|their) armies\b", r"\1 my armies", sentence)
+    # _LGGive: "I gave to Giovanna 8 gold from my treasury."
+    sentence = re.sub(r"(\bI (?:gave|donated) to [^.!?]*? gold from) (?:his|her|their) ", r"\1 my ", sentence)
     # TGETAWAY.X: "after I had stolen it I examined it more carefully and discovered to my chagrin" (not "it me examined ... his").
     sentence = re.sub(r"\b(after I had (?:stolen|taken) it) me\b", r"\1 I", sentence)
     sentence = re.sub(r"\b(I\b[^.!?]*?\bto) (?:his|her|their) (chagrin|dismay)\b", r"\1 my \2", sentence)
@@ -25942,6 +26062,7 @@ def _compose_letter_report(
     ]
     # The encounters other characters started on this Kingdom's characters are told in their letters too.
     kingdom_results = kingdom_results + _incoming_encounter_entries(results, kingdom_leader_ids)
+    kingdom_results = kingdom_results + _incoming_gift_entries(results, kingdom_leader_ids)
 
     king_leader_id = _king_leader_id(state, kingdom_id)
     king_results = [entry for entry in kingdom_results if entry.leader_id == king_leader_id]

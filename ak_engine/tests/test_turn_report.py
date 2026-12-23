@@ -8133,19 +8133,19 @@ def test_render_item_give():
 def test_render_gold_give_left_branch():
     rng = ScriptedRandom([0.1, 0.1])
     result = render_gold_give("Aldric", "Borin", 100, rng)
-    assert result == "Aldric gave to Borin 100 gold from Aldric's treasury."
+    assert result == "Aldric gave to Borin 100 gold from his treasury."
 
 
 def test_render_gold_give_right_branch():
     rng = ScriptedRandom([0.9, 0.9])
     result = render_gold_give("Aldric", "Borin", 100, rng)
-    assert result == "Aldric donated to Borin 100 gold from Aldric's own funds."
+    assert result == "Aldric donated to Borin 100 gold from his own funds."
 
 
 def test_render_insufficient_gold():
     rng = ScriptedRandom([])
-    result = render_insufficient_gold("Aldric", 100, rng)
-    assert result == "Aldric didn't have on hand the full 100 gold requested, so "
+    result = render_insufficient_gold("Aldric", "Borin", 100, rng)
+    assert result == "Aldric didn't have on hand the full 100 gold requested, so Aldric could give nothing to Borin."
 
 
 def test_render_trade_deal_failed():
@@ -8183,7 +8183,7 @@ def test_describe_give_renders_a_successful_gold_transfer():
 
     line = describe_give(result, giver_name="Aldric", recipient_name="Borin", rng=rng)
 
-    assert line == "Aldric gave to Borin 100 gold from Aldric's treasury."
+    assert line == "Aldric gave to Borin 100 gold from his treasury."
 
 
 def test_describe_give_renders_insufficient_gold_on_the_10_percent_cap_failure():
@@ -8192,7 +8192,7 @@ def test_describe_give_renders_insufficient_gold_on_the_10_percent_cap_failure()
 
     line = describe_give(result, giver_name="Aldric", recipient_name="Borin", gold_requested=100, rng=rng)
 
-    assert line == "Aldric didn't have on hand the full 100 gold requested, so "
+    assert line == "Aldric didn't have on hand the full 100 gold requested, so Aldric could give nothing to Borin."
 
 
 def test_describe_give_insufficient_gold_without_amount_renders_nothing():

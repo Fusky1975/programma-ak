@@ -142,8 +142,9 @@ from ak_engine.turn.challenge_execution import (
     character_meeting_refusal,
     is_encounter_accepted,
     _talk_snapshot,
-    play_gifts_after_talk,
     plan_needs_combat_dispatch,
+    plan_only_gives,
+    play_peaceful_gifts,
     words_of_peaceful_plan,
     resolve_challenge_combat,
     stamp_opening_talk,
@@ -382,6 +383,7 @@ class PatrolExecutionResult:
     talk_revealed_temper: "Temper | None" = None
     # The magic items handed over by the Give tactics that follow an opening Talk.
     talk_gifts: tuple = ()
+    gifts_refused: tuple = ()  # see ``ChallengeExecutionResult.gifts_refused``
     # What a Say tactic said in a meeting where nothing else was played.
     spoken: tuple[str, ...] = ()
     combat_occurred: bool = False
@@ -521,8 +523,14 @@ def execute_patrol(
         # 2026-12-12), the same as an Encounter.
         talked = PatrolExecutionResult(intercepted=True, target_leader_id=target.leader_id, combat_occurred=False)
         stamp_opening_talk(talked, state, patroller_leader_id, target.leader_id, talk)
-        talked.talk_gifts = play_gifts_after_talk(state, request.tactics, patroller, target)
+        talked.talk_gifts, talked.gifts_refused = play_peaceful_gifts(state, request.tactics, patroller, target)
         return talked
+
+    if plan_only_gives(state, patroller.leader_id, request):
+        visit = PatrolExecutionResult(intercepted=True, target_leader_id=target.leader_id, combat_occurred=False)
+        visit.talk_gifts, visit.gifts_refused = play_peaceful_gifts(state, request.tactics, patroller, target)
+        visit.spoken = words_of_peaceful_plan(state, patroller.leader_id, request.tactics)
+        return visit
 
     combat_result = resolve_challenge_combat(
         request.tactics,

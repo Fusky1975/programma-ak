@@ -463,7 +463,7 @@ def _give_request(target_id: int, item_id: int) -> PursueRequest:
     return PursueRequest(target_character_id=target_id, unconfirmed_extra0=0, tactics=[SearchTactic(Maneuver.GIVE, item_id)])
 
 
-def test_execute_pursue_give_only_plan_now_reaches_combat_dispatch_and_transfers_the_item():
+def test_execute_pursue_give_only_plan_hands_over_the_item_without_a_fight():
     # 2026-11-01: a Give-only plan used to bypass resolve_challenge_
     # combat() entirely via this module's own has_combat_intent gate --
     # the same pre-existing gap Steal had too here, found and fixed
@@ -480,7 +480,7 @@ def test_execute_pursue_give_only_plan_now_reaches_combat_dispatch_and_transfers
         result = execute_pursue(state, 1, _give_request(2, item.item_id), rng=ScriptedRandom([0.0, 0.5, 0.5]))
 
     assert result.caught_up is True
-    assert result.combat_occurred is True
+    assert result.combat_occurred is False  # a visit with gifts: no melee follows (2026-12-23)
     assert state.items[item.item_id].owner_leader_id == 2
 
 

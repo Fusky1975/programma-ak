@@ -133,6 +133,13 @@ GOLD_GIVE_MAX_PERCENT = 10
 GOLD_GIVE_MINIMUM_FLOOR = 10
 
 
+# Why a Give did not happen, as the report reads it.
+NOT_OWNED_REASON = "giver does not own the item"
+NO_GOLD_REASON = "no gold in the treasury"
+NO_MORE_GIFTS_REASON = "no gifts left this turn"
+INDEPENDENT_RECIPIENT_REASON = "gold Give recipient serves no King"
+
+
 @dataclass(slots=True)
 class TradeExecutionResult:
     applied: bool
@@ -160,6 +167,8 @@ def execute_gold_give(
     giver_leader_id: int,
     recipient_kingdom_id: int,
     gold_amount: int,
+    *,
+    allow_partial: bool = True,
 ) -> TradeExecutionResult:
     """Move gold from a King's own kingdom treasury to another kingdom's, enforcing
     rulebook [3.18]'s 10%-of-treasury cap and the giver-must-be-a-King
@@ -168,6 +177,10 @@ def execute_gold_give(
     Kept separately since a future caller may know a real recipient
     kingdom without going through a full ``TradeRequest`` (e.g. a
     hand-built scenario).
+
+    **A short gift is made in part** (user ruling, 2026-12-23): the King gives as much of ``gold_amount`` as the turn's
+    10% allowance and the gold on hand let him, and the report says he did not have the full amount (``_LNHave``).
+    Nothing at all to give is a refusal. ``allow_partial=False`` keeps the order all or nothing (a blackmail payment).
 
     Phase 1054 bug fix: this docstring used to also claim ``execute_
     give()`` "enforces... that the *recipient* is a King too" -- stale
@@ -211,25 +224,23 @@ def execute_gold_give(
     if cap < GOLD_GIVE_MINIMUM_FLOOR and giver_kingdom.treasury_at_turn_start >= GOLD_GIVE_MINIMUM_FLOOR:
         cap = GOLD_GIVE_MINIMUM_FLOOR
     remaining_budget = cap - giver_kingdom.gold_given_this_turn
-    if gold_amount > remaining_budget:
-        # Matches SAY.PAS's own _LNHave narrative: "< didn't have on
-        # hand the full # gold requested" -- see module/turn_report.py
-        # docstrings.
-        return TradeExecutionResult(applied=False, reason=f"exceeds 10% treasury cap ({remaining_budget} left this turn)")
-    # The cap's own basis no longer tracks the live treasury (it's fixed
-    # for the whole turn), so a King who already spent gold elsewhere
-    # this turn (Recruit, an earlier Give, ...) can now have *less*
-    # live gold on hand than his own remaining budget allows -- this
-    # check, never needed before this fix (the old live-treasury-based
-    # cap was always <= the live treasury by construction), catches
-    # that case with the same narrative as the cap check above.
-    if gold_amount > giver_kingdom.treasury:
-        return TradeExecutionResult(applied=False, reason=f"exceeds 10% treasury cap (only {giver_kingdom.treasury} on hand)")
+    # ILLEG.X2 records 89 and 88 tell these two apart from "not the full amount" (``_LNHave``).
+    if giver_kingdom.treasury <= 0:
+        return TradeExecutionResult(applied=False, reason=NO_GOLD_REASON)
+    if remaining_budget <= 0 and giver_kingdom.gold_given_this_turn > 0:
+        return TradeExecutionResult(applied=False, reason=NO_MORE_GIFTS_REASON)
+    # The allowance is fixed for the whole turn, so a King who already spent gold elsewhere (Recruit, an earlier
+    # Give...) can have less on hand than it: the gold on hand is a second limit.
+    allowed = max(0, min(gold_amount, remaining_budget, giver_kingdom.treasury))
+    if allowed == 0 or (allowed < gold_amount and not allow_partial):
+        return TradeExecutionResult(
+            applied=False, reason=f"exceeds 10% treasury cap ({max(0, remaining_budget)} left this turn)"
+        )
 
-    giver_kingdom.treasury -= gold_amount
-    giver_kingdom.gold_given_this_turn += gold_amount
-    recipient_kingdom.treasury += gold_amount
-    return TradeExecutionResult(applied=True, gold_transferred=gold_amount)
+    giver_kingdom.treasury -= allowed
+    giver_kingdom.gold_given_this_turn += allowed
+    recipient_kingdom.treasury += allowed
+    return TradeExecutionResult(applied=True, gold_transferred=allowed)
 
 
 def execute_give(
@@ -307,6 +318,11 @@ def execute_give(
         state.transfer_item(request.obj, request.target_leader_id)
         return TradeExecutionResult(applied=True, item_transferred=True, item=item)
 
+    # Only a King has gold to give: for anyone else the number names a magic item, and he does not have it
+    # (ILLEG.X2 record 53; the real report "Drake could not give treasure 23 to Giovanna because Drake did not own it").
+    if not giver.is_king:
+        return TradeExecutionResult(applied=False, reason=NOT_OWNED_REASON)
+
     # Bug fix, sourced directly from the user (2026-10-29), independently
     # confirmed in both RULES.AK and ADDEND.AK, verbatim: "giving it to
     # another player's character (King or Hero)" -- the earlier reading
@@ -315,12 +331,18 @@ def execute_give(
     # the fuller text clarifies a Hero recipient is equally valid. Still
     # "another player's" -- confirmed with the user as requiring a
     # genuinely different Kingdom, not merely "not a King."
-    if recipient.kingdom_id is None or recipient.kingdom_id == giver.kingdom_id:
+    if recipient.kingdom_id is None:
+        return TradeExecutionResult(applied=False, reason=INDEPENDENT_RECIPIENT_REASON)
+    if recipient.kingdom_id == giver.kingdom_id:
         return TradeExecutionResult(
             applied=False, reason="gold Give recipient must belong to a different Kingdom"
         )
 
-    result = execute_gold_give(state, giver_leader_id, recipient.kingdom_id, request.obj)
+    # A ransom is asked "in this amount": paying part of it would cost gold and leave the claim standing.
+    pays_the_claim = paying_off_blackmail and request.obj >= blackmail_claim.amount
+    result = execute_gold_give(
+        state, giver_leader_id, recipient.kingdom_id, request.obj, allow_partial=not pays_the_claim
+    )
     if paying_off_blackmail and result.applied and result.gold_transferred >= blackmail_claim.amount:
         giver_kingdom.active_blackmail = None
         spy = state.leaders.get(blackmail_claim.spy_leader_id)

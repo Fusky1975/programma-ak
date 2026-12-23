@@ -635,7 +635,7 @@ def test_describe_turn_results_renders_trade_gold_give():
 
     lines = describe_turn_results(results, state, ScriptedRandom([0.1] * 10))
 
-    assert lines == ["Aldric gave to Borin 10 gold from Aldric's treasury."]
+    assert lines == ["Aldric gave to Borin 10 gold from his treasury."]
 
 
 def test_describe_turn_results_renders_trade_item_give():
