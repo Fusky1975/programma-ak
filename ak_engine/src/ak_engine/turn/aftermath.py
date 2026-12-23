@@ -154,9 +154,17 @@ def quality_gain_merit_multiplier(score: int) -> float:
     return MERIT_MULTIPLIER.get(min(score, 0), 0.0)
 
 # User ruling 2026-12-17: the first step up (Average -> Veteran) was too hard to take, so its post-battle chance in the front
-# line is a quarter higher than the original formula gives (30% -> 37.5%); the second and third line keep 15% and 3%. Nothing
-# else changes: not the other steps, not the chance to fall, not training.
+# line is a quarter higher than the original formula gives (30% -> 37.5%); the second and third line keep 15% and 3%.
 AVERAGE_TO_VETERAN_BONUS = 1.25
+
+# User ruling 2026-12-23: the next step (Veteran -> Crack) in the front line is 17.5% instead of 15%; the second and third
+# line keep 7% and 1%. Nothing else changes: not the other steps, not the chance to fall, not training.
+VETERAN_TO_CRACK_BONUS = 17.5 / 15
+
+FRONT_LINE_GAIN_BONUS: dict[Quality, float] = {
+    Quality.AVERAGE: AVERAGE_TO_VETERAN_BONUS,
+    Quality.VETERAN: VETERAN_TO_CRACK_BONUS,
+}
 
 DRUID_LED_IMPROVE_MULTIPLIER: dict[Quality, float] = {
     Quality.GREEN: 0.60,
@@ -171,9 +179,9 @@ def improve_chance(
     scaled by `quality_gain_merit_multiplier(score)` -- zero at Elite
     ("Elite cannot gain"), regardless of `score`.
 
-    Two user rulings of 2026-12-17: the Average -> Veteran step is a quarter easier (``AVERAGE_TO_VETERAN_BONUS``), but only
-    in the front line -- the second and third line keep the original percentages; and a unit behind the front line is
-    only in the running for a rise if it really took part (``engaged``: it outflanked the enemy, or it is a flying army
+    User rulings: in the front line the Average -> Veteran step (2026-12-17) and the Veteran -> Crack step (2026-12-23)
+    are easier (``FRONT_LINE_GAIN_BONUS``) -- the second and third line keep the original percentages; and (2026-12-17) a
+    unit behind the front line is only in the running for a rise if it really took part (``engaged``: it outflanked the enemy, or it is a flying army
     that attacked over the enemy's line, or a sea one that attacked from under the water), otherwise it has no chance."""
 
     if quality == Quality.ELITE:
@@ -182,8 +190,8 @@ def improve_chance(
     if not in_front_line and not engaged:
         return 0.0
     chance = base_quality_change_percent(quality, formation_divisor) * quality_gain_merit_multiplier(score)
-    if quality == Quality.AVERAGE and in_front_line:
-        chance *= AVERAGE_TO_VETERAN_BONUS
+    if in_front_line:
+        chance *= FRONT_LINE_GAIN_BONUS.get(quality, 1.0)
     return chance
 
 

@@ -40589,3 +40589,7 @@ Il tiro vale per tutto il rapporto di quella fase. Allineamento, temperamento, t
 **Non cambiato.** Il dono "in cambio di un oggetto" resta un dono semplice, per la decisione del 2026-11-04 (`_LNDeal` non è usata). Il Piano Speciale d'Incontro non ha la tattica GI nell'editor.
 
 **Dono parziale dell'oro (decisione dell'utente, 2026-12-23).** Se l'oro non basta, il Re dà quanto può invece di non dare nulla: il minore fra la somma ordinata, la quota rimasta del 10% del tesoro di inizio turno (minimo 10) e l'oro in cassa. Il report, a chi dà e a chi riceve: "Aldric didn't have on hand the full 100 gold requested, so Aldric donated to Giovanna 20 gold from his treasury." Se non può dare niente, il rifiuto di prima. Il pagamento di un ricatto resta tutto o niente: una parte costerebbe oro lasciando il ricatto in piedi.
+
+### 2026-12-23 — Da Veteran a Crack in prima linea: 17,5%
+
+Decisione dell'utente. La probabilità di salire da Veteran a Crack dopo una battaglia, per un'unità in prima linea, passa dal 15% al **17,5%**. Con le penalità di qualità si riduce in proporzione (10,5% a −1, 3,5% a −2); chi perde senza ritirarsi ha l'8,75% di salire (prima 7,5%). Seconda e terza linea (7% e 1%), la probabilità di scendere e l'addestramento (1% con Practice) non cambiano.
