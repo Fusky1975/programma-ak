@@ -40531,6 +40531,8 @@ report, segni di modello non sostituiti, tesoro o cariche negativi, armate lonta
 
 Regola dell'utente: un eroe licenziato cancella tutti gli ordini delle fasi successive (marcia, inseguimento, Patrol,
 Defend e Piano d'incontro compresi), resta nella provincia in cui è stato licenziato e a fine turno, come ogni eroe
-indipendente, può spostarsi a cercare impiego. L'ordine della fase in corso si compie ancora; chi lo riassume in seguito
-gli dà i propri. Lo stesso vale per il Piano d'incontro e il Patrol di chi se ne va perché non pagato. Test:
+indipendente, può spostarsi a cercare impiego. Se si licenzia da sé si annullano solo le fasi successive; se lo
+licenzia un altro (il Re), perde anche l'ordine della fase in corso quando chi lo licenzia agisce prima di lui
+(Iniziativa più alta, a parità numero d'ordine più basso; un Defend è sempre l'ultimo), passo di marcia o di
+inseguimento, Patrol e Defend compresi. Chi lo riassume in seguito gli dà i propri. Lo stesso vale per il Piano d'incontro e il Patrol di chi se ne va perché non pagato. Test:
 `tests/test_dismissed_hero.py`.
