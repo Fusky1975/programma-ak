@@ -38,6 +38,9 @@ _FIELD = re.compile(r"<(select|/select|option|input|textarea)\b([^>]*)>")
 _ATTRIBUTE = re.compile(r'([\w-]+)(?:="([^"]*)")?')
 
 
+_PLACEHOLDER = re.compile(r'data-load="shown" data-prefix="(\w+)" data-leader-id="(\d+)" data-path="(\d+)" data-start="(\d+)"')
+
+
 class _Form:
     """The fields of a page: ``selects[name] = [values]``, ``inputs[name] = (type, value)``."""
 
@@ -116,6 +119,19 @@ def _random_form(html: str, rng: random.Random) -> dict[str, str]:
     return form
 
 
+def _filled_page(client, url: str, html: str, rng: random.Random) -> dict[str, str]:
+    """The page filled at random, with the orders of the hired and charmed characters: as the browser does, their fields
+    are asked for when the command that opens them is chosen."""
+
+    form = _random_form(html, rng)
+    commands = {"hire_nested": ActionCode.HIRE, "cast_nested": ActionCode.CAST, "use_mi_nested": ActionCode.USE_MI}
+    for prefix, leader, path, start in _PLACEHOLDER.findall(html):
+        if form.get(f"action_{leader}_{path}") == str(int(commands[prefix])):
+            query = f"?prefix={prefix}&leader_id={leader}&path={path}&start={start}"
+            form.update(_random_form(client.get(f"{url}/nested_editor{query}").get_data(as_text=True), rng))
+    return form
+
+
 def _enrich(state, rng: random.Random) -> None:
     """Gold, heroes, talents, magic items, armies and neighbours, so that many more kinds of order can be given."""
 
@@ -168,8 +184,10 @@ def _told_elsewhere(state, entry) -> bool:
     went back to Valhalla, and a march that ends in a battle is told by the battle."""
 
     leader = state.leaders.get(entry.leader_id)
-    if entry.leader_id == VALHALLA_VISITOR_LEADER_ID and "not found" in str(getattr(entry.result, "reason", "")):
-        return True  # a visitor's order for a phase after he has gone
+    if entry.leader_id == VALHALLA_VISITOR_LEADER_ID and (
+        "not found" in str(getattr(entry.result, "reason", "")) or getattr(entry.result, "location", 0) is None
+    ):
+        return True  # a visitor's order for a phase after he has gone (his number is the next visitor's too)
     if getattr(entry.result, "mutual_initiator_id", None) not in (None, entry.leader_id):
         return True  # the meeting two characters share is told once
     if leader is None or leader.is_royal_heir or type(entry.result).__name__ == "NoOpResult":
@@ -259,7 +277,7 @@ def _play(root: Path, seed: int, turns: int, actions, refused, inspect) -> list[
             try:
                 saved = client.post(
                     f"/games/{meta.slug}/turns/{kingdom_id}/compose",
-                    data=_random_form(page.get_data(as_text=True), rng),
+                    data=_filled_page(client, f"/games/{meta.slug}/turns/{kingdom_id}/compose", page.get_data(as_text=True), rng),
                     headers={"X-Requested-With": "fetch"},
                 )
             except Exception as exc:  # noqa: BLE001 -- any crash is a finding
