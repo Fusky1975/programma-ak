@@ -702,6 +702,25 @@ def _run_turn_inner(
             )
 
         entries = _collect_phase_entries(turn_leaders, label, state, board_width, valhalla_budget)
+
+        def _dismiss(dispatch_results: list[PhaseDispatchResult]) -> None:
+            # A dismissed Hero loses the orders still to come and stays where he is (user ruling 2026-12-23); if
+            # someone hires him again he gets the new employer's orders.
+            for hero_id in _dismissed_heroes(dispatch_results):
+                turn_leaders[:] = [t for t in turn_leaders if t.leader.leader_id != hero_id]
+                released.add(hero_id)
+                if hero_id in state.leaders:
+                    state.leaders[hero_id].special_encounter_plan = ()
+
+        standing = (active_defends, pending_returns, active_pursuits, active_move_chases, active_patrols)
+        early_fires = _fires_ahead_of_standing_orders(state, turn_leaders, entries, standing)
+        for tl, segment_index, phase in early_fires:
+            fire_results = _dispatch_single(tl, segment_index, phase, state, board_width, explorer_skill, rng)
+            results.extend(fire_results)
+            _dismiss(fire_results)
+        if early_fires:
+            entries = [e for e in entries if e not in early_fires and e[0].leader.leader_id not in released]
+            _drop_standing_orders(state, released, standing)
         # A leader still mid-chase (Pursue/Trail, or a Move chase toward
         # a non-adjacent target) has this phase's own order preempted
         # entirely -- see "PERSISTENT PURSUE/TRAIL CHASE"/"PERSISTENT
@@ -956,8 +975,11 @@ def _run_turn_inner(
         consumed |= {index for _ability, indices in multi_practice_groups for index in indices}
         consumed |= {index for pair in mutual_encounter_pairs for index in pair}
 
+        def _still_in_service(indices: list[int]) -> list[int]:
+            return [i for i in indices if entries[i][0].leader.leader_id not in released]
+
         def _run_multi_attacker_group(target: HexCoord, indices: list[int]) -> None:
-            movers = [entries[i] for i in indices]
+            movers = [entries[i] for i in _still_in_service(indices)]
             # Phase 1041 bug fix -- unlike every ordinary single-leader
             # phase (dispatched through `run_leader_plan()`, whose own
             # broad `except Exception` keeps one leader's dispatch error
@@ -981,7 +1003,11 @@ def _run_turn_inner(
             )
 
         def _run_multi_practice_group(ability: Ability | int, indices: list[int]) -> None:
-            movers = [entries[i] for i in indices]
+            if len(_still_in_service(indices)) < 2:
+                for index in _still_in_service(indices):
+                    _run_single_entry(index)
+                return
+            movers = [entries[i] for i in _still_in_service(indices)]
             # Phase 1041 bug fix -- see the identical note above.
             try:
                 group_results = _dispatch_multi_practice(movers, ability, state, rng)
@@ -993,6 +1019,10 @@ def _run_turn_inner(
             results.extend(group_results)
 
         def _run_mutual_encounter_pair(index_a: int, index_b: int) -> None:
+            if len(_still_in_service([index_a, index_b])) < 2:
+                for index in _still_in_service([index_a, index_b]):
+                    _run_single_entry(index)
+                return
             # Phase 1041 bug fix -- see the identical note above.
             try:
                 pair_results = _dispatch_mutual_encounter(entries[index_a], entries[index_b], state, rng)
@@ -1009,18 +1039,15 @@ def _run_turn_inner(
         )
         def _run_single_entry(index: int) -> None:
             tl, segment_index, phase = entries[index]
+            if tl.leader.leader_id in released:  # dismissed by someone who acted before him
+                action_this_phase_by_leader.pop(tl.leader.leader_id, None)
+                return
             joined_plans: list[tuple[int, ActionPlan]] = []
             dispatch_results = _dispatch_single(
                 tl, segment_index, phase, state, board_width, explorer_skill, rng, deferred_nested_plans=joined_plans
             )
             results.extend(dispatch_results)
-            # A dismissed Hero loses the orders of the later phases and stays where he is (user ruling 2026-12-23); if
-            # someone hires him again he gets the new employer's orders, below.
-            for hero_id in _dismissed_heroes(dispatch_results):
-                turn_leaders[:] = [t for t in turn_leaders if t.leader.leader_id != hero_id]
-                released.add(hero_id)
-                if hero_id in state.leaders:
-                    state.leaders[hero_id].special_encounter_plan = ()
+            _dismiss(dispatch_results)
             # A character just Hired/Charmed gets his own orders from the *next* phase on: his
             # embedded plan joins the turn here instead of being run at once and in full.
             for joined_leader_id, joined_plan in joined_plans:
@@ -1331,6 +1358,42 @@ def _run_turn_inner(
     state.turn_number += 1
 
     return results
+
+
+def _fires_ahead_of_standing_orders(
+    state: GameState,
+    turn_leaders: list[TurnLeader],
+    entries: list[tuple[TurnLeader, int, PlanPhase]],
+    standing: tuple[dict, ...],
+) -> list[tuple[TurnLeader, int, PlanPhase]]:
+    """The Fire orders of this phase that have to run before its marches, chases, Patrols and Defends, which otherwise
+    come before every order: those against a Hero who has one of them and acts after the one dismissing him (higher
+    Initiative first, the lower "numero d'ordine" on a tie; a Defend is always last)."""
+
+    on_the_march = (standing[2], standing[3])
+    arrival = {}
+    for position, tl in enumerate(turn_leaders):
+        arrival.setdefault(tl.leader.leader_id, position)
+
+    def rank(leader_id: int) -> tuple[int, int]:
+        leader = state.leaders.get(leader_id)
+        initiative = character_initiative(state, leader) if leader is not None else 0
+        return (-initiative, arrival.get(leader_id, len(turn_leaders)))
+
+    early = []
+    for entry in entries:
+        tl, _segment_index, phase = entry
+        firer, hero = tl.leader.leader_id, phase.obj
+        if phase.action is not ActionCode.FIRE or firer == hero or any(firer in registry for registry in on_the_march):
+            continue
+        own = [p for t, _s, p in entries if t.leader.leader_id == hero]
+        defends = any(p.action is ActionCode.DEFEND for p in own)
+        patrols = any(p.action is ActionCode.PURSUE and p.obj == hero for p in own)
+        if not (patrols or defends or any(hero in registry for registry in standing)):
+            continue
+        if defends or rank(firer) < rank(hero):
+            early.append(entry)
+    return early
 
 
 def _dismissed_heroes(dispatch_results: list[PhaseDispatchResult]) -> list[int]:
@@ -3245,6 +3308,9 @@ def _same_phase_dependency_edges(
 
     must_precede: dict[int, set[int]] = {}
     for i, (tl, _segment_index, phase) in enumerate(entries):
+        # A Hero dismissed by someone who acts before him loses this phase's order too: no group of his runs ahead.
+        if phase.action is ActionCode.FIRE and position_by_leader_id.get(phase.obj, -1) > i:
+            must_precede.setdefault(i, set()).add(position_by_leader_id[phase.obj])
         beneficiary_id = _same_phase_beneficiary_leader_id(
             tl, phase, state, acting_leader_ids_this_phase, pick_up_all_armies_leaders
         )
