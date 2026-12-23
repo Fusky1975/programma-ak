@@ -184,9 +184,18 @@ def test_the_average_to_veteran_step_is_a_quarter_easier_than_the_original_formu
     assert improve_chance(Quality.AVERAGE, front, score=-1) == pytest.approx(0.375 * 0.6)
     # every other step, and the chance to fall, are the original ones
     assert improve_chance(Quality.GREEN, front) == pytest.approx(0.60)
-    assert improve_chance(Quality.VETERAN, front) == pytest.approx(0.15)
     assert improve_chance(Quality.CRACK, front) == pytest.approx(0.07)
     assert decline_chance(Quality.AVERAGE, front) == pytest.approx(0.30)
+
+
+def test_the_veteran_to_crack_step_is_seventeen_and_a_half_percent_in_the_front_line_only():
+    # User ruling 2026-12-23: 15% -> 17.5%; the second and third line keep 7% / 1%, and falling is as before.
+    front, second, third = FORMATION_DIVISOR["front"], FORMATION_DIVISOR["second"], FORMATION_DIVISOR["third"]
+    assert improve_chance(Quality.VETERAN, front) == pytest.approx(0.175)
+    assert improve_chance(Quality.VETERAN, front, score=-1) == pytest.approx(0.175 * 0.6)
+    assert improve_chance(Quality.VETERAN, second) == pytest.approx(0.07)
+    assert improve_chance(Quality.VETERAN, third) == pytest.approx(0.01)
+    assert decline_chance(Quality.VETERAN, front) == pytest.approx(0.15)
 
 
 def test_improve_chance_stays_zero_at_elite_regardless_of_score():
