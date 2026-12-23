@@ -40527,6 +40527,10 @@ report, segni di modello non sostituiti, tesoro o cariche negativi, armate lonta
 - **Bersaglio che non c'è più** (Fire, Hire, Give, Trail, Pursue) e **Give di oro non consentito**: ora una riga. Le frasi
   senza fonte nell'originale sono marcate «project» nel codice.
 
-**Ancora aperto**: un eroe licenziato esegue gli ordini delle fasi successive dello stesso turno; da indipendente può fare
-Pick Up di bande mercenarie (che a fine turno si spostano senza di lui) e un suo Search di un luogo sconosciuto non lascia
-righe. Da decidere con la regola.
+### 2026-12-23 — L'eroe che torna indipendente perde gli ordini
+
+Regola dell'utente: un eroe licenziato cancella tutti gli ordini delle fasi successive (marcia, inseguimento, Patrol,
+Defend e Piano d'incontro compresi), resta nella provincia in cui è stato licenziato e a fine turno, come ogni eroe
+indipendente, può spostarsi a cercare impiego. L'ordine della fase in corso si compie ancora; chi lo riassume in seguito
+gli dà i propri. Lo stesso vale per il Piano d'incontro e il Patrol di chi se ne va perché non pagato. Test:
+`tests/test_dismissed_hero.py`.
