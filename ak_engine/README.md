@@ -40564,3 +40564,12 @@ incantato restava una riga vuota: la riga è scritta come Wait, a ogni livello.
 5. **Rifiuto per chi guida un esercito.** Ora è la frase originale `_LANoTr`: "X could not Trail Y because his armies could not follow along on such a mission." In un Trail già in corso, chi nel frattempo guida un esercito non si muove più.
 
 Restano testo del progetto le frasi dell'abilità Expanded Spying (talenti e uffici) e la distanza indovinata di Super Sleuth.
+
+### 2026-12-23 — Trail: informazioni esatte con il 10% per punto di Spy
+
+Decisione dell'utente. A ogni Trail riuscito c'è un tiro: **10% per ogni livello di Spy** di chi pedina (0% senza Spy, 40% a Spy 4).
+
+- **Riuscito:** il report nomina le unità del bersaglio ("Borin leads 241st Axemen."), per un Re dà la base fiscale senza "approximately" e il tesoro, e con Expanded Spying i livelli veri dei talenti.
+- **Fallito:** restano le stime con il margine d'errore della Tabella Spy, come nella nota precedente.
+
+Il tiro vale per tutto il rapporto di quella fase. Allineamento, temperamento, tesori, province, nemici e alleati sono esatti in ogni caso. Il rapporto dell'ordine Spy non cambia.

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
+import pytest
+
 from ak_engine.models.alignment import Alignment
 from ak_engine.models.army_type import ArmyType
 from ak_engine.models.enums import Ability
@@ -129,7 +131,7 @@ def test_execute_trail_uses_trailers_real_spy_skill():
     state.add_leader(LeaderState(2, kingdom_id=2, name="Target", location=HexCoord(3, 1)))  # distance 2
 
     # Level-4 Spy gives 250% base, /2 distance = 125% -> capped at 100%.
-    result = execute_trail(state, 1, _request(2), rng=ScriptedRandom([0.99, 0.5, 0.5]))
+    result = execute_trail(state, 1, _request(2), rng=ScriptedRandom([0.99, 0.5, 0.5, 0.5]))  # one more: exactness
 
     assert result.spied_on is True
 
@@ -228,7 +230,7 @@ def test_execute_trail_king_intelligence_tax_base_is_zero_without_taxed_province
 
     result = execute_trail(state, 1, _request(2), rng=ScriptedRandom([0.0, 0.5, 0.5]))
 
-    assert result.king_intelligence.tax_base_estimate == 0
+    assert result.king_intelligence.tax_base == 0
 
 
 def test_execute_trail_success_reports_king_intelligence_for_a_king_target():
@@ -246,7 +248,7 @@ def test_execute_trail_success_reports_king_intelligence_for_a_king_target():
     result = execute_trail(state, 1, _request(2), rng=ScriptedRandom([0.0, 0.5, 0.5]))
 
     assert result.king_intelligence == KingIntelligence(
-        tax_base_estimate=0,  # the province of this test has no recorded tax value
+        tax_base=0,  # the province of this test has no recorded tax value
         allied_kingdom_ids=(3,),
         enemy_kingdom_ids=(4,),
         controlled_provinces=(FIELD,),
@@ -674,4 +676,59 @@ def test_the_trail_estimates_the_targets_armies_and_tax_base():
     assert army_type is ArmyType.GARRISON and 1 <= count <= 4  # two armies, 70% margin of error at Spy 0
     exact = compute_tax_base(state, 2)
     assert exact > 0
-    assert 0 <= result.king_intelligence.tax_base_estimate <= round(exact * 1.7)
+    assert 0 <= result.king_intelligence.tax_base <= round(exact * 1.7)
+
+
+# -- User ruling 2026-12-23: 10% per Spy level of exact information ------------------------------------
+
+
+def _exact_state(spy_level: int) -> GameState:
+    state, _start, target = _chase(1)
+    trailer = state.leaders[1]
+    trailer.skills = SkillTable(raw_values=[0] * 30)
+    trailer.skills.set_pair_for_ability(Ability.SPY, spy_level, 5)
+    state.kingdoms[2].treasury = 77
+    state.add_province(ProvinceState(target, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=2, tax=10))
+    state.add_army(ArmyState(401, 2, ArmyType.GARRISON, Quality.GREEN, target, commanded_by=2))
+    return state
+
+
+@pytest.mark.parametrize("spy_level, roll, exact", [(1, 0.09, True), (1, 0.11, False), (4, 0.39, True), (4, 0.41, False)])
+def test_each_spy_level_gives_a_ten_per_cent_chance_of_exact_information(spy_level, roll, exact):
+    state = _exact_state(spy_level)
+
+    # the catch-up roll, the exact-information roll (no experience is drawn with this patch)
+    with patch("ak_engine.turn.trail_execution.add_experience"):
+        result = execute_trail(state, 1, _request(2), rng=ScriptedRandom([0.0, roll]))
+
+    assert result.exact is exact
+    if exact:
+        assert result.army_estimate == ()
+        assert [army.army_id for army in result.armies_led] == [401]
+        assert result.king_intelligence.tax_base == compute_tax_base(state, 2)
+        assert result.king_intelligence.treasury == 77
+    else:
+        assert result.army_estimate
+        assert result.king_intelligence.treasury is None
+
+
+def test_without_spy_the_information_is_never_exact_and_nothing_is_drawn():
+    state = _exact_state(0)
+
+    with patch("ak_engine.turn.trail_execution.add_experience"):
+        result = execute_trail(state, 1, _request(2), rng=ScriptedRandom([0.0]))
+
+    assert result.exact is False
+
+
+def test_an_exact_expanded_spying_learns_the_true_skill_levels():
+    state = _exact_state(4)
+    state.leaders[2].skills = SkillTable(raw_values=[0] * 30)
+    state.leaders[2].skills.set_pair_for_ability(Ability.MARCH, 4, 5)
+
+    with patch("ak_engine.turn.trail_execution.add_experience"):
+        result = execute_trail(
+            state, 1, _request(2), rng=ScriptedRandom([0.0, 0.0]), caster_has_spy_expanded_spying=True
+        )
+
+    assert result.skill_estimates == ((Ability.MARCH, 4),)
