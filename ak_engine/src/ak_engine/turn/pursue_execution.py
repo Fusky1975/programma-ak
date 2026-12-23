@@ -194,8 +194,9 @@ from ak_engine.turn.challenge_execution import (
     has_hostile_combat_intent,
     is_encounter_accepted,
     _talk_snapshot,
-    play_gifts_after_talk,
     plan_needs_combat_dispatch,
+    plan_only_gives,
+    play_peaceful_gifts,
     words_of_peaceful_plan,
     resolve_challenge_combat,
     stamp_opening_talk,
@@ -341,6 +342,7 @@ class PursueExecutionResult:
     talk_revealed_temper: "Temper | None" = None
     # The magic items handed over by the Give tactics that follow an opening Talk.
     talk_gifts: tuple = ()
+    gifts_refused: tuple = ()  # see ``ChallengeExecutionResult.gifts_refused``
     # What a Say tactic said in a meeting where nothing else was played.
     spoken: tuple[str, ...] = ()
     combat_occurred: bool = False
@@ -671,8 +673,14 @@ def _execute_pursue(
         # 2026-12-12), the same as an Encounter.
         talked = PursueExecutionResult(caught_up=True, combat_occurred=False, guessed_distance=guessed_distance)
         stamp_opening_talk(talked, state, pursuer_leader_id, request.target_character_id, talk)
-        talked.talk_gifts = play_gifts_after_talk(state, request.tactics, pursuer, target)
+        talked.talk_gifts, talked.gifts_refused = play_peaceful_gifts(state, request.tactics, pursuer, target)
         return talked
+
+    if plan_only_gives(state, pursuer.leader_id, request):
+        visit = PursueExecutionResult(caught_up=True, combat_occurred=False, guessed_distance=guessed_distance)
+        visit.talk_gifts, visit.gifts_refused = play_peaceful_gifts(state, request.tactics, pursuer, target)
+        visit.spoken = words_of_peaceful_plan(state, pursuer.leader_id, request.tactics)
+        return visit
 
     combat_result = resolve_challenge_combat(
         request.tactics,

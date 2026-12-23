@@ -4189,7 +4189,9 @@ def _resolve_search_encounter_body(
         round_markers.append(
             (kind, side, to_range, len(cast_events), len(fire_arrow_shots), len(melee_swings), 0)
         )
-        if exchanges is not None and kind in ("say", "give", "give_refused", "given_for", "no_deal", "tricked"):
+        if exchanges is not None and kind in (
+            "say", "give", "give_refused", "give_missing", "given_for", "no_deal", "tricked",
+        ):
             exchanges.append(round_markers[-1])
 
     def _close(side: str, goal: CombatRange) -> None:
@@ -5245,6 +5247,8 @@ def _resolve_search_encounter_body(
 
         item = state.items.get(tactic.sub_object) if tactic.sub_object is not None else None
         if item is None or item.owner_leader_id != leader_id:
+            if tactic.sub_object is not None:
+                _mark("give_missing", "a", tactic.sub_object)  # told, never silent (ILLEG.X2 record 53)
             return None
         offered = item.treasure
         if (

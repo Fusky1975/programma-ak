@@ -27,7 +27,13 @@ from ak_engine.turn.plan_dispatch import (
 from ak_engine.turn.pursue_execution import PursueExecutionResult
 from ak_engine.turn.challenge_pursue_decode import PursueRequest
 from ak_engine.turn.trade_decode import TradeRequest
-from ak_engine.turn.trade_execution import TradeExecutionResult
+from ak_engine.turn.trade_execution import (
+    INDEPENDENT_RECIPIENT_REASON,
+    NO_GOLD_REASON,
+    NO_MORE_GIFTS_REASON,
+    NOT_OWNED_REASON,
+    TradeExecutionResult,
+)
 from ak_engine.turn.trail_decode import TrailRequest
 from ak_engine.turn.trail_execution import TrailExecutionResult
 from ak_engine.turn.turn_processor import TurnLeader, run_turn
@@ -195,7 +201,10 @@ def test_nothing_is_told_when_it_is_the_one_giving_the_order_who_is_gone():
 def test_a_gold_give_that_is_not_allowed_says_why():
     state = _state()
     for reason, text in (
-        ("only a King may Give Gold", "Aldric could give nothing to Borin because Aldric had no gold in his treasury."),
+        (NOT_OWNED_REASON, "Aldric could not give treasure 5 to Borin because Aldric did not own it."),
+        (NO_GOLD_REASON, "Aldric could give nothing to Borin because Aldric had no gold in his treasury."),
+        (NO_MORE_GIFTS_REASON, "Aldric could give nothing to Borin because his nobles would permit no more gifts to foreign powers."),
+        (INDEPENDENT_RECIPIENT_REASON, "Aldric could give no gold to Borin because Borin serves no King."),
         ("gold Give recipient must belong to a different Kingdom", "Aldric could give no gold to Borin because they serve the same Kingdom."),
     ):
         result = TradeExecutionResult(applied=False, reason=reason, request=TradeRequest(obj=5, target_leader_id=32))

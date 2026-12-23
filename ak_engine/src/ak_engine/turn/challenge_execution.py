@@ -3671,9 +3671,9 @@ def resolve_challenge_combat(
                 if offered is not None and offered.owner_leader_id == caster_id:
                     _mark("give_refused", "a", offered.treasure)
                 continue
-            given = _give_item_tactic(state, tactic, caster_leader, target_leader)
-            if given is not None:
-                _mark("give", "a", given)
+            outcome_of_gift = _give_item_tactic(state, tactic, caster_leader, target_leader)
+            if outcome_of_gift is not None:
+                _mark(outcome_of_gift[0], "a", outcome_of_gift[1])
             continue
         # every other tactic is unwired -- skip it and keep walking
     # The plan ran out: the computer fights on in melee, so whoever is still far away closes in first.
@@ -3722,6 +3722,8 @@ class ChallengeExecutionResult:
     talk_revealed_temper: "Temper | None" = None
     # The magic items handed over by the Give tactics that follow an opening Talk.
     talk_gifts: tuple = ()
+    # Gifts of the plan that could not be made (``("give_missing", item number)`` / ``("give_bound", Treasure)``).
+    gifts_refused: tuple = ()
     # What a Say tactic said in a meeting where nothing else was played.
     spoken: tuple[str, ...] = ()
     combat_occurred: bool = False
@@ -3938,21 +3940,21 @@ def _apply_duel_encounter_merit(
 
 def _give_item_tactic(
     state: GameState, tactic: SearchTactic, caster_leader: LeaderState | None, target_leader: LeaderState | None
-) -> Treasure | None:
+) -> tuple[str, object] | None:
     """One GIVE tactic of an Encounter Plan: the caster hands the named item over to the character he meets (never gold, only
-    what he owns and is free to part with). Used by the plan walk and, after an opening Talk, by ``play_gifts_after_talk()``."""
+    what he owns and is free to part with). The outcome as a report marker: ``("give", Treasure)``, ``("give_missing",
+    item number)`` for an item he does not have, ``("give_bound", Treasure)`` for the Valhalla visitor's own; ``None`` with
+    nobody to give to or no number."""
 
-    item = state.items.get(tactic.sub_object) if tactic.sub_object is not None else None
-    if (
-        item is not None
-        and caster_leader is not None
-        and item.owner_leader_id == caster_leader.leader_id
-        and item.item_id != caster_leader.valhalla_fixed_item_id
-        and target_leader is not None
-    ):
-        state.transfer_item(item.item_id, target_leader.leader_id)
-        return item.treasure
-    return None
+    if tactic.sub_object is None or caster_leader is None or target_leader is None:
+        return None
+    item = state.items.get(tactic.sub_object)
+    if item is None or item.owner_leader_id != caster_leader.leader_id:
+        return "give_missing", tactic.sub_object
+    if item.item_id == caster_leader.valhalla_fixed_item_id:
+        return "give_bound", item.treasure
+    state.transfer_item(item.item_id, target_leader.leader_id)
+    return "give", item.treasure
 
 
 def words_of_peaceful_plan(state: GameState, leader_id: int, tactics: Sequence[SearchTactic]) -> tuple[str, ...]:
@@ -3965,19 +3967,36 @@ def words_of_peaceful_plan(state: GameState, leader_id: int, tactics: Sequence[S
     return tuple(tactic.say_text for tactic in plan if tactic.maneuver is Maneuver.SAY and tactic.say_text)
 
 
-def play_gifts_after_talk(
+def play_peaceful_gifts(
     state: GameState, tactics: Sequence[SearchTactic], challenger: LeaderState, target: LeaderState
-) -> tuple[Treasure, ...]:
-    """A plan that opens with Talk (TA) ends with the talk, no fight following -- but the Give (GI) tactics after it still
-    take place: the gifts are handed over in order, anything else after the Talk is not played (user ruling, 2026-12-12)."""
+) -> tuple[tuple[Treasure, ...], tuple[tuple[str, object], ...]]:
+    """The Give (GI) tactics of a meeting that ends without a fight -- a plan that opens with Talk (TA; anything else after
+    the Talk is not played, user ruling 2026-12-12) or one that only gives: ``(treasures handed over, gifts that could not
+    be made)``, each in plan order."""
 
     given: list[Treasure] = []
-    for tactic in split_opening_weapons(state, challenger.leader_id, tactics)[1][1:]:
+    refused: list[tuple[str, object]] = []
+    for tactic in split_opening_weapons(state, challenger.leader_id, tactics)[1]:
         if tactic.maneuver is Maneuver.GIVE:
-            treasure = _give_item_tactic(state, tactic, challenger, target)
-            if treasure is not None:
-                given.append(treasure)
-    return tuple(given)
+            outcome = _give_item_tactic(state, tactic, challenger, target)
+            if outcome is None:
+                continue
+            if outcome[0] == "give":
+                given.append(outcome[1])
+            else:
+                refused.append(outcome)
+    return tuple(given), tuple(refused)
+
+
+def plan_only_gives(state: GameState, leader_id: int, request: ChallengeRequest) -> bool:
+    """A plan with a gift and nothing that fights or steals: a visit, not an attack. The original's own ``Plan_Intent``
+    (RUMORS.PAS) counts ``CGive`` with ``CTalk``; no melee follows the gifts."""
+
+    return (
+        any(tactic.maneuver is Maneuver.GIVE for tactic in request.tactics)
+        and not any(tactic.maneuver is Maneuver.STEAL for tactic in request.tactics)
+        and not has_combat_intent(request, state, leader_id)
+    )
 
 
 def _talk_snapshot(
@@ -4219,10 +4238,18 @@ def _execute_challenge(
         # An Encounter whose plan opens with Talk (TA) ends with the talk: no fight follows, whatever tactics come after
         # (user ruling, 2026-12-12). The meeting itself was still checked above (acceptance, refusal by temper).
         if split_opening_weapons(state, challenger.leader_id, request.tactics)[1][0].maneuver is Maneuver.TALK:
-            gifts = play_gifts_after_talk(state, request.tactics, challenger, target)
+            gifts, refused = play_peaceful_gifts(state, request.tactics, challenger, target)
             return ChallengeExecutionResult(
-                accepted=True, combat_occurred=False, used_spy_assassinate=used_spy_assassinate, talk_gifts=gifts
+                accepted=True, combat_occurred=False, used_spy_assassinate=used_spy_assassinate, talk_gifts=gifts,
+                gifts_refused=refused,
             )
+
+    if plan_only_gives(state, challenger.leader_id, request):
+        gifts, refused = play_peaceful_gifts(state, request.tactics, challenger, target)
+        return ChallengeExecutionResult(
+            accepted=True, combat_occurred=False, used_spy_assassinate=used_spy_assassinate, talk_gifts=gifts,
+            gifts_refused=refused, spoken=words_of_peaceful_plan(state, challenger.leader_id, request.tactics),
+        )
 
     combat_result = resolve_challenge_combat(
         request.tactics,

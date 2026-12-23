@@ -5679,7 +5679,7 @@ def test_execute_challenge_give_only_plan_transfers_an_owned_item_to_the_target(
         result = execute_challenge(state, 1, _give_request(2, item.item_id), rng=ScriptedRandom([]))
 
     assert result.accepted is True
-    assert result.combat_occurred is True
+    assert result.combat_occurred is False  # a visit with gifts: no melee follows (2026-12-23)
     assert state.items[item.item_id].owner_leader_id == 2
 
 

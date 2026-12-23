@@ -374,7 +374,7 @@ def test_execute_give_gold_path_rejects_a_recipient_with_no_kingdom():
     result = execute_give(state, GIVER_LEADER, request)
 
     assert result.applied is False
-    assert result.reason == "gold Give recipient must belong to a different Kingdom"
+    assert result.reason == "gold Give recipient serves no King"
 
 
 def test_execute_give_gold_path_still_enforces_the_10_percent_cap():

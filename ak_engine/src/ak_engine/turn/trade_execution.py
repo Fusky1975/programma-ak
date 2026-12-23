@@ -133,6 +133,13 @@ GOLD_GIVE_MAX_PERCENT = 10
 GOLD_GIVE_MINIMUM_FLOOR = 10
 
 
+# Why a Give did not happen, as the report reads it.
+NOT_OWNED_REASON = "giver does not own the item"
+NO_GOLD_REASON = "no gold in the treasury"
+NO_MORE_GIFTS_REASON = "no gifts left this turn"
+INDEPENDENT_RECIPIENT_REASON = "gold Give recipient serves no King"
+
+
 @dataclass(slots=True)
 class TradeExecutionResult:
     applied: bool
@@ -211,6 +218,11 @@ def execute_gold_give(
     if cap < GOLD_GIVE_MINIMUM_FLOOR and giver_kingdom.treasury_at_turn_start >= GOLD_GIVE_MINIMUM_FLOOR:
         cap = GOLD_GIVE_MINIMUM_FLOOR
     remaining_budget = cap - giver_kingdom.gold_given_this_turn
+    # ILLEG.X2 records 89 and 88 tell these two apart from "not the full amount" (``_LNHave``).
+    if giver_kingdom.treasury <= 0:
+        return TradeExecutionResult(applied=False, reason=NO_GOLD_REASON)
+    if remaining_budget <= 0 and giver_kingdom.gold_given_this_turn > 0:
+        return TradeExecutionResult(applied=False, reason=NO_MORE_GIFTS_REASON)
     if gold_amount > remaining_budget:
         # Matches SAY.PAS's own _LNHave narrative: "< didn't have on
         # hand the full # gold requested" -- see module/turn_report.py
@@ -307,6 +319,11 @@ def execute_give(
         state.transfer_item(request.obj, request.target_leader_id)
         return TradeExecutionResult(applied=True, item_transferred=True, item=item)
 
+    # Only a King has gold to give: for anyone else the number names a magic item, and he does not have it
+    # (ILLEG.X2 record 53; the real report "Drake could not give treasure 23 to Giovanna because Drake did not own it").
+    if not giver.is_king:
+        return TradeExecutionResult(applied=False, reason=NOT_OWNED_REASON)
+
     # Bug fix, sourced directly from the user (2026-10-29), independently
     # confirmed in both RULES.AK and ADDEND.AK, verbatim: "giving it to
     # another player's character (King or Hero)" -- the earlier reading
@@ -315,7 +332,9 @@ def execute_give(
     # the fuller text clarifies a Hero recipient is equally valid. Still
     # "another player's" -- confirmed with the user as requiring a
     # genuinely different Kingdom, not merely "not a King."
-    if recipient.kingdom_id is None or recipient.kingdom_id == giver.kingdom_id:
+    if recipient.kingdom_id is None:
+        return TradeExecutionResult(applied=False, reason=INDEPENDENT_RECIPIENT_REASON)
+    if recipient.kingdom_id == giver.kingdom_id:
         return TradeExecutionResult(
             applied=False, reason="gold Give recipient must belong to a different Kingdom"
         )
