@@ -40579,7 +40579,7 @@ Il tiro vale per tutto il rapporto di quella fase. Allineamento, temperamento, t
 **Difetti corretti.**
 
 1. **Chi riceveva non leggeva nulla.** Oggetti e oro arrivavano senza una riga nel suo report. Ora legge la stessa frase di chi dà, nel report del Re o nella lettera dell'eroe; anche quando il Re non poteva permettersi l'oro promesso (la descrizione dell'utente: "non aveva con se abbastanza oro da darti").
-2. **Frase dell'oro insufficiente tronca** ("…requested, so "). Ora: "…requested, so Aldric could give nothing to Giovanna." L'ordine continua a fallire per intero, come deciso in precedenza.
+2. **Frase dell'oro insufficiente tronca** ("…requested, so "). Con il dono parziale (sotto) la frase continua con quanto dato; se non passa nulla: "…so Aldric could give nothing to Giovanna."
 3. **Oggetto non posseduto** da chi non è Re: il report parlava di tesoreria vuota o di "stesso Regno". Ora usa la frase originale (`ILLEG.X2` 53, presente anche in un report vero): "Drake could not give treasure 23 to Giovanna because Drake did not own it." Per un Re il numero di un oggetto che non ha resta una quantità d'oro, come dice il regolamento.
 4. **Altri rifiuti dell'oro:** tesoreria vuota (`ILLEG.X2` 89), quota del turno esaurita (`ILLEG.X2` 88, "his nobles would permit no more gifts to foreign powers"), destinatario indipendente ("serves no King", testo del progetto).
 5. **"from Aldric's own funds"** → "from his own funds" (e "my" nella lettera).
@@ -40587,3 +40587,5 @@ Il tiro vale per tutto il rapporto di quella fase. Allineamento, temperamento, t
 7. **Tattica GI con un oggetto non posseduto** (o quello portato dal Valhalla): non diceva nulla. Ora una riga, solo a chi dà (anche in Search).
 
 **Non cambiato.** Il dono "in cambio di un oggetto" resta un dono semplice, per la decisione del 2026-11-04 (`_LNDeal` non è usata). Il Piano Speciale d'Incontro non ha la tattica GI nell'editor.
+
+**Dono parziale dell'oro (decisione dell'utente, 2026-12-23).** Se l'oro non basta, il Re dà quanto può invece di non dare nulla: il minore fra la somma ordinata, la quota rimasta del 10% del tesoro di inizio turno (minimo 10) e l'oro in cassa. Il report, a chi dà e a chi riceve: "Aldric didn't have on hand the full 100 gold requested, so Aldric donated to Giovanna 20 gold from his treasury." Se non può dare niente, il rifiuto di prima. Il pagamento di un ricatto resta tutto o niente: una parte costerebbe oro lasciando il ricatto in piedi.

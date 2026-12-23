@@ -8,6 +8,7 @@ from ak_engine.models.treasure import Treasure
 from ak_engine.models.valhalla import VALHALLA_VISITOR_LEADER_ID
 from ak_engine.turn.trade_decode import TradeRequest
 from ak_engine.turn.trade_execution import (
+    NO_MORE_GIFTS_REASON,
     GOLD_GIVE_MAX_PERCENT,
     TradeExecutionResult,
     execute_curator_research,
@@ -57,15 +58,16 @@ def test_execute_gold_give_moves_gold_within_the_10_percent_cap():
     assert state.kingdoms[RECIPIENT_KINGDOM].treasury == 100
 
 
-def test_execute_gold_give_rejects_amount_over_the_cap():
+def test_execute_gold_give_over_the_cap_gives_what_the_cap_allows():
+    # User ruling 2026-12-23: a short gift is made in part.
     state = _state(giver_treasury=1000)
 
     result = execute_gold_give(state, GIVER_LEADER, RECIPIENT_KINGDOM, 101)
 
-    assert result.applied is False
-    assert "exceeds 10% treasury cap" in result.reason
-    assert state.kingdoms[GIVER_KINGDOM].treasury == 1000
-    assert state.kingdoms[RECIPIENT_KINGDOM].treasury == 0
+    assert result.applied is True
+    assert result.gold_transferred == 100
+    assert state.kingdoms[GIVER_KINGDOM].treasury == 900
+    assert state.kingdoms[RECIPIENT_KINGDOM].treasury == 100
 
 
 def test_execute_gold_give_cap_is_exactly_10_percent():
@@ -92,13 +94,12 @@ def test_execute_gold_give_floor_allows_10_gold_when_10_percent_is_lower():
     assert state.kingdoms[GIVER_KINGDOM].treasury == 40
 
 
-def test_execute_gold_give_floor_still_rejects_more_than_the_floor():
+def test_execute_gold_give_above_the_floor_gives_the_floor():
     state = _state(giver_treasury=50)
 
     result = execute_gold_give(state, GIVER_LEADER, RECIPIENT_KINGDOM, 11)
 
-    assert result.applied is False
-    assert "exceeds 10% treasury cap" in result.reason
+    assert (result.applied, result.gold_transferred) == (True, 10)
 
 
 def test_execute_gold_give_floor_never_exceeds_the_givers_real_treasury():
@@ -134,11 +135,11 @@ def test_execute_gold_give_a_second_give_this_turn_draws_from_the_same_budget():
 
     second = execute_gold_give(state, GIVER_LEADER, RECIPIENT_KINGDOM, 41)  # 60 + 41 > 100
 
-    assert second.applied is False
-    assert "exceeds 10% treasury cap" in second.reason
-    # The first Give already went through -- only the second was rejected.
-    assert state.kingdoms[GIVER_KINGDOM].treasury == 940
-    assert state.kingdoms[GIVER_KINGDOM].gold_given_this_turn == 60
+    assert (second.applied, second.gold_transferred) == (True, 40)  # the rest of the budget
+    third = execute_gold_give(state, GIVER_LEADER, RECIPIENT_KINGDOM, 1)
+    assert (third.applied, third.reason) == (False, NO_MORE_GIFTS_REASON)
+    assert state.kingdoms[GIVER_KINGDOM].treasury == 900
+    assert state.kingdoms[GIVER_KINGDOM].gold_given_this_turn == 100
 
 
 def test_execute_gold_give_a_second_give_within_the_remaining_budget_succeeds():
@@ -166,7 +167,7 @@ def test_execute_gold_give_cap_basis_is_the_turn_start_snapshot_not_live_treasur
     assert state.kingdoms[GIVER_KINGDOM].treasury == 50
 
 
-def test_execute_gold_give_rejects_when_live_treasury_cannot_cover_it_despite_remaining_budget():
+def test_execute_gold_give_gives_only_what_is_on_hand_despite_the_remaining_budget():
     # Same setup as above, but requesting more than what's physically
     # left on hand, even though it's still within the turn's own 10%
     # budget -- a check that was never reachable before this fix (the
@@ -176,10 +177,9 @@ def test_execute_gold_give_rejects_when_live_treasury_cannot_cover_it_despite_re
 
     result = execute_gold_give(state, GIVER_LEADER, RECIPIENT_KINGDOM, 100)
 
-    assert result.applied is False
-    assert "exceeds 10% treasury cap" in result.reason
-    assert state.kingdoms[GIVER_KINGDOM].treasury == 80
-    assert state.kingdoms[GIVER_KINGDOM].gold_given_this_turn == 0
+    assert (result.applied, result.gold_transferred) == (True, 80)
+    assert state.kingdoms[GIVER_KINGDOM].treasury == 0
+    assert state.kingdoms[GIVER_KINGDOM].gold_given_this_turn == 80
 
 
 def test_execute_gold_give_rejects_non_positive_amount():
@@ -383,8 +383,7 @@ def test_execute_give_gold_path_still_enforces_the_10_percent_cap():
 
     result = execute_give(state, GIVER_LEADER, request)
 
-    assert result.applied is False
-    assert "exceeds 10% treasury cap" in result.reason
+    assert (result.applied, result.gold_transferred) == (True, 10)
 
 
 # -- Phase 713: AdvancedAbility.SPY_BLACKMAIL's own real "no co-location
@@ -516,3 +515,28 @@ def test_execute_curator_research_fails_for_an_item_number_that_does_not_exist()
     assert result.item_id == 999
     assert result.treasure is None
     assert result.reason == "no such item number exists in the world"
+
+
+def test_execute_gold_give_with_less_gold_on_hand_gives_what_there_is():
+    state = _state(giver_treasury=1000)
+    state.kingdoms[GIVER_KINGDOM].treasury = 7  # the rest was spent earlier in the turn
+
+    result = execute_gold_give(state, GIVER_LEADER, RECIPIENT_KINGDOM, 50)
+
+    assert (result.applied, result.gold_transferred) == (True, 7)
+    assert state.kingdoms[GIVER_KINGDOM].treasury == 0
+
+
+def test_execute_give_a_ransom_is_never_paid_in_part():
+    state = _state_with_recipient(recipient_is_king=True)
+    state.kingdoms[GIVER_KINGDOM].active_blackmail = BlackmailClaim(
+        spy_leader_id=RECIPIENT_LEADER, spy_kingdom_id=RECIPIENT_KINGDOM, amount=500
+    )
+    before = state.kingdoms[GIVER_KINGDOM].treasury
+    request = TradeRequest(obj=500, target_leader_id=RECIPIENT_LEADER, extra=[0, RECIPIENT_LEADER])
+
+    result = execute_give(state, GIVER_LEADER, request)
+
+    assert result.applied is False
+    assert state.kingdoms[GIVER_KINGDOM].treasury == before
+    assert state.kingdoms[GIVER_KINGDOM].active_blackmail is not None

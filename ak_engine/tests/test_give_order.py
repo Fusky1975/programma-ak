@@ -75,10 +75,25 @@ def test_the_receiver_of_gold_is_told_and_the_gold_comes_from_his_treasury():
         )
 
 
-def test_gold_the_king_may_not_give_is_told_to_both():
-    reports = _play(_state(), 1, _give(100, 2))
+def test_a_gift_of_more_gold_than_allowed_is_made_in_part_and_told_to_both():
+    """User ruling 2026-12-23: with 200 gold the turn's allowance is 20."""
 
-    sentence = "Aldric didn't have on hand the full 100 gold requested, so Aldric could give nothing to Giovanna."
+    state = _state()
+
+    reports = _play(state, 1, _give(100, 2))
+
+    for report in (reports[1], reports[2]):
+        assert "Aldric didn't have on hand the full 100 gold requested, so Aldric " in report
+        assert " to Giovanna 20 gold from his " in report
+
+
+def test_with_nothing_to_give_both_read_why():
+    state = _state()
+    state.kingdoms[1].treasury = 0
+
+    reports = _play(state, 1, _give(100, 2))
+
+    sentence = "Aldric could give nothing to Giovanna because Aldric had no gold in his treasury."
     assert sentence in reports[1] and sentence in reports[2]
 
 

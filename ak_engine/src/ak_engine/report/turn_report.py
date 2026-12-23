@@ -12378,13 +12378,19 @@ def _describe_incoming_gift(entry: PhaseDispatchResult, state: GameState, rng: r
     recipient_name = _leader_name(state, entry.leader_id)
     if giver_name is None or recipient_name is None:
         return []
-    if not result.applied:
-        return [render_insufficient_gold(giver_name, recipient_name, result.request.obj, rng)]
+    if not result.applied:  # the same words the giver reads
+        own = PhaseDispatchResult(
+            incoming.initiator_id, entry.segment_index, entry.phase_label, entry.action, result, None
+        )
+        return _illegal_order_lines(own, state, giver_name) or [
+            render_insufficient_gold(giver_name, recipient_name, result.request.obj, rng)
+        ]
     line = describe_give(
         result,
         giver_name=giver_name,
         recipient_name=recipient_name,
         item_name=TREASURE_NAME[result.item.treasure] if result.item is not None else None,
+        gold_requested=result.request.obj,
         giver_possessive=_possessive_for(state, incoming.initiator_id),
         rng=rng,
     )
@@ -16145,17 +16151,34 @@ def render_gold_give(
     return render(GOLD_GIVE_TEMPLATE, values, rng=rng)
 
 
-# HostAK/TP/SAY.PAS _LNHave: "< didn't have on hand the full # gold requested, so " -- the original's sentence goes on
-# after the "so". Here the order fails (user's own description of the Give order), so it ends with what did happen, in the
-# words of the sibling refusals of ILLEG.X2 ("< could give nothing to [ because ...").
+# HostAK/TP/SAY.PAS _LNHave: "< didn't have on hand the full # gold requested, so " -- the sentence goes on with what
+# he did give (_LGGive: a short gift is made in part, user ruling 2026-12-23); with nothing to give it ends in the words
+# of the sibling refusals of ILLEG.X2 ("< could give nothing to [ because ...").
+SHORT_GIFT_TEMPLATE = "< didn't have on hand the full # gold requested, so "
 INSUFFICIENT_GOLD_TEMPLATE = "< didn't have on hand the full # gold requested, so < could give nothing to [."
 
 
 def render_insufficient_gold(giver_name: str, recipient_name: str, gold_requested: int, rng: random.Random) -> str:
-    """The sentence of a gold Give that [3.18]'s 10% cap (or the treasury) does not allow."""
+    """The sentence of a gold Give of which [3.18]'s 10% cap (or the treasury) allows nothing."""
 
     values = {"<": giver_name, "[": recipient_name, "#": str(gold_requested)}
     return render(INSUFFICIENT_GOLD_TEMPLATE, values, rng=rng)
+
+
+def render_partial_gold_give(
+    giver_name: str,
+    recipient_name: str,
+    gold_requested: int,
+    gold_given: int,
+    rng: random.Random,
+    *,
+    possessive: str = "his",
+) -> str:
+    """``_LNHave`` followed by ``_LGGive``: the King gave only part of what was ordered."""
+
+    opening = render(SHORT_GIFT_TEMPLATE, {"<": giver_name, "#": str(gold_requested)}, rng=rng)
+    gift = render_gold_give(giver_name, recipient_name, gold_given, rng, possessive=possessive)
+    return f"{opening.rstrip()} {gift}"
 
 
 # HostAK/TP/SAY.PAS _LNDeal -- a single, real, hardcoded template (no
@@ -16226,6 +16249,10 @@ def describe_give(
         return render_item_give(giver_name, recipient_name, item_name, rng)
 
     if result.applied and result.gold_transferred > 0:
+        if gold_requested is not None and result.gold_transferred < gold_requested:
+            return render_partial_gold_give(
+                giver_name, recipient_name, gold_requested, result.gold_transferred, rng, possessive=giver_possessive
+            )
         return render_gold_give(giver_name, recipient_name, result.gold_transferred, rng, possessive=giver_possessive)
 
     if not result.applied and result.reason is not None and result.reason.startswith("exceeds 10% treasury cap"):
