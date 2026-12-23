@@ -3735,8 +3735,10 @@ def test_hire_phase_nested_plan_only_offers_phases_strictly_after_the_hire():
     nested_segment = hire_phase.nested_plan.segments[0]
     assert nested_segment.plan_start == 2
     assert nested_segment.plan_end == 4
-    assert set(nested_segment.phases) == {"P2", "P4"}
+    # P3 was left empty between two orders: the moves file needs every phase of the stretch, so it is a Wait.
+    assert set(nested_segment.phases) == {"P2", "P3", "P4"}
     assert nested_segment.phases["P2"].action is ActionCode.WAIT
+    assert nested_segment.phases["P3"].action is ActionCode.WAIT
     assert nested_segment.phases["P4"].action is ActionCode.EXPLORE
 
 

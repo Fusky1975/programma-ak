@@ -4225,10 +4225,10 @@ def _parse_nested_plan(
     its own triggering phase) -- by only ever offering/reading phases
     strictly after ``n``, this composer is what actually guarantees it.
 
-    A row left with no Action chosen is simply omitted (``PlanSegment.
-    phases`` is a sparse label->phase mapping, not a list -- no "no
-    gaps" requirement, unlike a Search Encounter Plan's own tactic
-    slots); leaving every row empty returns ``None``, matching a failed
+    Rows left with no Action before the first order or after the last
+    are simply omitted; one between two orders becomes a Wait (the
+    moves file needs every phase of the stretch); leaving every row
+    empty returns ``None``, matching a failed
     attempt's own "nothing embedded" outcome and ``parser/k1_moves_
     writer.py``'s own "a nested plan never attaches to P4" rule for a
     triggering phase composed at ``P4`` itself (``range(n+1,
@@ -4297,6 +4297,13 @@ def _parse_nested_plan(
         first = n + 1
         phases = {f"P{first}": PlanPhase(label=f"P{first}", action=ActionCode.WAIT, obj=0, extra=[0])}
     nested_labels = sorted(int(label[1:]) for label in phases)
+    # A segment lists every phase from its first to its last in the moves file: a row left empty between two orders is
+    # written as a Wait, as a leader's own blank phase is (bug: the whole Kingdom's save was refused).
+    for nested_n in range(nested_labels[0] + 1, nested_labels[-1]):
+        label = f"P{nested_n}"
+        if label not in phases:
+            blank = phase_inputs[nested_n]
+            phases[label] = PlanPhase(label=label, action=blank.action, obj=blank.obj, extra=blank.extra)
     segment = PlanSegment(plan_start=nested_labels[0], plan_end=nested_labels[-1], sp=sep, phases=phases)
     return ActionPlan(leader_id=hero_id, segments=[segment])
 

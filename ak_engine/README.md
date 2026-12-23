@@ -40549,3 +40549,6 @@ La pagina di una partita nuova pesava 42 MB. Ora:
 «Modify» tiene spento Save finché ha rimesso tutti i valori salvati, e avvisa di quelli che non riesce a rimettere.
 `tests/test_compose_browser.py` compila, salva, riapre e risalva in un browser vero e confronta i file (saltato se mancano
 Node e Playwright).
+
+Corretto anche il salvataggio rifiutato («segment is missing phase 'P2'») quando tra due ordini di un eroe assunto o
+incantato restava una riga vuota: la riga è scritta come Wait, a ogni livello.

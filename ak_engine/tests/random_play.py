@@ -283,8 +283,9 @@ def _play(root: Path, seed: int, turns: int, actions, refused, inspect) -> list[
             except Exception as exc:  # noqa: BLE001 -- any crash is a finding
                 problems.append(f"{where}: saving kingdom {kingdom_id}: {_where(exc)}")
                 continue
-            if saved.status_code >= 500:
-                problems.append(f"{where}: saving kingdom {kingdom_id}: {saved.status_code}")
+            if saved.status_code != 200:  # the composer saves anything, listing what looks wrong: a refusal is a fault
+                reason = (saved.get_json(silent=True) or {}).get("error")
+                problems.append(f"{where}: saving kingdom {kingdom_id}: {saved.status_code} {reason}")
             elif refused is not None and saved.is_json:
                 for warning in (saved.get_json() or {}).get("warnings", []):
                     refused[re.sub(r"\d+|^.*?\(#\d+\) ", "", warning)[:110]] += 1
