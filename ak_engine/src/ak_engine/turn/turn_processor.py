@@ -329,6 +329,7 @@ from ak_engine.turn.move_execution import (
     MovementExhaustedError,
     TransportIllegalMoveError,
     _unclaimed_flat_movement_bonus,
+    _classify_hex_ownership,
     apply_pending_mercenary_follows,
     award_move_experience,
     find_transport_illegality,
@@ -337,7 +338,7 @@ from ak_engine.turn.move_execution import (
     reveal_adjacent_provinces,
     wind_walking_army_ids_of,
 )
-from ak_engine.turn.movement import MapBounds, neighbors, resolve_move
+from ak_engine.turn.movement import MapBounds, is_adjacent, neighbors, resolve_move, step_toward_non_adjacent_target
 from ak_engine.turn.search_execution import note_quest_visits
 from ak_engine.turn.office_holder import apply_battle_fool_aptitude_escalation, apply_cravenest_temperament_escalation
 from ak_engine.turn.discovery_effects import effective_skill_level
@@ -350,6 +351,7 @@ from ak_engine.turn.plan_dispatch import (
     note_governed_provinces,
     PhaseDispatchResult,
     _alternate_practice,
+    marching_army_ids,
     _has_spy_super_sleuth,
     dispatch_phase,
     forced_rebattle_label,
@@ -583,6 +585,7 @@ def _run_turn_inner(
     # a later phase in their own plan re-issues DEFEND -- persistent
     # across phases, unlike active_defends itself.
     defeated_while_defending: set[int] = set()
+    released: set[int] = set()  # Heroes dismissed in the phase just played: nothing of theirs is carried on
 
     # 2026-11-04 -- RULES.AK [3.18]'s own "treasury at the start of the
     # gameturn" basis for the Give Gold 10% cap -- taken before anything
@@ -660,6 +663,9 @@ def _run_turn_inner(
     valhalla_leaves_after_phase = _valhalla_last_action_phase(state, turn_leaders)
     for phase_index, label in enumerate(PHASE_LABELS):
         XP_PHASE.set(label)  # the GM's experience log says in which phase each point was earned
+        _drop_standing_orders(
+            state, released, (active_defends, pending_returns, active_pursuits, active_move_chases, active_patrols)
+        )
         # Who governed a province at the start of this phase: a Hire in this phase can't take him even if a battle
         # earlier in the same phase already stripped his armies ([3.5]; see ``PHASE_START_RULERS``).
         note_governed_provinces(state)  # ... and keeps governing it if a spell or a plague destroys his garrison
@@ -893,7 +899,12 @@ def _run_turn_inner(
         for target, indices in target_groups.items():
             if len(indices) < 2:
                 continue
-            attacking = [i for i in indices if _sees_nonallied_defender(entries[i], target, state)]
+            attacking = [
+                i
+                for i in indices
+                if _sees_nonallied_defender(entries[i], target, state)
+                and _can_join_combined_attack(entries[i], target, state, board_width)
+            ]
             if len(attacking) >= 2:
                 multi_attacker_groups.append((target, attacking))
 
@@ -1003,6 +1014,13 @@ def _run_turn_inner(
                 tl, segment_index, phase, state, board_width, explorer_skill, rng, deferred_nested_plans=joined_plans
             )
             results.extend(dispatch_results)
+            # A dismissed Hero loses the orders of the later phases and stays where he is (user ruling 2026-12-23); if
+            # someone hires him again he gets the new employer's orders, below.
+            for hero_id in _dismissed_heroes(dispatch_results):
+                turn_leaders[:] = [t for t in turn_leaders if t.leader.leader_id != hero_id]
+                released.add(hero_id)
+                if hero_id in state.leaders:
+                    state.leaders[hero_id].special_encounter_plan = ()
             # A character just Hired/Charmed gets his own orders from the *next* phase on: his
             # embedded plan joins the turn here instead of being run at once and in full.
             for joined_leader_id, joined_plan in joined_plans:
@@ -1313,6 +1331,28 @@ def _run_turn_inner(
     state.turn_number += 1
 
     return results
+
+
+def _dismissed_heroes(dispatch_results: list[PhaseDispatchResult]) -> list[int]:
+    return [
+        entry.result.request.hero_id
+        for entry in dispatch_results
+        if entry.action is ActionCode.FIRE and getattr(entry.result, "fired", False)
+    ]
+
+
+def _drop_standing_orders(state: GameState, released: set[int], registries: tuple[dict, ...]) -> None:
+    """Forgets the chases, marches, Defends and Patrols of the Heroes dismissed in the phase just played, and the Patrol
+    of anyone who no longer serves a Kingdom (a Patrol lasts into the following turns)."""
+
+    patrols = registries[-1]
+    gone = {hero_id for hero_id in patrols if hero_id not in state.leaders or state.leaders[hero_id].kingdom_id is None}
+    for registry in registries:
+        for hero_id in released:
+            registry.pop(hero_id, None)
+    for hero_id in gone:
+        patrols.pop(hero_id, None)
+    released.clear()
 
 
 def _kingdom_submitted_real_orders(turn_leaders: list[TurnLeader], state: GameState) -> dict[int, bool]:
@@ -2675,6 +2715,10 @@ def _dispatch_mutual_encounter(
             has_spy_super_sleuth=_has_spy_super_sleuth(state, tl.leader.leader_id),
         )
 
+    # The report is composed from the order: without it the shared encounter was told to neither of the two.
+    result.request = request
+    result.mutual_initiator_id = tl.leader.leader_id
+
     return [
         PhaseDispatchResult(entry[0].leader.leader_id, entry[1], entry[2].label, entry[2].action, result, None)
         for entry in (entry_a, entry_b)
@@ -3098,23 +3142,43 @@ def _beneficiary_is_moving_into_benefactors_province(
     state: GameState,
     board_width: int | None,
 ) -> bool:
-    """Whether the beneficiary's own order this phase is a Move into the province where the
-    benefactor stands (and the beneficiary is not already there) -- the case where it is the
-    benefactor who waits for the newcomer ([3]: "quando il personaggio A sta entrando in una
-    provincia in cui il personaggio B ha in programma di fare qualcosa per A ... B aspetterà A")."""
+    """Whether the beneficiary's own order this phase brings him into the province where the
+    benefactor stands (and he is not already there) -- the case where it is the benefactor who
+    waits for the newcomer ([3]: "quando il personaggio A sta entrando in una provincia in cui il
+    personaggio B ha in programma di fare qualcosa per A ... B aspetterà A").
+
+    A Move there, a longer march whose step of this phase goes through it, or a Pursue of someone
+    standing there from the next province (a Trail does not move in the phase it is ordered, and a
+    chase already under way moves before every order of the phase)."""
 
     tl, _segment_index, phase = beneficiary_entry
-    if phase.action is not ActionCode.LMOVE:
+    if phase.action not in (ActionCode.LMOVE, ActionCode.PURSUE):
         return False
     beneficiary = state.leaders.get(tl.leader.leader_id)
     benefactor = state.leaders.get(benefactor_tl.leader.leader_id)
     if beneficiary is None or benefactor is None or beneficiary.location == benefactor.location:
         return False
+    width = board_width if board_width is not None else state.board_width
+    bounds = MapBounds(width, state.board_height)
+    if phase.action is ActionCode.PURSUE:
+        chased = state.leaders.get(phase.obj)
+        return (
+            chased is not None
+            and chased.location == benefactor.location
+            and is_adjacent(beneficiary.location, benefactor.location, bounds)
+        )
     try:
-        destination = decode_hex_number(phase.obj, board_width if board_width is not None else state.board_width)
+        destination = decode_hex_number(phase.obj, width)
     except ValueError:
         return False
-    return destination == benefactor.location
+    if destination == benefactor.location:
+        return True
+    if destination == beneficiary.location or is_adjacent(beneficiary.location, destination, bounds):
+        return False
+    step = step_toward_non_adjacent_target(
+        beneficiary.location, destination, bounds, lambda coord: _classify_hex_ownership(state, tl.kingdom_id, coord)
+    )
+    return step == benefactor.location
 
 
 def _order_phase_units(
@@ -3435,6 +3499,21 @@ def _order_same_kingdom_pursuits_after_their_target(
     return order
 
 
+def _can_join_combined_attack(
+    entry: tuple[TurnLeader, int, PlanPhase], target: HexCoord, state: GameState, board_width: int
+) -> bool:
+    """Only a mover next to the province, and not held back by neutral relations ([8.1]), attacks together with others;
+    anyone else moves on his own, through ``execute_move()``, which marches him nearer or refuses the order."""
+
+    tl, _segment_index, _phase = entry
+    leader = state.leaders.get(tl.leader.leader_id)
+    if leader is None or not is_adjacent(leader.location, target, MapBounds(board_width, state.board_height)):
+        return False
+    province = state.provinces.get(target)
+    owner = province.owner_kingdom_id if province is not None else None
+    return owner is None or state.diplomatic_relations.get(frozenset({owner, tl.kingdom_id})) is not DiplomaticRelation.NEUTRAL
+
+
 def _sees_nonallied_defender(
     entry: tuple[TurnLeader, int, PlanPhase], target: HexCoord, state: GameState
 ) -> bool:
@@ -3573,7 +3652,7 @@ def _dispatch_multi_attacker_lmove(
     valid: list[tuple[TurnLeader, int, PlanPhase, list[int], HexCoord, int | None]] = []
 
     for tl, segment_index, phase in movers:
-        army_ids = [army.army_id for army in state.armies_commanded_by(tl.leader.leader_id)]
+        army_ids = marching_army_ids(state, tl.leader.leader_id)
         armies = [state.armies[army_id] for army_id in army_ids]
         origin = armies[0].location if armies else state.leaders[tl.leader.leader_id].location
 

@@ -40501,3 +40501,36 @@ Controllati anche gli oggetti usati come azione (bacchette, libri) e Pursue/Trai
 - Eroe non pagato che resta: `SAY.PAS` `_LStandby`, "< went unpaid this turn, but still stands loyally with [."
 - Re del contratto di non-morte che a fine anno se ne va: `_LWoff`, "at year's end, <3 became fully undead and wandered off into the darkness."
 - Test: `tests/test_mute_actions.py`.
+
+### 2026-12-22 — Prova automatica su turni interi con ordini a caso
+
+`tests/random_play.py` crea una partita dall'interfaccia web, riempie a caso la pagina «Compose Moves» di ogni Regno ed
+elabora il turno; lo stesso seme rigioca la stessa partita. Cerca ordini che vanno in errore, ordini senza una riga nel
+report, segni di modello non sostituiti, tesoro o cariche negativi, armate lontane dal loro comandante.
+`tests/test_random_play.py` ne gioca due nella serie di test; per giocarne di più:
+`PYTHONPATH=src python tests/random_play.py [partite] [turni] [primo_seme]`.
+
+### 2026-12-22 — Correzione dei difetti trovati dalla prova automatica
+
+- **Leave** verso un personaggio che si trova in un'altra provincia è rifiutato («could not leave … to … because … was not
+  in …», ILLEG.X2 e report veri). Un Move porta solo le armate che sono con il personaggio (nelle partite già salvate con
+  un'armata comandata da lontano, quell'armata resta dov'è).
+  Chi lascia le armate **aspetta** chi sta entrando nella sua provincia in quella fase, anche con Iniziativa più alta:
+  un Move dalla provincia accanto (anche solo di passaggio in una marcia) o un Pursue dalla provincia accanto. Un Trail
+  appena ordinato non sposta nessuno, e da due province non si arriva: il Leave è rifiutato.
+- **Move** nella provincia in cui si è già («was already in … and could make no sense of the order») o in quella di un Re
+  neutrale («couldn't because it is owned by …, a Neutral player-King»): il motivo si legge, prima del Practice
+  sostitutivo. Un attacco congiunto si forma solo tra chi è adiacente e non è fermato dalla neutralità.
+- **Incontro reciproco** (due personaggi che si cercano a vicenda): non si leggeva in nessuna delle due lettere, duello
+  compreso.
+- **Pursue**: una fase successiva senza novità ripete la ricerca (deduzione: nessun report vero mostra il caso).
+- **Bersaglio che non c'è più** (Fire, Hire, Give, Trail, Pursue) e **Give di oro non consentito**: ora una riga. Le frasi
+  senza fonte nell'originale sono marcate «project» nel codice.
+
+### 2026-12-23 — L'eroe che torna indipendente perde gli ordini
+
+Regola dell'utente: un eroe licenziato cancella tutti gli ordini delle fasi successive (marcia, inseguimento, Patrol,
+Defend e Piano d'incontro compresi), resta nella provincia in cui è stato licenziato e a fine turno, come ogni eroe
+indipendente, può spostarsi a cercare impiego. L'ordine della fase in corso si compie ancora; chi lo riassume in seguito
+gli dà i propri. Lo stesso vale per il Piano d'incontro e il Patrol di chi se ne va perché non pagato. Test:
+`tests/test_dismissed_hero.py`.

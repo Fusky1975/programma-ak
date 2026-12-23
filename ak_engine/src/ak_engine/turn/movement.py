@@ -151,6 +151,14 @@ class NonAdjacentMoveError(NotImplementedError):
     """
 
 
+class AlreadyThereMoveError(NonAdjacentMoveError):
+    """A Move to the province the character is already in."""
+
+    def __init__(self, coord: HexCoord) -> None:
+        super().__init__(f"{coord} is not adjacent to {coord}: the mover is already there")
+        self.coord = coord
+
+
 @dataclass(frozen=True, slots=True)
 class MapBounds:
     """The board's size. The world is a sphere seen as a cylinder: ``x`` wraps around (column ``width - 1`` borders

@@ -362,6 +362,7 @@ class PursueExecutionResult:
     # directly, bypassing dispatch -- the same "not populated outside its
     # real consumer" convention already used elsewhere in this project.
     request: PursueRequest | None = None
+    mutual_initiator_id: int | None = None  # set on the one result two characters share
     # Phase 306: same field, same reason as `turn/challenge_execution.py
     # ChallengeExecutionResult`'s own Phase 306 addendum -- copied
     # straight from `ChallengeCombatOutcome` for the armyless case, which

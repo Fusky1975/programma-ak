@@ -374,6 +374,7 @@ def apply_turn_maintenance(state: GameState, rng: random.Random | None = None) -
                 if hero.race is None:
                     hero.race = kingdom.race  # a hero with no kingdom keeps the race he served under
                 hero.kingdom_id = None
+                hero.special_encounter_plan = ()  # the standing orders go with the job
                 release_armies_to_garrison(state, hero.leader_id)  # he leaves alone, the Kingdom keeps the armies
                 deserted.append(hero.leader_id)
             else:

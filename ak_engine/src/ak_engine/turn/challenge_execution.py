@@ -3765,6 +3765,7 @@ class ChallengeExecutionResult:
     # itself, the same Phase 213 convention `PursueExecutionResult.request`/
     # `SearchExecutionResult.request` already established.
     request: ChallengeRequest | None = None
+    mutual_initiator_id: int | None = None  # set on the one result two characters share
     # Phase 793: True only when `AdvancedAbility.SPY_ASSASSINATE`'s own
     # unconditional-accept bypass (Phase 698) is why this encounter was
     # accepted at all -- lets `report/turn_report.py describe_challenge()`

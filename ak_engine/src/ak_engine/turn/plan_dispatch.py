@@ -557,6 +557,7 @@ ARMY_ORDER_OTHER_KINGDOM = "army of another Kingdom"
 ARMY_ORDER_OTHER_PROVINCE = "army in another province"
 ARMY_ORDER_OTHER_PROVINCE_NOT_LED = "army in another province, not led by the leader"
 ARMY_ORDER_LEADER_NOT_ALLIED = "new commander neither in service nor an ally"
+ARMY_ORDER_NEW_COMMANDER_ELSEWHERE = "new commander in another province"
 ARMY_ORDER_JUST_RECRUITED = "army recruited this very turn"
 ARMY_ORDER_CARRIES_UNITS = "units are still aboard it"
 ARMY_ORDER_AT_SEA = "it is at sea aboard a ship"
@@ -722,7 +723,7 @@ def _dispatch_phase_inner(
         raise UnsupportedActionError(f"no turn/* resolver implemented yet for action {label}")
 
     if army_ids is None:
-        army_ids = [army.army_id for army in state.armies_commanded_by(leader_id)]
+        army_ids = marching_army_ids(state, leader_id)
 
     # Phase 243: rumor generation, resolved before the order's own real
     # effect (uses the leader's pre-order location, same as the order's
@@ -1300,6 +1301,16 @@ def _is_undead_leader(state: GameState, leader_id: int | None) -> bool:
     return (leader is not None and leader.alignment is Alignment.UNDEAD) or _is_undead_king(state, leader_id)
 
 
+def marching_army_ids(state: GameState, leader_id: int) -> list[int]:
+    """The armies a character takes with him: those he commands that are where he is. (A game saved before Leave checked
+    the province can still hold an army commanded from somewhere else; it stays where it is.)"""
+
+    leader = state.leaders.get(leader_id)
+    return [
+        army.army_id for army in state.armies_commanded_by(leader_id) if leader is None or army.location == leader.location
+    ]
+
+
 def _refuse_army(result: ArmyListExecutionResult, army_id: int, reason: str) -> None:
     result.skipped.append(army_id)
     result.skipped_reasons[army_id] = reason
@@ -1485,6 +1496,10 @@ def _dispatch_leave(
             or (army.commanded_by is None and army.location == acting_leader.location)
         ):
             _refuse_army(result, army_id, ARMY_ORDER_OTHER_PROVINCE_NOT_LED)
+            continue
+        if target_leader is not None and target_leader.location != army.location:
+            # ILLEG.X2, and the real reports: "could not leave ... to Pascal because Pascal was not in Plumwood."
+            _refuse_army(result, army_id, ARMY_ORDER_NEW_COMMANDER_ELSEWHERE)
             continue
         if (
             army.is_skeletal

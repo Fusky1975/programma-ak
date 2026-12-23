@@ -1472,6 +1472,7 @@ from ak_engine.turn.encounter import (
 )
 from ak_engine.turn.exploration import EXPLORATION_CAP, ExploreResult, feature_hidden_from
 from ak_engine.turn.move_execution import MoveExecutionResult, MovementExhaustedError, TransportIllegalMoveError
+from ak_engine.turn.movement import AlreadyThereMoveError
 from ak_engine.turn.hex_numbering import decode_hex_number, encode_hex_number
 from ak_engine.turn.imperial_intelligence import known_bordering_kingdom_tax_bases, known_bordering_kingdom_treasuries
 from ak_engine.turn.leader_visibility import known_mercenary, leader_location_known_to_kingdom
@@ -1518,6 +1519,7 @@ from ak_engine.turn.plan_dispatch import (
     ARMY_ORDER_CARRIES_UNITS,
     ARMY_ORDER_JUST_RECRUITED,
     ARMY_ORDER_LEADER_NOT_ALLIED,
+    ARMY_ORDER_NEW_COMMANDER_ELSEWHERE,
     ARMY_ORDER_NO_SUCH_ARMY,
     ARMY_ORDER_OTHER_KINGDOM,
     ARMY_ORDER_OTHER_PROVINCE,
@@ -9622,6 +9624,7 @@ _ARMY_ORDER_REFUSALS: dict[str, dict[str, str]] = {
         ARMY_ORDER_OTHER_PROVINCE_NOT_LED: "{who} could not leave army {n} because those soldiers were in a different province, and weren't led by {who}.",
         ARMY_ORDER_OTHER_KINGDOM: "{who} could not leave army {n} because those soldiers weren't owned by {possessive} kingdom.",
         ARMY_ORDER_LEADER_NOT_ALLIED: "{who} could not leave army {n} to {target} because {target} was not in {king}'s service nor an ally.",
+        ARMY_ORDER_NEW_COMMANDER_ELSEWHERE: "{who} could not leave army {n} to {target} because {target} was not in {where}.",
     },
     "pick up": {
         ARMY_ORDER_NO_SUCH_ARMY: "{who} was confused with your Pick Up order. There was no army {n} in the game.",
@@ -9667,7 +9670,9 @@ def describe_army_order_refusals(
     for army_id, reason in result.skipped_reasons.items():
         template = _ARMY_ORDER_REFUSALS[action].get(reason)
         if template is not None:
-            lines.append(template.format(who=leader_name, n=army_id, possessive=possessive, king=king, target=target))
+            lines.append(
+                template.format(who=leader_name, n=army_id, possessive=possessive, king=king, target=target, where=province_name)
+            )
     return lines
 
 
@@ -9720,7 +9725,11 @@ def describe_leave(
         )
     for army_id, army_type in result.skeletal_army_lost:
         lines.append(render_skeletal_army_dug_grave(_army_label(army_id, army_type, skeletal=True), rng))
-    lines.extend(describe_army_order_refusals(result, state, "leave", leader_name=leader_name, leader_id=leader_id))
+    lines.extend(
+        describe_army_order_refusals(
+            result, state, "leave", leader_name=leader_name, leader_id=leader_id, province_name=province_name
+        )
+    )
     return lines
 
 
@@ -10776,7 +10785,11 @@ def _describe_pursuit_journey(
         template = _CPURS_TEMPLATE if caught else _CONFU_TEMPLATE
         lines.append(render(template, {"<": pursuer_name, "[": target_name}, rng=rng))
     if result.pursuer_start_location is not None and result.pursuer_start_location == chase_location:
-        return lines  # he was in that province already (the target's own): nothing to travel
+        # He was in that province already (the target's own): nothing to travel. A later phase that found nobody would
+        # otherwise say nothing at all, so it tells the search again (inferred: no real report shows this case).
+        if still_chasing and not lines:
+            lines.append(render(_CONFU_TEMPLATE, {"<": pursuer_name, "[": target_name}, rng=rng))
+        return lines
     province = state.provinces.get(chase_location)
     is_sea = province is not None and province.terrain_for_report() is Terrain.SEA
     lines.append(render(pick_variant(_TRAV_TEMPLATES, rng), {"<": pursuer_name, "@": province_name}, rng=rng, is_sea=is_sea))
@@ -12070,6 +12083,33 @@ def _hire_fire_king_name(state: GameState, leader_id: int, fallback: str) -> str
     return _leader_name(state, _king_leader_id(state, leader.kingdom_id)) or fallback
 
 
+def _describe_neutral_block(result: MoveExecutionResult, state: GameState, who: str, rng: random.Random) -> list[str]:
+    """ILLMOVE.X choice 6, after SAY.PAS 32501's prefix: a Move into the province of a Neutral player-King ([8.1])."""
+
+    if result.blocked_destination is None:
+        return []
+    king = (
+        find_king_of_kingdom(state, result.blocked_owner_kingdom_id)
+        if result.blocked_owner_kingdom_id is not None
+        else None
+    )
+    owner_name = king.name if king is not None else "another player"
+    destination = _province_label(state, result.blocked_destination)
+    return [
+        render_illegal_move_attempted(who, rng),
+        render_illegal_move_choice(6, who, destination, destination, rng, owner_name=owner_name),
+    ]
+
+
+def _target_gone_line(state: GameState, who: str, verb: str, target_id: int) -> str:
+    """An order naming a character who is no longer in the game (project: the original's list has no such record; for a
+    dead one it follows ILLEG.X2's "could not see [ because [1 was dead")."""
+
+    name = _leader_name(state, target_id) or f"character #{target_id}"
+    because = "was dead" if target_id in state.dead_leaders else "was no longer there"
+    return f"{who} could not {verb} {name} because {name} {because}."
+
+
 def _illegal_order_lines(entry: PhaseDispatchResult, state: GameState, who: str) -> list[str]:
     """The original's ILLEG.X2 sentence for an order that could not be carried out, for the orders that used to vanish from the
     report without a word: a Hire, a Fire, a Give, a Use_MI, a Pursue, a Trail and a Search that was refused. The words are
@@ -12104,6 +12144,8 @@ def _illegal_order_lines(entry: PhaseDispatchResult, state: GameState, who: str)
     if isinstance(result, HireExecutionResult) and not result.hired:
         hero_id = result.request.hero_id
         hero = _leader_name(state, hero_id)
+        if reason == "hero not found":
+            return [_target_gone_line(state, who, "hire", hero_id)]
         if hero is None:
             return []
         if reason == "hero already in service":
@@ -12135,6 +12177,8 @@ def _illegal_order_lines(entry: PhaseDispatchResult, state: GameState, who: str)
     if isinstance(result, FireExecutionResult) and not result.fired:
         hero_id = result.request.hero_id
         hero = _leader_name(state, hero_id)
+        if reason == "hero not found":
+            return [_target_gone_line(state, who, "fire", hero_id)]
         if hero is None:
             return []
         king = _hire_fire_king_name(state, entry.leader_id, who)
@@ -12148,8 +12192,18 @@ def _illegal_order_lines(entry: PhaseDispatchResult, state: GameState, who: str)
     if isinstance(result, TradeExecutionResult) and not result.applied:
         recipient_id = result.request.target_leader_id
         recipient = _leader_name(state, recipient_id) if recipient_id is not None else None
+        if reason == "recipient not found" and recipient_id is not None and recipient_id not in state.dead_leaders:
+            return [_target_gone_line(state, who, "give anything to", recipient_id)]
         if recipient is None:
             return []
+        if reason == "only a King may Give Gold":
+            # ILLEG.X2's own words; that a Hero's Give of gold is told with them is inferred (a Hero has no treasury).
+            possessive = _possessive_for(state, entry.leader_id)
+            return [f"{who} could give nothing to {recipient} because {who} had no gold in {possessive} treasury."]
+        if reason == "gold Give recipient must belong to a different Kingdom":  # project
+            return [f"{who} could give no gold to {recipient} because they serve the same Kingdom."]
+        if reason == "the Valhalla visitor's own fixed item cannot be given away":  # project
+            return [f"{who} could not give {recipient} the item brought from Valhalla."]
         if reason == "not co-located with recipient":
             return [f"{who} could not give anything to {recipient} because they are in different provinces."]
         if reason == "recipient not found" and recipient_id in state.dead_leaders:
@@ -12167,11 +12221,16 @@ def _illegal_order_lines(entry: PhaseDispatchResult, state: GameState, who: str)
         request = result.request
         target_id = request.target_character_id
         target = _leader_name(state, target_id)
+        not_found = reason in ("pursuer or target not found", "trailer or target not found")
+        encounter = "trail" if isinstance(result, TrailExecutionResult) else "encounter"
+        if not_found:
+            if target_id in state.dead_leaders:
+                return [f"{who} could not see {target} because {subject(target_id)} was dead."]
+            if target_id in state.leaders:
+                return []  # it is the one giving the order who is gone (back to Valhalla): nothing is told
+            return [_target_gone_line(state, who, "trail" if encounter == "trail" else "pursue", target_id)]
         if target is None:
             return []
-        encounter = "trail" if isinstance(result, TrailExecutionResult) else "encounter"
-        if reason in ("pursuer or target not found", "trailer or target not found") and target_id in state.dead_leaders:
-            return [f"{who} could not see {target} because {subject(target_id)} was dead."]
         if reason == "army-leading mismatch, order ignored":
             if state.armies_commanded_by(target_id):
                 return [f"{who} could not encounter {target} because {subject(target_id)} led an army and {who} didn't."]
@@ -12619,6 +12678,14 @@ def describe_turn_results(
                             _province_label(state, entry.error.destination_coord), rng,
                         )
                     )
+            elif isinstance(entry.error, AlreadyThereMoveError):
+                # ILLMOVE.X choice 10, as the real reports tell it: "Tao-Li attempted an illegal move. He was already in
+                # Oceanus Cyclopia and could make no sense of the order to move to Oceanus Cyclopia."
+                caster_name = _leader_name(state, entry.leader_id)
+                if caster_name is not None:
+                    province_label = _province_label(state, entry.error.coord)
+                    lines.append(render_illegal_move_attempted(caster_name, rng))
+                    lines.append(render_illegal_move_choice(10, caster_name, province_label, province_label, rng))
             elif isinstance(entry.error, TransportIllegalMoveError):
                 # Phase 737: the exception carries its own origin/
                 # destination coords (PhaseDispatchResult itself has no
@@ -12642,6 +12709,22 @@ def describe_turn_results(
 
         if isinstance(entry.result, IncomingEncounter):
             lines.extend(_describe_incoming_encounter(entry, state, rng))
+            continue
+
+        initiator_id = getattr(entry.result, "mutual_initiator_id", None)
+        if initiator_id is not None and entry.leader_id != initiator_id:
+            # Two characters who sought each other share one meeting: it is told once, from the initiator's side; a report
+            # without the initiator's entry tells it to the other as a meeting started on him.
+            if not any(other.result is entry.result and other.leader_id == initiator_id for other in results):
+                incoming = PhaseDispatchResult(
+                    entry.leader_id, entry.segment_index, entry.phase_label, entry.action,
+                    IncomingEncounter(entry.result, initiator_id), None,
+                )
+                lines.extend(_describe_incoming_encounter(incoming, state, rng))
+            continue
+
+        if isinstance(entry.result, MoveExecutionResult) and entry.result.blocked_by_neutral_relations:
+            lines.extend(_describe_neutral_block(entry.result, state, caster_name, rng))
             continue
 
         refused = _illegal_order_lines(entry, state, caster_name)
@@ -15397,7 +15480,13 @@ ILLMOVE_TEMPLATE: dict[int, str] = {
 
 
 def render_illegal_move_choice(
-    choice: int, character_name: str, origin_province_name: str, destination_province_name: str, rng: random.Random
+    choice: int,
+    character_name: str,
+    origin_province_name: str,
+    destination_province_name: str,
+    rng: random.Random,
+    *,
+    owner_name: str = "",
 ) -> str:
     """Renders one of ``ILLMOVE_TEMPLATE``'s real sentences -- the first
     real consumer of that dict (Phase 737: choices ``1``/``16``/``19``,
@@ -15414,6 +15503,7 @@ def render_illegal_move_choice(
         "⟦CTRL-S:province-2⟧": origin_province_name,
         "@": destination_province_name,
         ">": _own(character_name),
+        "[": owner_name,
     }
     return render(ILLMOVE_TEMPLATE[choice], values, rng=rng)
 
