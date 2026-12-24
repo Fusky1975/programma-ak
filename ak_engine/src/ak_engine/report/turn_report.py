@@ -24390,7 +24390,7 @@ def record_wandering_world_events(state: GameState, results: list[PhaseDispatchR
             race = MONSTROUS_ARMY_RACE.get(
                 army.army_type, origin_province.race if origin_province is not None else Race.HUMAN
             )
-            entity_name = make_army_name(army.army_id, army.army_type, race)
+            entity_name = f"the {make_army_name(army.army_id, army.army_type, race)}"  # "The 42nd Axemen ..."
             away_fn, in_fn = render_mercenary_army_wanders_away, render_mercenary_army_wanders_in
 
         origin_name = _province_label(state, relocation.origin)
@@ -24398,7 +24398,7 @@ def record_wandering_world_events(state: GameState, results: list[PhaseDispatchR
 
         if origin_owner is not None and _king_leader_id(state, origin_owner) is not None:
             is_sea = origin_province is not None and origin_province.terrain_for_report() is Terrain.SEA
-            line = away_fn(entity_name, origin_name, destination_name, rng, is_sea=is_sea)
+            line = _capitalized(away_fn(entity_name, origin_name, destination_name, rng, is_sea=is_sea))
             state.record_world_event(relocation.origin, [line], kind="wander", army_id=army_id)
 
         if (
@@ -24407,7 +24407,7 @@ def record_wandering_world_events(state: GameState, results: list[PhaseDispatchR
             and _king_leader_id(state, destination_owner) is not None
         ):
             is_sea = destination_province is not None and destination_province.terrain_for_report() is Terrain.SEA
-            line = in_fn(entity_name, origin_name, destination_name, rng, is_sea=is_sea)
+            line = _capitalized(in_fn(entity_name, origin_name, destination_name, rng, is_sea=is_sea))
             state.record_world_event(relocation.destination, [line], kind="wander", army_id=army_id)
 
 
@@ -24460,7 +24460,7 @@ def record_mercenary_quality_narratives(state: GameState, results: list[PhaseDis
         quality_name = QUALITY_NAME[event.new_quality] if event.new_quality is not None else None
         for kind in (event.kind, "dissolved") if event.dissolved_too else (event.kind,):
             line = render_mercenary_quality_change(
-                make_army_name(event.army_id, event.army_type, race),
+                f"the {make_army_name(event.army_id, event.army_type, race)}",
                 _province_label(state, event.coord),
                 kind,
                 quality_name,
@@ -24468,7 +24468,7 @@ def record_mercenary_quality_narratives(state: GameState, results: list[PhaseDis
                 is_sea=province.terrain_for_report() is Terrain.SEA,
             )
             notices = state.mercenary_quality_notices_by_kingdom.setdefault(province.owner_kingdom_id, [])
-            notices.append((event.army_id, line))
+            notices.append((event.army_id, _capitalized(line)))
 
 
 _GENERAL_INTELLIGENCE_REPORT_HEADER = "GENERAL INTELLIGENCE REPORT"

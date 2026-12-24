@@ -19988,7 +19988,8 @@ def test_a_band_that_sinks_to_depleted_is_told_to_break_up_in_the_same_report():
     record_mercenary_quality_narratives(state, [result], random.Random(1))
 
     sinking, dissolving = [line for _, line in state.mercenary_quality_notices_by_kingdom[1]]
-    assert "sank to Depleted quality" in sinking and "300th Bowmen" in dissolving
+    assert "sank to Depleted quality" in sinking
+    assert sinking.startswith("The 300th Bowmen ") and dissolving.startswith("The 300th Bowmen ")
 
 
 def test_the_mercenary_news_stands_with_the_wanderers_in_army_order():

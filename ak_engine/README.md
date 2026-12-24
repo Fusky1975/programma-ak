@@ -40781,3 +40781,6 @@ Vale per salita, discesa e scioglimento.
 Corretto anche un errore di lettura del 2026-12-11: una banda che **scende** a Depleted si scioglie nello stesso
 turno (`AK.OVR` 0xE3EF-0xE486, **certo**; SE3__T11.K7: "sank to Depleted quality. The 182nd Trolls laid down
 their swords"), non al controllo successivo.
+
+Le frasi sulle bande (spostamento e qualità) ora cominciano con l'articolo e la maiuscola ("The 42nd Axemen …",
+"The captain of the 30th Eagles …", "Newly come from …"), come nei report veri.
