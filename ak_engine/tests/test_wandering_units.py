@@ -428,6 +428,19 @@ def test_a_band_under_its_threshold_sinks_or_rises_one_level_on_the_coin():
         assert (event.army_id, event.coord) == (1, HOME)
 
 
+def test_a_band_that_sinks_to_depleted_breaks_up_in_the_same_turn():
+    """AK.OVR 0xE3EF-0xE486, and SE3__T11.K7: "sank to Depleted quality. The 182nd Trolls laid down their swords"."""
+
+    state, army = _band(Quality.GREEN)
+    event = roll_mercenary_quality_change(state, army, ScriptedRandom([0.99, 0.4]))
+    assert (event.kind, event.new_quality, event.dissolved_too) == ("down", Quality.DEPLETED, True)
+    assert 1 not in state.armies
+
+    state, army = _band(Quality.AVERAGE)
+    event = roll_mercenary_quality_change(state, army, ScriptedRandom([0.0, 0.4]))
+    assert not event.dissolved_too and 1 in state.armies
+
+
 def test_a_check_at_or_over_the_threshold_changes_nothing():
     for start, check in (
         (Quality.AVERAGE, 0.50),
