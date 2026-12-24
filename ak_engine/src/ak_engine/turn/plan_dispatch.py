@@ -876,6 +876,8 @@ def _dispatch_phase_inner(
             new_percent=exploration.new_percent,
             delta_applied=exploration.new_percent - prior_percent,
             fully_explored=exploration.new_percent >= EXPLORATION_CAP,
+            new_location=province.coord,
+            mine_gold=exploration.mine_gold,
         )
         if result.delta_applied > 0:
             award_explore_experience(state, leader_id)
@@ -886,7 +888,9 @@ def _dispatch_phase_inner(
             result.battlefield_fallen_army_ids = [
                 entry.army_id for entry in state.battle_graveyard.get(province.coord, [])
             ]
-        reveal_adjacent_provinces(state, province, kingdom_id, MapBounds(board_width, state.board_height))
+        result.revealed_provinces = tuple(
+            reveal_adjacent_provinces(state, province, kingdom_id, MapBounds(board_width, state.board_height))
+        )
         result.discovered_features = exploration.discovered_features
         # Phase 256: Chancellor Merit Points ("+2 per Special Place
         # discovered first", turn/merit_points.py) -- a feature just

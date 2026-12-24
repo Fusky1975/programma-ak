@@ -124,6 +124,12 @@ class ExploreResult:
     battlefield_fallen: list[tuple[ArmyType, Quality]] = field(default_factory=list)
     # The fallen armies' own numbers, parallel to ``battlefield_fallen`` (``None`` where unknown).
     battlefield_fallen_army_ids: list[int | None] = field(default_factory=list)
+    # The province explored (the explorer may move on before the report is written).
+    new_location: HexCoord | None = None
+    # The neighbours this Explore made known, described like those of a first arrival.
+    revealed_provinces: tuple[HexCoord, ...] = ()
+    # Gold per turn of the mine found by Find Mines, 0 for none.
+    mine_gold: int = 0
 
 
 EXPLORATION_CAP = 100

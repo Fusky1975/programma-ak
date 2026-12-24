@@ -196,6 +196,7 @@ from ak_engine.models.office import Office
 from ak_engine.models.race import Race
 from ak_engine.models.temper import Temper
 from ak_engine.parser.gw_world import DiplomaticRelation
+from ak_engine.turn.move_execution import PassingExploration, explore_in_passing
 from ak_engine.turn.aspy_execution import _estimate_forces
 from ak_engine.turn.blackmail import maybe_detect_blackmail
 from ak_engine.turn.discovery_effects import effective_skill_level
@@ -296,6 +297,8 @@ class TrailExecutionResult:
     # Where the trailer stood when the phase began, and where he stands at the end of it (the report's journey).
     trailer_start_location: HexCoord | None = None
     trailer_location: HexCoord | None = None
+    # What the trailer explored on arriving (``None`` when he did not travel).
+    passing: PassingExploration | None = None
     # The roll of ``TRAIL_EXACT_CHANCE_PER_SPY_LEVEL``: exact information instead of estimates.
     exact: bool = False
 
@@ -310,6 +313,7 @@ def execute_trail(
     caster_has_spy_expanded_spying: bool = False,
     caster_has_spy_blackmail: bool = False,
     step_when_not_caught: bool = True,
+    explore_from: HexCoord | None = None,
 ) -> TrailExecutionResult:
     """One phase of a Trail order (see ``_execute_trail``), plus the trailer's movement, the same as a Pursue's
     (``turn/pursue_execution.py execute_pursue()``; [3.17] "simile al Pursue"): a successful Trail takes him to the
@@ -338,6 +342,7 @@ def execute_trail(
             trailer.location = step_toward_target(trailer.location, target.location, bounds)
     if trailer is not None:
         result.trailer_location = trailer.location
+        result.passing = explore_in_passing(state, trailer, explore_from or start_location, trailer.location, rng)
     return result
 
 
@@ -559,6 +564,7 @@ def advance_trail(
         caster_has_spy_expanded_spying=caster_has_spy_expanded_spying,
         caster_has_spy_blackmail=caster_has_spy_blackmail,
         step_when_not_caught=False,
+        explore_from=start_location,
     )
     result.trailer_start_location = start_location
     return result
