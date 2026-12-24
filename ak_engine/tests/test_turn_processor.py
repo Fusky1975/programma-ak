@@ -3344,9 +3344,8 @@ def test_build_missed_deadline_turn_leaders_dispatches_cleanly_through_run_turn(
 
 # ---------------------------------------------------------------------------
 # Gate Angel / VALHALLA visit (Phase 199) -- finalize_gate_angel_visit()
-# (Phase 196) wired in after the PHASE_LABELS loop. GATE_ANGEL_ELIGIBLE_
-# ALIGNMENTS is (GOOD, DRUID, NEUTRAL, PAGAN, EVIL), so choice_indices=[0]
-# picks GOOD as the due alignment for turn/cast_execution.py's own draw.
+# (Phase 196) wired in after the PHASE_LABELS loop. A Gate Angel cast draws no
+# alignment: the Kingdom only has to belong to one not visited yet.
 # ---------------------------------------------------------------------------
 
 
@@ -3359,10 +3358,10 @@ def test_run_turn_spawns_a_valhalla_visitor_after_a_successful_gate_angel_cast()
     state.add_kingdom(KingdomState(1, "Testia", Race.HUMAN, Alignment.GOOD, HexCoord(3, 3)))
     state.add_leader(LeaderState(10, kingdom_id=1, name="Caster", location=HexCoord(3, 3), is_king=True))
     turn_leaders = [TurnLeader(_leader_with_phase(10, "Caster", "P0", _cast_gate_angel_phase("P0")), 1)]
-    # [0] -> due alignment GOOD (matches kingdom 1). GameState.turn_number
+    # GameState.turn_number
     # defaults to 1, so visitor_selection is deterministic (Phase 386: the
     # roster's own final record, no rng.choice consumed at all).
-    rng = ScriptedRandom([0.0], choice_indices=[0])
+    rng = ScriptedRandom([0.0])
 
     results = run_turn(turn_leaders, state, board_width=BOARD_WIDTH, rng=rng)
 
@@ -3384,13 +3383,13 @@ def test_run_turn_spawns_a_valhalla_visitor_after_a_successful_gate_angel_cast()
     assert items[0].treasure == VALHALLA_ROSTER[Alignment.GOOD][-1].fixed_item
 
 
-def test_run_turn_produces_no_gate_angel_result_when_the_cast_targets_the_wrong_alignment():
+def test_run_turn_produces_no_gate_angel_result_when_the_alignment_was_already_visited():
     state = GameState()
     state.add_kingdom(KingdomState(1, "Testia", Race.HUMAN, Alignment.NEUTRAL, HexCoord(3, 3)))
     state.add_leader(LeaderState(10, kingdom_id=1, name="Caster", location=HexCoord(3, 3)))
+    state.gate_angel_cycle_visited = {Alignment.NEUTRAL}
     turn_leaders = [TurnLeader(_leader_with_phase(10, "Caster", "P0", _cast_gate_angel_phase("P0")), 1)]
-    # [0] -> due alignment GOOD -- doesn't match kingdom 1's own NEUTRAL
-    rng = ScriptedRandom([0.0], choice_indices=[0])
+    rng = ScriptedRandom([0.0], choice_indices=[0])  # [0] -> the ordinary visit's own draw at the end of the turn
 
     results = run_turn(turn_leaders, state, board_width=BOARD_WIDTH, rng=rng)
 

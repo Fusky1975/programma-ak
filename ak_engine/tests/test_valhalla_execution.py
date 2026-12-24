@@ -31,13 +31,12 @@ HOME = HexCoord(3, 9)
 KING_LOCATION = HexCoord(5, 5)
 
 
-def _state_with_winner(due_alignment=Alignment.GOOD, king_location=KING_LOCATION):
+def _state_with_winner(alignment=Alignment.GOOD, king_location=KING_LOCATION):
     state = GameState()
-    state.add_kingdom(KingdomState(1, "Testia", Race.HUMAN, Alignment.GOOD, HOME))
+    state.add_kingdom(KingdomState(1, "Testia", Race.HUMAN, alignment, HOME))
     state.add_leader(LeaderState(1, 1, "King Foo", king_location, is_king=True))
     state.last_gate_angel_turn = state.turn_number
     state.last_gate_angel_kingdom = 1
-    state.gate_angel_due_alignment = due_alignment
     return state
 
 
@@ -83,7 +82,7 @@ def test_a_visitor_of_high_skills_holds_the_advanced_abilities_of_the_levels_he_
 
     monkeypatch.setitem(EARLY_VISITOR_BY_ALIGNMENT, Alignment.EVIL, "Dietrich")  # no longer the early visitor
 
-    state = _state_with_winner(due_alignment=Alignment.EVIL)
+    state = _state_with_winner(alignment=Alignment.EVIL)
     state.turn_number = 1
 
     visitor = finalize_gate_angel_visit(state, ScriptedRandom([]))
@@ -109,7 +108,6 @@ def test_finalize_falls_back_to_home_province_when_no_king_is_on_record():
     state.add_kingdom(KingdomState(1, "Testia", Race.HUMAN, Alignment.GOOD, HOME))
     state.last_gate_angel_turn = state.turn_number
     state.last_gate_angel_kingdom = 1
-    state.gate_angel_due_alignment = Alignment.GOOD
     rng = ScriptedRandom([], choice_indices=[0])
 
     visitor = finalize_gate_angel_visit(state, rng)
@@ -146,7 +144,7 @@ def test_finalize_grants_no_item_when_the_heros_own_item_is_unresolved(monkeypat
         "ak_engine.turn.valhalla_execution.VALHALLA_ROSTER",
         {Alignment.PAGAN: (synthetic_hero,)},
     )
-    state = _state_with_winner(due_alignment=Alignment.PAGAN)
+    state = _state_with_winner(alignment=Alignment.PAGAN)
     rng = ScriptedRandom([], choice_indices=[0])
 
     visitor = finalize_gate_angel_visit(state, rng)
@@ -208,7 +206,7 @@ def test_finalize_leaves_the_fixed_item_id_unset_when_the_heros_item_is_unresolv
         "ak_engine.turn.valhalla_execution.VALHALLA_ROSTER",
         {Alignment.PAGAN: (synthetic_hero,)},
     )
-    state = _state_with_winner(due_alignment=Alignment.PAGAN)
+    state = _state_with_winner(alignment=Alignment.PAGAN)
     rng = ScriptedRandom([], choice_indices=[0])
 
     visitor = finalize_gate_angel_visit(state, rng)

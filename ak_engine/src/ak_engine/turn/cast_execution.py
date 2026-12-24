@@ -294,14 +294,11 @@ mischaracterized as already-uniform for years.
      ``ALIGNMENT_ORDINAL`` table -- ``GOOD``, ``DRUID``, ``NEUTRAL``,
      ``PAGAN``, ``EVIL`` (``GATE_ANGEL_ELIGIBLE_ALIGNMENTS``), excluding
      not just ``DIVINE``/``UNDEAD`` but also ``ANTI_HOLY``,
-     ``MECHANICAL``, ``SPECIAL``. Each 5-turn cycle randomly orders
-     these 5 without repetition (``GameState.gate_angel_cycle_visited``,
-     cleared once all 5 have had their turn) -- ``_gate_angel_due_
-     alignment()`` picks (and caches, once per ``turn_number``) which
-     alignment is "due" the first time any Gate Angel cast is attempted
-     that turn, exactly mirroring the user's own worked example (turn 0
-     Druid, turn 1 not-Druid picks Evil, ..., turn 5 restarts with all 5
-     eligible again).
+     ``MECHANICAL``, ``SPECIAL``. A Kingdom may pray with Gate Angel if
+     its alignment has not been visited yet in the 5-turn period
+     (``GameState.gate_angel_cycle_visited``); the ordinary visit draws
+     one of the unvisited alignments at the end of a turn in which nobody
+     obtained the angel (``gate_angel_due_alignment()``).
   2. **Divine and Undead kingdoms never receive a visit at all** -- "ma
      non ricevono visite dal Vahlalla" is unconditional, contradicting a
      literal reading of the original Gate Angel spell text's own
@@ -312,28 +309,13 @@ mischaracterized as already-uniform for years.
      character joins if *they* achieve Valhalla entry -- a fact about
      Valhalla's own membership, not about who can *receive* a visit.
      Since ``GATE_ANGEL_ELIGIBLE_ALIGNMENTS`` never contains ``DIVINE``
-     or ``UNDEAD``, a Divine/Undead kingdom's cast always fails with
-     "not this alignment's turn for a Valhalla visit" -- no special-case
-     check needed.
-  3. **"If more than one player casts... one is nullified" /
-     "la scelta verrà fatta a caso" is now modeled as genuine uniform
-     randomness**, via reservoir sampling (``_gate_angel_register_
-     candidate()``): every due-alignment caster whose own roll succeeds
-     is a candidate, and each new candidate replaces the current
-     ``GameState.last_gate_angel_kingdom``/``last_gate_angel_turn``
-     with probability ``1/N`` (``N`` = candidates seen so far this
-     turn) -- a well-known single-pass algorithm that produces a
-     uniformly random winner among all of a turn's candidates without
-     needing new end-of-turn batch-resolution machinery (the concern
-     Phase 194's own addendum raised and initially declined to build).
-     **This means ``CastExecutionResult.applied=True`` reflects "this
-     cast's own roll succeeded and it entered the drawing," not
-     necessarily "this kingdom's hero is the one that actually
-     arrived"** -- the same distinction this project's contested-
-     province Move orders already draw (a successful order can still
-     lose a later contest); the authoritative "who actually got the
-     visit" fact is ``GameState.last_gate_angel_kingdom`` after the
-     whole turn's dispatch completes, not any single ``CastExecutionResult``.
+     or ``UNDEAD``, a Divine/Undead kingdom's cast always fails.
+  3. **"If more than one player casts... one is nullified"**: the first
+     successful caster takes the angel and each later one has 50% to take
+     it from them (``_gate_angel_register_candidate()``).
+     ``CastExecutionResult.applied=True`` means the prayer was made; who
+     receives the hero is ``GameState.last_gate_angel_kingdom`` after the
+     whole turn.
   4. **Stale-claim correction (Phase 877) -- every sub-bullet below
      used to say this whole cluster was "genuinely out of scope this
      phase," waiting on a per-hero roster the user hadn't supplied yet.
@@ -4007,59 +3989,29 @@ def _execute_hide_feature(
 
 
 GATE_ANGEL_VISITED_REASON = "this alignment was already visited in the current 5-turn period"
+GATE_ANGEL_NO_VISITS_REASON = "Divine and Undead Kingdoms receive no Valhalla visits"
 
 
 def gate_angel_due_alignment(state: GameState, rng: random.Random) -> Alignment:
-    """The VALHALLA rotation (Phase 195, user-supplied): "Ciascun
-    allineamento da Buono a Malvagio... riceverà una visita una volta
-    ogni cinque turni" -- lazily determines (and caches, once per
-    ``turn_number``) which of the 5 ``GATE_ANGEL_ELIGIBLE_ALIGNMENTS``
-    is due a visit this turn, the first time this function is called
-    that turn. Once all 5 have been used in the current 5-turn cycle,
-    the cycle resets and all 5 become eligible again -- exactly the
-    user's own worked example (turn 0 Druid, turn 1 picks from the
-    remaining 4, ..., turn 5 restarts).
-
-    **Phase 386 correction**: AKGEN's own confirmed
-    ``recipient_selection.alignment_rotation`` gives this same "pick
-    uniformly among the alignments not yet used this cycle" behavior via
-    literal rejection sampling on a 5-bit mask (`choose (IRand MOD 5)+1
-    by rejection among bits not present`) -- mathematically identical to
-    ``rng.choice(remaining)`` below, so that part needed no change. But
-    it also names a **second, independent** reset condition this project
-    had missed: "clear... also on the internal gameturn MOD 5 = 4
-    boundary" -- the cycle now force-resets on that turn-count boundary
-    regardless of how many alignments have actually been visited (e.g. a
-    turn with no Gate Angel cast at all still advances the boundary).
-
-    **Phase 756 -- promoted from a private, Gate-Angel-only helper to a
-    public one.** `Desktop/AKGEN 0xEB8A.md` confirms this rotation runs
-    *every turn*, independent of any spell -- previously this function
-    was only ever called lazily from `_execute_gate_angel()`, so a game
-    with no Gate Angel caster would never advance (or even compute) the
-    rotation at all. `turn/valhalla_execution.py finalize_ordinary_
-    valhalla_visit()` now also calls this once per turn unconditionally
-    (idempotent thanks to the ``gate_angel_due_alignment_turn`` cache
-    above, so calling it twice in the same turn -- once from a real Gate
-    Angel cast, once from that end-of-turn call -- costs no extra `rng`
-    draw and picks no different alignment).
+    """The end-of-turn draw of the VALHALLA rotation (``VALHALLA.txt``: each alignment from Good to Evil is visited once
+    every five turns): one of the alignments not visited yet, drawn once per ``turn_number``. It is made only for the
+    ordinary visit -- when nobody obtained the angel with Gate Angel (``AK.EXE`` 0x22660..0x226bf). All five visited
+    clears the list before the draw; ``turn_number % 5 == 4`` clears it after.
     """
 
     if state.gate_angel_due_alignment_turn == state.turn_number:
         return state.gate_angel_due_alignment
 
-    if (
-        len(state.gate_angel_cycle_visited) >= len(GATE_ANGEL_ELIGIBLE_ALIGNMENTS)
-        or state.turn_number % 5 == 4
-    ):
+    if state.gate_angel_cycle_visited.issuperset(GATE_ANGEL_ELIGIBLE_ALIGNMENTS):
         state.gate_angel_cycle_visited.clear()
 
     remaining = [a for a in GATE_ANGEL_ELIGIBLE_ALIGNMENTS if a not in state.gate_angel_cycle_visited]
     chosen = rng.choice(remaining)
     state.gate_angel_cycle_visited.add(chosen)
+    if state.turn_number % 5 == 4:  # AK.EXE clears after the turn's draw, so turn 5 finds all five eligible again
+        state.gate_angel_cycle_visited.clear()
     state.gate_angel_due_alignment = chosen
     state.gate_angel_due_alignment_turn = state.turn_number
-    state.gate_angel_candidates_this_turn = 0
     return chosen
 
 
@@ -4079,6 +4031,8 @@ def _gate_angel_register_candidate(state: GameState, kingdom_id: int, rng: rando
     "last has 1/2, preceding 1/4, earlier decay geometrically."
     """
 
+    if state.last_gate_angel_turn != state.turn_number:
+        state.gate_angel_candidates_this_turn = 0
     state.gate_angel_candidates_this_turn += 1
     n = state.gate_angel_candidates_this_turn
     won = n == 1 or rng.random() < 0.5
@@ -4096,53 +4050,29 @@ def _execute_gate_angel(
     rng: random.Random,
     wand_skill_level: int | None = None,
 ) -> CastExecutionResult:
-    """``AdvancedAbility.GATE_ANGEL_SPELL`` (Phase 194, corrected Phase
-    195 -- see module docstring's "Secret spells" section for the full
-    quote and design rationale).
+    """Gate Angel (secret spell), as ``AK.EXE`` resolves it (0xF740..0xF87B): the success roll first, then the alignment.
+    Any alignment not visited yet in the period may pray, and all of them once the five have been visited. The first
+    Kingdom takes the angel; a later one wins it from them half of the times; a Kingdom already holding it gets nothing
+    more. The hero arrives at the end of the turn (``turn/valhalla_execution.py finalize_gate_angel_visit``).
 
-    Checks whether the caster's own Kingdom alignment matches this
-    turn's due alignment *before* rolling (the same "check applicability
-    first" order every other spell here uses); a successful roll enters
-    the contention drawing for who actually gets the visit
-    (``_gate_angel_register_candidate``).
-
-    **Phase 1046 bug fix**: this check used to clamp ``kingdom.alignment``
-    through a since-removed ``_gate_angel_clamped_alignment()`` helper
-    (Phase 386's "Divine counts as Good, Undead as Evil" mapping) before
-    comparing it against ``due_alignment`` -- so a Divine/Undead kingdom
-    could pass this gate whenever its clamped alignment happened to be
-    due, and go on to actually receive a Valhalla visit. That directly
-    contradicted this module's own Phase 195 addendum, which quotes the
-    user's authoritative text as unconditional ("ma non ricevono visite
-    dal Vahlalla" -- Divine/Undead kingdoms *never* receive a visit) and
-    explains the intended enforcement mechanism in so many words: "since
-    GATE_ANGEL_ELIGIBLE_ALIGNMENTS never contains DIVINE or UNDEAD, a
-    Divine/Undead kingdom's cast always fails... no special-case check
-    needed" -- which only holds if the comparison uses the real,
-    unclamped alignment (never a member of that 5-alignment set), not a
-    clamped stand-in that always lands inside it. Phase 386 introduced
-    the clamping without reconciling it against Phase 195's own already-
-    documented "no special-case check needed" invariant a few hundred
-    lines above it in this same file, and `_gate_angel_clamped_alignment`
-    had no other caller anywhere in the codebase -- removed outright
-    rather than left as unreachable dead code.
+    Divine and Undead Kingdoms never receive a visit (ruling of the user, ``VALHALLA.txt``), unlike the original, which
+    counts them as Good and Evil.
     """
 
     caster = state.leaders[leader_id]
     kingdom = state.kingdoms[kingdom_id]
 
-    due_alignment = gate_angel_due_alignment(state, rng)
-    if kingdom.alignment is not due_alignment:
-        # AK.EXE's own words for an alignment already visited in the 5-turn period; any other alignment that is not the
-        # one due this turn has no original sentence.
-        visited = kingdom.alignment in state.gate_angel_cycle_visited
-        return CastExecutionResult(
-            request, applied=False, reason=GATE_ANGEL_VISITED_REASON if visited else "not this alignment's turn for a Valhalla visit"
-        )
-
     succeeded, reason = _roll_cast_success(state, caster, request.spell, rng, wand_skill_level)
     if not succeeded:
         return CastExecutionResult(request, applied=False, reason=reason)
+    if kingdom.alignment not in GATE_ANGEL_ELIGIBLE_ALIGNMENTS:
+        return CastExecutionResult(request, applied=False, reason=GATE_ANGEL_NO_VISITS_REASON)
+
+    if state.last_gate_angel_turn == state.turn_number and state.last_gate_angel_kingdom == kingdom_id:
+        return CastExecutionResult(request, applied=True, gate_angel_took_slot=True)
+    visited = state.gate_angel_cycle_visited
+    if kingdom.alignment in visited and not visited.issuperset(GATE_ANGEL_ELIGIBLE_ALIGNMENTS):
+        return CastExecutionResult(request, applied=False, reason=GATE_ANGEL_VISITED_REASON)
 
     holds_slot = _gate_angel_register_candidate(state, kingdom_id, rng)
     return CastExecutionResult(request, applied=True, gate_angel_took_slot=holds_slot)

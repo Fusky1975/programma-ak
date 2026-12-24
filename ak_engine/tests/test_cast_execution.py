@@ -22,6 +22,10 @@ from ak_engine.models.temper import Temper
 from ak_engine.models.treasure import Treasure
 from ak_engine.turn.cast_decode import CastRequest
 from ak_engine.turn.cast_execution import (
+    GATE_ANGEL_ELIGIBLE_ALIGNMENTS,
+    GATE_ANGEL_NO_VISITS_REASON,
+    GATE_ANGEL_VISITED_REASON,
+    gate_angel_due_alignment,
     ILLUSORY_FOG_DISSIPATES_AT_END_OF_GAMETURN,
     ILLUSORY_FOG_EXTRA_MOVEMENT_COST,
     ILLUSORY_FOG_STRENGTH_MULTIPLIER,
@@ -3168,90 +3172,81 @@ def test_hide_feature_fails_when_only_adjacent_not_co_located():
 
 
 # ---------------------------------------------------------------------------
-# Gate Angel / VALHALLA (Phase 194, corrected Phase 195) -- user-supplied
-# rule text, one of the 10 secret spells. GATE_ANGEL_ELIGIBLE_ALIGNMENTS is
-# (GOOD, DRUID, NEUTRAL, PAGAN, EVIL) in that order, so choice_indices=[0]
-# picks GOOD, [1] picks DRUID, [4] picks EVIL, for the due-alignment draw.
+# Gate Angel / VALHALLA -- AK.EXE 0xF740..0xF87B: any alignment not visited yet in the period may pray (all of them
+# once the five have been visited). GATE_ANGEL_ELIGIBLE_ALIGNMENTS is (GOOD, DRUID, NEUTRAL, PAGAN, EVIL).
 # ---------------------------------------------------------------------------
 
 
-def test_gate_angel_matching_alignment_succeeds_and_records_the_winner():
+def test_gate_angel_succeeds_and_records_the_winner_without_drawing_an_alignment():
     state = build_state()
     assert state.kingdoms[1].alignment is Alignment.GOOD
     request = CastRequest(spell=Spell.GATE_ANGEL, target=0)
-    rng = ScriptedRandom([], choice_indices=[0])  # GOOD due -- matches kingdom 1
 
-    result = execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=rng)
+    result = execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=ScriptedRandom([]))
 
-    assert result.applied is True
-    assert state.gate_angel_due_alignment is Alignment.GOOD
+    assert result.applied is True and result.gate_angel_took_slot is True
     assert state.last_gate_angel_kingdom == 1
     assert state.last_gate_angel_turn == state.turn_number
+    assert state.gate_angel_due_alignment is None and state.gate_angel_cycle_visited == set()
 
 
-def test_gate_angel_non_matching_alignment_fails_without_rolling():
+def test_gate_angel_alignment_already_visited_is_refused():
     state = build_state()
-    assert state.kingdoms[1].alignment is Alignment.GOOD
+    state.gate_angel_cycle_visited = {Alignment.GOOD}
     request = CastRequest(spell=Spell.GATE_ANGEL, target=0)
-    rng = ScriptedRandom([], choice_indices=[1])  # DRUID due -- not kingdom 1's GOOD
 
-    result = execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=rng)
+    result = execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=ScriptedRandom([]))
 
-    assert result.applied is False
-    assert result.reason == "not this alignment's turn for a Valhalla visit"
+    assert result.applied is False and result.reason == GATE_ANGEL_VISITED_REASON
     assert state.last_gate_angel_kingdom is None
 
 
-def test_gate_angel_due_alignment_is_cached_for_the_rest_of_the_turn():
+def test_gate_angel_any_alignment_not_visited_may_pray():
     state = build_state()
     state.kingdoms[2].alignment = Alignment.DRUID
     state.add_leader(LeaderState(78, 2, "Druid Caster", ELSEWHERE))
     request = CastRequest(spell=Spell.GATE_ANGEL, target=0)
-    # Only one choice_indices entry: the due-alignment draw. If the second
-    # cast this turn re-rolled it, ScriptedRandom would raise IndexError.
-    rng = ScriptedRandom([], choice_indices=[1])  # DRUID due
 
-    first = execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=rng)
-    second = execute_cast(state, kingdom_id=2, leader_id=78, request=request, rng=rng)
+    first = execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=ScriptedRandom([]))
+    second = execute_cast(state, kingdom_id=2, leader_id=78, request=request, rng=ScriptedRandom([0.7]))
 
-    assert first.applied is False  # kingdom 1 is GOOD, not this turn's DRUID
-    assert second.applied is True  # kingdom 2 is DRUID, matches the cached due alignment
+    assert first.applied is True and second.applied is True
+    assert second.gate_angel_took_slot is False  # the angel stays with the first Kingdom
 
 
-def test_gate_angel_divine_kingdom_never_receives_a_visit_even_when_good_is_due():
-    # Phase 1046 bug fix: the module's own Phase 195 addendum quotes the
-    # user's authoritative, unconditional rule -- "ma non ricevono
-    # visite dal Vahlalla" -- Divine/Undead kingdoms never receive a
-    # visit, full stop. The since-removed Phase 386 clamping (Divine
-    # counts as Good) let this kingdom pass the eligibility gate
-    # whenever GOOD was due; the raw, unclamped alignment is compared
-    # now, and DIVINE is never a member of GATE_ANGEL_ELIGIBLE_
-    # ALIGNMENTS, so this always refuses regardless of which alignment
-    # is due.
+def test_gate_angel_everybody_may_pray_once_all_five_have_been_visited():
     state = build_state()
-    state.kingdoms[1].alignment = Alignment.DIVINE
+    state.gate_angel_cycle_visited = set(GATE_ANGEL_ELIGIBLE_ALIGNMENTS)
     request = CastRequest(spell=Spell.GATE_ANGEL, target=0)
-    rng = ScriptedRandom([], choice_indices=[0])  # GOOD due
 
-    result = execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=rng)
+    result = execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=ScriptedRandom([]))
 
-    assert result.applied is False
-    assert result.reason == "not this alignment's turn for a Valhalla visit"
-    assert state.last_gate_angel_kingdom is None
+    assert result.applied is True and state.last_gate_angel_kingdom == 1
 
 
-def test_gate_angel_undead_kingdom_never_receives_a_visit_even_when_evil_is_due():
-    # Phase 1046 bug fix: same unconditional rule as the Divine test
-    # above, for Undead/Evil.
+def test_gate_angel_a_second_cast_of_the_holder_rolls_no_contest():
     state = build_state()
-    state.kingdoms[1].alignment = Alignment.UNDEAD
     request = CastRequest(spell=Spell.GATE_ANGEL, target=0)
-    rng = ScriptedRandom([], choice_indices=[4])  # EVIL due
+    execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=ScriptedRandom([]))
+    state.add_leader(LeaderState(78, 1, "Second Caster", ELSEWHERE))
 
-    result = execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=rng)
+    result = execute_cast(state, kingdom_id=1, leader_id=78, request=request, rng=ScriptedRandom([]))
 
-    assert result.applied is False
-    assert result.reason == "not this alignment's turn for a Valhalla visit"
+    assert result.applied is True and result.gate_angel_took_slot is True
+    assert state.gate_angel_candidates_this_turn == 1
+
+
+@pytest.mark.parametrize("alignment", [Alignment.DIVINE, Alignment.UNDEAD])
+def test_gate_angel_divine_and_undead_kingdoms_never_receive_a_visit(alignment):
+    # Ruling of the user (VALHALLA.txt): "I re Non-Morti e Divini... non ricevono visite dal Vahlalla" -- the original
+    # would count them as Good and Evil.
+    state = build_state()
+    state.kingdoms[1].alignment = alignment
+    request = CastRequest(spell=Spell.GATE_ANGEL, target=0)
+
+    result = execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=ScriptedRandom([]))
+
+    assert result.applied is False and result.reason == GATE_ANGEL_NO_VISITS_REASON
     assert state.last_gate_angel_kingdom is None
 
 
@@ -3263,7 +3258,7 @@ def test_gate_angel_contention_second_candidate_can_win():
     state.kingdoms[2].alignment = Alignment.GOOD
     state.add_leader(LeaderState(78, 2, "Second Good King", ELSEWHERE))
     request = CastRequest(spell=Spell.GATE_ANGEL, target=0)
-    rng = ScriptedRandom([0.3], choice_indices=[0])  # GOOD due; 2nd candidate's roll < 0.5 -> replaces
+    rng = ScriptedRandom([0.3])  # 2nd candidate's roll < 0.5 -> replaces
 
     execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=rng)
     assert state.last_gate_angel_kingdom == 1  # first candidate wins outright, no roll needed
@@ -3277,7 +3272,7 @@ def test_gate_angel_contention_second_candidate_can_lose():
     state.kingdoms[2].alignment = Alignment.GOOD
     state.add_leader(LeaderState(78, 2, "Second Good King", ELSEWHERE))
     request = CastRequest(spell=Spell.GATE_ANGEL, target=0)
-    rng = ScriptedRandom([0.7], choice_indices=[0])  # GOOD due; 2nd candidate's roll >= 0.5 -> nullified
+    rng = ScriptedRandom([0.7])  # 2nd candidate's roll >= 0.5 -> nullified
 
     execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=rng)
     execute_cast(state, kingdom_id=2, leader_id=78, request=request, rng=rng)
@@ -3285,46 +3280,31 @@ def test_gate_angel_contention_second_candidate_can_lose():
     assert state.last_gate_angel_kingdom == 1  # first candidate keeps the win
 
 
-def test_gate_angel_cycle_resets_once_all_5_alignments_are_visited():
+def test_gate_angel_ordinary_draw_restarts_once_all_5_alignments_are_visited():
     state = build_state()
-    state.gate_angel_cycle_visited = {
-        Alignment.GOOD,
-        Alignment.DRUID,
-        Alignment.NEUTRAL,
-        Alignment.PAGAN,
-        Alignment.EVIL,
-    }
-    request = CastRequest(spell=Spell.GATE_ANGEL, target=0)
-    rng = ScriptedRandom([], choice_indices=[0])  # the sole survivor after the reset
+    state.gate_angel_cycle_visited = set(GATE_ANGEL_ELIGIBLE_ALIGNMENTS)
 
-    execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=rng)
+    gate_angel_due_alignment(state, ScriptedRandom([], choice_indices=[0]))
 
-    # cleared (all 5 were already visited), then exactly one freshly consumed
-    assert len(state.gate_angel_cycle_visited) == 1
+    assert state.gate_angel_cycle_visited == {Alignment.GOOD}
 
 
-def test_gate_angel_due_alignment_also_resets_on_the_turn_mod_5_equals_4_boundary():
-    # Phase 386: a second, independent reset condition -- the cycle now
-    # force-clears on this turn-count boundary even when fewer than 5
-    # alignments have actually been visited (e.g. no Gate Angel cast at
-    # all on some intervening turn).
+def test_gate_angel_draw_on_turn_mod_5_equals_4_clears_the_visited_list_afterwards():
+    # AK.EXE 0x22697..0x226BC: the draw first, then the list is cleared, so the next turn finds all five eligible.
     state = build_state()
-    state.turn_number = 4  # 4 % 5 == 4
-    state.gate_angel_cycle_visited = {Alignment.GOOD, Alignment.DRUID}  # only 2 of 5, not a full cycle
-    request = CastRequest(spell=Spell.GATE_ANGEL, target=0)
-    rng = ScriptedRandom([], choice_indices=[0])  # GOOD is remaining[0] after the forced reset
+    state.turn_number = 4
+    state.gate_angel_cycle_visited = {Alignment.GOOD, Alignment.DRUID}
 
-    result = execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=rng)
+    chosen = gate_angel_due_alignment(state, ScriptedRandom([], choice_indices=[0]))
 
-    assert result.applied is True
-    assert state.gate_angel_due_alignment is Alignment.GOOD
+    assert chosen is Alignment.NEUTRAL and state.gate_angel_cycle_visited == set()
 
 
 def test_gate_angel_failed_roll_does_not_touch_any_state():
     state = build_state()
     state.leaders[CASTER_ID].skills = _skills_with(Ability.WHITE, 1)  # 30% chance
     request = CastRequest(spell=Spell.GATE_ANGEL, target=0)
-    rng = ScriptedRandom([0.96], choice_indices=[0])  # GOOD due (matches), roll fails
+    rng = ScriptedRandom([0.96])  # roll fails
 
     result = execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=rng)
 

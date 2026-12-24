@@ -40822,6 +40822,7 @@ Il testo "a Earthquake" / "a Illusory Terrain" resta: è quello di `SAY.PAS` e d
 
 **Da decidere (non toccato).**
 - Seconda Clairvoyance nello stesso turno: il regolamento dice che annulla la precedente (così fa il motore), l'originale la rifiuta ("would have interfered with his previous Clairvoyance spell").
-- Gate Angel: l'originale accetta qualsiasi allineamento non ancora visitato nel periodo; il motore solo quello estratto per il turno. Per un allineamento non estratto e non ancora visitato resta "bungled it".
 
-Nuovi casi in `tests/test_cast_refusals.py`; aggiornati i test che lanciavano con abilità 0.
+**Gate Angel come nell'originale (deciso dall'utente).** Può pregare qualsiasi allineamento non ancora visitato nel periodo (tutti, se i cinque sono già stati visitati); non si estrae più un allineamento al momento del lancio. Prima il tiro di riuscita, poi il controllo sui visitati. Il primo Regno ottiene l'angelo, ogni altro lo toglie con il 50%. A fine turno conta come visitato l'allineamento di chi ha ricevuto l'eroe; l'estrazione casuale (visita ordinaria) avviene solo se nessuno ha l'angelo, e al turno con resto 4 (diviso 5) l'elenco si azzera **dopo** l'estrazione, non prima. Divine e Non-Morti restano senza visite (regola dell'utente; l'originale li conta come Good ed Evil).
+
+Nuovi casi in `tests/test_cast_refusals.py`; aggiornati i test che lanciavano con abilità 0 e quelli di Gate Angel.

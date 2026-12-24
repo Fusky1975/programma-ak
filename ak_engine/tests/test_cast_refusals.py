@@ -119,8 +119,7 @@ def test_hide_feature_on_a_feature_of_another_province():
 
 def test_gate_angel_for_an_alignment_already_visited_in_the_period():
     state = _world(WHITE=9)
-    state.gate_angel_due_alignment, state.gate_angel_due_alignment_turn = Alignment.DRUID, 3
-    state.gate_angel_cycle_visited = {Alignment.GOOD, Alignment.DRUID}
+    state.gate_angel_cycle_visited = {Alignment.GOOD}
     lines = _play(state, _cast(Spell.GATE_ANGEL))
     assert (
         "Ann cast a Gate Angel spell, praying for a visitor from Valhalla. But the Gods could not answer his prayers, for a "
@@ -132,7 +131,6 @@ def test_a_secret_spell_cast_by_giving_its_number_to_oneself_is_told():
     give = PlanPhase(label="P0", action=ActionCode.TRADE, obj=Spell.GATE_ANGEL.value, extra=[1])
     for seed in range(10):  # the cast roll may fail: either way a sentence is told
         state = _world(WHITE=9)
-        state.gate_angel_due_alignment, state.gate_angel_due_alignment_turn = Alignment.GOOD, 3
         lines = _play(state, give, seed=seed)
         assert any("Gate Angel" in line for line in lines), seed
 
