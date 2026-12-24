@@ -120,4 +120,6 @@ def test_a_plan_of_gifts_is_a_visit_not_a_fight(action):
     assert "I could not give treasure 23 to Giovanna because I did not own it." in reports[1]
     assert f"Drake gave the {ITEM} to Giovanna." in reports[2]
     assert "treasure 23" not in reports[2]
-    assert "melee" not in reports[1] + reports[2]
+    # Only the letter itself: what follows "END MOVES REPORT" is the King's level-five notice, which a Valhalla
+    # visitor raises too (Hercules and his Bracelets of Swordsmanship: "level 5 in Meleeing").
+    assert "melee" not in "".join(reports[king].split("END MOVES REPORT")[0] for king in (1, 2))

@@ -764,15 +764,6 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             fixed_item_name="Sword Excalibur",
         ),
         ValhallaHero(
-            name="Hercules",
-            true_alignment=Alignment.NEUTRAL,
-            temper=Temper.BERSERK,
-            race=Race.HUMAN,
-            skills=SkillTable(raw_values=[1, 3, 1, 3, 1, 3, 4, 4, 4, 4, 0, 2, 0, 2, 0, 2, 0, 2, 0, 4, 0, 2, 0, 2, 3, 2, 0, 2, 1, 3]),
-            fixed_item=Treasure.ABILITY_MELEE,
-            fixed_item_name="Bracelets of Swordsmanship",
-        ),
-        ValhallaHero(
             name="Dubrava",
             true_alignment=Alignment.NEUTRAL,
             temper=Temper.BRAVE,
@@ -1077,6 +1068,17 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[3, 3, 6, 4, 3, 3, 3, 3, 3, 3, 3, 2, 3, 2, 4, 2, 4, 4, 4, 4, 2, 2, 1, 2, 2, 2, 2, 4, 2, 3]),
             fixed_item=Treasure.WEAPON_1,
             fixed_item_name="Holy Sword",
+        ),
+        # User ruling 2026-12-24: Hercules closes the Neutral list (Kitralus did in the original), so he is the visitor
+        # of the first two turns.
+        ValhallaHero(
+            name="Hercules",
+            true_alignment=Alignment.NEUTRAL,
+            temper=Temper.BERSERK,
+            race=Race.HUMAN,
+            skills=SkillTable(raw_values=[1, 3, 1, 3, 1, 3, 4, 4, 4, 4, 0, 2, 0, 2, 0, 2, 0, 2, 0, 4, 0, 2, 0, 2, 3, 2, 0, 2, 1, 3]),
+            fixed_item=Treasure.ABILITY_MELEE,
+            fixed_item_name="Bracelets of Swordsmanship",
         ),
     ),
     Alignment.PAGAN: (
