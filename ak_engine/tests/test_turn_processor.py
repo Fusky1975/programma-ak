@@ -1127,8 +1127,8 @@ def _ordering_state(initiative_by_leader_id: dict[int, int], *, kingdom_id: int 
 
 def _turn_leaders(*entries: tuple[int, int, str, PlanPhase]) -> list[TurnLeader]:
     """Each entry is ``(leader_id, kingdom_id, label, phase)``, in the
-    exact order they should appear in ``turn_leaders`` (this project's
-    own K1-file-arrival "numero d'ordine").
+    exact order they should appear in ``turn_leaders`` (the order the
+    Kingdoms' order files are read).
     """
 
     return [
@@ -1149,16 +1149,17 @@ def test_collect_phase_entries_orders_by_initiative_descending():
     assert [tl.leader.leader_id for tl, _segment_index, _phase in entries] == [11, 10]
 
 
-def test_collect_phase_entries_ties_broken_by_k1_arrival_order():
-    state = _ordering_state({10: 0, 11: 0})  # both Initiative 0 -- a real tie
+def test_collect_phase_entries_ties_go_to_the_lower_character_number():
+    # [3]: "quello con il numero d'ordine più basso ad avere la precedenza", whatever order file came first.
+    state = _ordering_state({30: 0, 2: 0})
     turn_leaders = _turn_leaders(
-        (10, 1, "P0", _wait_phase("P0")),
-        (11, 1, "P0", _wait_phase("P0")),
+        (30, 1, "P0", _wait_phase("P0")),
+        (2, 1, "P0", _wait_phase("P0")),
     )
 
     entries = _collect_phase_entries(turn_leaders, "P0", state)
 
-    assert [tl.leader.leader_id for tl, _segment_index, _phase in entries] == [10, 11]
+    assert [tl.leader.leader_id for tl, _segment_index, _phase in entries] == [2, 30]
 
 
 def test_collect_phase_entries_defend_always_sorts_last_despite_higher_initiative():

@@ -40593,3 +40593,17 @@ Il tiro vale per tutto il rapporto di quella fase. Allineamento, temperamento, t
 ### 2026-12-23 — Da Veteran a Crack in prima linea: 17,5%
 
 Decisione dell'utente. La probabilità di salire da Veteran a Crack dopo una battaglia, per un'unità in prima linea, passa dal 15% al **17,5%**. Con le penalità di qualità si riduce in proporzione (10,5% a −1, 3,5% a −2); chi perde senza ritirarsi ha l'8,75% di salire (prima 7,5%). Seconda e terza linea (7% e 1%), la probabilità di scendere e l'addestramento (1% con Practice) non cambiano.
+
+### 2026-12-24 — Controllo dell'Iniziativa ([3] Azioni e Iniziativa)
+
+**Formula confermata.** Somma dei Talenti (con oggetti e scoperte) + 2 × Marcia: coincide con la «move precedence» in 634 righe su 634 dei report veri.
+
+**Quattro difetti nell'ordine delle azioni, corretti** (`turn/turn_processor.py`):
+- **Parità**: vinceva chi arrivava prima nell'ordine dei file mosse (l'Eroe #30 del Regno 1 agiva prima del Re #2). Ora vince il numero d'ordine più basso, come da regolamento. Il commento nel codice attribuiva la vecchia regola a una conferma dell'utente, data quando non c'era altro «numero d'ordine» da usare.
+- **Attacchi uniti, pratiche di gruppo, incontri reciproci**: passavano davanti a tutti gli ordini singoli, qualunque fosse l'Iniziativa. Ora hanno il loro posto nella fase: l'attacco unito dove sta il suo membro più lento, l'incontro reciproco dove sta il più veloce.
+- **Incontri amichevoli** (Talk, Give o semplice incontro con un personaggio proprio o alleato nella stessa provincia): chi era visitato non aspettava («…e per gli Incontri»), quindi partiva prima e il dono andava perso.
+- **Inseguimenti e marce già avviati**: il passo della fase veniva eseguito prima di tutti; ora avviene al turno di Iniziativa di chi insegue, e chi deve fare qualcosa per lui agisce prima.
+
+**Restano così** Difesa e Pattuglia, che reagiscono prima degli ordini.
+
+**Non corretto (scelta aperta)**: il regolamento ([7]) dice che le battaglie si svolgono alla fine della fase, dopo le azioni di tutti; il motore combatte subito il Move che invade. Un difensore più lento che recluta nella stessa fase non ha le nuove unità in battaglia.
