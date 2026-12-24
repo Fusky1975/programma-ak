@@ -40606,4 +40606,20 @@ Decisione dell'utente. La probabilità di salire da Veteran a Crack dopo una bat
 
 **Restano così** Difesa e Pattuglia, che reagiscono prima degli ordini.
 
-**Non corretto (scelta aperta)**: il regolamento ([7]) dice che le battaglie si svolgono alla fine della fase, dopo le azioni di tutti; il motore combatte subito il Move che invade. Un difensore più lento che recluta nella stessa fase non ha le nuove unità in battaglia.
+**Battaglie a fine fase**: vedi la nota qui sotto.
+
+### 2026-12-24 — Battaglie a fine fase ([7]): primo passo, DA COMPLETARE
+
+Il regolamento: «Le battaglie si svolgono alla fine della fase, dopo che tutti i personaggi hanno effettuato le proprie azioni». Il motore combatte invece appena l'invasore arriva.
+
+**Fatto (scelta dell'utente, «per ora va bene così»)**: chi si trova nella provincia invasa, e non è dalla parte dell'invasore, esegue **Recruit, Pick Up, Leave, Cast e Give** prima che l'invasione arrivi, anche se è più lento. Si sposta solo il suo ordine, gli altri restano al loro posto. Vale per Move, attacchi uniti, marce già avviate e Pursue di un'armata dalla provincia accanto.
+
+Effetto da conoscere: un incantesimo del difensore **contro gli invasori** parte ora prima che arrivino (un Tornado sulla propria provincia non li colpisce; Charm e Kill Enemy sul generale in arrivo falliscono, perché chiedono la stessa provincia). Con la regola completa colpirebbe dopo l'arrivo e prima della battaglia.
+
+**DA RICORDARE: ampliare la rosa dei comandi fino alla strada completa del regolamento.** Mancano:
+- [ ] il difensore che nella stessa fase se ne va (Move, anche in marcia o in inseguimento);
+- [ ] Use Item, Disband, Encounter con un dono nel piano, e gli altri ordini di chi è nella provincia;
+- [ ] gli alleati del difensore che entrano nella stessa fase (le loro armate si uniscono alla difesa);
+- [ ] gli incantesimi contro gli invasori: dopo il loro arrivo e prima della battaglia;
+- [ ] gli inseguimenti già avviati che portano a una battaglia;
+- [ ] **strada completa**: tutti i movimenti al turno di Iniziativa, tutte le battaglie alla fine della fase (tocca anche la narrazione dei report).

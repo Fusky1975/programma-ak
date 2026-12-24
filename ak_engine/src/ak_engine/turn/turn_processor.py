@@ -1113,8 +1113,10 @@ def _run_turn_inner(
         for position, index in zip(eligible_indices, dispatch_order):
             units.append(((position, 0), [index], lambda ix=index: _run_single_entry(ix)))
         edges = _same_phase_dependency_edges(entries, state, board_width)
+        chase_indices: dict[int, int] = {}
         for chase_number, chaser_id in enumerate(chasing_leader_ids):
             virtual_index = len(entries) + chase_number
+            chase_indices[chaser_id] = virtual_index
             units.append(
                 (
                     (_chase_position(state, entries, chaser_id), -1, *_initiative_rank(state, chaser_id)),
@@ -1127,6 +1129,8 @@ def _run_turn_inner(
                 beneficiary = _same_phase_beneficiary_leader_id(tl, phase, state, {chaser_id}, {})
                 if beneficiary == chaser_id and phase.action is not ActionCode.CHALLENGE:
                     edges.setdefault(index, set()).add(virtual_index)
+        invasions = _invasions_of_the_phase(state, entries, active_move_chases, chase_indices, board_width)
+        _play_defenders_before_the_invasion(units, edges, entries, invasions, state)
         for unit in _order_phase_units(units, edges):
             unit()
             # The Valhalla visitor leaves as soon as he has made his last action (before the characters who act after him in
@@ -3260,14 +3264,9 @@ def _beneficiary_is_moving_into_benefactors_province(
         destination = decode_hex_number(phase.obj, width)
     except ValueError:
         return False
-    if destination == benefactor.location:
-        return True
-    if destination == beneficiary.location or is_adjacent(beneficiary.location, destination, bounds):
-        return False
-    step = step_toward_non_adjacent_target(
-        beneficiary.location, destination, bounds, lambda coord: _classify_hex_ownership(state, tl.kingdom_id, coord)
+    return destination == benefactor.location or (
+        _march_step(state, tl.kingdom_id, beneficiary.location, destination, bounds) == benefactor.location
     )
-    return step == benefactor.location
 
 
 def _meeting_needs_waiting(
@@ -3300,6 +3299,132 @@ def _chase_position(state: GameState, entries: list[tuple[TurnLeader, int, PlanP
         if phase.action is ActionCode.DEFEND or _initiative_rank(state, tl.leader.leader_id) > rank:
             return position
     return len(entries)
+
+
+def _march_step(state: GameState, kingdom_id: int, start: HexCoord, destination: HexCoord, bounds: MapBounds) -> HexCoord | None:
+    """The province a march from ``start`` toward ``destination`` enters this phase (``None``: already there)."""
+
+    if destination == start:
+        return None
+    if is_adjacent(start, destination, bounds):
+        return destination
+    return step_toward_non_adjacent_target(
+        start, destination, bounds, lambda coord: _classify_hex_ownership(state, kingdom_id, coord)
+    )
+
+
+# [7]: the battles are fought at the end of the phase, after every character has acted. This engine fights an invasion's
+# battle as soon as the invader arrives, so these orders of whoever stands in the invaded province are played first.
+# A partial reading of the rule (user ruling 2026-12-24); the README note of that date lists what is still missing.
+_PLAYED_BEFORE_AN_INVASION = frozenset(
+    {ActionCode.RECRUIT, ActionCode.PICK_UP, ActionCode.LEAVE, ActionCode.CAST, ActionCode.TRADE}
+)
+
+
+def _receives_armies(leader_id: int, entries: list[tuple[TurnLeader, int, PlanPhase]]) -> bool:
+    """Whether a Recruit or a Leave of this phase is for ``leader_id``."""
+
+    for _tl, _segment_index, phase in entries:
+        if phase.action is ActionCode.RECRUIT and decode_recruit_phase(phase).leader_id == leader_id:
+            return True
+        if phase.action is ActionCode.LEAVE and decode_army_list_phase(phase).target_leader_id == leader_id:
+            return True
+    return False
+
+
+def _invaded_province(
+    state: GameState, kingdom_id: int, leader_id: int, destination: HexCoord, entries: list[tuple[TurnLeader, int, PlanPhase]]
+) -> HexCoord | None:
+    """The province an army led by ``leader_id`` invades this phase on its way to ``destination``, if it does: one of
+    another side, or with an army he would fight."""
+
+    leader = state.leaders.get(leader_id)
+    if leader is None or not (state.armies_commanded_by(leader_id) or _receives_armies(leader_id, entries)):
+        return None
+    step = _march_step(state, kingdom_id, leader.location, destination, MapBounds(state.board_width, state.board_height))
+    province = state.provinces.get(step) if step is not None else None
+    if province is None:
+        return None
+    owner = province.owner_kingdom_id
+    if owner is None or not _same_side(state, kingdom_id, owner):
+        return step
+    hostile = any(
+        not army.is_mercenary and is_attackable_at(state, army.kingdom_id, kingdom_id, province)
+        for army in state.armies_at(step)
+    )
+    return step if hostile else None
+
+
+def _invasions_of_the_phase(
+    state: GameState,
+    entries: list[tuple[TurnLeader, int, PlanPhase]],
+    active_move_chases: dict[int, "_ActiveMoveChase"],
+    chase_indices: dict[int, int],
+    board_width: int,
+) -> list[tuple[int, int, HexCoord]]:
+    """``(member index of the invading unit, invader's Kingdom, invaded province)``: a Move, a Pursue of an army from the
+    next province, or the step of a march already under way (``chase_indices``: leader id -> its index among the units)."""
+
+    bounds = MapBounds(board_width, state.board_height)
+    invasions: list[tuple[int, int, HexCoord]] = []
+    for index, (tl, _segment_index, phase) in enumerate(entries):
+        leader_id = tl.leader.leader_id
+        destination = None
+        if phase.action is ActionCode.LMOVE:
+            try:
+                destination = decode_hex_number(phase.obj, board_width)
+            except ValueError:
+                pass
+        elif phase.action is ActionCode.PURSUE and phase.obj != leader_id:
+            chased, pursuer = state.leaders.get(phase.obj), state.leaders.get(leader_id)
+            if (
+                chased is not None
+                and pursuer is not None
+                and state.armies_commanded_by(chased.leader_id)
+                and is_adjacent(pursuer.location, chased.location, bounds)
+            ):
+                destination = chased.location
+        if destination is not None:
+            province = _invaded_province(state, tl.kingdom_id, leader_id, destination, entries)
+            if province is not None:
+                invasions.append((index, tl.kingdom_id, province))
+    for leader_id, index in chase_indices.items():
+        march = active_move_chases.get(leader_id)
+        if march is not None:
+            province = _invaded_province(state, march.kingdom_id, leader_id, march.target, entries)
+            if province is not None:
+                invasions.append((index, march.kingdom_id, province))
+    return invasions
+
+
+def _play_defenders_before_the_invasion(
+    units: list[tuple[tuple[int, ...], list[int], Callable[[], None]]],
+    edges: dict[int, set[int]],
+    entries: list[tuple[TurnLeader, int, PlanPhase]],
+    invasions: list[tuple[int, int, HexCoord]],
+    state: GameState,
+) -> None:
+    """Moves the orders in ``_PLAYED_BEFORE_AN_INVASION`` of whoever stands in an invaded province (not on the invader's
+    side) to just before the invasion, keeping their order among themselves. Changes ``units`` and ``edges`` in place; a
+    defender already faster than the invader stays where he is, and nobody else changes place."""
+
+    unit_of_index = {index: u for u, (_rank, indices, _run) in enumerate(units) for index in indices}
+    for invader_index, kingdom_id, province in invasions:
+        for index, (tl, _segment_index, phase) in enumerate(entries):
+            leader = state.leaders.get(tl.leader.leader_id)
+            if (
+                phase.action not in _PLAYED_BEFORE_AN_INVASION
+                or leader is None
+                or leader.location != province
+                or _same_side(state, kingdom_id, tl.kingdom_id)
+            ):
+                continue
+            edges.setdefault(index, set()).add(invader_index)
+            defender, invader = unit_of_index[index], unit_of_index[invader_index]
+            rank, members, run = units[defender]
+            earlier = (units[invader][0][0], -2, *rank)
+            if earlier < rank:
+                units[defender] = (earlier, members, run)
 
 
 def _order_phase_units(

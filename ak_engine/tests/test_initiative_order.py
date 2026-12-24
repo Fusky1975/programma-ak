@@ -6,15 +6,20 @@ import random
 from contextlib import contextmanager
 from unittest.mock import patch
 
+import pytest
+
 from ak_engine.models.army_type import ArmyType
-from ak_engine.models.enums import Ability, ActionCode, Maneuver
-from ak_engine.models.game_state import ArmyState, LeaderState
+from ak_engine.models.enums import Ability, ActionCode, Maneuver, Spell
+from ak_engine.models.game_state import ArmyState, LeaderState, ProvinceState
 from ak_engine.models.item import ItemInstance
 from ak_engine.models.leader import Leader
+from ak_engine.models.map import HexCoord, Terrain
 from ak_engine.models.plan import ActionPlan, PlanPhase, PlanSegment
+from ak_engine.models.race import Race
 from ak_engine.models.treasure import Treasure
 from ak_engine.turn.combat import Quality
 from ak_engine.turn.pursue_execution import PursueExecutionResult
+from ak_engine.turn.recruit_decode import ARMY_TYPE_BY_ORDINAL
 from ak_engine.turn.turn_processor import TurnLeader, run_turn
 
 from test_turn_processor import (
@@ -138,3 +143,101 @@ def test_who_recruits_for_a_chaser_does_it_before_his_step():
         results = _run(state, _orders(10, 1, pursue), _orders(11, 1, _recruit_phase("P1", 10)))
 
     assert _position(results, 11, "P1") < _position(results, 10, "P1")
+
+
+# -- [7]: who stands in an invaded province and recruits, picks up, leaves, casts or gives, does it before the invasion
+
+
+def _invasion_state():
+    """Hero 10 (fast, with an army) in ORIGIN, Heroes 20 and 21 (slow) in TARGET, which their Kingdom holds."""
+
+    state = _base_state()
+    state.add_leader(_hero(10, 1, ORIGIN, march=5))
+    state.add_leader(_hero(20, 2, TARGET))
+    state.add_leader(_hero(21, 2, TARGET))
+    state.add_army(ArmyState(1, 1, ArmyType.AXEMEN, Quality.ELITE, ORIGIN, movement_points=5, commanded_by=10))
+    state.add_army(ArmyState(2, 2, ArmyType.GARRISON, Quality.GREEN, TARGET, commanded_by=21))
+    return state
+
+
+_DEFENDER_ORDERS = {
+    "recruit": PlanPhase(label="P0", action=ActionCode.RECRUIT, obj=20, extra=[0, -1]),
+    "pick up": PlanPhase(label="P0", action=ActionCode.PICK_UP, obj=0, extra=[20, -1]),
+    "leave": PlanPhase(label="P0", action=ActionCode.LEAVE, obj=0, extra=[21, -1]),
+    "cast": PlanPhase(label="P0", action=ActionCode.CAST, obj=Spell.BLESS.value, extra=[0]),
+    "give": PlanPhase(label="P0", action=ActionCode.TRADE, obj=1, extra=[0, 21]),
+}
+
+
+@pytest.mark.parametrize("command", sorted(_DEFENDER_ORDERS))
+def test_a_slower_defender_acts_before_the_invasion_arrives(command):
+    results = _run(
+        _invasion_state(),
+        _orders(10, 1, _lmove_phase("P0", TARGET)),
+        _orders(20, 2, _DEFENDER_ORDERS[command]),
+    )
+
+    assert _position(results, 20) < _position(results, 10)
+
+
+def test_a_slower_defender_with_any_other_order_keeps_his_place():
+    results = _run(_invasion_state(), _orders(10, 1, _lmove_phase("P0", TARGET)), _orders(20, 2, _wait_phase("P0")))
+
+    assert _position(results, 10) < _position(results, 20)
+
+
+def test_only_the_defender_order_is_brought_forward():
+    # A third character between the two keeps his place: after the invader, whom he is slower than.
+    state = _invasion_state()
+    state.add_leader(_hero(11, 1, ORIGIN, march=2))
+
+    results = _run(
+        state,
+        _orders(10, 1, _lmove_phase("P0", TARGET)),
+        _orders(11, 1, _wait_phase("P0")),
+        _orders(20, 2, _DEFENDER_ORDERS["recruit"]),
+    )
+
+    assert _position(results, 20) < _position(results, 10) < _position(results, 11)
+
+
+def test_the_new_units_are_in_the_province_when_the_invasion_arrives():
+    state = _invasion_state()
+    state.kingdoms[2].treasury = 200
+    garrison = next(k for k, v in ARMY_TYPE_BY_ORDINAL.items() if v is ArmyType.GARRISON)
+    recruit = PlanPhase(label="P0", action=ActionCode.RECRUIT, obj=20, extra=[0, garrison, -1])
+
+    results = _run(state, _orders(10, 1, _lmove_phase("P0", TARGET)), _orders(20, 2, recruit))
+
+    assert results[_position(results, 20)].result.recruited
+    assert _position(results, 20) < _position(results, 10)
+
+
+def test_a_hero_walking_in_with_no_army_invades_nothing():
+    state = _invasion_state()
+    state.armies.pop(1)
+
+    results = _run(
+        state, _orders(10, 1, _lmove_phase("P0", TARGET)), _orders(20, 2, _DEFENDER_ORDERS["recruit"])
+    )
+
+    assert _position(results, 10) < _position(results, 20)
+
+
+def test_a_march_already_under_way_counts_as_an_invasion():
+    # ORIGIN -> past TARGET takes two steps; the second one is an invasion when the province reached is another's.
+    state = _invasion_state()
+    far = HexCoord(TARGET.x + 1, TARGET.y)
+    state.provinces[TARGET] = ProvinceState(TARGET, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=1)
+    state.add_province(ProvinceState(far, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=2))
+    state.armies.pop(2)
+    state.leaders[20].location = far
+    state.leaders[21].location = far
+
+    results = _run(
+        state,
+        _orders(10, 1, _lmove_phase("P0", far)),
+        _orders(20, 2, _wait_phase("P0"), PlanPhase(label="P1", action=ActionCode.RECRUIT, obj=20, extra=[0, -1])),
+    )
+
+    assert _position(results, 20, "P1") < _position(results, 10, "P1")
