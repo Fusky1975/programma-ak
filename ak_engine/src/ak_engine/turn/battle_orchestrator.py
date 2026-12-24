@@ -2429,6 +2429,7 @@ def _maybe_fight_duel(
             combat_result = resolve_challenge_combat(
                 tactics, attacker_leader, attacker_combatant, defender_leader, defender_combatant, state, rng,
                 target_tactics=defender_sep,
+                flight_always=True,  # [5.10]: "Fuggire riesce sempre in un duello tra comandanti"
             )
             _award_duel_experience(attacker_leader, defender_leader, combat_result, rng)
             award_combat_cast_experience(state, combat_result.cast_successes, rng)
@@ -2436,6 +2437,15 @@ def _maybe_fight_duel(
         # Augur-Combat flee (`combat_result.fled`) -- see this function's
         # own Phase 291 addendum for why that's read as "no duel
         # occurred" rather than a new demoralization outcome.
+        # A commander who fled the fight, or was let go after begging (AK.OVR 0xCEA2 marks the two the same way),
+        # disgusts his troops ([5.10]).
+        got_away = next((marker[1] for marker in combat_result.round_markers if marker[0] == "fled"), None) or next(
+            (swing.attacker for swing in combat_result.melee_swings if swing.plea == "mercy"), None
+        )
+        if got_away is not None:
+            outcome = _flee_demoralization("attacker" if got_away == "a" else "defender")
+            outcome.combat, outcome.experience, outcome.challenger_side = combat_result, list(experience_log), challenger_side
+            return outcome
         if combat_result.winner is None:
             return _DuelOutcome(
                 attacker_commander.leader_id, defender_commander.leader_id, None,

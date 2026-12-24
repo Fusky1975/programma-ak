@@ -199,6 +199,7 @@ from ak_engine.parser.gw_world import DiplomaticRelation
 from ak_engine.turn.aspy_execution import _estimate_forces
 from ak_engine.turn.blackmail import maybe_detect_blackmail
 from ak_engine.turn.discovery_effects import effective_skill_level
+from ak_engine.turn.sensed_traits import SPY_EXACT_CHANCE_PER_LEVEL, sensed_traits, spy_exact_roll
 from ak_engine.turn.experience import add_experience
 from ak_engine.turn.movement import MapBounds, hex_distance
 from ak_engine.turn.office_holder import resolve_all_office_holders
@@ -210,7 +211,7 @@ from ak_engine.turn.trail_decode import TrailRequest
 
 # User ruling 2026-12-23: a successful Trail has a 10% chance for each Spy level of bringing exact information
 # (unit names, tax base, treasury, skill levels); otherwise the armies, tax base and skills are estimates.
-TRAIL_EXACT_CHANCE_PER_SPY_LEVEL = 0.10
+TRAIL_EXACT_CHANCE_PER_SPY_LEVEL = SPY_EXACT_CHANCE_PER_LEVEL
 
 
 def _spy_skill_of(state: GameState, leader: LeaderState) -> int:
@@ -435,8 +436,8 @@ def _execute_trail(
     target_kingdom = state.kingdoms.get(target.kingdom_id) if target.kingdom_id is not None else None
     # The character's own race first (an Elf Hero serving a Human King is an Elf), the Kingdom's only as a fallback.
     race = target.race if target.race is not None else (target_kingdom.race if target_kingdom is not None else None)
-    exact_chance = TRAIL_EXACT_CHANCE_PER_SPY_LEVEL * _spy_skill_of(state, trailer)
-    exact = exact_chance > 0 and rng.random() < exact_chance  # no roll without Spy: nothing to draw
+    exact = spy_exact_roll(state, trailer, rng)
+    alignment_seen, temper_seen = sensed_traits(state, trailer, target, spy_exact=exact)
     king_intelligence = (
         _build_king_intelligence(state, target.kingdom_id, trailer, exact=exact)
         if target.is_king and target.kingdom_id is not None
@@ -469,8 +470,8 @@ def _execute_trail(
 
     return TrailExecutionResult(
         spied_on=True,
-        temper=target.temper,
-        alignment=target.alignment,
+        temper=temper_seen,
+        alignment=alignment_seen,
         race=race,
         treasures_owned=tuple(state.items_held_by(target.leader_id)),
         armies_led=tuple(target_armies),

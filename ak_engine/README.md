@@ -40636,3 +40636,54 @@ Simulata una partita a 4 Re (chiamata, voto con astensione, turno successivo). C
 - l'oggetto magico portato dal visitatore del Valhalla **non conta**: né Punto Vittoria, né voti, né elenco dei Greater Magic Items (quello che il visitatore conquista e lascia al Re conta);
 - per il 55% che serve a chiamare il voto **si guarda solo la rendita in tasse**, anche se il regolamento cita cariche, titoli e oggetti;
 - il voto automatico per Allineamento del regolamento **resta disattivato**: serviva a far finire presto le partite, che invece finiscono quando lo decidono i giocatori.
+
+### 2026-12-24 — Controllo dei temperamenti e delle frasi collegate
+
+**Già a posto**: rifiuto e fuga per temperamento, furia Berserk, Kill Enemy che infuria il bersaglio, supplica di pietà, sfide in battaglia, coraggio drenato e temperamento cambiato dai luoghi speciali, stima detta assumendo o parlando.
+
+**Corretto**:
+- **Kill Enemy con coma** (15%): il lanciatore leggeva che la vittima era stata uccisa e il Regno della vittima non leggeva nulla. Ora entrambi leggono il messaggio originale `_LSick` («fell into a deathly coma … cowardly, imbecilic, unteachable shadow …»).
+- **Kill Enemy con morte**: il Regno della vittima non veniva avvisato; mancava la frase di chiusura («met his unseemly end»).
+- **In coma non si impara più** (`turn/experience.py`): [4.24.1] ADDEND, «no chance of rising in skill».
+- **«Know Alignment»** non faceva nulla negli incontri e nelle ricerche: ora dice allineamento (esatto) e temperamento (stimato) di chi si incontra o del guardiano.
+- **«Brainwash»** spostava l'allineamento senza dirlo.
+
+**Da decidere (non cambiato)**:
+- il messaggio del coma dice «cowardly»: il coma deve anche rendere Codardo? Il regolamento parla solo dei Talenti a zero;
+- Talk e Trail danno allineamento e temperamento **esatti**; il regolamento parla di «stima», come già fa Hire;
+- **«Melee, Control Temper»**: modellati solo i punti ferita iniziali; manca il cambio di temperamento in combattimento e la sua frase (`SANOTE.X2`), da ricavare da `AK.OVR`.
+
+### 2026-12-24 — Le tre scelte sui temperamenti: coma, Talk e Trail, «Melee, Control Temper»
+
+- **Coma**: non cambia il temperamento (decisione dell'utente).
+- **Talk e Trail**: allineamento e temperamento sono ora una **stima** (`Align_Est`/`Temper_Est`), come in Hire e Spy. Sono esatti per lo Psychic Mage, per il talento «Know Alignment» (solo l'allineamento) o se riesce il tiro del **10% per livello di Spy** (nel Trail è lo stesso tiro che rende esatto il resto del rapporto). `turn/sensed_traits.py`.
+- **«Melee, Control Temper»**, decodificato da `AK.OVR` (`turn/encounter.py`):
+  - a inizio scontro chi non è Berserk passa a Berserk (0x45D7) e tira la furia **una volta sola** (prima il motore la sommava due volte a un Berserk);
+  - prima di ogni suo fendente (0xA583, chiamata a 0xCC43) prova i quattro temperamenti, da quello attuale in su, e tiene il punteggio più alto: probabilità di colpire sua / dell'avversario, pesata ×1,5 (Berserk, se >5), ×1,05 (Brave, se >1; Cautious, se <1), ×1,5 (Cowardly, se <0,2, e ancora se <0,1). I pesi non valgono dopo la decisione di fuggire, tranne l'ultimo;
+  - per la fuga è controllato sempre come un Brave (0xE63C), anche da Berserk; se era Berserk passa a Cautious prima di scappare (0xF62E);
+  - ogni cambio è detto con la frase originale (`SANOTE.X2` 25): «Using his special Control Temper ability, Aldric switched to a Cautious temperament.».
+  - Il rifiuto dell'incontro (mai) era già giusto.
+
+**Non modellato**: dopo una fuga fallita l'originale porta il possessore a Cowardly e gli fa supplicare pietà (0xF5F3..0xF629); il motore fa un solo tentativo di fuga e non ha la supplica tra personaggi. La fuga per temperamento nel motore c'è solo nelle Search contro un guardiano.
+
+### 2026-12-24 — Supplica di pietà tra personaggi
+
+Decisione dell'utente. In mischia, in Encounter, Pursue, Patrol e nel duello di battaglia (`turn/encounter.py`, AK.OVR 0xE2A1 e 0xCD54):
+
+- un **Codardo** ferito e in pericolo (stessa prova della fuga: punti ferita ≤ `trunc(10 U)` o ≤ il colpo massimo dell'avversario) supplica **una volta su due**, al posto del suo fendente; una sola supplica a incontro (vale anche per un Re);
+- chi ha **«Melee, Control Temper»**, se il suo tentativo di fuga è fallito, diventa Codardo e supplica (in pratica solo in Search, contro il guardiano: la fuga per temperamento esiste solo lì);
+- la pietà è concessa con la formula già usata contro i guardiani (allineamento di chi è supplicato e distanza da quello di chi supplica). Se è concessa, lo scontro finisce e **vivono entrambi**; nel duello di battaglia le truppe del supplice si demoralizzano (25%), come per una fuga;
+- frasi originali `_LBeg`/`_LMerc`/`_LKick`. Corretto anche il rifiuto, che diceva che l'avversario rideva in faccia a sé stesso, e «let him go free» per una donna.
+
+Contro un guardiano il Codardo semplice continua a **fuggire** (scelta precedente). Nessuna supplica durante la furia scatenata da un Kill Enemy fallito e contro i demoni o gli angeli evocati.
+
+### 2026-12-24 — La fuga del personaggio sfidato
+
+Decisione dell'utente. La tattica `FL` del Piano Speciale d'Incontro di chi è **sfidato** (Encounter, Pursue, Patrol, duello di battaglia) prima veniva ignorata. Ora (`turn/challenge_execution.py`):
+
+- ogni tattica del suo piano vale un turno (Use Item e Say non contano): `FL` in seconda posizione si tenta al secondo turno; la fuga precede ogni altra azione;
+- probabilità identica a quella dello sfidante (80% contro un personaggio, con i soliti modificatori). Se riesce, lo scontro finisce e vivono entrambi;
+- se fallisce, quel turno è speso: non colpisce, non tira, non lancia e non si avvicina;
+- **duello di battaglia** ([5.10]): `FL` riesce sempre, per entrambi i comandanti, e le truppe di chi fugge perdono il 25%.
+
+La ritirata dei mostri erranti feriti non cambia.

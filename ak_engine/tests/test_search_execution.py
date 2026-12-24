@@ -7926,7 +7926,7 @@ def _fleeing_guardian_search(hurt_by_round: bool):
     )
     calls = {"n": 0}
 
-    def fake_round(leader_combatant, monster_combatant, rng):
+    def fake_round(leader_combatant, monster_combatant, rng, **_kwargs):
         calls["n"] += 1
         if hurt_by_round and calls["n"] == 2:
             monster_combatant.hit_points = 1  # badly wounded after the second round

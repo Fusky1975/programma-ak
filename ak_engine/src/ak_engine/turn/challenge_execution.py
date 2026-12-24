@@ -284,6 +284,7 @@ from contextvars import ContextVar
 
 from collections.abc import Callable, Sequence
 
+import copy
 import random
 from dataclasses import dataclass, field, replace
 
@@ -316,6 +317,7 @@ from ak_engine.models.monster import (
 )
 from ak_engine.models.office import Office
 from ak_engine.models.race import HUMANOID_RACES
+from ak_engine.models.sex import Sex
 from ak_engine.models.temper import Temper, raise_temper_one_level
 from ak_engine.models.valhalla import VALHALLA_VISITOR_LEADER_ID
 from ak_engine.turn.expenses import leader_pay
@@ -329,6 +331,7 @@ from ak_engine.turn.discovery_effects import (
     holds_bow_of_elven_kings,
 )
 from ak_engine.turn.encounter import (
+    take_temper_switches,
     take_unanswered_round_kind,
     SUMMON_SPELLS,
     CHARACTER_HIT_POINTS,
@@ -348,6 +351,8 @@ from ak_engine.turn.encounter import (
     FireArrowShot,
     MeleeSwing,
     apply_temper_melee_setup,
+    control_temper_adjust,
+    mercy_chance,
     wield_weapon,
     archery_free_attack_bonus,
     blocks_cast_and_archery,
@@ -416,6 +421,7 @@ from ak_engine.turn.encounter import (
 )
 from ak_engine.turn.experience import add_experience
 from ak_engine.turn.office_holder import cached_office_holder_leader_id, resolve_office_holder
+from ak_engine.turn.sensed_traits import sensed_traits, spy_exact_roll
 from ak_engine.turn.search_decode import SearchTactic
 from ak_engine.turn.sickness import make_sick
 from ak_engine.turn.sep_decode import plan_intent, sep_accepts_challenge, target_uses_special_encounter_plan
@@ -2028,6 +2034,10 @@ def _consume_bonus_attacks(
     while attacker.bonus_unanswered_attacks > 0:
         attacker.bonus_unanswered_attacks -= 1
         kind = take_unanswered_round_kind(attacker)
+        control_temper_adjust(attacker, defender)
+        if melee_swings is not None:
+            pair = (attacker, defender) if side == "a" else (defender, attacker)
+            melee_swings.extend(take_temper_switches(*pair))
         raw_damage = roll_melee_attack(
             rng,
             damage_range=attacker.melee_damage_range,
@@ -2439,6 +2449,7 @@ def resolve_challenge_combat(
     target_retreats_when_wounded: bool = False,
     target_opens_with_missiles: bool = False,
     target_monster: Monster | None = None,
+    flight_always: bool = False,
 ) -> ChallengeCombatOutcome:
     """Walks an Encounter Plan's full ``SearchTactic`` list (not just each
     entry's own ``.maneuver``, unlike ``turn/encounter.py resolve_
@@ -2806,10 +2817,51 @@ def resolve_challenge_combat(
         if opening is not None:
             wield_weapon(target, opening)
     opening_weapons = (caster.equipped_weapon, target.equipped_weapon)
+    if caster_leader is not None and target_leader is not None:  # two characters: each can beg the other for mercy
+        caster.plea_chance = mercy_chance(target_leader.alignment, caster_leader.alignment)
+        target.plea_chance = mercy_chance(caster_leader.alignment, target_leader.alignment)
     # A Use Item naming a wand is, from here on, the Cast of its spell (it spends a charge instead of a combat cast).
     tactics = [wand_cast_tactic(state, caster_id, t) for t in tactics]
     if target_tactics is not None:
         target_tactics = [wand_cast_tactic(state, target_id, t) for t in target_tactics]
+
+    # The challenged character's own Flee (2026-12-24): each of his plan's tactics is one round, so a FL in the n-th
+    # place is tried in the n-th round (Use Item and Say take no time). A monster's retreat is handled apart.
+    flight_rounds: set[int] = set()
+    if target_leader is not None and target_monster is None and not target_retreats_when_wounded and target_tactics:
+        timed = [
+            t for t in target_tactics
+            if t.maneuver is not Maneuver.SAY and weapon_of_tactic(state, target_id, t) is None
+        ]
+        flight_rounds = {number for number, t in enumerate(timed, 1) if t.maneuver is Maneuver.FLEE}
+    target_round = 0
+    target_busy = False  # this round of his went on a flight that failed: he does nothing else in it
+
+    def _target_tries_to_flee() -> bool:
+        """Starts the challenged character's round; True if he gets away in it. Fleeing goes before any other tactic."""
+
+        nonlocal target_round, target_busy, target_tactic_index
+        target_round += 1
+        target_busy = False
+        if target_round not in flight_rounds or target.hit_points <= 0:
+            return False
+        chance = effective_flee_chance(
+            _flee_base_chance(None),
+            temper=target.temper,
+            is_invisible=target.is_invisible,
+            has_melee_evasion=AdvancedAbility.MELEE_EVASION in target_leader.advanced_abilities,
+            has_air_elemental_familiar=_has_air_elemental_familiar(state, target_leader.leader_id),
+            allied_with_opponent=_leaders_are_allied(state, target_leader, caster_leader),
+            opponent_has_melee_evasion=_chaser_has_melee_evasion(caster_leader, None),
+        )
+        if rng.random() < (1.0 if flight_always else chance):
+            _mark("fled", "b")
+            return True
+        _mark("flee_failed", "b")
+        target_busy = True
+        if target_tactic_index < len(target_tactics) and target_tactics[target_tactic_index].maneuver is Maneuver.FLEE:
+            target_tactic_index += 1
+        return False
 
     def _switch_weapon(side: str, weapon: Treasure) -> None:
         """A later Use Item: the weapon changes where the plan says, at no cost in rounds."""
@@ -2958,6 +3010,12 @@ def resolve_challenge_combat(
             wielded_weapons=opening_weapons,
         )
 
+    def _got_away(result: EncounterCombatResult, swings) -> bool:
+        """The challenger got away, or one character let the other go after a plea: both live, nobody wins. (A
+        monster that runs from the character is ``target_fled`` instead.)"""
+
+        return result.fled_side == "a" or (result.fled_side is not None and any(s.plea == "mercy" for s in swings))
+
     def _round_outcome(round_result: str | None) -> ChallengeCombatOutcome:
         if round_result == "fled":
             return _outcome(fled=True)
@@ -3000,6 +3058,8 @@ def resolve_challenge_combat(
                     target_tactic_index += 1  # the wand is spent: nothing happens
                     continue
                 return current
+            if current.maneuver is Maneuver.FLEE and flight_rounds:
+                return None  # his flight waits for its round (``_target_tries_to_flee()``); nothing past it yet
             if current.maneuver is Maneuver.FLEE and target_retreats_when_wounded:
                 # A wounded retreat (a wandering monster's own plan; a character target's Flee stays
                 # unwired, see above): only once the target is down to half its starting hit points or
@@ -3019,7 +3079,7 @@ def resolve_challenge_combat(
 
     def _target_has_more_casts_pending() -> bool:
         pending = (Maneuver.CAST, Maneuver.FLEE) if target_retreats_when_wounded else (Maneuver.CAST,)
-        return any(
+        return any(number > target_round for number in flight_rounds) or any(
             t.maneuver in pending or weapon_of_tactic(state, target_id, t) is not None
             for t in (target_tactics or ())[target_tactic_index:]
         )
@@ -3153,20 +3213,35 @@ def resolve_challenge_combat(
         """
 
         nonlocal melee_setup_done
+        if target_busy:  # he spent the round trying to get away: the caster's blow goes unanswered
+            if not melee_setup_done:
+                apply_temper_melee_setup(caster, target, rng)
+                melee_setup_done = True
+            swing = resolve_reactive_melee_swing(caster, target, rng)
+            melee_swings.extend(take_temper_switches(caster, target))
+            melee_swings.append(
+                MeleeSwing(
+                    attacker="a", hit=swing.hit, damage=swing.damage, weapon_proc=swing.weapon_proc,
+                    weapon_proc_hit_points=swing.weapon_proc_hit_points,
+                )
+            )
+            return (True, "a") if target.hit_points <= 0 else (False, None)
         target_cast = _peek_target_cast()
         if target_cast is not None and target_cast.maneuver is Maneuver.FLEE:
             return True, "target_fled"
         if target_cast is None:
             if is_last_tactic and not _target_has_more_casts_pending():
-                result = resolve_melee_duel(caster, target, rng, skip_temper_setup=melee_setup_done)
+                result = resolve_melee_duel(caster, target, rng, skip_temper_setup=melee_setup_done, may_plead=True)
                 melee_swings.extend(result.melee_swings)
+                if _got_away(result, result.melee_swings):
+                    return True, "fled"
                 if result.fled_side == "b":
                     return True, "target_fled"  # its own Temper made the monster run
                 return True, result.winner
             if not melee_setup_done:
                 apply_temper_melee_setup(caster, target, rng)
                 melee_setup_done = True
-            round_outcome = resolve_one_melee_round(caster, target, rng)
+            round_outcome = resolve_one_melee_round(caster, target, rng, may_plead=True)
             melee_swings.extend(round_outcome.swings)
             # Phase 674: this Melee "entry" in the target's own plan (if
             # its current one really is Melee, not just an exhausted/
@@ -3177,6 +3252,8 @@ def resolve_challenge_combat(
             # (otherwise the peek would land on this same entry forever).
             _advance_target_tactic()
             if round_outcome.result is not None:
+                if _got_away(round_outcome.result, round_outcome.swings):
+                    return True, "fled"
                 if round_outcome.result.fled_side == "b":
                     return True, "target_fled"
                 return True, round_outcome.result.winner
@@ -3209,6 +3286,7 @@ def resolve_challenge_combat(
         # guaranteed no-op is discovered.
         if not target.blocked_from_cast:
             swing_result = resolve_reactive_melee_swing(caster, target, rng)
+            melee_swings.extend(take_temper_switches(caster, target))
             melee_swings.append(
                 MeleeSwing(
                     attacker="a",
@@ -3303,7 +3381,9 @@ def resolve_challenge_combat(
         caster_tactic_cursor = index + 1
         round_number += 1
         _mark("round")
-        if casts_side_by_side and tactic.maneuver is not Maneuver.CAST:
+        if _target_tries_to_flee():
+            return _outcome(fled=True)
+        if casts_side_by_side and tactic.maneuver is not Maneuver.CAST and not target_busy:
             drained_outcome = _drain_target_casts()  # not a casting round of his: the opponent's spells come first
             if drained_outcome is not None:
                 return drained_outcome
@@ -3320,7 +3400,7 @@ def resolve_challenge_combat(
                 allied_with_opponent=_leaders_are_allied(state, caster_leader, target_leader),
                 opponent_has_melee_evasion=_chaser_has_melee_evasion(target_leader, target_monster),
             )
-            if rng.random() < flee_chance:
+            if rng.random() < (1.0 if flight_always else flee_chance):
                 _mark("fled", "a")  # the report tells it where it happened in the plan
                 return _outcome(fled=True)
             _mark("flee_failed", "a")
@@ -3350,18 +3430,20 @@ def resolve_challenge_combat(
                     and caster_leader is not None
                     and AdvancedAbility.SHORT_RANGE_ARCHERY in caster_leader.advanced_abilities
                 ):
-                    swing_result = resolve_reactive_melee_swing(target, caster, rng)
-                    melee_swings.append(
-                        MeleeSwing(
-                            attacker="b",
-                            hit=swing_result.hit,
-                            damage=swing_result.damage,
-                            weapon_proc=swing_result.weapon_proc,
-                            weapon_proc_hit_points=swing_result.weapon_proc_hit_points,
+                    if not target_busy:
+                        swing_result = resolve_reactive_melee_swing(target, caster, rng)
+                        melee_swings.extend(take_temper_switches(caster, target))
+                        melee_swings.append(
+                            MeleeSwing(
+                                attacker="b",
+                                hit=swing_result.hit,
+                                damage=swing_result.damage,
+                                weapon_proc=swing_result.weapon_proc,
+                                weapon_proc_hit_points=swing_result.weapon_proc_hit_points,
+                            )
                         )
-                    )
-                    if caster.hit_points <= 0:
-                        return _outcome(winner="b")
+                        if caster.hit_points <= 0:
+                            return _outcome(winner="b")
                     result = resolve_fire_arrow_duel(caster, target, rng, short_range_archer="a")
                     fire_arrow_shots.extend(result.shots)
                     if result.winner is not None:
@@ -3404,7 +3486,12 @@ def resolve_challenge_combat(
                 # duel()'s own `closing_side` models exactly that.
                 needs_closing = current_range is not CombatRange.BOW_RANGE
                 _close("a", CombatRange.BOW_RANGE)
-                result = resolve_fire_arrow_duel(caster, target, rng, closing_side="a" if needs_closing else None)
+                if not target_busy:
+                    result = resolve_fire_arrow_duel(caster, target, rng, closing_side="a" if needs_closing else None)
+                elif needs_closing:
+                    continue  # the round went on closing in, and nobody shoots back
+                else:
+                    result = resolve_fire_arrow_duel(caster, target, rng, short_range_archer="a")  # no return fire
             fire_arrow_shots.extend(result.shots)
             if result.winner is not None:
                 return _outcome(winner=result.winner)
@@ -3447,7 +3534,7 @@ def resolve_challenge_combat(
             # While the caster stays put and casts, the opponent spends his round closing in on him (spell range ->
             # bow range -> melee zone); who moves first this round is a matter of initiative (talent of the spell
             # against Melee/Archery of the opponent), which also decides whether the cast already happens in melee.
-            closing_goal = _target_closing_goal()
+            closing_goal = None if target_busy else _target_closing_goal()
             moves_first = False
             if closing_goal is not None:
                 cast_ability = None
@@ -3462,7 +3549,7 @@ def resolve_challenge_combat(
                 moves_first = _target_acts_first(cast_ability, closing_goal)
                 if moves_first:
                     _close("b", closing_goal)
-            target_cast_at_melee = _peek_target_cast() if closing_goal is None else None
+            target_cast_at_melee = _peek_target_cast() if closing_goal is None and not target_busy else None
             if target_cast_at_melee is not None and target_cast_at_melee.maneuver is Maneuver.FLEE:
                 if current_range is not CombatRange.MELEE_RANGE:
                     target_cast_at_melee = None  # it only runs once the fight is on
@@ -3498,6 +3585,7 @@ def resolve_challenge_combat(
                 current_range is CombatRange.MELEE_RANGE
                 and target_cast_at_melee is None
                 and not target_cast_first
+                and not target_busy
                 and not caster.blocked_from_cast
             ):
                 # Phase 417: the target's own reactive swing (attacker="b",
@@ -3510,6 +3598,7 @@ def resolve_challenge_combat(
                 # -- if it has a Cast of its own queued instead, it casts
                 # too (Cast-vs-Cast, below) rather than reactively swinging.
                 swing_result = resolve_reactive_melee_swing(target, caster, rng)
+                melee_swings.extend(take_temper_switches(caster, target))
                 damage = swing_result.damage
                 melee_swings.append(
                     MeleeSwing(
@@ -3549,7 +3638,7 @@ def resolve_challenge_combat(
                 hand_of_death_channels=hand_of_death_channels,
                 melee_setup_done=setup_box,
                 melee_swings=melee_swings,
-                opponent_summon_counter=_target_counters_summon,
+                opponent_summon_counter=None if target_busy else _target_counters_summon,
                 combat_range=current_range,
                 target_monster=target_monster,
             )
@@ -3678,15 +3767,19 @@ def resolve_challenge_combat(
         # every other tactic is unwired -- skip it and keep walking
     # The plan ran out: the computer fights on in melee, so whoever is still far away closes in first.
     _mark("round")
-    if casts_side_by_side:
+    if _target_tries_to_flee():
+        return _outcome(fled=True)
+    if casts_side_by_side and not target_busy:
         drained_outcome = _drain_target_casts()
         if drained_outcome is not None:
             return drained_outcome
     while current_range is not CombatRange.MELEE_RANGE:
         _close("a", CombatRange.MELEE_RANGE)
-    if not _target_has_more_casts_pending():
-        result = resolve_melee_duel(caster, target, rng, skip_temper_setup=melee_setup_done)
+    if not target_busy and not _target_has_more_casts_pending():
+        result = resolve_melee_duel(caster, target, rng, skip_temper_setup=melee_setup_done, may_plead=True)
         melee_swings.extend(result.melee_swings)
+        if _got_away(result, result.melee_swings):
+            return _outcome(fled=True)
         if result.fled_side == "b":
             return _outcome(winner="a", target_fled=True)
         return _outcome(winner=result.winner)
@@ -3699,6 +3792,8 @@ def resolve_challenge_combat(
         encounter_over, round_result = _resolve_melee_round(is_last_tactic=True)
         if encounter_over:
             return _round_outcome(round_result)
+        if _target_tries_to_flee():
+            return _outcome(fled=True)
 
 
 @dataclass(slots=True)
@@ -3720,6 +3815,9 @@ class ChallengeExecutionResult:
     # What the talk revealed of a Hero (not of a King): his Alignment and Temper, as they were when he spoke.
     talk_revealed_alignment: "Alignment | None" = None
     talk_revealed_temper: "Temper | None" = None
+    # A Spy with Brainwash moved the Hero's alignment one step with the Talk (told in the report); the Spy's sex for it.
+    brainwashed: bool = False
+    brainwasher_sex: "Sex | None" = None
     # The magic items handed over by the Give tactics that follow an opening Talk.
     talk_gifts: tuple = ()
     # Gifts of the plan that could not be made (``("give_missing", item number)`` / ``("give_bound", Treasure)``).
@@ -3858,6 +3956,18 @@ def _apply_spy_brainwash_alignment_shift(challenger: LeaderState, target: Leader
         return
     step = 1 if challenger_ordinal > target_ordinal else -1
     target.alignment = ALIGNMENT_BY_ORDINAL[target_ordinal + step]
+
+
+def _brainwash_outcome(state: GameState, challenger_leader_id: int, request: ChallengeRequest) -> "Alignment | None":
+    """The alignment the Talk of this Encounter will give the one met, if the challenger's Brainwash applies; else ``None``."""
+
+    challenger = state.leaders.get(challenger_leader_id)
+    target = state.leaders.get(request.target_character_id)
+    if challenger is None or target is None or not any(tactic.maneuver is Maneuver.TALK for tactic in request.tactics):
+        return None
+    trial = copy.copy(target)
+    _apply_spy_brainwash_alignment_shift(challenger, trial)
+    return trial.alignment if trial.alignment is not target.alignment else None
 
 
 def _apply_duel_encounter_merit(
@@ -4012,12 +4122,17 @@ def is_friendly_meeting(state: GameState, leader_id: int, request: ChallengeRequ
 
 
 def _talk_snapshot(
-    state: GameState, challenger_leader_id: int, request: ChallengeRequest, *, require_colocated: bool = True
+    state: GameState,
+    challenger_leader_id: int,
+    request: ChallengeRequest,
+    *,
+    require_colocated: bool = True,
 ) -> tuple[bool, int | None, Alignment | None, Temper | None] | None:
     """What a Talk (TA) at the head of the plan finds out about the target, read before anything else happens in the
     encounter: ``(target serves a King, price to hire him, his Alignment, his Temper)``; ``None`` when the plan does not
     open with Talk or the two are not together. An independent Hero names the gold per turn he asks of the challenger's
-    King (``required_pay``); a Hero (not a King) also lets his Alignment and Temper be known."""
+    King (``required_pay``); a Hero (not a King) also lets his Alignment and Temper be judged (``sensed_traits()``:
+    an estimate, exact for the Psychic Mage or by the Spy roll)."""
 
     plan = split_opening_weapons(state, challenger_leader_id, request.tactics)[1]
     if not plan or plan[0].maneuver is not Maneuver.TALK:
@@ -4026,7 +4141,12 @@ def _talk_snapshot(
     target = state.leaders.get(request.target_character_id)
     if challenger is None or target is None or (require_colocated and challenger.location != target.location):
         return None
-    alignment, temper = (None, None) if target.is_king else (target.alignment, target.temper)
+    alignment, temper = (None, None)
+    if not target.is_king:
+        # Its own derived stream, so the roll never shifts any other roll of the encounter.
+        stream = random.Random(f"talk:{state.game_number}:{state.turn_number}:{challenger.leader_id}:{target.leader_id}")
+        spy_exact = spy_exact_roll(state, challenger, stream)
+        alignment, temper = sensed_traits(state, challenger, target, spy_exact=spy_exact)
     if target.is_king or target.kingdom_id is not None:
         return True, None, alignment, temper
     king = state.leaders.get(challenger.kingdom_id) if challenger.kingdom_id is not None else None
@@ -4070,7 +4190,11 @@ def execute_challenge(
     if challenger is not None and challenger.analytical_psychology_revert_kingdom_id is not None:
         return ChallengeExecutionResult(accepted=False, reason=ANALYTICAL_PSYCHOLOGY_REFUSAL)
     talk = _talk_snapshot(state, challenger_leader_id, request)
+    brainwashed_to = _brainwash_outcome(state, challenger_leader_id, request)
     result = _execute_challenge(state, challenger_leader_id, request, rng, mutual_encounter=mutual_encounter)
+    target = state.leaders.get(request.target_character_id)
+    if brainwashed_to is not None and result.accepted and target is not None and target.alignment is brainwashed_to:
+        result.brainwashed, result.brainwasher_sex = True, challenger.sex
     if talk is not None and result.accepted and result.reason is None:
         stamp_opening_talk(result, state, challenger_leader_id, request.target_character_id, talk)
     return result

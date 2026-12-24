@@ -62,6 +62,7 @@ from ak_engine.report.turn_report import (
     record_battle_world_events,
     record_diplomacy_world_events,
     record_blackmail_narratives,
+    record_kill_enemy_victim_notices,
     record_theft_victim_notices,
     record_illusory_fog_foreign_entry_world_events,
     record_move_world_events,
@@ -387,6 +388,7 @@ def process_turn(
         record_blackmail_narratives(state, results, rng)
         # What a thief took from a Kingdom (Treasury Raid gold, bandit/pirate loot) is told to the victim, with the amount.
         record_theft_victim_notices(state, results, rng)
+        record_kill_enemy_victim_notices(state, results, rng)
         record_spell_world_events(state, results, rng, board_width=board_width)
         record_plague_spread_world_events(state, results, rng)
         record_move_world_events(state, results, rng)

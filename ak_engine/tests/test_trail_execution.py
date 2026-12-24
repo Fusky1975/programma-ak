@@ -167,7 +167,8 @@ def test_execute_trail_success_reports_targets_alignment():
 
     result = execute_trail(state, 1, _request(2), rng=ScriptedRandom([0.0, 0.5, 0.5]))
 
-    assert result.alignment is Alignment.PAGAN
+    # An estimate without the Spy roll (user ruling 2026-12-24): even target, odd observer, one step off.
+    assert result.alignment is Alignment.NEUTRAL
 
 
 def test_execute_trail_success_reports_none_alignment_when_not_recorded():

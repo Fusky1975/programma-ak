@@ -3623,9 +3623,8 @@ def test_resolve_challenge_combat_wounded_target_retreats_when_its_plan_says_fle
     assert outcome.fled is False
 
 
-def test_resolve_challenge_combat_target_flee_is_ignored_without_the_retreat_flag():
+def test_resolve_challenge_combat_a_character_targets_flee_is_tried_in_its_round_without_any_wound():
     state, caster_leader, caster, target_leader, target = _combatants()
-    target.hit_points = 20
     target_tactics = [SearchTactic(Maneuver.MELEE), SearchTactic(Maneuver.FLEE)]
 
     with patch("ak_engine.turn.challenge_execution.resolve_one_melee_round", side_effect=_wounding_round(target)), patch(
@@ -3640,11 +3639,11 @@ def test_resolve_challenge_combat_target_flee_is_ignored_without_the_retreat_fla
             target_leader,
             target,
             state,
-            ScriptedRandom([]),
+            ScriptedRandom([0.0]),  # the flight comes off
             target_tactics=target_tactics,
         )
 
-    assert outcome.target_fled is False
+    assert (outcome.fled, outcome.target_fled, outcome.winner) == (True, False, None)
 
 
 def test_resolve_challenge_combat_target_with_missiles_opens_with_a_volley_the_caster_never_ordered():
@@ -4201,8 +4200,9 @@ def test_execute_challenge_opening_talk_reveals_the_heros_alignment_and_temper_a
 
     result = execute_challenge(state, 1, _peaceful_request(2), rng=ScriptedRandom([]))
 
-    assert (result.talk_revealed_alignment, result.talk_revealed_temper) == (Alignment.EVIL, Temper.BERSERK)
-    assert state.kingdoms[1].known_character_traits == {2: (Alignment.EVIL, Temper.BERSERK)}
+    # An estimate (user ruling 2026-12-24): one step off in Alignment for an even target seen by an odd observer.
+    assert (result.talk_revealed_alignment, result.talk_revealed_temper) == (Alignment.PAGAN, Temper.BERSERK)
+    assert state.kingdoms[1].known_character_traits == {2: (Alignment.PAGAN, Temper.BERSERK)}
     assert bard.experience_credit > credit_before
 
 
@@ -5362,7 +5362,7 @@ def test_execute_challenge_sense_danger_talent_still_allows_the_encounter_someti
     with patch(
         "ak_engine.turn.challenge_execution.resolve_melee_duel", return_value=EncounterCombatResult(winner=None, rounds=1)
     ):
-        result = execute_challenge(state, 1, _melee_request(2), rng=ScriptedRandom([0.3]))
+        result = execute_challenge(state, 1, _melee_request(2), rng=ScriptedRandom([0.3, 0.0]))  # the second draw: her flight comes off
 
     assert result.accepted is True
 
@@ -5384,7 +5384,7 @@ def test_execute_challenge_sense_danger_talent_does_not_apply_to_allied_challeng
     with patch(
         "ak_engine.turn.challenge_execution.resolve_melee_duel", return_value=EncounterCombatResult(winner=None, rounds=1)
     ):
-        result = execute_challenge(state, 1, _melee_request(2), rng=ScriptedRandom([0.99]))
+        result = execute_challenge(state, 1, _melee_request(2), rng=ScriptedRandom([0.0]))  # the talent draws nothing for an ally: this is her flight, which comes off
 
     assert result.accepted is True
 

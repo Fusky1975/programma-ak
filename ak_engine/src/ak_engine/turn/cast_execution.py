@@ -754,8 +754,10 @@ from ak_engine.models.game_state import ArmyState, GameState, LeaderState, Merit
 from ak_engine.models.map import HexCoord, Terrain
 from ak_engine.models.office import Office
 from ak_engine.models.race import HUMANOID_RACES, Race
+from ak_engine.models.sex import Sex
 from ak_engine.turn.sea_transport import apply_carrier_destruction
 from ak_engine.models.temper import Temper
+from ak_engine.models.sex import Sex
 from ak_engine.models.treasure import ENHANCED_CHARM_ELIGIBLE_CATEGORIES, TREASURE_CATEGORY, Treasure
 from ak_engine.turn.sickness import make_sick
 from ak_engine.models.valhalla import VALHALLA_VISITOR_LEADER_ID
@@ -1091,6 +1093,9 @@ class CastExecutionResult:
     # A successful Action-cast Kill Enemy that killed its victim outright (85%) instead of
     # leaving him in a coma (15%); ``looted_item_ids`` then lists what the caster took.
     kill_enemy_victim_killed: bool = False
+    # ... or left him in the coma instead; either way, the victim's sex, for the pronouns of the telling.
+    kill_enemy_coma: bool = False
+    kill_enemy_victim_sex: Sex | None = None
     # The battle forced by raising a Skeletal Army in a province held by an enemy ([4.2.5]),
     # fought by ``turn/plan_dispatch.py`` right after the cast; a ``BattleReport`` (typed loosely
     # to avoid importing the battle orchestrator here). ``None`` for every other cast.
@@ -2266,10 +2271,11 @@ def _execute_kill_enemy(
         state.remove_leader(request.target)
         looted_items = loot_defeated_leader(state, winner_id=leader_id, loser_id=request.target)
         return CastExecutionResult(
-            request, applied=True, kill_enemy_victim_killed=True, looted_item_ids=[item.item_id for item in looted_items]
+            request, applied=True, kill_enemy_victim_killed=True, looted_item_ids=[item.item_id for item in looted_items],
+            kill_enemy_victim_sex=target.sex,
         )
     target.is_comatose = True
-    return CastExecutionResult(request, applied=True)
+    return CastExecutionResult(request, applied=True, kill_enemy_coma=True, kill_enemy_victim_sex=target.sex)
 
 
 def _caster_is_divine_king(state: GameState, caster: LeaderState) -> bool:

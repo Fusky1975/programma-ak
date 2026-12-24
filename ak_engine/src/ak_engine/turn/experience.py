@@ -181,6 +181,12 @@ def _rise_text(outcome: ExperienceOutcome) -> str:
 
 
 def add_experience(leader: LeaderState, ability: Ability, base_points: int, rng: random.Random) -> ExperienceOutcome:
+    # [4.25.2] / ADDEND [4.24.1]: the comatose "shadow of his former self" has "no chance of rising in skill".
+    if leader.is_comatose:
+        skill, aptitude = _get_or_create_skills(leader).pair_for_ability(ability)
+        return ExperienceOutcome(
+            skill_rose=False, aptitude_rose=False, new_skill=skill, new_aptitude=aptitude, new_credit=leader.experience_credit
+        )
     credit_before = leader.experience_credit
     outcome = _add_experience(leader, ability, base_points, rng)
     if base_points == 100:

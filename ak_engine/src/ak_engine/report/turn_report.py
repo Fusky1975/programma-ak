@@ -1348,7 +1348,7 @@ from ak_engine.models.feature import FEATURE_TYPE_NAMES, Feature
 from ak_engine.models.game_state import ArmyState, BattleBlock, GameState, KingdomState, LeaderState, ProvinceState
 from ak_engine.models.magic_feature import MAGIC_FEATURE_NAME, MagicFeature, magic_feature_display_name
 from ak_engine.models.map import TERRAIN_NAME, HexCoord, Terrain, province_code
-from ak_engine.models.monster import MONSTER_DESCRIPTION, MONSTER_NAMES, Monster
+from ak_engine.models.monster import MONSTER_DESCRIPTION, MONSTER_NAMES, MONSTER_RUNTIME_PROFILE, Monster
 from ak_engine.models.office import (
     OFFICE_MIN_POINTS,
     OFFICE_NAME,
@@ -1438,6 +1438,7 @@ from ak_engine.turn.battle_luck import (
     render_cluck_event,
 )
 from ak_engine.turn.battle_resolution import BattleColumnResult, BattleResult
+from ak_engine.turn.intelligence_estimate import estimate_temper
 from ak_engine.turn.merit_points import LEGENDARY_ITEM_BONUS_TREASURES, visitor_item_ids
 from ak_engine.turn.cast_execution import (
     SPELL_EFFECT_NOT_MODELED_REASON,
@@ -5928,6 +5929,31 @@ def render_flood_cast_outcome(caster_name: str, province_name: str, rng: random.
     return opening + render_flood_world_event(province_name, rng)
 
 
+# ``SAY.PAS`` ``_LSick``, verbatim: the victim who falls into a coma instead of dying.
+_COMA_TEMPLATE = (
+    "< fell into a deathly coma, and only the prayers of > troops kept <2 alive.  Upon recovery, < was but a cowardly, "
+    "imbecilic, unteachable shadow of > former self with no skills (a resurrection spell will restore <2.)"
+)
+
+
+def _object_pronoun(sex: Sex | None) -> str:
+    return "her" if sex is Sex.FEMALE else "them" if sex is Sex.NON_BINARY else "him"
+
+
+def render_coma(victim_name: str, sex: Sex | None, rng: random.Random) -> str:
+    values = {"<2": _object_pronoun(sex), "<": victim_name, ">": _sex_possessive(sex)}
+    return render(_COMA_TEMPLATE, values, rng=rng)
+
+
+def render_kill_enemy_death(victim_name: str, sex: Sex | None, rng: random.Random) -> str:
+    """The closing words of a death (HORDEATH.X), as the real reports follow "... magically killed by a dark Necromantic
+    spell!" with them."""
+
+    with combat_pronouns({victim_name: _sex_possessive(sex)}):
+        closing = render_character_death(victim_name, rng)
+    return closing[:1].upper() + closing[1:]
+
+
 def describe_cast(
     result: CastExecutionResult,
     *,
@@ -6074,6 +6100,12 @@ def describe_cast(
         # bungled it."), so the player knows the order was carried out and did nothing. (The GM's processing log says why.)
         return render_spell_cast_failed(caster_name, SPELL_NAME[result.request.spell], rng)
     spell = result.request.spell
+    if spell is Spell.KILL_ENEMY and target_name is not None and (result.kill_enemy_coma or result.kill_enemy_victim_killed):
+        sex = result.kill_enemy_victim_sex
+        if result.kill_enemy_coma:
+            return f"{caster_name} cast a Kill Enemy spell.  " + render_coma(target_name, sex, rng)
+        killed = render_cast_announcement(spell, caster_name, rng, target_name=target_name)
+        return f"{killed}  {render_kill_enemy_death(target_name, sex, rng)}"
     if spell is Spell.SKELETAL_ARMY:
         return render_skeletal_army_outcome(caster_name, result.skeletal_army_raised, rng)
     if spell is Spell.TORNADO:
@@ -6373,6 +6405,9 @@ def _describe_kill_enemy_berserk_lines(
     swing_lines: list[str] = []
     for swing in result.melee_swings:
         attacker_name, defender_name = (caster_name, target_name) if swing.attacker == "a" else (target_name, caster_name)
+        if swing.temper_switch is not None:
+            swing_lines.append(render_control_temper(attacker_name, swing.temper_switch, rng))
+            continue
         if getattr(swing, "unanswered", ""):
             swing_lines.append(render_lost_round(swing.unanswered, defender_name, rng))
         attack_line = render_melee_attack(attacker_name, defender_name, melee_attack_method(rng), rng)
@@ -6537,6 +6572,9 @@ def describe_illusion_log(log, caster_name: str, target_name: str, rng: random.R
             first, second = (image, target_name) if stage == 1 else (caster_name, image)
             for swing in swings:
                 attacker, defender = (first, second) if swing.attacker == "a" else (second, first)
+                if swing.temper_switch is not None:
+                    lines.append(render_control_temper(attacker, swing.temper_switch, rng))
+                    continue
                 line = render_melee_attack(attacker, defender, melee_attack_method(rng, None), rng)
                 line += (
                     render_attack_hit(defender, swing.damage, rng)
@@ -8958,6 +8996,80 @@ _ACCHIRE_TEMPLATES: list[str] = [
 # SAY.PAS ``_LTaBase`` ("After talking to [, ") + ``_LChEst`` ("< judged [ $ to have ."): what the hirer made of the Hero, as
 # the real reports tell it after every successful Hire ("After talking to Marlboro, I judged him (a Human well known for
 # Tactics) to have an Evil, Brave nature."). The ``Align_Est``/``Temper_Est`` estimate is made by ``_dispatch_hire()``.
+# ``SANOTE.X2``, verbatim: Spy Brainwash, and the opening of what White Magic's "Know Alignment" talent senses.
+_BRAINWASH_TEMPLATE = (
+    '< used/Rargued_with > advanced/Rspecial Spy "Brainwash" ability/Rmethods to persuade/Rconvince [ to move/Rcome one step '
+    "closer/Rnearer in alignment to <2."
+)
+# ``SANOTE.X2`` 25, verbatim: Melee Control Temper changes the holder's Temper (at the start of a fight and before a blow).
+_CONTROL_TEMPER_TEMPLATE = (
+    "using/Rremembering > special Control Temper ability, < adopted/Rswitched_to a $T temper{ament}."
+)
+
+
+def render_control_temper(name: str, temper: Temper, rng: random.Random) -> str:
+    line = render(_CONTROL_TEMPER_TEMPLATE, {"<": name, ">": _own(name), "$T": TEMPER_NAME[temper]}, rng=rng)
+    return line[:1].upper() + line[1:]
+
+
+_KNOW_ALIGNMENT_OPENING = "Calling_upon/Rusing > special alignment-detection/RKnow_Alignment talent,_"
+
+
+def _know_alignment_holder(state: GameState, leader_id: int) -> LeaderState | None:
+    leader = state.leaders.get(leader_id) or state.dead_leaders.get(leader_id)
+    if leader is None or AdvancedAbility.KNOW_ALIGNMENT_TALENT not in leader.advanced_abilities:
+        return None
+    return leader
+
+
+def _sensed_temper(state: GameState, leader: LeaderState, temper: Temper | None, other_id: int) -> Temper | None:
+    """"A temper estimate will also be made": exact only for the Psychic Mage (``Temper_Est``)."""
+
+    if temper is None:
+        return None
+    mage = resolve_office_holder(state, Office.PSYCHIC_MAGE)
+    perfect = mage is not None and mage.leader_id == leader.leader_id
+    return estimate_temper(temper, other_id, leader.birth_x or 0, perfect=perfect)
+
+
+def describe_know_alignment_meeting(
+    state: GameState, leader_id: int, name: str, other_id: int, rng: random.Random
+) -> list[str]:
+    """The "Know Alignment" talent on meeting a character: "his exact alignment will immediately become apparent ... A temper
+    estimate will also be made." Told to the holder, as the encounter begins."""
+
+    leader = _know_alignment_holder(state, leader_id)
+    other = state.leaders.get(other_id) or state.dead_leaders.get(other_id)
+    if leader is None or other is None:
+        return []
+    judged = render_trail_judgment(
+        name, other.name, _leader_ability_description(state, other), other.alignment,
+        _sensed_temper(state, leader, other.temper, other.leader_id), rng,
+    )
+    if judged is None:
+        return []
+    return [render(_KNOW_ALIGNMENT_OPENING, {">": _possessive_for(state, leader_id)}, rng=rng) + judged]
+
+
+def describe_know_alignment_monster(
+    state: GameState, leader_id: int, name: str, feature: Feature, monster: Monster, rng: random.Random
+) -> list[str]:
+    """The same, on a Search that finds a guardian."""
+
+    leader = _know_alignment_holder(state, leader_id)
+    if leader is None:
+        return []
+    traits = _judged_traits(
+        feature.guardian_alignment,
+        _sensed_temper(state, leader, MONSTER_RUNTIME_PROFILE[monster].temper, feature.feature_id),
+    )
+    if traits is None:
+        return []
+    opening = render(_KNOW_ALIGNMENT_OPENING, {">": _possessive_for(state, leader_id)}, rng=rng)
+    judged = f"{name} judged the {MONSTER_NAMES[monster]} to have {traits} character/Rnature."
+    return [opening + render(judged, {}, rng=rng)]
+
+
 def _judged_traits(alignment: Alignment | None, temper: Temper | None) -> str | None:
     """RUMORS.PAS ``^Y``: "^A <alignment>, <temper>" before "nature/character". ``None`` when neither is known."""
 
@@ -11066,6 +11178,12 @@ def _describe_encounter_combat_lines(
         swinger = getattr(swing, "demon", None)
         if swinger is not None:
             attacker_name = f"the {MONSTER_NAMES.get(swinger, 'demon')}"  # a Gate Demon fighting in the caster's place
+        if swing.temper_switch is not None:
+            lines.append(render_control_temper(attacker_name, swing.temper_switch, rng))
+            return
+        if swing.plea is not None:
+            lines.extend(render_begging(attacker_name, defender_name, swing.plea == "mercy", rng))
+            return
         if getattr(swing, "unanswered", ""):
             lines.append(render_lost_round(swing.unanswered, defender_name, rng, is_sea=is_sea))
         attack_line = render_melee_attack(attacker_name, defender_name, melee_attack_method(rng, swinger), rng)
@@ -11116,9 +11234,10 @@ def _describe_encounter_combat_lines(
             elif kind == "wield":  # Use Item: ``to_range`` carries the weapon taken up
                 lines.append(render_weapon_wielded(a_name if side == "a" else b_name, to_range, rng))
             elif kind == "fled":
-                lines.append(render_character_fled(a_name, rng))  # FLED.X: he got away from the encounter
+                lines.append(render_character_fled(a_name if side == "a" else b_name, rng))  # FLED.X: he got away
             elif kind == "flee_failed":
-                lines.append(_capitalized(render_flee_failure(a_name, b_name, rng, is_sea=is_sea)))  # FLEEFAIL.X
+                runner, chaser = (a_name, b_name) if side == "a" else (b_name, a_name)
+                lines.append(_capitalized(render_flee_failure(runner, chaser, rng, is_sea=is_sea)))  # FLEEFAIL.X
             elif kind in _EXCHANGE_MARKERS:
                 speaker, other = (a_name, b_name) if side == "a" else (b_name, a_name)
                 lines.append(_exchange_marker_line(kind, to_range, speaker, other, rng))
@@ -11273,6 +11392,12 @@ def describe_random_encounter_combat(
         swinger = getattr(swing, "demon", None) or (None if swing.attacker == "a" else result.monster)
         if getattr(swing, "demon", None) is not None:
             attacker_name = f"the {MONSTER_NAMES.get(swing.demon, 'demon')}"  # a Gate Demon fighting in the caster's place
+        if swing.temper_switch is not None:
+            lines.append(render_control_temper(attacker_name, swing.temper_switch, rng))
+            return
+        if swing.plea is not None:
+            lines.extend(render_begging(attacker_name, defender_name, swing.plea == "mercy", rng))
+            return
         if getattr(swing, "unanswered", ""):
             lines.append(render_lost_round(swing.unanswered, defender_name, rng, is_sea=is_sea))
         attack_line = render_melee_attack(attacker_name, defender_name, melee_attack_method(rng, swinger), rng)
@@ -11507,12 +11632,17 @@ def describe_encounter_talk(
     price comes from ``required_pay()``, fixed when the talk took place). Nothing when the plan did not open with Talk or the
     meeting did not happen (the refusal is told elsewhere)."""
 
+    brainwash = []
+    if getattr(result, "brainwashed", False):
+        sex = result.brainwasher_sex
+        values = {"<2": _object_pronoun(sex), "<": challenger_name, "[": target_name, ">": _sex_possessive(sex)}
+        brainwash = [render(_BRAINWASH_TEMPLATE, values, rng=rng)]
     gifts = [render_item_give(challenger_name, target_name, TREASURE_NAME[treasure], rng)
              for treasure in getattr(result, "talk_gifts", ())]
     gifts += [_exchange_marker_line(kind, payload, challenger_name, target_name, rng)
               for kind, payload in getattr(result, "gifts_refused", ())]
     if not result.talked:
-        return [render_character_says(challenger_name, text) for text in getattr(result, "spoken", ())] + gifts
+        return [render_character_says(challenger_name, text) for text in getattr(result, "spoken", ())] + brainwash + gifts
     lines = [render_talk_hail(challenger_name, target_name, rng, is_sea=is_sea)]
     if result.talk_target_serves_a_king or result.talk_hire_price is None:
         lines.append(render(_LINFO_TEMPLATE, {"<": challenger_name, "[": target_name}, rng=rng, is_sea=is_sea))
@@ -11522,7 +11652,7 @@ def describe_encounter_talk(
     if traits:
         # Project-original wording (no source sentence exists): the talk also shows what manner of Hero he is.
         lines.append(f"{target_name}, {challenger_name} found, is of {traits}.")
-    return lines + gifts
+    return lines + brainwash + gifts
 
 
 def render_character_says(character_name: str, text: str) -> str:
@@ -13386,6 +13516,10 @@ def describe_turn_results(
                     chase_location=chase_location, rng=rng,
                 )
             )
+            if entry.result.caught_up and not entry.result.talked:
+                lines.extend(
+                    describe_know_alignment_meeting(state, entry.leader_id, caster_name, request.target_character_id, rng)
+                )
             catch_up_line = describe_pursue(
                 entry.result, pursuer_name=caster_name, target_name=target_name, province_name=province_name, rng=rng
             )
@@ -13456,6 +13590,10 @@ def describe_turn_results(
             # (see that dataclass's own docstring addendum), so this
             # reuses describe_encounter_combat() directly -- the
             # formerly-separate describe_patrol_combat() sibling is gone.
+            if not entry.result.talked:
+                lines.extend(
+                    describe_know_alignment_meeting(state, entry.leader_id, caster_name, entry.result.target_leader_id, rng)
+                )
             lines.extend(
                 describe_encounter_talk(entry.result, challenger_name=caster_name, target_name=target_name, rng=rng, is_sea=is_sea)
             )
@@ -13482,6 +13620,10 @@ def describe_turn_results(
             province = state.provinces.get(challenger_location)
             is_sea = province is not None and province.terrain_for_report() is Terrain.SEA
             province_name = _province_label(state, challenger_location)
+            if entry.result.reason in (None, "encounter refused") and not entry.result.talked:
+                lines.extend(
+                    describe_know_alignment_meeting(state, entry.leader_id, caster_name, request.target_character_id, rng)
+                )
             lines.extend(
                 describe_challenge(
                     entry.result,
@@ -13542,6 +13684,12 @@ def describe_turn_results(
             feature_name = FEATURE_TYPE_NAMES[feature.kind]
             province = state.provinces.get(feature.coord)
             is_sea = province is not None and province.terrain_for_report() is Terrain.SEA
+            if entry.result.reason is None and entry.result.guardian_monster is not None:
+                lines.extend(
+                    describe_know_alignment_monster(
+                        state, entry.leader_id, caster_name, feature, entry.result.guardian_monster, rng
+                    )
+                )
             lines.extend(
                 describe_search(
                     entry.result, state=state, character_name=caster_name, feature_name=feature_name, rng=rng, is_sea=is_sea,
@@ -16921,13 +17069,15 @@ _BEG_REFUSED_TEMPLATE = "but [1 just spat/Rlaughed in > face{ and kept attacking
 def render_begging(character_name: str, foe: str, mercy: bool, rng: random.Random) -> list[str]:
     """The plea (``_LBeg``), then ``_LMerc`` (the guardian relents) or ``_LKick`` (it does not)."""
 
-    values = {"<": character_name, "<2": "him", ">": _own(character_name), "[": foe, "[1": foe}
+    own = _own(character_name)
+    him = {"her": "her", "their": "them", "its": "it"}.get(own, "him")
+    values = {"<": character_name, "<2": him, ">": own, "[": foe, "[1": foe}
     lines = [render(_BEG_TEMPLATE, values, rng=rng)]
     if mercy:
         lines.append(render(_BEG_MERCY_TEMPLATE, values, rng=rng))
     else:
         lines[0] = lines[0].rstrip(".") + ", "
-        refusal = render(_BEG_REFUSED_TEMPLATE, {**values, ">": _own(foe)}, rng=rng)
+        refusal = render(_BEG_REFUSED_TEMPLATE, values, rng=rng)  # ">": spat in the face of the one who begged
         lines[0] += refusal
     return [line[:1].upper() + line[1:] for line in lines]
 
@@ -16936,7 +17086,9 @@ def render_character_fled(character_name: str, rng: random.Random) -> str:
     """FLED.X for a character who got away from the guardian (the first line is the monster's own: tails)."""
 
     variant = pick_variant(_FLED_TEMPLATES[1:], rng)
-    text = render(variant, {"<": character_name, "<2": "him", ">": _own(character_name)}, rng=rng)
+    own = _own(character_name)
+    him = {"her": "her", "their": "them", "its": "it"}.get(own, "him")
+    text = render(variant, {"<": character_name, "<2": him, ">": own}, rng=rng)
     return text[:1].upper() + text[1:]
 
 
@@ -17404,6 +17556,12 @@ def _describe_search_lines(
         swinger = getattr(swing, "demon", None) or (None if swing.attacker == "a" else result.guardian_monster)
         if getattr(swing, "demon", None) is not None:
             melee_attacker = f"the {MONSTER_NAMES.get(swing.demon, 'demon')}"  # a Gate Demon fighting in the caster's place
+        if swing.temper_switch is not None:
+            lines.append(render_control_temper(melee_attacker, swing.temper_switch, rng))
+            return
+        if swing.plea is not None:
+            lines.extend(render_begging(melee_attacker, melee_defender, swing.plea == "mercy", rng))
+            return
         if getattr(swing, "unanswered", ""):
             lines.append(render_lost_round(swing.unanswered, melee_defender, rng, is_sea=is_sea))
         attack_line = render_melee_attack(melee_attacker, melee_defender, melee_attack_method(rng, swinger), rng)
@@ -17501,7 +17659,12 @@ def _describe_search_lines(
 
     if result.monster_fled:
         lines.append(render_monster_fled(foe, character_name, rng))
-    elif result.fled and not result.combat_resolved and not any(m[0] == "beg_mercy" for m in markers):
+    elif (
+        result.fled
+        and not result.combat_resolved
+        and not any(m[0] == "beg_mercy" for m in markers)
+        and not any(swing.plea == "mercy" for swing in result.melee_swings)
+    ):
         # Flee tactic (or Charm, Augur Combat) that worked: the character left, nothing was settled.
         _tell_steals()  # the theft (or the capture) comes before the departure
         if not (result.theft_succeeded and not any(kind == "caught" for kind, _ in steal_attempts)):
@@ -22489,6 +22652,33 @@ def record_theft_victim_notices(state: GameState, results: list[PhaseDispatchRes
             state.theft_victim_notices_by_kingdom.setdefault(result.raided_kingdom_id, []).append(line)
 
 
+def record_kill_enemy_victim_notices(state: GameState, results: list[PhaseDispatchResult], rng: random.Random) -> None:
+    """Fills ``state.spell_victim_notices_by_kingdom``: the Kingdom whose character another's Kill Enemy killed, or left in
+    a coma, reads it in its own report (the real reports: "In early summer, I was magically killed by a dark Necromantic
+    spell!  And so it was that I met my unseemly end."). Called once per turn, before any ``compose_letter_report()``."""
+
+    def leader_of(leader_id: int) -> LeaderState | None:
+        return state.leaders.get(leader_id) or state.dead_leaders.get(leader_id)
+
+    for entry in results:
+        result = entry.result
+        cast = getattr(result, "cast_result", None) if isinstance(result, UseMIExecutionResult) else result
+        if not isinstance(cast, CastExecutionResult) or not (cast.kill_enemy_coma or cast.kill_enemy_victim_killed):
+            continue
+        caster, victim = leader_of(entry.leader_id), leader_of(cast.request.target)
+        if victim is None or victim.kingdom_id is None or (caster is not None and caster.kingdom_id == victim.kingdom_id):
+            continue
+        sex = cast.kill_enemy_victim_sex
+        if cast.kill_enemy_coma:
+            line = render_coma(victim.name, sex, rng)
+        else:
+            killed = render(SPELL_CAST_ANNOUNCEMENT[Spell.KILL_ENEMY], {"[1": victim.name}, rng=rng)
+            line = f"{killed}  {render_kill_enemy_death(victim.name, sex, rng)}"
+        state.spell_victim_notices_by_kingdom.setdefault(victim.kingdom_id, []).append(
+            _season_phrase_for_phase_label(entry.phase_label) + line
+        )
+
+
 def record_blackmail_narratives(state: GameState, results: list[PhaseDispatchResult], rng: random.Random) -> None:
     """Phase 713 -- populates ``state.blackmail_narratives_by_kingdom``
     with the real AKPROSE demand-delivery message (``render_blackmail_
@@ -26145,6 +26335,7 @@ def _compose_letter_report(
     # placement reasoning as Tornado's own sibling list right above.
     story_lines = story_lines + state.plague_victim_notices_by_kingdom.get(kingdom_id, [])
     story_lines = story_lines + state.own_province_spell_notices_by_kingdom.get(kingdom_id, [])
+    story_lines = story_lines + state.spell_victim_notices_by_kingdom.get(kingdom_id, [])
     story_lines = story_lines + describe_skeletal_graves(state, kingdom_id, rng)
     story_lines = story_lines + describe_charm_wear_off(state, kingdom_id)
     story_lines = story_lines + describe_undead_departures(state, kingdom_id)
