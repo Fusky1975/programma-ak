@@ -119,7 +119,7 @@ def test_valhalla_stay_phase_count_matches_the_rulebooks_own_table():
 # -- Phase 551: 27 further real heroes, deliberately excluded from selection --
 
 
-def test_unconfirmed_roster_covers_all_5_alignments_with_28_heroes_total():
+def test_unconfirmed_roster_covers_all_5_alignments_with_23_heroes_total():
     # Phase 560: +1 (a second real "Artur" slot, Neutral) -- see this
     # module's own Phase 560 docstring note.
     assert set(VALHALLA_ROSTER_UNCONFIRMED.keys()) == {
@@ -129,7 +129,8 @@ def test_unconfirmed_roster_covers_all_5_alignments_with_28_heroes_total():
         Alignment.PAGAN,
         Alignment.EVIL,
     }
-    assert sum(len(heroes) for heroes in VALHALLA_ROSTER_UNCONFIRMED.values()) == 28
+    # User ruling 2026-12-24: the five Evil names were deleted.
+    assert sum(len(heroes) for heroes in VALHALLA_ROSTER_UNCONFIRMED.values()) == 23
 
 
 def test_unconfirmed_roster_per_alignment_hero_counts():
@@ -137,7 +138,7 @@ def test_unconfirmed_roster_per_alignment_hero_counts():
     assert len(VALHALLA_ROSTER_UNCONFIRMED[Alignment.DRUID]) == 1
     assert len(VALHALLA_ROSTER_UNCONFIRMED[Alignment.NEUTRAL]) == 8
     assert len(VALHALLA_ROSTER_UNCONFIRMED[Alignment.PAGAN]) == 7
-    assert len(VALHALLA_ROSTER_UNCONFIRMED[Alignment.EVIL]) == 5
+    assert len(VALHALLA_ROSTER_UNCONFIRMED[Alignment.EVIL]) == 0
 
 
 def test_unconfirmed_roster_every_hero_has_a_30_value_skill_table():

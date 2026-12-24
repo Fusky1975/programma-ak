@@ -1633,8 +1633,8 @@ def _u(name: str, alignment: Alignment, temper: Temper, race: Race, skills: list
 # for this name outside this file and its own tests -- no hits), so
 # none of these 27 can ever actually appear as a Gate Angel visitor.
 #
-# **Two anomalous entries, kept but flagged**: Pagan's `Royal Heir`
-# and Evil's `Royal Heir 0` read as the game's own generic zero-skill
+# **One anomalous entry, kept but flagged** (Evil's `Royal Heir 0` and the other four Evil names were deleted,
+# user ruling 2026-12-24): Pagan's `Royal Heir` reads as the game's own generic zero-skill
 # throne-successor placeholder (`GameState.remove_leader()`'s own
 # Phase 259 "Royal Heir" concept), not a genuine named legendary hero --
 # transcribed here for completeness (the user's own explicit "27"
@@ -1705,19 +1705,7 @@ VALHALLA_ROSTER_UNCONFIRMED: dict[Alignment, tuple[ValhallaHero, ...]] = {
         _u("Royal Heir", Alignment.PAGAN, Temper.BRAVE, Race.ELVEN,
            [2, 2, 0, 2, 5, 3, 3, 3, 1, 3, 2, 2, 1, 2, 6, 6, 4, 4, 0, 2, 1, 3, 0, 2, 1, 4, 1, 2, 1, 3]),
     ),
-    Alignment.EVIL: (
-        _u("RasAlGul", Alignment.EVIL, Temper.COWARDLY, Race.HUMAN,
-           [5, 5, 5, 4, 1, 2, 1, 3, 1, 3, 0, 0, 6, 5, 0, 2, 0, 2, 0, 2, 3, 3, 0, 2, 0, 2, 0, 2, 2, 3]),
-        _u("John", Alignment.EVIL, Temper.BERSERK, Race.DWARVEN,
-           [6, 6, 2, 4, 0, 2, 1, 3, 1, 3, 2, 2, 5, 5, 0, 2, 3, 3, 0, 1, 1, 3, 5, 4, 0, 2, 0, 2, 1, 3]),
-        _u("Aragorn", Alignment.EVIL, Temper.BERSERK, Race.ORCISH,
-           [5, 4, 5, 4, 1, 2, 1, 3, 1, 3, 0, 2, 4, 4, 0, 2, 2, 2, 0, 2, 1, 2, 0, 4, 0, 2, 0, 2, 3, 3]),
-        _u("TNSTFL", Alignment.EVIL, Temper.BRAVE, Race.ELVEN,
-           [4, 2, 3, 4, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 5, 5, 3, 2, 2, 2, 3, 3, 0, 4, 2, 2, 0, 2, 1, 3]),
-        # Anomalous -- see module comment above.
-        _u("Royal Heir 0", Alignment.EVIL, Temper.COWARDLY, Race.ORCISH,
-           [4, 3, 2, 2, 0, 2, 1, 3, 1, 3, 4, 3, 0, 4, 2, 3, 1, 2, 3, 2, 3, 3, 0, 4, 2, 2, 0, 2, 1, 3]),
-    ),
+    Alignment.EVIL: (),  # its five names were deleted (user ruling 2026-12-24)
 }
 
 # Phase 979: name -> full stat block, built from VALHALLA_ROSTER (the
