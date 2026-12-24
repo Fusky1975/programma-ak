@@ -40665,3 +40665,14 @@ Simulata una partita a 4 Re (chiamata, voto con astensione, turno successivo). C
   - Il rifiuto dell'incontro (mai) era già giusto.
 
 **Non modellato**: dopo una fuga fallita l'originale porta il possessore a Cowardly e gli fa supplicare pietà (0xF5F3..0xF629); il motore fa un solo tentativo di fuga e non ha la supplica tra personaggi. La fuga per temperamento nel motore c'è solo nelle Search contro un guardiano.
+
+### 2026-12-24 — Supplica di pietà tra personaggi
+
+Decisione dell'utente. In mischia, in Encounter, Pursue, Patrol e nel duello di battaglia (`turn/encounter.py`, AK.OVR 0xE2A1 e 0xCD54):
+
+- un **Codardo** ferito e in pericolo (stessa prova della fuga: punti ferita ≤ `trunc(10 U)` o ≤ il colpo massimo dell'avversario) supplica **una volta su due**, al posto del suo fendente; una sola supplica a incontro (vale anche per un Re);
+- chi ha **«Melee, Control Temper»**, se il suo tentativo di fuga è fallito, diventa Codardo e supplica (in pratica solo in Search, contro il guardiano: la fuga per temperamento esiste solo lì);
+- la pietà è concessa con la formula già usata contro i guardiani (allineamento di chi è supplicato e distanza da quello di chi supplica). Se è concessa, lo scontro finisce e **vivono entrambi**; nel duello di battaglia le truppe del supplice si demoralizzano (25%), come per una fuga;
+- frasi originali `_LBeg`/`_LMerc`/`_LKick`. Corretto anche il rifiuto, che diceva che l'avversario rideva in faccia a sé stesso, e «let him go free» per una donna.
+
+Contro un guardiano il Codardo semplice continua a **fuggire** (scelta precedente). Nessuna supplica durante la furia scatenata da un Kill Enemy fallito e contro i demoni o gli angeli evocati. La fuga (`FL`) scritta nel piano di un personaggio **sfidato** non è collegata (limite precedente): vale solo per i mostri erranti.

@@ -3323,6 +3323,10 @@ class Combatant:
     temper_setup_done: bool = False
     melee_temper: Temper | None = None
     temper_switches: tuple[Temper, ...] = ()
+    # Begging for mercy between characters (AK.OVR 0xE2A1 / 0xCD54): the chance that the opponent relents
+    # (``mercy_chance()``), ``None`` where there is nobody to beg; and whether the plea has been made.
+    plea_chance: float | None = None
+    pleaded: bool = False
     # Phase 520 -- Archery category, all three "Free Attack" tiers
     # (`AdvancedAbility.ARCHERY_FREE_ATTACK`/`_MASTERY`/`_TRUE_MASTERY`)
     # share the identical sourced text ("One more free attack is gained
@@ -4760,6 +4764,12 @@ class MeleeSwing:
     unanswered: str = ""
     # Not a blow: Melee Control Temper changed the Temper of ``attacker`` to this one (``take_temper_switches()``).
     temper_switch: "Temper | None" = None
+    # Not a blow either: ``attacker`` begged for mercy instead ("mercy": he is let go and the fight ends; "refused").
+    plea: str | None = None
+
+    @property
+    def is_blow(self) -> bool:
+        return self.temper_switch is None and self.plea is None
 
 
 @dataclass(slots=True)
@@ -4888,11 +4898,24 @@ def character_flight_triggers(runner: "Combatant", other: "Combatant", rng: rand
     return False
 
 
-def _character_flees_before_swinging(attacker: "Combatant", defender: "Combatant", rng: random.Random) -> str:
-    """For a character that runs after a blow: "fled" (he got away), "failed" (he tried and lost his action) or ""
-    (nothing to do, he swings)."""
+def _character_flees_before_swinging(
+    attacker: "Combatant", defender: "Combatant", rng: random.Random, *, may_plead: bool = False
+) -> str:
+    """What a character does instead of swinging after a blow: "fled" (he got away), "failed" (he tried and lost his
+    action), "mercy" / "refused" (he begged, ``may_plead``) or "" (nothing, he swings). The same test of danger
+    (``character_flight_triggers()``) leads to both. A Cowardly character who does not run by himself begs on a coin
+    toss; a Melee Control Temper holder whose attempt to run has failed turns Cowardly and begs (AK.OVR
+    0xF5F3..0xF629)."""
 
-    if not attacker.flees_like_a_character or attacker.flight_attempted:
+    flees = attacker.flees_like_a_character and not attacker.flight_attempted
+    holder = attacker.has_control_temper_ability
+    pleads = (
+        may_plead
+        and attacker.plea_chance is not None
+        and not attacker.pleaded
+        and (attacker.flight_attempted if holder else attacker.temper is Temper.COWARDLY and not attacker.flees_like_a_character)
+    )
+    if not (flees or pleads):
         return ""
     if attacker.last_checked_hit_points is None:
         attacker.last_checked_hit_points = attacker.hit_points
@@ -4902,6 +4925,14 @@ def _character_flees_before_swinging(attacker: "Combatant", defender: "Combatant
     attacker.last_checked_hit_points = attacker.hit_points
     if not character_flight_triggers(attacker, defender, rng):
         return ""
+    if not flees:
+        if not holder and rng.random() >= 0.5:  # a Coward who has not tried to run: one time in two
+            return ""
+        if holder and attacker.temper is not Temper.COWARDLY:
+            _set_melee_temper(attacker, defender, Temper.COWARDLY)
+            attacker.temper_switches += (Temper.COWARDLY,)
+        attacker.pleaded = True
+        return "mercy" if rng.random() < attacker.plea_chance else "refused"
     attacker.flight_attempted = True
     if attacker.has_control_temper_ability and attacker.temper is Temper.BERSERK:
         # AK.OVR 0xF62E..0xF66F: before running, a Berserk holder turns Cautious (better at getting away), and says so.
@@ -4911,7 +4942,7 @@ def _character_flees_before_swinging(attacker: "Combatant", defender: "Combatant
 
 
 def resolve_one_melee_round(
-    a: Combatant, b: Combatant, rng: random.Random, *, round_number: int = 1
+    a: Combatant, b: Combatant, rng: random.Random, *, round_number: int = 1, may_plead: bool = False
 ) -> MeleeRoundOutcome:
     """Rulebook [5.3]: one Melee round only.
 
@@ -4976,8 +5007,16 @@ def resolve_one_melee_round(
     for attacker, defender in ((first, second), (second, first)):
         if attacker.hit_points <= 0 or defender.hit_points <= 0:
             continue
-        flight = _character_flees_before_swinging(attacker, defender, rng)
+        flight = _character_flees_before_swinging(attacker, defender, rng, may_plead=may_plead)
         swings.extend(take_temper_switches(a, b))
+        if flight in ("mercy", "refused"):  # the plea was his action
+            side = "a" if attacker is a else "b"
+            swings.append(MeleeSwing(attacker=side, hit=False, damage=0, plea=flight))
+            if flight == "mercy":
+                outcome.result = EncounterCombatResult(winner=None, rounds=round_number, fled_side=side)
+                outcome.swings = tuple(swings)
+                return outcome
+            continue
         if flight == "fled":
             outcome.result = EncounterCombatResult(
                 winner=None, rounds=round_number, fled_side="a" if attacker is a else "b"
@@ -5089,7 +5128,13 @@ def resolve_reactive_melee_swing(attacker: Combatant, defender: Combatant, rng: 
 
 
 def resolve_melee_duel(
-    a: Combatant, b: Combatant, rng: random.Random, *, max_rounds: int = 1000, skip_temper_setup: bool = False
+    a: Combatant,
+    b: Combatant,
+    rng: random.Random,
+    *,
+    max_rounds: int = 1000,
+    skip_temper_setup: bool = False,
+    may_plead: bool = False,
 ) -> EncounterCombatResult:
     """Rulebook [5.3]: repeated Melee rounds until one combatant's hit points reach 0.
 
@@ -5148,7 +5193,7 @@ def resolve_melee_duel(
         apply_temper_melee_setup(a, b, rng)
     all_swings: list[MeleeSwing] = []
     for round_number in range(1, max_rounds + 1):
-        outcome = resolve_one_melee_round(a, b, rng, round_number=round_number)
+        outcome = resolve_one_melee_round(a, b, rng, round_number=round_number, may_plead=may_plead)
         all_swings.extend(outcome.swings)
         if outcome.result is not None:
             outcome.result.melee_swings = tuple(all_swings)

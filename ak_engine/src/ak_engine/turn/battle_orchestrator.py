@@ -2436,6 +2436,13 @@ def _maybe_fight_duel(
         # Augur-Combat flee (`combat_result.fled`) -- see this function's
         # own Phase 291 addendum for why that's read as "no duel
         # occurred" rather than a new demoralization outcome.
+        spared = next((swing.attacker for swing in combat_result.melee_swings if swing.plea == "mercy"), None)
+        if spared is not None:
+            # A commander let go after begging got away from the duel: his troops lose heart as when he flees
+            # (AK.OVR 0xCEA2 marks the two the same way).
+            outcome = _flee_demoralization("attacker" if spared == "a" else "defender")
+            outcome.combat, outcome.experience, outcome.challenger_side = combat_result, list(experience_log), challenger_side
+            return outcome
         if combat_result.winner is None:
             return _DuelOutcome(
                 attacker_commander.leader_id, defender_commander.leader_id, None,

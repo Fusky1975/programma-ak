@@ -11181,6 +11181,9 @@ def _describe_encounter_combat_lines(
         if swing.temper_switch is not None:
             lines.append(render_control_temper(attacker_name, swing.temper_switch, rng))
             return
+        if swing.plea is not None:
+            lines.extend(render_begging(attacker_name, defender_name, swing.plea == "mercy", rng))
+            return
         if getattr(swing, "unanswered", ""):
             lines.append(render_lost_round(swing.unanswered, defender_name, rng, is_sea=is_sea))
         attack_line = render_melee_attack(attacker_name, defender_name, melee_attack_method(rng, swinger), rng)
@@ -11390,6 +11393,9 @@ def describe_random_encounter_combat(
             attacker_name = f"the {MONSTER_NAMES.get(swing.demon, 'demon')}"  # a Gate Demon fighting in the caster's place
         if swing.temper_switch is not None:
             lines.append(render_control_temper(attacker_name, swing.temper_switch, rng))
+            return
+        if swing.plea is not None:
+            lines.extend(render_begging(attacker_name, defender_name, swing.plea == "mercy", rng))
             return
         if getattr(swing, "unanswered", ""):
             lines.append(render_lost_round(swing.unanswered, defender_name, rng, is_sea=is_sea))
@@ -17062,13 +17068,15 @@ _BEG_REFUSED_TEMPLATE = "but [1 just spat/Rlaughed in > face{ and kept attacking
 def render_begging(character_name: str, foe: str, mercy: bool, rng: random.Random) -> list[str]:
     """The plea (``_LBeg``), then ``_LMerc`` (the guardian relents) or ``_LKick`` (it does not)."""
 
-    values = {"<": character_name, "<2": "him", ">": _own(character_name), "[": foe, "[1": foe}
+    own = _own(character_name)
+    him = {"her": "her", "their": "them", "its": "it"}.get(own, "him")
+    values = {"<": character_name, "<2": him, ">": own, "[": foe, "[1": foe}
     lines = [render(_BEG_TEMPLATE, values, rng=rng)]
     if mercy:
         lines.append(render(_BEG_MERCY_TEMPLATE, values, rng=rng))
     else:
         lines[0] = lines[0].rstrip(".") + ", "
-        refusal = render(_BEG_REFUSED_TEMPLATE, {**values, ">": _own(foe)}, rng=rng)
+        refusal = render(_BEG_REFUSED_TEMPLATE, values, rng=rng)  # ">": spat in the face of the one who begged
         lines[0] += refusal
     return [line[:1].upper() + line[1:] for line in lines]
 
@@ -17548,6 +17556,9 @@ def _describe_search_lines(
         if swing.temper_switch is not None:
             lines.append(render_control_temper(melee_attacker, swing.temper_switch, rng))
             return
+        if swing.plea is not None:
+            lines.extend(render_begging(melee_attacker, melee_defender, swing.plea == "mercy", rng))
+            return
         if getattr(swing, "unanswered", ""):
             lines.append(render_lost_round(swing.unanswered, melee_defender, rng, is_sea=is_sea))
         attack_line = render_melee_attack(melee_attacker, melee_defender, melee_attack_method(rng, swinger), rng)
@@ -17645,7 +17656,12 @@ def _describe_search_lines(
 
     if result.monster_fled:
         lines.append(render_monster_fled(foe, character_name, rng))
-    elif result.fled and not result.combat_resolved and not any(m[0] == "beg_mercy" for m in markers):
+    elif (
+        result.fled
+        and not result.combat_resolved
+        and not any(m[0] == "beg_mercy" for m in markers)
+        and not any(swing.plea == "mercy" for swing in result.melee_swings)
+    ):
         # Flee tactic (or Charm, Augur Combat) that worked: the character left, nothing was settled.
         _tell_steals()  # the theft (or the capture) comes before the departure
         if not (result.theft_succeeded and not any(kind == "caught" for kind, _ in steal_attempts)):

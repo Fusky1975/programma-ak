@@ -616,6 +616,7 @@ from ak_engine.turn.encounter import (
     TalkReplyOutcome,
     apply_temper_melee_setup,
     control_temper_adjust,
+    mercy_chance,
     wield_weapon,
     archery_free_attack_bonus,
     blocks_cast_and_archery,
@@ -2492,6 +2493,9 @@ def _resolve_search_encounter_body(
         leader_combatant.flight_base_chance = hero_flight_base_chance(
             stats.speed, AdvancedAbility.MELEE_EVASION in leader.advanced_abilities
         )
+    if AdvancedAbility.MELEE_CONTROL_TEMPER in leader.advanced_abilities:
+        # Only he begs a guardian by himself, after a failed flight (a plain Coward runs instead, above).
+        leader_combatant.plea_chance = mercy_chance(feature.guardian_alignment, leader.alignment)
     monster_combatant = Combatant(
         name=MONSTER_NAMES.get(feature.guardian_monster, "guardian"),
         hit_points=rng.randint(*stats.hit_points_range),
@@ -4325,7 +4329,7 @@ def _resolve_search_encounter_body(
         """
 
         combat_temper = MONSTER_RUNTIME_PROFILE[feature.guardian_monster].temper
-        packets = [swing.damage for swing in melee_swings if swing.attacker == "a" and swing.temper_switch is None]
+        packets = [swing.damage for swing in melee_swings if swing.attacker == "a" and swing.is_blow]
         packets += [shot.damage for shot in fire_arrow_shots if shot.shooter == "a"]
         if roll_guardian_intimidation(feature, packets, combat_temper, rng):
             # Rulebook, Carica di Difensore, nota 2: a monster that the character's efforts ("negoziare... o
@@ -4451,7 +4455,7 @@ def _resolve_search_encounter_body(
             return _monster_flees_outcome()
 
         if leader_tactic.maneuver is Maneuver.MELEE and monster_tactic is None:
-            round_outcome = resolve_one_melee_round(leader_combatant, monster_combatant, rng)
+            round_outcome = resolve_one_melee_round(leader_combatant, monster_combatant, rng, may_plead=True)
             melee_swings.extend(round_outcome.swings)
             # This Melee entry in the guardian's own plan has now been
             # "used" for this round -- advance past it so a later CAST
@@ -4726,7 +4730,9 @@ def _resolve_search_encounter_body(
         if outcome is not None:
             return outcome
         if combat_range is CombatRange.MELEE_RANGE:
-            melee_duel_result = resolve_melee_duel(leader_combatant, monster_combatant, rng, skip_temper_setup=melee_setup_done)
+            melee_duel_result = resolve_melee_duel(
+                leader_combatant, monster_combatant, rng, skip_temper_setup=melee_setup_done, may_plead=True
+            )
             melee_swings.extend(melee_duel_result.melee_swings)
             outcome = _outcome_from(melee_duel_result)
             if outcome is not None:
@@ -5509,7 +5515,9 @@ def _resolve_search_encounter_body(
                 # non-last MELEE already ran it via round-stepping (e.g.
                 # `[MELEE, TALK, MELEE]`) -- inert (False) for every
                 # ordinary plan, where this is the first Melee reached.
-                duel_result = resolve_melee_duel(leader_combatant, monster_combatant, rng, skip_temper_setup=melee_setup_done)
+                duel_result = resolve_melee_duel(
+                    leader_combatant, monster_combatant, rng, skip_temper_setup=melee_setup_done, may_plead=True
+                )
                 melee_swings.extend(duel_result.melee_swings)
                 return _finish_melee_outcome(duel_result)
             while True:
@@ -5614,7 +5622,9 @@ def _resolve_search_encounter_body(
             # Fast path -- see the Melee tactic branch's own identical
             # comment above (including the Phase 297 skip_temper_setup
             # note).
-            duel_result = resolve_melee_duel(leader_combatant, monster_combatant, rng, skip_temper_setup=melee_setup_done)
+            duel_result = resolve_melee_duel(
+                leader_combatant, monster_combatant, rng, skip_temper_setup=melee_setup_done, may_plead=True
+            )
             melee_swings.extend(duel_result.melee_swings)
             return _finish_melee_outcome(duel_result)
         synthetic_leader_tactic = SearchTactic(maneuver=Maneuver.MELEE)

@@ -352,6 +352,7 @@ from ak_engine.turn.encounter import (
     MeleeSwing,
     apply_temper_melee_setup,
     control_temper_adjust,
+    mercy_chance,
     wield_weapon,
     archery_free_attack_bonus,
     blocks_cast_and_archery,
@@ -2815,6 +2816,9 @@ def resolve_challenge_combat(
         if opening is not None:
             wield_weapon(target, opening)
     opening_weapons = (caster.equipped_weapon, target.equipped_weapon)
+    if caster_leader is not None and target_leader is not None:  # two characters: each can beg the other for mercy
+        caster.plea_chance = mercy_chance(target_leader.alignment, caster_leader.alignment)
+        target.plea_chance = mercy_chance(caster_leader.alignment, target_leader.alignment)
     # A Use Item naming a wand is, from here on, the Cast of its spell (it spends a charge instead of a combat cast).
     tactics = [wand_cast_tactic(state, caster_id, t) for t in tactics]
     if target_tactics is not None:
@@ -2966,6 +2970,12 @@ def resolve_challenge_combat(
             round_markers=tuple(round_markers),
             wielded_weapons=opening_weapons,
         )
+
+    def _got_away(result: EncounterCombatResult, swings) -> bool:
+        """The challenger got away, or one character let the other go after a plea: both live, nobody wins. (A
+        monster that runs from the character is ``target_fled`` instead.)"""
+
+        return result.fled_side == "a" or (result.fled_side is not None and any(s.plea == "mercy" for s in swings))
 
     def _round_outcome(round_result: str | None) -> ChallengeCombatOutcome:
         if round_result == "fled":
@@ -3167,15 +3177,17 @@ def resolve_challenge_combat(
             return True, "target_fled"
         if target_cast is None:
             if is_last_tactic and not _target_has_more_casts_pending():
-                result = resolve_melee_duel(caster, target, rng, skip_temper_setup=melee_setup_done)
+                result = resolve_melee_duel(caster, target, rng, skip_temper_setup=melee_setup_done, may_plead=True)
                 melee_swings.extend(result.melee_swings)
+                if _got_away(result, result.melee_swings):
+                    return True, "fled"
                 if result.fled_side == "b":
                     return True, "target_fled"  # its own Temper made the monster run
                 return True, result.winner
             if not melee_setup_done:
                 apply_temper_melee_setup(caster, target, rng)
                 melee_setup_done = True
-            round_outcome = resolve_one_melee_round(caster, target, rng)
+            round_outcome = resolve_one_melee_round(caster, target, rng, may_plead=True)
             melee_swings.extend(round_outcome.swings)
             # Phase 674: this Melee "entry" in the target's own plan (if
             # its current one really is Melee, not just an exhausted/
@@ -3186,6 +3198,8 @@ def resolve_challenge_combat(
             # (otherwise the peek would land on this same entry forever).
             _advance_target_tactic()
             if round_outcome.result is not None:
+                if _got_away(round_outcome.result, round_outcome.swings):
+                    return True, "fled"
                 if round_outcome.result.fled_side == "b":
                     return True, "target_fled"
                 return True, round_outcome.result.winner
@@ -3697,8 +3711,10 @@ def resolve_challenge_combat(
     while current_range is not CombatRange.MELEE_RANGE:
         _close("a", CombatRange.MELEE_RANGE)
     if not _target_has_more_casts_pending():
-        result = resolve_melee_duel(caster, target, rng, skip_temper_setup=melee_setup_done)
+        result = resolve_melee_duel(caster, target, rng, skip_temper_setup=melee_setup_done, may_plead=True)
         melee_swings.extend(result.melee_swings)
+        if _got_away(result, result.melee_swings):
+            return _outcome(fled=True)
         if result.fled_side == "b":
             return _outcome(winner="a", target_fled=True)
         return _outcome(winner=result.winner)
