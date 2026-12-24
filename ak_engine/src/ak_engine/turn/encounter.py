@@ -5261,6 +5261,13 @@ class _FireArrowSide:
     used: int = 0
 
 
+def fire_arrow_shot_count(combatant: Combatant) -> int:
+    """How many arrows ``combatant`` has for his Fire Arrow order: one per Archery level, plus the advanced abilities'
+    extra ones. ``0`` means he cannot shoot at all."""
+
+    return fire_arrow_free_attacks(effective_archery_skill(combatant)) + combatant.archery_free_attack_bonus
+
+
 def resolve_fire_arrow_duel(
     a: Combatant,
     b: Combatant,
@@ -5337,8 +5344,8 @@ def resolve_fire_arrow_duel(
     """
 
     skill_a, skill_b = effective_archery_skill(a), effective_archery_skill(b)
-    shots_a = fire_arrow_free_attacks(skill_a) + a.archery_free_attack_bonus
-    shots_b = fire_arrow_free_attacks(skill_b) + b.archery_free_attack_bonus
+    shots_a = fire_arrow_shot_count(a)
+    shots_b = fire_arrow_shot_count(b)
     # Spiritwrack/Hand of Death: "La vittima non può lanciare incantesimi né tirare con l'arco" -- a victim
     # fires no return shots either when the other side opens the exchange.
     if a.blocked_from_archery:

@@ -606,6 +606,7 @@ from ak_engine.turn.encounter import (
     CombatRange,
     EncounterCombatResult,
     FireArrowShot,
+    fire_arrow_shot_count,
     MeleeSwing,
     MirrorImageIntelligenceTier,
     hero_flight_base_chance,
@@ -5362,6 +5363,7 @@ def _resolve_search_encounter_body(
         t.maneuver in (*casts, Maneuver.SHOOT, Maneuver.SAY, Maneuver.SCOUT) for t in request.tactics
     )
     walk = [*request.tactics, SearchTactic(Maneuver.MELEE)] if spells_only else list(request.tactics)
+    leader_has_shot = False  # one Fire Arrow order per plan: the arrows are gone after it
     for tactic_index, tactic in enumerate(walk):
         if tactic_index in consumed_leader_tactics:
             continue  # dissolved together with the guardian's own summon
@@ -5445,6 +5447,18 @@ def _resolve_search_encounter_body(
                 _close("b", closing_goal)
             continue
         if tactic.maneuver is Maneuver.SHOOT:
+            if leader_has_shot:
+                _mark("no_arrows", "a")  # SAY.PAS 32101: a second FI order finds no arrows left
+                continue
+            leader_has_shot = True
+            if not fire_arrow_shot_count(leader_combatant):
+                _mark("no_bow", "a")  # ILLEG.X2: no skill in Archery, so no closing in and no shot of his own
+                combat_attempted = True
+                if current_range is not CombatRange.MELEE_RANGE and not fire_arrow_resolved:
+                    outcome = _resolve_fire_arrow_phase()  # the guardian's own missiles still fly
+                    if outcome is not None:
+                        return outcome
+                continue
             if current_range is CombatRange.MELEE_RANGE:
                 # Phase 719: AdvancedAbility.SHORT_RANGE_ARCHERY -- "may
                 # now use the Fire tactic at Melee Range, with the normal
