@@ -1456,15 +1456,6 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             fixed_item_name="Golden Orb of Elemental Stability",
         ),
         ValhallaHero(
-            name="Dracula",
-            true_alignment=Alignment.EVIL,
-            temper=Temper.CAUTIOUS,
-            race=Race.HUMAN,
-            skills=SkillTable(raw_values=[2, 4, 1, 3, 0, 2, 1, 3, 3, 4, 0, 2, 4, 4, 0, 2, 3, 4, 2, 4, 1, 3, 2, 4, 1, 3, 1, 3, 1, 3]),
-            fixed_item=Treasure.ABILITY_THIEF,
-            fixed_item_name="Cloak of Stealth",
-        ),
-        ValhallaHero(
             name="Wooz",
             true_alignment=Alignment.EVIL,
             temper=Temper.COWARDLY,
@@ -1553,6 +1544,17 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[6, 4, 9, 7, 2, 2, 2, 3, 2, 3, 2, 2, 0, 4, 0, 2, 0, 2, 0, 2, 2, 2, 0, 4, 1, 2, 0, 2, 1, 3]),
             fixed_item=Treasure.LEADERSHIP_HUMAN,
             fixed_item_name="Sword Excalibur",
+        ),
+        # User ruling 2026-12-24: Dracula closes the Evil list (Dietrich did in the original), so he is the visitor
+        # of the first two turns.
+        ValhallaHero(
+            name="Dracula",
+            true_alignment=Alignment.EVIL,
+            temper=Temper.CAUTIOUS,
+            race=Race.HUMAN,
+            skills=SkillTable(raw_values=[2, 4, 1, 3, 0, 2, 1, 3, 3, 4, 0, 2, 4, 4, 0, 2, 3, 4, 2, 4, 1, 3, 2, 4, 1, 3, 1, 3, 1, 3]),
+            fixed_item=Treasure.ABILITY_THIEF,
+            fixed_item_name="Cloak of Stealth",
         ),
     ),}
 

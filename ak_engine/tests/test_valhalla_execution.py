@@ -76,9 +76,12 @@ def test_finalize_spawns_a_leader_with_the_fixed_visitor_id():
     assert visitor.name == "Arthur"
 
 
-def test_a_visitor_of_high_skills_holds_the_advanced_abilities_of_the_levels_he_reached():
+def test_a_visitor_of_high_skills_holds_the_advanced_abilities_of_the_levels_he_reached(monkeypatch):
     # user report 2026-12-08: Dietrich (Tactical 6, March 9) had no Special Abilities listed in CHARACTERS
     from ak_engine.models.enums import Ability
+    from ak_engine.turn.valhalla_execution import EARLY_VISITOR_BY_ALIGNMENT
+
+    monkeypatch.setitem(EARLY_VISITOR_BY_ALIGNMENT, Alignment.EVIL, "Dietrich")  # no longer the early visitor
 
     state = _state_with_winner(due_alignment=Alignment.EVIL)
     state.turn_number = 1
@@ -88,7 +91,7 @@ def test_a_visitor_of_high_skills_holds_the_advanced_abilities_of_the_levels_he_
     assert visitor is not None and visitor.skills is not None
     levels = {ability: visitor.skills.pair_for_ability(ability)[0] for ability in Ability}
     reached = [ability for ability, level in levels.items() if level >= 5]
-    assert reached  # the roster's final EVIL record (Dietrich) is a high-skilled hero
+    assert visitor.name == "Dietrich" and reached  # a high-skilled hero
     assert len(visitor.advanced_abilities) > 0
 
 

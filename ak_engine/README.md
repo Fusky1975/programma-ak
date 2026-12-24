@@ -40699,3 +40699,7 @@ Decisione dell'utente. Hercules è ora l'ultimo della lista dei Neutrali (nell'o
 ### 2026-12-24 — Valhalla: Beowulf è il primo visitatore dei Pagani
 
 Decisione dell'utente. Beowulf è ora l'ultimo della lista dei Pagani (nell'originale lo è Kelderek), quindi è lui che arriva a un Re Pagano se la visita viene estratta nei primi due turni. Come per gli altri spostamenti, in una partita già avviata può far ripetere o saltare un nome nel giro in corso.
+
+### 2026-12-24 — Valhalla: Dracula è il primo visitatore dei Malvagi
+
+Decisione dell'utente. Dracula è ora l'ultimo della lista dei Malvagi (nell'originale lo è Dietrich), quindi è lui che arriva a un Re Malvagio se la visita viene estratta nei primi due turni. Come per gli altri spostamenti, in una partita già avviata può far ripetere o saltare un nome nel giro in corso.
