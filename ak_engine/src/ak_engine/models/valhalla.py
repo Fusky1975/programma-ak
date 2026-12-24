@@ -571,15 +571,6 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             fixed_item_name="Sword Excalibur",
         ),
         ValhallaHero(
-            name="Gilgamesh",
-            true_alignment=Alignment.DRUID,
-            temper=Temper.BERSERK,
-            race=Race.HUMAN,
-            skills=SkillTable(raw_values=[2, 4, 1, 3, 1, 3, 1, 3, 3, 4, 3, 4, 2, 4, 0, 2, 1, 3, 0, 2, 2, 4, 0, 2, 1, 3, 0, 2, 1, 3]),
-            fixed_item=Treasure.WEAPON_4,
-            fixed_item_name="Psychic Flail",
-        ),
-        ValhallaHero(
             name="Phoenix",
             true_alignment=Alignment.DRUID,
             temper=Temper.CAUTIOUS,
@@ -731,6 +722,17 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[4, 3, 4, 2, 1, 2, 5, 3, 2, 3, 5, 6, 1, 2, 5, 4, 5, 5, 1, 2, 2, 5, 1, 2, 1, 2, 0, 2, 1, 3]),
             fixed_item=Treasure.BOOK_MELEE,
             fixed_item_name="Handbook of Swordsmanship",
+        ),
+        # User ruling 2026-12-24: Gilgamesh closes the Druid list (Bo did in the original), so he is the visitor of the
+        # first two turns.
+        ValhallaHero(
+            name="Gilgamesh",
+            true_alignment=Alignment.DRUID,
+            temper=Temper.BERSERK,
+            race=Race.HUMAN,
+            skills=SkillTable(raw_values=[2, 4, 1, 3, 1, 3, 1, 3, 3, 4, 3, 4, 2, 4, 0, 2, 1, 3, 0, 2, 2, 4, 0, 2, 1, 3, 0, 2, 1, 3]),
+            fixed_item=Treasure.WEAPON_4,
+            fixed_item_name="Psychic Flail",
         ),
     ),
     Alignment.NEUTRAL: (

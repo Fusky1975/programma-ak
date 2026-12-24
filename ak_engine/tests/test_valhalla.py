@@ -223,7 +223,7 @@ def test_confirmed_roster_final_entry_per_alignment_is_unchanged_by_the_duplicat
     # turns-1-2 default always reads roster[-1] -- the new duplicate
     # entries must never have been appended after it.
     assert VALHALLA_ROSTER[Alignment.GOOD][-1].name == "Quintilian"
-    assert VALHALLA_ROSTER[Alignment.DRUID][-1].name == "Bo"
+    assert VALHALLA_ROSTER[Alignment.DRUID][-1].name == "Gilgamesh"  # user ruling 2026-12-24 (Bo in the original)
     assert VALHALLA_ROSTER[Alignment.NEUTRAL][-1].name == "Kitralus"
     assert VALHALLA_ROSTER[Alignment.PAGAN][-1].name == "Kelderek"
     assert VALHALLA_ROSTER[Alignment.EVIL][-1].name == "Dietrich"
