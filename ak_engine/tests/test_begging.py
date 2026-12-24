@@ -141,3 +141,28 @@ def test_a_commander_let_go_after_begging_demoralizes_his_troops_like_one_who_fl
 
     assert (outcome.loser_side, outcome.loser_fled, outcome.loser_died, outcome.combat) == ("defender", True, False, fought)
     assert defender_units[0].effective_strength == 75.0 and attacker_units[0].effective_strength == 100.0
+
+
+def test_a_defending_commander_who_flees_from_his_plan_demoralizes_his_troops():
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Attackia", Race.HUMAN, Alignment.GOOD, FIELD))
+    state.add_kingdom(KingdomState(2, "Defendia", Race.HUMAN, Alignment.GOOD, FIELD))
+    state.add_leader(LeaderState(501, 1, "Aldric", FIELD))
+    state.add_leader(LeaderState(502, 2, "Borin", FIELD))
+    attacker_armies = [ArmyState(101, 1, ArmyType.HVY_CAVALRY, Quality.ELITE, FIELD, commanded_by=501)]
+    defender_armies = [ArmyState(201, 2, ArmyType.HVY_CAVALRY, Quality.ELITE, FIELD, commanded_by=502)]
+    attacker_units = [BattleUnit(ArmyType.HVY_CAVALRY, 100.0, source_id=101)]
+    defender_units = [BattleUnit(ArmyType.HVY_CAVALRY, 100.0, source_id=201)]
+    fought = ChallengeCombatOutcome(winner=None, fled=True, round_markers=(("fled", "b", None, 0, 0, 0, 0),))
+
+    with patch("ak_engine.turn.battle_orchestrator.resolve_challenge_combat", return_value=fought) as fight:
+        outcome = _maybe_fight_duel(
+            Commander(leader_id=501, contingent_size=1, tactical_ability=0),
+            Commander(leader_id=502, contingent_size=1, tactical_ability=0),
+            attacker_armies, defender_armies, attacker_units, defender_units, random.Random(1),
+            state=state, use_real_duel_combat=True,
+        )
+
+    assert fight.call_args.kwargs["flight_always"] is True
+    assert (outcome.loser_side, outcome.loser_fled, outcome.loser_died) == ("defender", True, False)
+    assert defender_units[0].effective_strength == 75.0 and attacker_units[0].effective_strength == 100.0

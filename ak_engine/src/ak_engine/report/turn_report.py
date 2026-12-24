@@ -11234,9 +11234,10 @@ def _describe_encounter_combat_lines(
             elif kind == "wield":  # Use Item: ``to_range`` carries the weapon taken up
                 lines.append(render_weapon_wielded(a_name if side == "a" else b_name, to_range, rng))
             elif kind == "fled":
-                lines.append(render_character_fled(a_name, rng))  # FLED.X: he got away from the encounter
+                lines.append(render_character_fled(a_name if side == "a" else b_name, rng))  # FLED.X: he got away
             elif kind == "flee_failed":
-                lines.append(_capitalized(render_flee_failure(a_name, b_name, rng, is_sea=is_sea)))  # FLEEFAIL.X
+                runner, chaser = (a_name, b_name) if side == "a" else (b_name, a_name)
+                lines.append(_capitalized(render_flee_failure(runner, chaser, rng, is_sea=is_sea)))  # FLEEFAIL.X
             elif kind in _EXCHANGE_MARKERS:
                 speaker, other = (a_name, b_name) if side == "a" else (b_name, a_name)
                 lines.append(_exchange_marker_line(kind, to_range, speaker, other, rng))
@@ -17085,7 +17086,9 @@ def render_character_fled(character_name: str, rng: random.Random) -> str:
     """FLED.X for a character who got away from the guardian (the first line is the monster's own: tails)."""
 
     variant = pick_variant(_FLED_TEMPLATES[1:], rng)
-    text = render(variant, {"<": character_name, "<2": "him", ">": _own(character_name)}, rng=rng)
+    own = _own(character_name)
+    him = {"her": "her", "their": "them", "its": "it"}.get(own, "him")
+    text = render(variant, {"<": character_name, "<2": him, ">": own}, rng=rng)
     return text[:1].upper() + text[1:]
 
 

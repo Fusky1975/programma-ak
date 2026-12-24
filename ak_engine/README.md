@@ -40675,4 +40675,15 @@ Decisione dell'utente. In mischia, in Encounter, Pursue, Patrol e nel duello di 
 - la pietà è concessa con la formula già usata contro i guardiani (allineamento di chi è supplicato e distanza da quello di chi supplica). Se è concessa, lo scontro finisce e **vivono entrambi**; nel duello di battaglia le truppe del supplice si demoralizzano (25%), come per una fuga;
 - frasi originali `_LBeg`/`_LMerc`/`_LKick`. Corretto anche il rifiuto, che diceva che l'avversario rideva in faccia a sé stesso, e «let him go free» per una donna.
 
-Contro un guardiano il Codardo semplice continua a **fuggire** (scelta precedente). Nessuna supplica durante la furia scatenata da un Kill Enemy fallito e contro i demoni o gli angeli evocati. La fuga (`FL`) scritta nel piano di un personaggio **sfidato** non è collegata (limite precedente): vale solo per i mostri erranti.
+Contro un guardiano il Codardo semplice continua a **fuggire** (scelta precedente). Nessuna supplica durante la furia scatenata da un Kill Enemy fallito e contro i demoni o gli angeli evocati.
+
+### 2026-12-24 — La fuga del personaggio sfidato
+
+Decisione dell'utente. La tattica `FL` del Piano Speciale d'Incontro di chi è **sfidato** (Encounter, Pursue, Patrol, duello di battaglia) prima veniva ignorata. Ora (`turn/challenge_execution.py`):
+
+- ogni tattica del suo piano vale un turno (Use Item e Say non contano): `FL` in seconda posizione si tenta al secondo turno; la fuga precede ogni altra azione;
+- probabilità identica a quella dello sfidante (80% contro un personaggio, con i soliti modificatori). Se riesce, lo scontro finisce e vivono entrambi;
+- se fallisce, quel turno è speso: non colpisce, non tira, non lancia e non si avvicina;
+- **duello di battaglia** ([5.10]): `FL` riesce sempre, per entrambi i comandanti, e le truppe di chi fugge perdono il 25%.
+
+La ritirata dei mostri erranti feriti non cambia.
