@@ -6537,7 +6537,9 @@ _LREVIVE_TEMPLATE = "< revived/Rrecovered from the illusion/Rtrance-state of {me
 _LSLIT_TEMPLATE = "< slew/Rkilled [ while [1 was in ] unconscious state."
 
 
-def describe_illusion_log(log, caster_name: str, target_name: str, rng: random.Random, *, is_sea: bool = False) -> list[str]:
+def describe_illusion_log(
+    log, caster_name: str, target_name: str, rng: random.Random, *, is_sea: bool = False, hero_name: str | None = None
+) -> list[str]:
     """What a Mirror Image Phantasm did after it sprang into existence, as the real reports tell it (SE3__T6.K6, SE3__T6.K8,
     SE3__T7.K7): the illusion of the victim closes to melee and trades blows with him while the caster concentrates (only if
     the victim does not disbelieve it at once: "Drake disbelieved the illusion of Drake and it faded away."), then the victim
@@ -6554,6 +6556,8 @@ def describe_illusion_log(log, caster_name: str, target_name: str, rng: random.R
         return text[:1].upper() + text[1:]
 
     def illusion() -> str:
+        if hero_name is not None:  # Illusory Hero: the image is the Valhalla visitor's, not the victim's own
+            return rng.choice((f"the illusion of {hero_name}", f"the image of {hero_name}"))
         return rng.choice(
             (
                 f"the illusion of {target_name}", f"the image of {target_name}", f"the mirror image of {target_name}",
@@ -6583,6 +6587,9 @@ def describe_illusion_log(log, caster_name: str, target_name: str, rng: random.R
                     else render_attack_missed(attacker, defender, melee_weapon_noun(None), rng)
                 )
                 lines.append(capitalized(_tidy_sentences(line)))
+                proc_line = render_weapon_proc_line(swing.weapon_proc, attacker, defender, swing.weapon_proc_hit_points, rng)
+                if proc_line is not None:
+                    lines.append(proc_line)
             continue
         reason = entry[1]
         if reason == "disbelieved":
@@ -7447,12 +7454,43 @@ def _secret_combat_spell_outcome(
     if spell is Spell.ILLUS_HERO:
         if not detail:
             return ", but no hero of Valhalla answered."
+        if outcome == "fought":
+            return f", and the image of {detail} rose to fight for {caster_name}."
         if outcome == "won":
             return f", and the image of {detail} rose to fight for {caster_name} and struck {target_name} down."
         if outcome == "lost":
             return f", and the image of {detail} rose to fight for {caster_name}, but it turned on its master."
         return f", and the image of {detail} rose to fight for {caster_name}, but {target_name} did not believe in it."
     return None
+
+
+def _stand_in_names(swing, attacker_name: str, defender_name: str) -> tuple[str, str]:
+    """Who the report names for a blow of a summoned creature's duel (``turn/encounter.py mark_summoned_duel()``): the
+    creature fights in the caster's place, so it is the one that strikes and the one that is struck."""
+
+    return (
+        getattr(swing, "attacker_stand_in", None) or attacker_name,
+        getattr(swing, "defender_stand_in", None) or defender_name,
+    )
+
+
+def _append_slain_stand_in(lines: list[str], swing, rng: random.Random, *, is_sea: bool = False) -> None:
+    slain = getattr(swing, "slain_stand_in", None)
+    if slain is not None:
+        lines.append(_capitalized(render_mortally_wounded(slain, rng, is_sea=is_sea)))
+
+
+def _told_cast_outcome(event) -> str:
+    """The outcome ``render_combat_spell_cast()`` is to tell: an Illusory Hero whose fight is in the log only rises
+    here, the fight and its end follow."""
+
+    if event.spell is Spell.ILLUS_HERO and getattr(event, "illusion_log", ()):
+        return "fought"
+    return getattr(event, "outcome", "")
+
+
+def _illusory_hero_name(event) -> str | None:
+    return getattr(event, "detail", "") or None if event.spell is Spell.ILLUS_HERO else None
 
 
 def _cast_bound(swing) -> bool:
@@ -7466,7 +7504,7 @@ def _cast_starts_blows(event) -> bool:
     """A cast after which such blows follow: a Gate Demon that answered, or a Kill Enemy that backfired."""
 
     detail = getattr(event, "detail", "")
-    return (event.spell is Spell.GATE_DEMON and detail not in ("", "refused", "nullified")) or (
+    return (event.spell in (Spell.GATE_DEMON, Spell.GATE_ANGEL) and detail not in ("", "refused", "nullified")) or (
         event.spell is Spell.KILL_ENEMY and detail == "backfired"
     )
 
@@ -11198,12 +11236,12 @@ def _describe_encounter_combat_lines(
                 elif event.succeeded:
                     cast_line = render_combat_spell_cast(
                         caster_label, target_label, event.spell, event.damage_dealt, rng, is_sea=is_sea,
-                        outcome=getattr(event, "outcome", ""), healed=getattr(event, "healed", 0),
+                        outcome=_told_cast_outcome(event), healed=getattr(event, "healed", 0),
                         detail=getattr(event, "detail", ""), damage_taken=getattr(event, "damage_taken", 0), items=getattr(event, "items", ()),
                     )
                     if cast_line:
                         lines.append(cast_line)
-                    lines.extend(describe_illusion_log(getattr(event, "illusion_log", ()), caster_label, target_label, rng))
+                    lines.extend(describe_illusion_log(getattr(event, "illusion_log", ()), caster_label, target_label, rng, hero_name=_illusory_hero_name(event)))
                     if _cast_starts_blows(event):
                         _tell_demon_swings()
                 else:
@@ -11218,8 +11256,13 @@ def _describe_encounter_combat_lines(
     def _tell_channels(upto: int) -> None:
         # 2026-11-21: every Hand of Death channel (won, interrupted, killed the
         # caster, or immune target) -- see `ChallengeCombatOutcome.hand_of_death_channels`.
-        for channel_caster, channel_target, hits, interrupt_damage, ending in result.hand_of_death_channels[done["channel"]:upto]:
-            lines.extend(render_hand_of_death_channel(channel_caster, channel_target, hits, interrupt_damage, ending, rng))
+        for channel_caster, channel_target, hits, interrupt_damage, ending, *misses in result.hand_of_death_channels[done["channel"]:upto]:
+            lines.extend(
+                render_hand_of_death_channel(
+                    channel_caster, channel_target, hits, interrupt_damage, ending, rng,
+                    counter_misses=misses[0] if misses else (), is_sea=is_sea,
+                )
+            )
         done["channel"] = max(done["channel"], upto)
 
     def _tell_shots(upto: int) -> None:
@@ -11239,6 +11282,7 @@ def _describe_encounter_combat_lines(
         swinger = getattr(swing, "demon", None)
         if swinger is not None:
             attacker_name = f"the {MONSTER_NAMES.get(swinger, 'demon')}"  # a Gate Demon fighting in the caster's place
+        attacker_name, defender_name = _stand_in_names(swing, attacker_name, defender_name)
         if swing.temper_switch is not None:
             lines.append(render_control_temper(attacker_name, swing.temper_switch, rng))
             return
@@ -11257,6 +11301,7 @@ def _describe_encounter_combat_lines(
         proc_line = render_weapon_proc_line(swing.weapon_proc, attacker_name, defender_name, swing.weapon_proc_hit_points, rng)
         if proc_line is not None:
             lines.append(proc_line)
+        _append_slain_stand_in(lines, swing, rng, is_sea=is_sea)
     def _tell_swings(upto: int) -> None:
         for swing in result.melee_swings[done["swing"]:upto]:
             if not _cast_bound(swing):
@@ -11312,6 +11357,7 @@ def _describe_encounter_combat_lines(
         _tell_channels(len(result.hand_of_death_channels))
         _tell_shots(len(result.fire_arrow_shots))
         _tell_swings(len(result.melee_swings))
+    _tell_demon_swings()  # a summoned creature's blows whose spell was not told above
 
     if result.loser_killed:
         loser_name = a_name if result.loser_leader_id == a_leader_id else b_name
@@ -11379,7 +11425,7 @@ def describe_random_encounter_combat(
         return []
 
     lines: list[str] = []
-    done = {"cast": 0, "shot": 0, "swing": 0}
+    done = {"cast": 0, "shot": 0, "swing": 0, "channel": 0}
 
     def _who(name: str) -> str:
         # The combatants carry the plain species name ("Renegade Illusionist"); the story calls the monster "the ...".
@@ -11404,12 +11450,12 @@ def describe_random_encounter_combat(
             elif event.succeeded:
                 cast_line = render_combat_spell_cast(
                     caster, target, event.spell, event.damage_dealt, rng, is_sea=is_sea,
-                    outcome=getattr(event, "outcome", ""), healed=getattr(event, "healed", 0),
+                    outcome=_told_cast_outcome(event), healed=getattr(event, "healed", 0),
                     detail=getattr(event, "detail", ""), damage_taken=getattr(event, "damage_taken", 0), items=getattr(event, "items", ()),
                 )
                 if cast_line:
                     lines.append(cast_line)
-                lines.extend(describe_illusion_log(getattr(event, "illusion_log", ()), caster, target, rng))
+                lines.extend(describe_illusion_log(getattr(event, "illusion_log", ()), caster, target, rng, hero_name=_illusory_hero_name(event)))
                 if _cast_starts_blows(event):
                     _tell_demon_swings()
             else:
@@ -11453,6 +11499,7 @@ def describe_random_encounter_combat(
         swinger = getattr(swing, "demon", None) or (None if swing.attacker == "a" else result.monster)
         if getattr(swing, "demon", None) is not None:
             attacker_name = f"the {MONSTER_NAMES.get(swing.demon, 'demon')}"  # a Gate Demon fighting in the caster's place
+        attacker_name, defender_name = _stand_in_names(swing, attacker_name, defender_name)
         if swing.temper_switch is not None:
             lines.append(render_control_temper(attacker_name, swing.temper_switch, rng))
             return
@@ -11471,6 +11518,7 @@ def describe_random_encounter_combat(
         proc_line = render_weapon_proc_line(swing.weapon_proc, attacker_name, defender_name, swing.weapon_proc_hit_points, rng)
         if proc_line is not None:
             lines.append(proc_line)
+        _append_slain_stand_in(lines, swing, rng, is_sea=is_sea)
     def _tell_swings(upto: int) -> None:
         for swing in result.melee_swings[done["swing"]:upto]:
             if not _cast_bound(swing):
@@ -11486,13 +11534,25 @@ def describe_random_encounter_combat(
                 told_demon_swings.add(id(swing))
                 _tell_swing(swing)
 
+    def _tell_channels(upto: int) -> None:
+        for caster, target, hits, interrupt_damage, ending, *misses in result.hand_of_death_channels[done["channel"]:upto]:
+            lines.extend(
+                render_hand_of_death_channel(
+                    _who(caster), _who(target), hits, interrupt_damage, ending, rng,
+                    counter_misses=misses[0] if misses else (),
+                    victim_monster=result.monster if _who(target) == opponent_name else None, is_sea=is_sea,
+                )
+            )
+        done["channel"] = max(done["channel"], upto)
+
     markers = tuple(getattr(result, "round_markers", ()))
     if markers:
         # Told in the order it happened: what was done between two markers (a reactive swing first, then the spells
         # and the arrows), and each closing in or refused shot as a line of its own.
-        for kind, side, to_range, casts, shots, swings, _channels in markers:
+        for kind, side, to_range, casts, shots, swings, channels in markers:
             _tell_swings(swings)
             _tell_casts(casts)
+            _tell_channels(channels)
             _tell_shots(shots)
             if kind == "close":
                 mover = character_name if side == "a" else opponent_name
@@ -11513,12 +11573,15 @@ def describe_random_encounter_combat(
                 lines.append(_exchange_marker_line(kind, to_range, speaker, other, rng))
         _tell_swings(len(result.melee_swings))
         _tell_casts(len(result.cast_events))
+        _tell_channels(len(result.hand_of_death_channels))
         _tell_shots(len(result.fire_arrow_shots))
     else:
         # Spells first, in the order they were cast (the plan puts Cast ahead of the arrows and the sword).
         _tell_casts(len(result.cast_events))
+        _tell_channels(len(result.hand_of_death_channels))
         _tell_shots(len(result.fire_arrow_shots))
         _tell_swings(len(result.melee_swings))
+    _tell_demon_swings()
 
     lava_victims = _lava_pool_victims(result.cast_events, lambda event: event.target_name)
     if result.leader_died:
@@ -16891,6 +16954,32 @@ HAND_OF_DEATH_FADED_TEMPLATE = "<'s Hand Of Death spell faded away."
 HAND_OF_DEATH_NO_EFFECT_TEMPLATE = " but did no damage, so < deactivated the spell."
 
 
+def _squeeze_lines(
+    caster_name: str,
+    target_name: str,
+    squeeze_hits: tuple[int, ...],
+    counter_misses: tuple[int, ...],
+    rng: random.Random,
+    *,
+    victim_monster: "Monster | None" = None,
+    is_sea: bool = False,
+) -> list[str]:
+    """The squeezes of a Hand of Death channel with the victim's missed counter-blows among them
+    (``counter_misses``: for each, the squeezes that had landed before it)."""
+
+    def miss() -> str:
+        line = render_melee_attack(target_name, caster_name, melee_attack_method(rng, victim_monster), rng)
+        line += render_attack_missed(target_name, caster_name, melee_weapon_noun(victim_monster), rng, is_sea=is_sea)
+        return _capitalized(line)
+
+    lines: list[str] = []
+    for landed, damage in enumerate(squeeze_hits):
+        lines.extend(miss() for before in counter_misses if before == landed)
+        lines.append(render_squeeze_attack(caster_name, target_name, rng) + render_attack_hit(target_name, damage, rng))
+    lines.extend(miss() for before in counter_misses if before >= len(squeeze_hits))
+    return lines
+
+
 def render_hand_of_death_channel(
     caster_name: str,
     target_name: str,
@@ -16898,6 +16987,10 @@ def render_hand_of_death_channel(
     interrupt_damage: int | None,
     ending: str,
     rng: random.Random,
+    *,
+    counter_misses: tuple[int, ...] = (),
+    victim_monster: "Monster | None" = None,
+    is_sea: bool = False,
 ) -> list[str]:
     """One line per squeeze that landed, then the closing line for how the
     channel ended: ``"won"`` (squeezes only -- the kill follows from the
@@ -16909,7 +17002,7 @@ def render_hand_of_death_channel(
     values = {"<": caster_name, "[": target_name}
     if ending == "immune":
         return [render_squeeze_attack(caster_name, target_name, rng) + render(HAND_OF_DEATH_NO_EFFECT_TEMPLATE, values, rng=rng)]
-    lines = [render_squeeze_attack(caster_name, target_name, rng) + render_attack_hit(target_name, damage, rng) for damage in squeeze_hits]
+    lines = _squeeze_lines(caster_name, target_name, squeeze_hits, counter_misses, rng, victim_monster=victim_monster, is_sea=is_sea)
     if ending in ("interrupted", "caster_killed") and interrupt_damage is not None:
         lines.append(render(HAND_OF_DEATH_INTERRUPTED_TEMPLATE, values, rng=rng) + render_attack_hit(caster_name, interrupt_damage, rng))
     if ending == "interrupted":
@@ -16923,13 +17016,20 @@ def render_hand_of_death_abort(
     squeeze_hits: tuple[int, ...],
     interrupt_damage: int | None,
     rng: random.Random,
+    *,
+    counter_misses: tuple[int, ...] = (),
+    victim_monster: "Monster | None" = None,
+    is_sea: bool = False,
 ) -> list[str]:
     """``render_hand_of_death_channel()`` for a Search channel that did not
     end the fight: ``interrupt_damage`` ``None`` means an immune target.
     """
 
     ending = "immune" if interrupt_damage is None else "interrupted"
-    return render_hand_of_death_channel(caster_name, target_name, squeeze_hits, interrupt_damage, ending, rng)
+    return render_hand_of_death_channel(
+        caster_name, target_name, squeeze_hits, interrupt_damage, ending, rng,
+        counter_misses=counter_misses, victim_monster=victim_monster, is_sea=is_sea,
+    )
 
 
 # 2026-11-21, user-reported (a hero Talked to a Titan: no trace in the
@@ -17374,6 +17474,7 @@ def _describe_search_lines(
         # GENERAL INTELLIGENCE REPORT of the others: that the place was approached and who guarded it, not the blows,
         # the spells, the loot (user ruling 2026-12-20).
         return lines
+    parley_start = len(lines)
     if result.quest_fulfilled is not None:
         lines.extend(
             render_guardian_quest_fulfilled(
@@ -17494,6 +17595,10 @@ def _describe_search_lines(
     # line, before any Fire Arrow/Melee narration, matching this project's
     # `describe_encounter_combat()` sibling's own documented placement
     # choice (Cast never needs to close range).
+    # What was said (Talk / Fulfill) keeps its place in the plan: after the spells and blows that came before it.
+    parley_lines = lines[parley_start:]
+    del lines[parley_start:]
+
     done = {'cast': 0, 'shot': 0, 'swing': 0, 'abort': 0, 'steal': 0}
     steal_attempts = tuple(getattr(result, "steal_attempts", ())) or (
         (("success", None),) if result.theft_succeeded else ()
@@ -17546,12 +17651,12 @@ def _describe_search_lines(
                 elif event.succeeded:
                     cast_line = render_combat_spell_cast(
                         caster_name, target_name, event.spell, event.damage_dealt, rng, is_sea=is_sea,
-                        outcome=getattr(event, "outcome", ""), healed=getattr(event, "healed", 0),
+                        outcome=_told_cast_outcome(event), healed=getattr(event, "healed", 0),
                         detail=getattr(event, "detail", ""), damage_taken=getattr(event, "damage_taken", 0), place_name=feature_name, items=getattr(event, "items", ()),
                     )
                     if cast_line:
                         lines.append(cast_line)
-                    lines.extend(describe_illusion_log(getattr(event, "illusion_log", ()), caster_name, target_name, rng))
+                    lines.extend(describe_illusion_log(getattr(event, "illusion_log", ()), caster_name, target_name, rng, hero_name=_illusory_hero_name(event)))
                     if _cast_starts_blows(event):
                         _tell_demon_swings()
                 else:
@@ -17572,10 +17677,17 @@ def _describe_search_lines(
         for entry in result.hand_of_death_aborts[done['abort']:stop]:
             side, hits, interrupt_damage = entry[:3]
             caster_name, target_name = (character_name, foe) if side == "leader" else (foe, character_name)
+            missed = {
+                "counter_misses": entry[4] if len(entry) > 4 else (),
+                "victim_monster": result.guardian_monster if side == "leader" else None,
+                "is_sea": is_sea,
+            }
             if len(entry) > 3 and entry[3] == "caster_killed":
-                lines.extend(render_hand_of_death_channel(caster_name, target_name, hits, interrupt_damage, "caster_killed", rng))
+                lines.extend(
+                    render_hand_of_death_channel(caster_name, target_name, hits, interrupt_damage, "caster_killed", rng, **missed)
+                )
             else:
-                lines.extend(render_hand_of_death_abort(caster_name, target_name, hits, interrupt_damage, rng))
+                lines.extend(render_hand_of_death_abort(caster_name, target_name, hits, interrupt_damage, rng, **missed))
         done['abort'] = max(done['abort'], stop)
 
 
@@ -17623,8 +17735,12 @@ def _describe_search_lines(
         squeeze_attacker, squeeze_defender = (
             (foe, character_name) if result.winner == "monster" else (character_name, foe)
         )
-        for damage in result.squeeze_hits:
-            lines.append(render_squeeze_attack(squeeze_attacker, squeeze_defender, rng) + render_attack_hit(squeeze_defender, damage, rng))
+        lines.extend(
+            _squeeze_lines(
+                squeeze_attacker, squeeze_defender, result.squeeze_hits, result.squeeze_misses, rng,
+                victim_monster=result.guardian_monster if squeeze_defender == foe else None, is_sea=is_sea,
+            )
+        )
 
 
     def _tell_swing(swing) -> None:
@@ -17634,6 +17750,7 @@ def _describe_search_lines(
         swinger = getattr(swing, "demon", None) or (None if swing.attacker == "a" else result.guardian_monster)
         if getattr(swing, "demon", None) is not None:
             melee_attacker = f"the {MONSTER_NAMES.get(swing.demon, 'demon')}"  # a Gate Demon fighting in the caster's place
+        melee_attacker, melee_defender = _stand_in_names(swing, melee_attacker, melee_defender)
         if swing.temper_switch is not None:
             lines.append(render_control_temper(melee_attacker, swing.temper_switch, rng))
             return
@@ -17652,6 +17769,7 @@ def _describe_search_lines(
         proc_line = render_weapon_proc_line(swing.weapon_proc, melee_attacker, melee_defender, swing.weapon_proc_hit_points, rng)
         if proc_line is not None:
             lines.append(proc_line)
+        _append_slain_stand_in(lines, swing, rng, is_sea=is_sea)
 
     def _tell_swings(upto: int) -> None:
         # Phase 415: each Melee swing (result.melee_swings, chronological
@@ -17678,13 +17796,26 @@ def _describe_search_lines(
                 _tell_swing(swing)
 
     markers = tuple(getattr(result, "round_markers", ()))
-    if markers:
+    parleys = [position for position, marker in enumerate(markers) if marker[0] == "parley"]
+    parley_at = None
+    if parleys:
+        # A quest, a riddle or a fulfilment ends the encounter: it is the last thing said. A rebuff or a warning is the first.
+        settled = (
+            result.quest_fulfilled is not None or result.quest_notes or result.guardian_riddle is not None
+            or result.guardian_quest_location is not None or result.quest_reply is not None
+        )
+        parley_at = parleys[-1] if settled else parleys[0]
+    else:
+        lines.extend(parley_lines)
+    if any(marker[0] != "parley" for marker in markers):
         # Told in the order it happened (see ``_describe_encounter_combat_lines``): what was done between two markers, a
         # reactive swing first, then the spells and the arrows; a side closing in or a shot refused is a line of its own.
-        for kind, side, to_range, casts, shots, swings, _channels in markers:
+        for position, (kind, side, to_range, casts, shots, swings, _channels) in enumerate(markers):
             _tell_swings(swings)
             _tell_casts(casts)
             _tell_shots(shots)
+            if position == parley_at:
+                lines.extend(parley_lines)
             if kind == "channel":
                 _tell_aborts(done['abort'] + 1)
             elif kind == "steal":
@@ -17729,11 +17860,18 @@ def _describe_search_lines(
         _tell_shots(len(result.fire_arrow_shots))
         _tell_squeeze()
     else:
+        if parley_at is not None:
+            _kind, _side, _range, casts, shots, swings, _channels = markers[parley_at]
+            _tell_casts(casts)
+            _tell_shots(shots)
+            _tell_swings(swings)
+            lines.extend(parley_lines)
         _tell_casts(len(result.cast_events))
         _tell_aborts()
         _tell_shots(len(result.fire_arrow_shots))
         _tell_squeeze()
         _tell_swings(len(result.melee_swings))
+    _tell_demon_swings()  # a summoned creature's blows whose spell was not told above
 
     if result.monster_fled:
         lines.append(render_monster_fled(foe, character_name, rng))

@@ -328,6 +328,7 @@ class RandomEncounterResult:
     fire_arrow_shots: tuple[FireArrowShot, ...] = ()
     # Every spell tried (``CombatCastEvent``), in order -- the caster/target are the two fighters' names.
     cast_events: tuple[CombatCastEvent, ...] = ()
+    hand_of_death_channels: tuple[tuple, ...] = ()  # ``ChallengeCombatOutcome.hand_of_death_channels``
     # Where the range changed / a shot was refused (see ``turn/challenge_execution.py``'s ``round_markers``).
     round_markers: tuple[tuple, ...] = ()
     wielded_weapons: tuple[Treasure | None, Treasure | None] = (None, None)  # (a, b): what each side held when the fight began (_LWield)
@@ -471,6 +472,7 @@ def resolve_random_encounter(
         melee_swings=outcome.melee_swings,
         fire_arrow_shots=outcome.fire_arrow_shots,
         cast_events=outcome.cast_events,
+        hand_of_death_channels=outcome.hand_of_death_channels,
         round_markers=outcome.round_markers,
         wielded_weapons=outcome.wielded_weapons,
     )

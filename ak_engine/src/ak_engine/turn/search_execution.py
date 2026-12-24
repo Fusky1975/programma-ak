@@ -247,6 +247,8 @@ author) before ``models/monster_encounter_plan.py`` was even supplied:
   ever reaching an explicit ``MELEE`` tactic of its own -- a plan with
   no wired tactic at all still reports honestly unresolved, since no
   combat was ever attempted in the first place.
+  (User ruling 2026-12-24: a plan of spells alone, or one with a Flee that failed, also goes on in Melee -- see the
+  walk loop.)
 - **The guardian's own plan is independent of the leader's.** Per the
   user's own confirmation, each side follows its own Special Encounter
   Plan -- so ``models/monster_encounter_plan.py roll_monster_encounter_
@@ -651,6 +653,7 @@ from ak_engine.turn.encounter import (
     resolve_illusory_hero_duel,
     lava_pool_leader_speed,
     resolve_lava_pool_escape,
+    mark_summoned_duel,
     resolve_melee_duel,
     resolve_mirror_image_duel,
     resolve_one_melee_round,
@@ -1089,6 +1092,8 @@ class SearchExecutionResult:
     # documented limit `fire_arrow_shots` above already accepts for its
     # own inconclusive case.
     squeeze_hits: tuple[int, ...] = ()
+    # The victim's missed counter-blows during that channel (``EncounterCombatResult.counter_misses``).
+    squeeze_misses: tuple[int, ...] = ()
     # Phase 415: per-swing Melee detail, chronological across every round
     # actually fought at MELEE_RANGE (round-stepped or the atomic
     # resolve_melee_duel() fast path alike) -- see `turn/encounter.py
@@ -2382,9 +2387,11 @@ def _resolve_search_encounter(
     steal_notes_token = _STEAL_NOTES.set(steal_notes)
     wielded_weapon = opening_weapon or equipped_combat_weapon(state, leader_id)
     exchanges: list[tuple] = []  # the Say / Give / Fulfill markers, for a result that keeps no markers of its own
+    fight: dict[str, object] = {}
     try:
         result = _resolve_search_encounter_body(
-            state, leader_id, request, rng, gold_log, quest_log, opening_weapon=opening_weapon, exchanges=exchanges
+            state, leader_id, request, rng, gold_log, quest_log, opening_weapon=opening_weapon, exchanges=exchanges,
+            fight=fight,
         )
     finally:
         _TREASURES_TAKEN.reset(token)
@@ -2392,6 +2399,10 @@ def _resolve_search_encounter(
         _STEAL_LOG.reset(steal_token)
         _STEAL_NOTES.reset(steal_notes_token)
     result.wielded_weapon = wielded_weapon
+    # Whatever way the encounter ended (the plan ran out, the guardian offered a quest, the Hero was warned off...), the
+    # spells, shots, blows and channels that had already happened are told: they are filled in here, in one place.
+    for name, record in fight.items():
+        setattr(result, name, tuple(record()))
     if not result.round_markers:
         result.round_markers = tuple(exchanges)
     says = [t.say_text for t in request.tactics if t.maneuver is Maneuver.SAY and t.say_text]
@@ -2427,6 +2438,7 @@ def _resolve_search_encounter_body(
     *,
     opening_weapon: Treasure | None = None,
     exchanges: list[tuple] | None = None,
+    fight: "dict[str, object] | None" = None,
 ) -> SearchExecutionResult:
     """The real Search-encounter resolution body -- see module docstring
     for exactly which cases resolve real combat and which honestly
@@ -3475,6 +3487,7 @@ def _resolve_search_encounter_body(
                         channel_result.squeeze_hits,
                         None if target_is_immune else channel_result.interrupt_damage,
                         "interrupted" if channel_result.winner is None else "caster_killed",
+                        channel_result.counter_misses,
                     )
                 )
                 _mark("channel")  # the report tells it here, among the swings, not after all of them
@@ -3509,6 +3522,7 @@ def _resolve_search_encounter_body(
                     # consistent with this field's own stated "only the
                     # winning (killing) channel is captured" design.
                     outcome.squeeze_hits = channel_result.squeeze_hits
+                    outcome.squeeze_misses = channel_result.counter_misses
                 return outcome
             return None
 
@@ -3598,6 +3612,7 @@ def _resolve_search_encounter_body(
             )
             # Phase 494: same Detect Illusions wiring as Mirror-Image above.
             leader_has_detect_illusions = AdvancedAbility.DETECT_ILLUSIONS_TALENT in leader.advanced_abilities
+            illusion_log = []
             duel_result = resolve_illusory_hero_duel(
                 caster,
                 target,
@@ -3609,7 +3624,9 @@ def _resolve_search_encounter_body(
                 opponent_has_detect_illusions=(not caster_is_leader) and leader_has_detect_illusions,
                 caster_has_detect_illusions=caster_is_leader and leader_has_detect_illusions,
                 turns_on_master=turns_on_master,
+                log=illusion_log,
             )
+            COMBAT_CAST_ILLUSION_LOG.set(tuple(illusion_log))
             if duel_result.winner == "a":
                 return _outcome_from(EncounterCombatResult(winner=caster_slot, rounds=0))
             if duel_result.winner == "b":
@@ -3673,9 +3690,10 @@ def _resolve_search_encounter_body(
             # execution.py`'s own "Phase 1042 bug fix" for this same
             # Gate Demon duel).
             duel_result = resolve_melee_duel(demon, target, rng, skip_temper_setup=melee_setup_done)
-            for demon_swing in duel_result.melee_swings:
-                if demon_swing.attacker == "a":
-                    demon_swing.demon = demon_species  # the report names the demon, not the caster
+            mark_summoned_duel(
+                duel_result.melee_swings, f"the {MONSTER_NAMES.get(demon_species, 'demon')}",
+                slain=duel_result.winner == "b", demon=demon_species,  # the report names the demon, not the caster
+            )
             # the demon is the sub-duel's "a" and fights for the caster: the encounter's "a" only for the leader
             melee_swings.extend(
                 swing if caster_is_leader else replace(swing, attacker="b" if swing.attacker == "a" else "a")
@@ -3715,7 +3733,12 @@ def _resolve_search_encounter_body(
             # execution.py fix to mirror here -- this gap was never
             # fixed anywhere until now).
             duel_result = resolve_melee_duel(angel, target, rng, skip_temper_setup=melee_setup_done)
-            melee_swings.extend(duel_result.melee_swings)
+            COMBAT_CAST_DETAIL.set(hero.name)
+            mark_summoned_duel(duel_result.melee_swings, hero.name, slain=duel_result.winner == "b")
+            melee_swings.extend(
+                swing if caster_is_leader else replace(swing, attacker="b" if swing.attacker == "a" else "a")
+                for swing in duel_result.melee_swings
+            )
             if not melee_setup_done:
                 melee_setup_done = True
             if duel_result.winner == "a":
@@ -4195,6 +4218,12 @@ def _resolve_search_encounter_body(
     hand_of_death_aborts: list[tuple] = []
     round_markers: list[tuple] = []
     round_number = 0
+    if fight is not None:
+        fight.update(
+            melee_swings=lambda: melee_swings, fire_arrow_shots=lambda: fire_arrow_shots,
+            cast_events=lambda: cast_events, fizzled_spells=lambda: fizzled_spells,
+            round_markers=lambda: round_markers, hand_of_death_aborts=lambda: hand_of_death_aborts,
+        )
 
     def _mark(kind: str, side: str | None = None, to_range: CombatRange | None = None) -> None:
         round_markers.append(
@@ -4567,7 +4596,7 @@ def _resolve_search_encounter_body(
         if closing_side is not None:
             kwargs["closing_side"] = closing_side
         duel_result = resolve_fire_arrow_duel(leader_combatant, monster_combatant, rng, **kwargs)
-        fire_arrow_shots = duel_result.shots
+        fire_arrow_shots = fire_arrow_shots + duel_result.shots
         outcome = _outcome_from(duel_result)
         if outcome is not None:
             outcome.fire_arrow_shots = fire_arrow_shots
@@ -4759,7 +4788,7 @@ def _resolve_search_encounter_body(
         nonlocal fire_arrow_resolved, fire_arrow_shots
         fire_arrow_resolved = True
         duel_result = resolve_fire_arrow_duel(leader_combatant, monster_combatant, rng)
-        fire_arrow_shots = duel_result.shots
+        fire_arrow_shots = fire_arrow_shots + duel_result.shots
         outcome = _outcome_from(duel_result)
         if outcome is not None:
             outcome.fire_arrow_shots = fire_arrow_shots
@@ -5326,7 +5355,14 @@ def _resolve_search_encounter_body(
         _mark("beg_refused")
         return None
 
-    for tactic_index, tactic in enumerate(request.tactics):
+    # User ruling 2026-12-24: an encounter plan of spells alone (a wand counts, arrows may go with them) goes on in
+    # Melee when it runs out, exactly as if ME had been written at its end.
+    casts = (Maneuver.CAST, Maneuver.USE_MI)
+    spells_only = any(t.maneuver in casts for t in request.tactics) and all(
+        t.maneuver in (*casts, Maneuver.SHOOT, Maneuver.SAY, Maneuver.SCOUT) for t in request.tactics
+    )
+    walk = [*request.tactics, SearchTactic(Maneuver.MELEE)] if spells_only else list(request.tactics)
+    for tactic_index, tactic in enumerate(walk):
         if tactic_index in consumed_leader_tactics:
             continue  # dissolved together with the guardian's own summon
         if steal_ended_unnoticed and tactic.maneuver is not Maneuver.SCOUT:
@@ -5358,6 +5394,8 @@ def _resolve_search_encounter_body(
                 return _flee_outcome()  # a stunned guardian cannot stop him: the Flee works automatically
             flee_failures.append(len(round_markers))
             _mark("flee_failed")  # FLEEFAIL.X: told here, where the attempt was made
+            if len(walk) == len(request.tactics):
+                walk.append(SearchTactic(Maneuver.MELEE))  # and after a failed Flee the plan ends in Melee too
             continue
         if tactic.maneuver is Maneuver.CAST:
             # While the leader stays put and casts, the guardian spends its round closing in (spell range -> bow range ->
@@ -5533,11 +5571,13 @@ def _resolve_search_encounter_body(
                 return outcome
             continue
         if tactic.maneuver is Maneuver.TALK:
+            _mark("parley", "a")  # what was said is told here, after the blows that came before it
             outcome = _resolve_talk()
             if outcome is not None:
                 return outcome
             continue
         if tactic.maneuver is Maneuver.FULFILL:
+            _mark("parley", "a")  # what was said is told here, after the blows that came before it
             outcome = _resolve_fulfill()
             if outcome is not None:
                 return outcome

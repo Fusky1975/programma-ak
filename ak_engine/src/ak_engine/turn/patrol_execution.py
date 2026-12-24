@@ -426,7 +426,7 @@ class PatrolExecutionResult:
     # "immune" (the spell never engaged). Previously none of it reached the
     # report -- not even a winning channel -- so a real cast looked like it
     # was never carried out.
-    hand_of_death_channels: tuple[tuple[str, str, tuple[int, ...], int | None, str], ...] = ()
+    hand_of_death_channels: tuple[tuple[str, str, tuple[int, ...], int | None, str, tuple[int, ...]], ...] = ()
 
 
 def execute_patrol(

@@ -4766,6 +4766,11 @@ class MeleeSwing:
     temper_switch: "Temper | None" = None
     # Not a blow either: ``attacker`` begged for mercy instead ("mercy": he is let go and the fight ends; "refused").
     plea: str | None = None
+    # A summoned creature fights in the caster's place: the names to tell instead of the caster's, for its own blows
+    # and for the blows aimed at it, and its name again on the blow that slew it.
+    attacker_stand_in: str | None = None
+    defender_stand_in: str | None = None
+    slain_stand_in: str | None = None
 
     @property
     def is_blow(self) -> bool:
@@ -4812,6 +4817,8 @@ class EncounterCombatResult:
     # `resolve_hand_of_death_channel()`'s own Phase 413 addendum and
     # `report/turn_report.py render_squeeze_attack()`.
     squeeze_hits: tuple[int, ...] = ()
+    # The victim's counter-blows that missed during the channel: for each, how many squeezes had landed before it.
+    counter_misses: tuple[int, ...] = ()
     # 2026-11-21: the damage of the victim's own counter-hit that broke a
     # Hand of Death channel (``resolve_hand_of_death_channel()``'s
     # ``winner=None`` interruption), so the report can narrate the spell
@@ -5125,6 +5132,22 @@ def resolve_reactive_melee_swing(attacker: Combatant, defender: Combatant, rng: 
     proc = apply_weapon_on_hit_effects(attacker, defender, damage, rng)
     proc_hit_points = attacker.hit_points if proc == "shadow_sword_drain" else None
     return ReactiveMeleeSwingResult(hit=raw_damage > 0, damage=damage, weapon_proc=proc, weapon_proc_hit_points=proc_hit_points)
+
+
+def mark_summoned_duel(swings: "tuple[MeleeSwing, ...]", stand_in: str, *, slain: bool, demon: object | None = None) -> None:
+    """The blows of a summoned creature's duel (the creature is side ``"a"``): both sides' blows are told right after
+    the spell that brought it, in the order they fell, naming the creature where it strikes and where it is struck."""
+
+    for swing in swings:
+        swing.follows_cast = True
+        if swing.attacker == "a":
+            swing.demon = demon
+            if demon is None:
+                swing.attacker_stand_in = stand_in
+        else:
+            swing.defender_stand_in = stand_in
+    if slain and swings:
+        swings[-1].slain_stand_in = stand_in
 
 
 def resolve_melee_duel(
@@ -5569,6 +5592,7 @@ def resolve_hand_of_death_channel(
     caster_skill = hand_of_death_caster_melee_defense_skill(skill_level)
     victim_skill = effective_melee_skill(victim)
     squeeze_hits: list[int] = []
+    counter_misses: list[int] = []
     round_number = 0
     for round_number in range(1, max_rounds + 1):
         order = (
@@ -5590,7 +5614,7 @@ def resolve_hand_of_death_channel(
                 squeeze_hits.append(damage)
                 victim.hit_points -= damage
                 if victim.hit_points <= 0:
-                    return EncounterCombatResult(winner="a", rounds=round_number, squeeze_hits=tuple(squeeze_hits))
+                    return EncounterCombatResult(winner="a", rounds=round_number, squeeze_hits=tuple(squeeze_hits), counter_misses=tuple(counter_misses))
             else:
                 raw_damage = roll_melee_attack(
                     rng,
@@ -5622,12 +5646,14 @@ def resolve_hand_of_death_channel(
                     damage = _melee_landed_damage(raw_damage, victim, caster)
                     caster.hit_points -= damage
                     if caster.hit_points <= 0:
-                        return EncounterCombatResult(winner="b", rounds=round_number, squeeze_hits=tuple(squeeze_hits))
+                        return EncounterCombatResult(winner="b", rounds=round_number, squeeze_hits=tuple(squeeze_hits), counter_misses=tuple(counter_misses))
                     return EncounterCombatResult(
-                        winner=None, rounds=round_number, squeeze_hits=tuple(squeeze_hits), interrupt_damage=damage
+                        winner=None, rounds=round_number, squeeze_hits=tuple(squeeze_hits),
+                        counter_misses=tuple(counter_misses), interrupt_damage=damage,
                     )
+                counter_misses.append(len(squeeze_hits))
         _apply_end_of_round_regeneration(caster, victim, round_number)
-    return EncounterCombatResult(winner=None, rounds=round_number, squeeze_hits=tuple(squeeze_hits))
+    return EncounterCombatResult(winner=None, rounds=round_number, squeeze_hits=tuple(squeeze_hits), counter_misses=tuple(counter_misses))
 
 
 # Mirror-Image Phantasm [MI]'s own per-species intelligence tier, all 60 real species. Originally the user's own table
@@ -5928,6 +5954,7 @@ def resolve_illusory_hero_duel(
     caster_has_detect_illusions: bool = False,
     turns_on_master: bool = False,
     max_rounds: int = 1000,
+    log: list | None = None,
 ) -> EncounterCombatResult:
     """Mirror-Image Phantasm's own outcome tree (``resolve_mirror_image_
     duel()``), with the two confirmed differences: the illusion is a
@@ -5978,14 +6005,21 @@ def resolve_illusory_hero_duel(
     if opponent_has_detect_illusions:
         base_chance += DETECT_ILLUSIONS_DISBELIEF_BONUS
 
+    def record(*entry) -> None:
+        if log is not None:
+            log.append(entry)
+
     total_rounds = 0
     stage1_resolved = False
     for round_number in range(1, max_rounds + 1):
         total_rounds = round_number
         if resolve_illusory_hero_disbelief(base_chance, skill_level, rng):
+            record("end", "disbelieved")
             return EncounterCombatResult(winner=None, rounds=total_rounds)
-        resolve_one_melee_round(illusion, opponent, rng, round_number=round_number)
+        round_outcome = resolve_one_melee_round(illusion, opponent, rng, round_number=round_number)
+        record("round", 1, round_outcome.swings)
         if illusion.hit_points <= 0:
+            record("end", "illusion_destroyed")
             return EncounterCombatResult(winner=None, rounds=total_rounds)
         if opponent.hit_points <= 0:
             stage1_resolved = True
@@ -5996,53 +6030,26 @@ def resolve_illusory_hero_duel(
     if not turns_on_master:
         return EncounterCombatResult(winner="a", rounds=total_rounds)
 
+    record("end", "opponent_down")
     master_chance = MIRROR_IMAGE_MASTER_DISBELIEF_BASE_CHANCE
     if caster_has_detect_illusions:
         master_chance += DETECT_ILLUSIONS_DISBELIEF_BONUS
     for _ in range(1, max_rounds + 1):
         total_rounds += 1
         if resolve_illusory_hero_disbelief(master_chance, skill_level, rng):
+            record("end", "caster_disbelieved")
             return EncounterCombatResult(winner="a", rounds=total_rounds)
-        resolve_one_melee_round(caster, illusion, rng, round_number=total_rounds)
+        round_outcome = resolve_one_melee_round(caster, illusion, rng, round_number=total_rounds)
+        record("round", 2, round_outcome.swings)
         if illusion.hit_points <= 0:
+            record("end", "illusion_destroyed")
             return EncounterCombatResult(winner="a", rounds=total_rounds)
         if caster.hit_points <= 0:
+            record("end", "caster_down")
             return EncounterCombatResult(winner="b", rounds=total_rounds)
     return EncounterCombatResult(winner=None, rounds=total_rounds)
 
 
-# Steal [ST], rulebook [5.4]/[5.5] -- Phase 239/305, superseded by
-# Phase 506 with the real formula, recovered by a disassembly-based
-# reverse-engineering pass the user supplied directly (AKGEN_reverse_
-# engineering_report (3).md, Part III, "reverse engineering completo
-# del comando STEAL"), not the earlier manual-text-only approximation.
-#
-# The real success formula, from AK.OVR:0x1AADA-0x1AB94:
-#
-#     raw      = 15 * (1 + min(4,S) + M + I*(1+E)) + P
-#     divisor  = 1 + H + R*G
-#     chance   = min(95, raw // divisor) / 100
-#
-# S = effective Thief skill level; M = 1 if the thief holds any Thief
-# Mastery tier; I = 1 if Invisibility is active; E = 1 if Enhanced
-# Invisibility is also held (only matters when I=1); H = 1 against a
-# King or an army-leading Hero; P (SA_Mod, a generic percentage hook)
-# is confirmed 0 in ordinary play -- kept at 0 here since nothing
-# catalogued feeds it. R*G (Treasury Raiding's own active-flag times
-# its own per-King guard counter) is now modeled directly as an
-# additive `treasury_raid_guard_counter` term in the divisor below --
-# see Phase 786 (`AKGEN_reverse_engineering_report (3).md` SS39.2),
-# which also resolves a real manual-vs-binary conflict on the guard's
-# own increment trigger: the manual says the guard doubles after ANY
-# attempt (success or failure), but the disassembled binary only shows
-# it incrementing after a *successful* raid. Per this project's own
-# standing "manual vs. AKGEN-report conflict -- ask the user" rule, the
-# user confirmed following the binary. This supersedes Phase 702's own
-# multiplicative `2 ** attempts` reading, chosen before this binary
-# evidence existed.
-#
-# The integer-division-then-cap order matters: the 95% cap applies
-# after raw // divisor, not before.
 STEAL_SUCCESS_MAX_CHANCE = 0.95
 
 # Thief Mastery I-V (models/advanced_ability.py) all grant the

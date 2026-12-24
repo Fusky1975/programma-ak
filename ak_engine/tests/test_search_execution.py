@@ -3084,7 +3084,7 @@ def test_execute_search_cast_hand_of_death_records_an_interrupted_channel():
         mock_melee.return_value = EncounterCombatResult(winner="a", rounds=1)
         result = execute_search(state, LEADER_ID, request, random.Random(0))
 
-    assert result.hand_of_death_aborts == (("leader", (2, 3), 4, "interrupted"),)
+    assert result.hand_of_death_aborts == (("leader", (2, 3), 4, "interrupted", ()),)
 
 
 def test_execute_search_cast_hand_of_death_records_an_immune_target_as_no_effect():
@@ -3100,7 +3100,7 @@ def test_execute_search_cast_hand_of_death_records_an_immune_target_as_no_effect
         mock_melee.return_value = EncounterCombatResult(winner="a", rounds=1)
         result = execute_search(state, LEADER_ID, request, random.Random(0))
 
-    assert result.hand_of_death_aborts == (("leader", (), None, "interrupted"),)
+    assert result.hand_of_death_aborts == (("leader", (), None, "interrupted", ()),)
 
 
 def test_execute_search_cast_hand_of_death_win_records_no_abort():
@@ -6820,7 +6820,10 @@ def test_execute_search_scout_flee_only_partial_discovery_on_the_documented_67_p
     # Flee roll (Gargoyle is MEDIUM speed, 50% chance -- 0.9 always
     # fails); third is Scout's own roll, >= 0.33 -- the rulebook's
     # documented 67% miss for Flee+Scout.
-    result = execute_search(state, LEADER_ID, request, ScriptedRandom([0.5, 0.9, 0.9]))
+    # The failed Flee ends in Melee (user ruling 2026-12-24); the fight is left undecided, Scout is what is tested.
+    with patch("ak_engine.turn.search_execution.resolve_melee_duel") as mock_melee:
+        mock_melee.return_value = EncounterCombatResult(winner=None, rounds=1)
+        result = execute_search(state, LEADER_ID, request, ScriptedRandom([0.5, 0.9, 0.9]))
 
     assert state.features[1].discovery_level(1) == 2
 
@@ -6830,7 +6833,10 @@ def test_execute_search_scout_flee_only_full_discovery_on_the_documented_33_perc
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.GARGOYLE))
     request = _scout_request(1, Maneuver.FLEE, Maneuver.SCOUT)
 
-    result = execute_search(state, LEADER_ID, request, ScriptedRandom([0.5, 0.9, 0.1]))  # < 0.33 -- the 33% hit
+    # The failed Flee ends in Melee (user ruling 2026-12-24); the fight is left undecided, Scout is what is tested.
+    with patch("ak_engine.turn.search_execution.resolve_melee_duel") as mock_melee:
+        mock_melee.return_value = EncounterCombatResult(winner=None, rounds=1)
+        result = execute_search(state, LEADER_ID, request, ScriptedRandom([0.5, 0.9, 0.1]))  # < 0.33 -- the 33% hit
 
     assert state.features[1].discovery_level(1) == 3
 
