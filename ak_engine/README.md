@@ -40703,3 +40703,7 @@ Decisione dell'utente. Beowulf è ora l'ultimo della lista dei Pagani (nell'orig
 ### 2026-12-24 — Valhalla: Dracula è il primo visitatore dei Malvagi
 
 Decisione dell'utente. Dracula è ora l'ultimo della lista dei Malvagi (nell'originale lo è Dietrich), quindi è lui che arriva a un Re Malvagio se la visita viene estratta nei primi due turni. Come per gli altri spostamenti, in una partita già avviata può far ripetere o saltare un nome nel giro in corso.
+
+### 2026-12-24 — Valhalla: cancellati i cinque nomi di riserva dei Malvagi
+
+Decisione dell'utente. RasAlGul, John (quello dei Malvagi), Aragorn, TNSTFL e Royal Heir 0 sono stati tolti da `VALHALLA_ROSTER_UNCONFIRMED`: il programma non li faceva mai arrivare. In gioco non cambia nulla. Restano i nomi di riserva degli altri allineamenti.
