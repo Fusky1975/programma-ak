@@ -12,7 +12,9 @@ from ak_engine.models.game_state import ArmyState, GameState, KingdomState, Lead
 from ak_engine.models.map import HexCoord, Terrain
 from ak_engine.models.race import Race
 from ak_engine.models.treasure import Treasure
+from ak_engine.report.turn_report import describe_greater_magic_items
 from ak_engine.turn.combat import Quality
+from ak_engine.turn.emperor_election import kingdom_election_vote_weight
 from ak_engine.turn.final_standings import (
     compose_final_standings_report,
     final_standings,
@@ -22,6 +24,7 @@ from ak_engine.turn.final_standings import (
     qualifies_for_all_star,
     qualifies_for_valhalla_induction,
 )
+from ak_engine.turn.merit_points import legendary_item_victory_point_bonus_count
 
 HOME = HexCoord(0, 0)
 
@@ -290,3 +293,27 @@ def test_compose_final_standings_report_matches_the_individual_functions():
     assert report.kingdom_points == {1: 30.0, 2: 0.0}
     assert report.all_star_qualifiers == (1,)
     assert report.valhalla_qualifiers == (1,)
+
+
+def test_the_item_a_valhalla_visitor_brought_counts_for_nothing():
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Testland", Race.HUMAN, Alignment.NEUTRAL, HexCoord(0, 0)))
+    state.add_leader(LeaderState(1, 1, "Aldric", HexCoord(0, 0), is_king=True))
+    state.add_leader(LeaderState(199, 1, "Visitor", HexCoord(0, 0)))
+    state.emperor_kingdom_id = 1
+    without_points, without_votes = kingdom_points(state, 1), kingdom_election_vote_weight(state, 1)
+
+    lent = state.add_item(Treasure.WEAPON_1, 199)
+    state.leaders[199].valhalla_fixed_item_id = lent.item_id
+
+    assert kingdom_points(state, 1) == without_points
+    assert kingdom_election_vote_weight(state, 1) == without_votes
+    assert not any("Aldric" in line for line in describe_greater_magic_items(state))
+    # ... not even while the King holds it (stolen from the visitor): it leaves with him all the same
+    state.transfer_item(lent.item_id, 1)
+    assert legendary_item_victory_point_bonus_count(state, 1) == 0
+
+    # what the visitor wins himself stays with the Kingdom, and counts
+    state.add_item(Treasure.WEAPON_2, 199)
+    assert kingdom_points(state, 1) == without_points + 1
+    assert kingdom_election_vote_weight(state, 1) == without_votes + 5

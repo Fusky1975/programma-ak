@@ -1438,6 +1438,7 @@ from ak_engine.turn.battle_luck import (
     render_cluck_event,
 )
 from ak_engine.turn.battle_resolution import BattleColumnResult, BattleResult
+from ak_engine.turn.merit_points import LEGENDARY_ITEM_BONUS_TREASURES, visitor_item_ids
 from ak_engine.turn.cast_execution import (
     SPELL_EFFECT_NOT_MODELED_REASON,
     CastExecutionResult,
@@ -21491,7 +21492,54 @@ def _format_victory_points(points: float) -> str:
     return f"{rounded:g}"
 
 
-def describe_final_standings_report(state: GameState) -> list[str]:
+_GREATER_ITEMS_HEADER = "The following Greater Magic Items are in play:"
+
+
+def describe_greater_magic_items(state: GameState) -> list[str]:
+    """``REPORTS.PAS`` ``Tell_Items(0)``, printed after the offices once an Emperor reigns: every Greater Magic Item (the ones
+    worth a Victory Point) with who has it -- the King of the Kingdom whose character holds it, "a lost artifact", or the
+    monster guarding it in a place. Empty before the coronation."""
+
+    if state.emperor_kingdom_id is None:
+        return []
+    rows: list[str] = []
+    lent = visitor_item_ids(state)
+    for item in sorted(state.items.values(), key=lambda item: item.item_id):
+        if item.treasure not in LEGENDARY_ITEM_BONUS_TREASURES or item.item_id in lent:
+            continue
+        holder = state.leaders.get(item.owner_leader_id) if item.owner_leader_id is not None else None
+        kingdom_id = holder.kingdom_id if holder is not None else None
+        if kingdom_id is None or kingdom_id not in state.kingdoms:
+            where = "a lost artifact."
+        else:
+            king_leader_id = _king_leader_id(state, kingdom_id)
+            where = state.leaders[king_leader_id].name if king_leader_id is not None else state.kingdoms[kingdom_id].name
+        rows.append(f"  {TREASURE_NAME[item.treasure]}: {where}")
+    for feature_id, feature in sorted(state.features.items()):
+        if feature.treasure not in LEGENDARY_ITEM_BONUS_TREASURES:
+            continue
+        monster = feature.guardian_monster
+        where = "a lost artifact." if monster is None else f"the {MONSTER_NAMES[monster]} located in feature #{feature_id}"
+        rows.append(f"  {TREASURE_NAME[feature.treasure]}: {where}")
+    return [_GREATER_ITEMS_HEADER, *rows] if rows else []
+
+
+# ``REPORTS.PAS`` ~1883-1916, verbatim: told to the King concerned, in his own report.
+_ALL_STAR_PARAGRAPH = (
+    'Because of your good finish in this game, you have qualified to enter an "all-star" game of Adventurer-Kings!  We will '
+    "place you in the next available game at any time you wish to request one.  Also, we support magazine columns such as "
+    "Flagship's \"Honor Roll\" and Paper Mayhem's \"PBM Activity Corner\".  If you'd like to make a perceptive comment on "
+    "your victory (or even a smart-alecky remark), we'd like to quote you."
+)
+_VALHALLA_PARAGRAPH_TEMPLATE = (
+    "{king} is also invited to join Valhalla!  You can write an introductory paragraph of 20-200 words which can describe "
+    "what your character looks like and will say when he appears in a future game.  You can include advice, your name, "
+    "bragging, which game you won, character history and so on.  We'll also need to know which one (1) of your magic "
+    "treasures you will bring along with you.  We need to hear from you if you want to join Valhalla!"
+)
+
+
+def describe_final_standings_report(state: GameState, kingdom_id: int) -> list[str]:
     """Renders `turn/final_standings.py compose_final_standings_report()`'s
     own computed end-of-game ranking into report prose -- see the
     module-level comment above this function for why the section itself
@@ -21512,35 +21560,8 @@ def describe_final_standings_report(state: GameState) -> list[str]:
     (`_format_victory_points()`, since alignment-discounted office
     points can be fractional).
 
-    **Phase 652**: one short line per `all_star_qualifiers` entry too --
-    a real, already-populated `FinalStandingsReport` field (`qualifies_
-    for_all_star()`, the `>= 7.5` new-rules formula) that had no reader
-    anywhere in the codebase until now (confirmed by grep -- a silent
-    gap, not a documented one). Real text is long moderator/PR prose
-    (`REPORTS.PAS:1883-1899`: "all-star" game placement, Flagship's
-    "Honor Roll", Paper Mayhem's "PBM Activity Corner", a request for a
-    victory quote) -- shortened here to match this composer's own
-    already-established convention for the Valhalla line right below
-    it (also real data, already-shortened project-original wording, not
-    verbatim), rather than mixing one verbatim block with one short one
-    in the same composer. Same "skip if no registered King" convention.
-
-    Then, one instructional line per `valhalla_qualifiers` entry (real
-    `qualifies_for_valhalla_induction()`: `individual_king_points >= 20`
-    **or** first place -- the fuller, disassembly-sourced condition,
-    not just the text's own literal ">= 20", the same precedent Phase
-    558 already established for trusting the more complete sourced
-    formula) -- the rulebook's own "al giocatore che ne ha ottenuti
-    almeno 20 va comunicato di scrivere al GM se si vuole far entrare il
-    RE nel VALHALLA e con quale oggetto posseduto all'ultimo turno" is a
-    real player-facing instruction, not something this engine resolves
-    on its own (which item to induct with is the player's own later
-    choice, communicated out-of-band to the GM) -- only Kingdoms with a
-    registered King can qualify (`qualifies_for_valhalla_induction()`'s
-    own `individual_king_points()` scores a Kingless Kingdom `0.0`, and
-    first-place alone doesn't bypass needing a King to name in this
-    line), so a Kingless Kingdom is silently skipped here even if it
-    somehow topped `standings`.
+    The table is the same for every Kingdom. The all-star and Valhalla paragraphs (``REPORTS.PAS`` ~1883-1916) are told
+    only to the King concerned, ``kingdom_id``, as the original does (``IF kingpoints[kng] > 0`` ...).
     """
 
     report = compose_final_standings_report(state)
@@ -21559,16 +21580,16 @@ def describe_final_standings_report(state: GameState) -> list[str]:
     # blank for a Kingdom tied with the one above it), points (9, one decimal), tax base (9) and treasury (11).
     lines.append(f"Final Standings Game {state.game_number:>3} Alignment   Race   Rank   Points   Tax Base  Treasury")
     last_key: int | None = None
-    for position, kingdom_id in enumerate(report.standings, start=1):
-        kingdom = state.kingdoms[kingdom_id]
-        king_leader_id = _king_leader_id(state, kingdom_id, cache=king_cache)
+    for position, ranked_id in enumerate(report.standings, start=1):
+        kingdom = state.kingdoms[ranked_id]
+        king_leader_id = _king_leader_id(state, ranked_id, cache=king_cache)
         king_name = state.leaders[king_leader_id].name if king_leader_id is not None else "no King"
-        key = kingdom_sort_key(state, kingdom_id)
+        key = kingdom_sort_key(state, ranked_id)
         rank_text = f"{position:>6}" if key != last_key else " " * 6
         last_key = key
         lines.append(
             f"{king_name:<24}{kingdom.alignment.value:>10}{RACE_NAME[kingdom.race]:>7}{rank_text}"
-            f"{report.kingdom_points[kingdom_id]:>9.1f}{compute_tax_base(state, kingdom_id):>9}{kingdom.treasury:>11}"
+            f"{report.kingdom_points[ranked_id]:>9.1f}{compute_tax_base(state, ranked_id):>9}{kingdom.treasury:>11}"
         )
 
     # Project-original (the real table prints only the total): where each Kingdom's points came from.
@@ -21578,12 +21599,12 @@ def describe_final_standings_report(state: GameState) -> list[str]:
         lines.append(
             f"How the points were won: each Imperial Office is worth a fixed number of points, reduced by the distance "
             f"between the Kingdom's Alignment and the Emperor's ({emperor.alignment.value}); legendary treasures held by "
-            f"the King are never reduced."
+            f"the Kingdom are never reduced."
         )
-        for kingdom_id in report.standings:
-            kingdom = state.kingdoms[kingdom_id]
-            breakdown = kingdom_points_breakdown(state, kingdom_id)
-            king_leader_id = _king_leader_id(state, kingdom_id, cache=king_cache)
+        for ranked_id in report.standings:
+            kingdom = state.kingdoms[ranked_id]
+            breakdown = kingdom_points_breakdown(state, ranked_id)
+            king_leader_id = _king_leader_id(state, ranked_id, cache=king_cache)
             king_name = state.leaders[king_leader_id].name if king_leader_id is not None else "no King"
             reduction = "no reduction" if breakdown.reduction_percent == 0 else f"{breakdown.reduction_percent}% less"
             terms = []
@@ -21602,24 +21623,13 @@ def describe_final_standings_report(state: GameState) -> list[str]:
             )
         lines.append("")
 
-    for kingdom_id in report.all_star_qualifiers:
-        king_leader_id = _king_leader_id(state, kingdom_id, cache=king_cache)
-        if king_leader_id is None:
-            continue
-        king_name = state.leaders[king_leader_id].name
-        kingdom_name = state.kingdoms[kingdom_id].name
-        lines.append(f"{king_name} of {kingdom_name} has qualified for an all-star game of Adventurer-Kings.")
-
-    for kingdom_id in report.valhalla_qualifiers:
-        king_leader_id = _king_leader_id(state, kingdom_id, cache=king_cache)
-        if king_leader_id is None:
-            continue
-        king_name = state.leaders[king_leader_id].name
-        kingdom_name = state.kingdoms[kingdom_id].name
-        lines.append(
-            f"{king_name} of {kingdom_name} has earned enough Victory Points to enter Valhalla -- "
-            f"write to the GM if you wish to induct them, specifying which item {king_name} held on the last turn."
-        )
+    king_leader_id = _king_leader_id(state, kingdom_id, cache=king_cache)
+    if king_leader_id is not None:
+        if kingdom_id in report.all_star_qualifiers:
+            lines.extend(["", NEW_PARAGRAPH + _ALL_STAR_PARAGRAPH])
+        if kingdom_id in report.valhalla_qualifiers:
+            king_name = state.leaders[king_leader_id].name
+            lines.extend(["", NEW_PARAGRAPH + _VALHALLA_PARAGRAPH_TEMPLATE.format(king=king_name)])
 
     return lines
 
@@ -26207,12 +26217,24 @@ def _compose_letter_report(
     # sites actually fires this turn (both are the same real procedure
     # call, just positioned differently pre/post-election per Phase 561).
     election_report_lines = describe_election_report(state, election_outcome)
-
     imperial_office_lines = describe_imperial_office_report(state, kingdom_id)
-    if state.emperor_kingdom_id is not None and imperial_office_lines:
-        if election_report_lines:
-            _emit_section(election_report_lines[0], election_report_lines[1:])
-        _emit_section(imperial_office_lines[0], imperial_office_lines[1:])
+
+    def _emit_pray_report() -> None:
+        # The order of the original's one procedure: the vote, the offices, then (with an Emperor) the Greater Magic Items
+        # and the final standings, and last the notes about calling an election.
+        for section in (
+            election_report_lines,
+            imperial_office_lines,
+            describe_greater_magic_items(state),
+            describe_alignment_victory_point_reduction(state),
+            describe_final_standings_report(state, kingdom_id),
+            describe_election_status_report(state, kingdom_id, election_outcome),
+        ):
+            if section:
+                _emit_section(section[0], section[1:])
+
+    if state.emperor_kingdom_id is not None:
+        _emit_pray_report()
 
     state_of_the_nation_lines = describe_state_of_the_nation_report()
     _emit_section(state_of_the_nation_lines[0], state_of_the_nation_lines[1:])
@@ -26269,10 +26291,8 @@ def _compose_letter_report(
     # Phase 561: only reached here (its old, still-correct position)
     # when there's no Emperor yet -- see the earlier, pre-STATE-OF-THE-
     # NATION call site above for the post-election case.
-    if state.emperor_kingdom_id is None and imperial_office_lines:
-        if election_report_lines:
-            _emit_section(election_report_lines[0], election_report_lines[1:])
-        _emit_section(imperial_office_lines[0], imperial_office_lines[1:])
+    if state.emperor_kingdom_id is None:
+        _emit_pray_report()
 
     adventure_lines = describe_adventure_report(state, kingdom_id, rng)
     if adventure_lines:
@@ -26281,18 +26301,6 @@ def _compose_letter_report(
     general_intelligence_lines = describe_general_intelligence_report(state, kingdom_id, king_cache=king_cache)
     if general_intelligence_lines:
         _emit_section(general_intelligence_lines[0], general_intelligence_lines[1:])
-
-    alignment_reduction_lines = describe_alignment_victory_point_reduction(state)
-    if alignment_reduction_lines:
-        _emit_section(alignment_reduction_lines[0], alignment_reduction_lines[1:])
-
-    final_standings_lines = describe_final_standings_report(state)
-    if final_standings_lines:
-        _emit_section(final_standings_lines[0], final_standings_lines[1:])
-
-    election_status_lines = describe_election_status_report(state, kingdom_id, election_outcome)
-    if election_status_lines:
-        _emit_section(election_status_lines[0], election_status_lines[1:])
 
     # Phase 1034: the real letter's own closing marker -- confirmed present,
     # as the very last section header, in all 46 of tests/fixtures/reports/
