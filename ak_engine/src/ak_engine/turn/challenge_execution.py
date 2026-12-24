@@ -284,6 +284,7 @@ from contextvars import ContextVar
 
 from collections.abc import Callable, Sequence
 
+import copy
 import random
 from dataclasses import dataclass, field, replace
 
@@ -316,6 +317,7 @@ from ak_engine.models.monster import (
 )
 from ak_engine.models.office import Office
 from ak_engine.models.race import HUMANOID_RACES
+from ak_engine.models.sex import Sex
 from ak_engine.models.temper import Temper, raise_temper_one_level
 from ak_engine.models.valhalla import VALHALLA_VISITOR_LEADER_ID
 from ak_engine.turn.expenses import leader_pay
@@ -3720,6 +3722,9 @@ class ChallengeExecutionResult:
     # What the talk revealed of a Hero (not of a King): his Alignment and Temper, as they were when he spoke.
     talk_revealed_alignment: "Alignment | None" = None
     talk_revealed_temper: "Temper | None" = None
+    # A Spy with Brainwash moved the Hero's alignment one step with the Talk (told in the report); the Spy's sex for it.
+    brainwashed: bool = False
+    brainwasher_sex: "Sex | None" = None
     # The magic items handed over by the Give tactics that follow an opening Talk.
     talk_gifts: tuple = ()
     # Gifts of the plan that could not be made (``("give_missing", item number)`` / ``("give_bound", Treasure)``).
@@ -3858,6 +3863,18 @@ def _apply_spy_brainwash_alignment_shift(challenger: LeaderState, target: Leader
         return
     step = 1 if challenger_ordinal > target_ordinal else -1
     target.alignment = ALIGNMENT_BY_ORDINAL[target_ordinal + step]
+
+
+def _brainwash_outcome(state: GameState, challenger_leader_id: int, request: ChallengeRequest) -> "Alignment | None":
+    """The alignment the Talk of this Encounter will give the one met, if the challenger's Brainwash applies; else ``None``."""
+
+    challenger = state.leaders.get(challenger_leader_id)
+    target = state.leaders.get(request.target_character_id)
+    if challenger is None or target is None or not any(tactic.maneuver is Maneuver.TALK for tactic in request.tactics):
+        return None
+    trial = copy.copy(target)
+    _apply_spy_brainwash_alignment_shift(challenger, trial)
+    return trial.alignment if trial.alignment is not target.alignment else None
 
 
 def _apply_duel_encounter_merit(
@@ -4070,7 +4087,11 @@ def execute_challenge(
     if challenger is not None and challenger.analytical_psychology_revert_kingdom_id is not None:
         return ChallengeExecutionResult(accepted=False, reason=ANALYTICAL_PSYCHOLOGY_REFUSAL)
     talk = _talk_snapshot(state, challenger_leader_id, request)
+    brainwashed_to = _brainwash_outcome(state, challenger_leader_id, request)
     result = _execute_challenge(state, challenger_leader_id, request, rng, mutual_encounter=mutual_encounter)
+    target = state.leaders.get(request.target_character_id)
+    if brainwashed_to is not None and result.accepted and target is not None and target.alignment is brainwashed_to:
+        result.brainwashed, result.brainwasher_sex = True, challenger.sex
     if talk is not None and result.accepted and result.reason is None:
         stamp_opening_talk(result, state, challenger_leader_id, request.target_character_id, talk)
     return result

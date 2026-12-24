@@ -40636,3 +40636,19 @@ Simulata una partita a 4 Re (chiamata, voto con astensione, turno successivo). C
 - l'oggetto magico portato dal visitatore del Valhalla **non conta**: né Punto Vittoria, né voti, né elenco dei Greater Magic Items (quello che il visitatore conquista e lascia al Re conta);
 - per il 55% che serve a chiamare il voto **si guarda solo la rendita in tasse**, anche se il regolamento cita cariche, titoli e oggetti;
 - il voto automatico per Allineamento del regolamento **resta disattivato**: serviva a far finire presto le partite, che invece finiscono quando lo decidono i giocatori.
+
+### 2026-12-24 — Controllo dei temperamenti e delle frasi collegate
+
+**Già a posto**: rifiuto e fuga per temperamento, furia Berserk, Kill Enemy che infuria il bersaglio, supplica di pietà, sfide in battaglia, coraggio drenato e temperamento cambiato dai luoghi speciali, stima detta assumendo o parlando.
+
+**Corretto**:
+- **Kill Enemy con coma** (15%): il lanciatore leggeva che la vittima era stata uccisa e il Regno della vittima non leggeva nulla. Ora entrambi leggono il messaggio originale `_LSick` («fell into a deathly coma … cowardly, imbecilic, unteachable shadow …»).
+- **Kill Enemy con morte**: il Regno della vittima non veniva avvisato; mancava la frase di chiusura («met his unseemly end»).
+- **In coma non si impara più** (`turn/experience.py`): [4.24.1] ADDEND, «no chance of rising in skill».
+- **«Know Alignment»** non faceva nulla negli incontri e nelle ricerche: ora dice allineamento (esatto) e temperamento (stimato) di chi si incontra o del guardiano.
+- **«Brainwash»** spostava l'allineamento senza dirlo.
+
+**Da decidere (non cambiato)**:
+- il messaggio del coma dice «cowardly»: il coma deve anche rendere Codardo? Il regolamento parla solo dei Talenti a zero;
+- Talk e Trail danno allineamento e temperamento **esatti**; il regolamento parla di «stima», come già fa Hire;
+- **«Melee, Control Temper»**: modellati solo i punti ferita iniziali; manca il cambio di temperamento in combattimento e la sua frase (`SANOTE.X2`), da ricavare da `AK.OVR`.
