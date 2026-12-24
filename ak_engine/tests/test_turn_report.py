@@ -33,7 +33,7 @@ from ak_engine.models.item import ItemInstance
 from ak_engine.models.kingdom import SkillTable
 from ak_engine.models.magic_feature import MagicFeature
 from ak_engine.models.map import HexCoord, Terrain
-from ak_engine.models.monster import Monster, MonsterEngagementState
+from ak_engine.models.monster import MONSTER_NAMES, Monster, MonsterEngagementState
 from ak_engine.models.office import OFFICE_NAME, OFFICE_TITLE_DESCRIPTION, Office
 from ak_engine.models.power import Power, PowerCondition
 from ak_engine.models.race import Race
@@ -94,6 +94,7 @@ from ak_engine.report.turn_report import (
     describe_election_report,
     describe_election_status_report,
     describe_final_standings_report,
+    describe_greater_magic_items,
     describe_map_report,
     describe_state_of_the_nation_report,
     describe_general_intelligence_report,
@@ -15524,7 +15525,7 @@ def test_compose_letter_report_omits_alignment_reduction_before_any_emperor_elec
 def test_describe_final_standings_report_empty_before_any_emperor_elected():
     state = _armies_state()
 
-    assert describe_final_standings_report(state) == []
+    assert describe_final_standings_report(state, 1) == []
 
 
 def test_describe_final_standings_report_lists_rank_king_kingdom_and_points():
@@ -15540,7 +15541,7 @@ def test_describe_final_standings_report_lists_rank_king_kingdom_and_points():
     state.emperor_kingdom_id = 1
     state.add_kingdom(KingdomState(2, "Farland", Race.HUMAN, Alignment.EVIL, HexCoord(1, 1)))
 
-    lines = describe_final_standings_report(state)
+    lines = describe_final_standings_report(state, 1)
 
     assert lines[0] == "FINAL STANDINGS"
     # REPORTS.PAS's own table: name (24), alignment (10), race (7), rank (6), points (9), tax base (9), treasury (11)
@@ -15570,7 +15571,7 @@ def test_describe_final_standings_report_formats_fractional_points():
     state.add_leader(LeaderState(2, 2, "Aldric", HexCoord(1, 1), is_king=True))
     state.emperor_kingdom_id = 2
 
-    lines = describe_final_standings_report(state)
+    lines = describe_final_standings_report(state, 1)
 
     assert any(line.startswith("Vraxis") and " 5.2 " in line for line in lines)
     # the breakdown shows the full value, the reduction by alignment distance and what is left of it
@@ -15586,15 +15587,11 @@ def test_describe_final_standings_report_announces_valhalla_qualifiers():
     state.kingdoms[1].treasury = 7
     state.emperor_kingdom_id = 1  # kingdom_points/individual_king_points both 30.0, clears >= 20
 
-    lines = describe_final_standings_report(state)
+    lines = describe_final_standings_report(state, 1)
 
-    assert any(
-        line == (
-            "Aldric of Testland has earned enough Victory Points to enter Valhalla -- "
-            "write to the GM if you wish to induct them, specifying which item Aldric held on the last turn."
-        )
-        for line in lines
-    )
+    # REPORTS.PAS ~1900, the original's own words
+    assert any("Aldric is also invited to join Valhalla!" in line for line in lines)
+    assert any("We need to hear from you if you want to join Valhalla!" in line for line in lines)
 
 
 def test_describe_final_standings_report_announces_all_star_qualifiers():
@@ -15607,9 +15604,44 @@ def test_describe_final_standings_report_announces_all_star_qualifiers():
     state.kingdoms[1].treasury = 7
     state.emperor_kingdom_id = 1
 
-    lines = describe_final_standings_report(state)
+    lines = describe_final_standings_report(state, 1)
 
-    assert "Aldric of Testland has qualified for an all-star game of Adventurer-Kings." in lines
+    assert any('you have qualified to enter an "all-star" game of Adventurer-Kings!' in line for line in lines)
+
+
+def test_all_star_and_valhalla_are_told_only_to_the_king_concerned():
+    state = _armies_state()
+    state.add_leader(LeaderState(1, 1, "Aldric", HexCoord(0, 0), is_king=True))
+    state.emperor_kingdom_id = 1
+    state.add_kingdom(KingdomState(2, "Farland", Race.HUMAN, Alignment.EVIL, HexCoord(1, 1)))
+    state.add_leader(LeaderState(2, 2, "Vraxis", HexCoord(1, 1), is_king=True))
+
+    theirs = describe_final_standings_report(state, 2)
+    his = describe_final_standings_report(state, 1)  # the first of the table, not the last
+
+    assert not any("all-star" in line or "join Valhalla" in line for line in theirs)
+    assert any("all-star" in line for line in his)
+    assert any("Aldric is also invited to join Valhalla!" in line for line in his)
+
+
+def test_the_greater_magic_items_are_listed_once_an_emperor_reigns():
+    state = _armies_state()
+    state.add_leader(LeaderState(1, 1, "Aldric", HexCoord(0, 0), is_king=True))
+    state.add_item(Treasure.WEAPON_1, 1)
+    state.add_item(Treasure.WEAPON_2, None)
+    state.add_item(Treasure.ABILITY_ARCHERY, 1)  # not a Greater Magic Item
+    state.features[7] = Feature(
+        7, HexCoord(0, 0), FeatureType.ALTAR, guardian_monster=Monster.R_DRAGON, treasure=Treasure.WEAPON_5
+    )
+    assert describe_greater_magic_items(state) == []  # not before the coronation
+    state.emperor_kingdom_id = 1
+
+    assert describe_greater_magic_items(state) == [
+        "The following Greater Magic Items are in play:",
+        f"  {TREASURE_NAME[Treasure.WEAPON_1]}: Aldric",
+        f"  {TREASURE_NAME[Treasure.WEAPON_2]}: a lost artifact.",
+        f"  {TREASURE_NAME[Treasure.WEAPON_5]}: the {MONSTER_NAMES[Monster.R_DRAGON]} located in feature #7",
+    ]
 
 
 def test_describe_final_standings_report_no_all_star_line_below_threshold():
@@ -15619,7 +15651,7 @@ def test_describe_final_standings_report_no_all_star_line_below_threshold():
     state.add_kingdom(KingdomState(2, "Farland", Race.HUMAN, Alignment.EVIL, HexCoord(1, 1)))
     state.add_leader(LeaderState(2, 2, "Vraxis", HexCoord(1, 1), is_king=True))
 
-    lines = describe_final_standings_report(state)
+    lines = describe_final_standings_report(state, 1)
 
     assert not any("Vraxis" in line and "all-star" in line for line in lines)
 
@@ -15635,7 +15667,7 @@ def test_describe_final_standings_report_no_valhalla_line_below_threshold():
     state.add_kingdom(KingdomState(2, "Farland", Race.HUMAN, Alignment.EVIL, HexCoord(1, 1)))
     state.add_leader(LeaderState(2, 2, "Vraxis", HexCoord(1, 1), is_king=True))
 
-    lines = describe_final_standings_report(state)
+    lines = describe_final_standings_report(state, 1)
 
     assert not any("Vraxis" in line and "Valhalla" in line for line in lines)
 

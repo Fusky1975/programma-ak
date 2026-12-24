@@ -40623,3 +40623,16 @@ Il regolamento: «Le battaglie si svolgono alla fine della fase, dopo che tutti 
 - [ ] gli incantesimi contro gli invasori: dopo il loro arrivo e prima della battaglia;
 - [ ] gli inseguimenti già avviati che portano a una battaglia;
 - [ ] **strada completa**: tutti i movimenti al turno di Iniziativa, tutte le battaglie alla fine della fase (tocca anche la narrazione dei report).
+
+### 2026-12-24 — Elezione dell'Imperatore e classifica finale: allineati a `REPORTS.PAS`
+
+Simulata una partita a 4 Re (chiamata, voto con astensione, turno successivo). Corretto in `report/turn_report.py`:
+- **Ordine**: cariche, Greater Magic Items, classifica finale e avvisi sull'elezione stanno ora insieme, come nell'unica procedura dell'originale: in testa al report quando c'è un Imperatore, altrimenti dopo ARMIES e prima di ADVENTURE (così i report veri; prima l'avviso stava in fondo).
+- **Mancava** l'elenco «The following Greater Magic Items are in play:» (`Tell_Items`): chi ha ogni oggetto, o «a lost artifact», o il mostro che lo custodisce.
+- **All-star e Valhalla**: testo originale, detto solo al Re interessato nel suo report (prima una riga riassunta a tutti, «Aldric of Aldric»).
+- La frase sui tesori dice «held by the Kingdom»: contano anche quelli degli Eroi (moderatore, `RQ.TXT`).
+
+**Da decidere (non cambiato)**:
+- l'oggetto del visitatore del Valhalla conta oggi come Punto Vittoria e come 5 voti del Regno ospitante;
+- il regolamento dice che cariche, titoli e oggetti contano anche per il 55% della chiamata: oggi si guarda solo la rendita in tasse;
+- il regolamento ha il voto automatico quando i Re di uno stesso Allineamento hanno il 55% del mondo: è disattivato per scelta dell'utente (2026-11-18).
