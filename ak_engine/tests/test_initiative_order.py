@@ -180,6 +180,18 @@ def test_a_slower_defender_acts_before_the_invasion_arrives(command):
     assert _position(results, 20) < _position(results, 10)
 
 
+@pytest.mark.parametrize(
+    "spell",
+    [Spell.KILL_ENEMY, Spell.CHARM, Spell.TORNADO, Spell.PLAGUE, Spell.FLOOD, Spell.PART_SEA, Spell.ILLUS_FOG],
+)
+def test_a_spell_against_the_invaders_keeps_its_initiative_turn(spell):
+    cast = PlanPhase(label="P0", action=ActionCode.CAST, obj=spell.value, extra=[10])
+
+    results = _run(_invasion_state(), _orders(10, 1, _lmove_phase("P0", TARGET)), _orders(20, 2, cast))
+
+    assert _position(results, 10) < _position(results, 20)
+
+
 def test_a_slower_defender_with_any_other_order_keeps_his_place():
     results = _run(_invasion_state(), _orders(10, 1, _lmove_phase("P0", TARGET)), _orders(20, 2, _wait_phase("P0")))
 

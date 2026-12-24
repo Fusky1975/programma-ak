@@ -267,7 +267,7 @@ from dataclasses import dataclass, field
 from ak_engine.turn.army_race import record_native_army_races
 from ak_engine.models.advanced_ability import AdvancedAbility
 from ak_engine.models.army_type import ARMY_TABLE, BASE_STRENGTH, GARRISON_DEFENSE_STRENGTH, ArmyType, overflight_group
-from ak_engine.models.enums import Ability, ActionCode
+from ak_engine.models.enums import Ability, ActionCode, Spell
 from ak_engine.models.game_state import DiplomaticRelation, GameState
 from ak_engine.turn.legendary_item_rescue import deliver_squire_items
 from ak_engine.turn.combat import Quality
@@ -3319,6 +3319,17 @@ def _march_step(state: GameState, kingdom_id: int, start: HexCoord, destination:
 _PLAYED_BEFORE_AN_INVASION = frozenset(
     {ActionCode.RECRUIT, ActionCode.PICK_UP, ActionCode.LEAVE, ActionCode.CAST, ActionCode.TRADE}
 )
+# Except the spells against the invaders: played before they arrive these would miss them, or shut them out, so they keep
+# their Initiative turn (user ruling 2026-12-24).
+_SPELLS_AGAINST_THE_INVADERS = frozenset(
+    {Spell.KILL_ENEMY, Spell.CHARM, Spell.TORNADO, Spell.PLAGUE, Spell.FLOOD, Spell.PART_SEA, Spell.ILLUS_FOG}
+)
+
+
+def _played_before_an_invasion(phase: PlanPhase) -> bool:
+    if phase.action not in _PLAYED_BEFORE_AN_INVASION:
+        return False
+    return phase.action is not ActionCode.CAST or decode_cast_phase(phase).spell not in _SPELLS_AGAINST_THE_INVADERS
 
 
 def _receives_armies(leader_id: int, entries: list[tuple[TurnLeader, int, PlanPhase]]) -> bool:
@@ -3404,7 +3415,7 @@ def _play_defenders_before_the_invasion(
     invasions: list[tuple[int, int, HexCoord]],
     state: GameState,
 ) -> None:
-    """Moves the orders in ``_PLAYED_BEFORE_AN_INVASION`` of whoever stands in an invaded province (not on the invader's
+    """Moves the orders (``_played_before_an_invasion()``) of whoever stands in an invaded province (not on the invader's
     side) to just before the invasion, keeping their order among themselves. Changes ``units`` and ``edges`` in place; a
     defender already faster than the invader stays where he is, and nobody else changes place."""
 
@@ -3413,7 +3424,7 @@ def _play_defenders_before_the_invasion(
         for index, (tl, _segment_index, phase) in enumerate(entries):
             leader = state.leaders.get(tl.leader.leader_id)
             if (
-                phase.action not in _PLAYED_BEFORE_AN_INVASION
+                not _played_before_an_invasion(phase)
                 or leader is None
                 or leader.location != province
                 or _same_side(state, kingdom_id, tl.kingdom_id)

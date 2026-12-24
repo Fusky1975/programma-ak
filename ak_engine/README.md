@@ -40614,7 +40614,7 @@ Il regolamento: «Le battaglie si svolgono alla fine della fase, dopo che tutti 
 
 **Fatto (scelta dell'utente, «per ora va bene così»)**: chi si trova nella provincia invasa, e non è dalla parte dell'invasore, esegue **Recruit, Pick Up, Leave, Cast e Give** prima che l'invasione arrivi, anche se è più lento. Si sposta solo il suo ordine, gli altri restano al loro posto. Vale per Move, attacchi uniti, marce già avviate e Pursue di un'armata dalla provincia accanto.
 
-Effetto da conoscere: un incantesimo del difensore **contro gli invasori** parte ora prima che arrivino (un Tornado sulla propria provincia non li colpisce; Charm e Kill Enemy sul generale in arrivo falliscono, perché chiedono la stessa provincia). Con la regola completa colpirebbe dopo l'arrivo e prima della battaglia.
+**Esclusi (scelta dell'utente)**: gli incantesimi contro gli invasori (Kill Enemy, Charm, Tornado, Plague, Flood, Part Sea, Illusory Fog) restano al loro turno di Iniziativa: anticipati li mancherebbero, o li terrebbero fuori dalla provincia. Charm comunque non riesce su chi comanda armate.
 
 **DA RICORDARE: ampliare la rosa dei comandi fino alla strada completa del regolamento.** Mancano:
 - [ ] il difensore che nella stessa fase se ne va (Move, anche in marcia o in inseguimento);
