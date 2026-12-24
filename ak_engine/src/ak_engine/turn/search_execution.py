@@ -247,6 +247,7 @@ author) before ``models/monster_encounter_plan.py`` was even supplied:
   ever reaching an explicit ``MELEE`` tactic of its own -- a plan with
   no wired tactic at all still reports honestly unresolved, since no
   combat was ever attempted in the first place.
+  (User ruling 2026-12-24: a plan of spells alone also goes on in Melee -- see the walk loop.)
 - **The guardian's own plan is independent of the leader's.** Per the
   user's own confirmation, each side follows its own Special Encounter
   Plan -- so ``models/monster_encounter_plan.py roll_monster_encounter_
@@ -5353,7 +5354,14 @@ def _resolve_search_encounter_body(
         _mark("beg_refused")
         return None
 
-    for tactic_index, tactic in enumerate(request.tactics):
+    # User ruling 2026-12-24: an encounter plan of spells alone (a wand counts, arrows may go with them) goes on in
+    # Melee when it runs out, exactly as if ME had been written at its end.
+    casts = (Maneuver.CAST, Maneuver.USE_MI)
+    spells_only = any(t.maneuver in casts for t in request.tactics) and all(
+        t.maneuver in (*casts, Maneuver.SHOOT, Maneuver.SAY, Maneuver.SCOUT) for t in request.tactics
+    )
+    walk = [*request.tactics, SearchTactic(Maneuver.MELEE)] if spells_only else request.tactics
+    for tactic_index, tactic in enumerate(walk):
         if tactic_index in consumed_leader_tactics:
             continue  # dissolved together with the guardian's own summon
         if steal_ended_unnoticed and tactic.maneuver is not Maneuver.SCOUT:

@@ -233,3 +233,38 @@ def test_words_before_a_fight_stay_before_it():
     lines = turn_report.describe_search(result, character_name="Ann", feature_name="Glade", rng=random.Random(1))
 
     assert "3 " in lines[3] and len(lines) == 4
+
+
+def _search(tactics, seed):
+    rng = random.Random(seed)
+    state = _world(rng)
+    state.add_feature(
+        Feature(1, HERE, rng.choice(list(FeatureType)), guardian_monster=rng.choice(list(Monster)),
+                guardian_alignment=rng.choice(list(Alignment)), discovered_by_kingdom={1: 3})
+    )
+    return execute_search(state, 10, SearchRequest(1, 0, tactics), random.Random(seed * 7 + 1))
+
+
+@pytest.mark.parametrize(
+    "spell", [spell for spell in Spell if spell.name not in ("NOSPELL", "AUGUR_COMBAT")], ids=lambda s: s.name
+)
+def test_a_plan_of_spells_alone_goes_on_in_melee(spell):
+    """User ruling 2026-12-24: no Melee written after the spells -- the fight goes on in Melee anyway."""
+
+    for seed in range(40):
+        result = _search([SearchTactic(Maneuver.CAST, spell.value)], seed)
+        if result.accepted:
+            assert "no Melee or Fire Arrow" not in (result.reason or ""), (spell, seed)
+
+
+def test_a_plan_of_spells_alone_is_played_as_if_melee_were_written_at_its_end():
+    casts = [SearchTactic(Maneuver.CAST, Spell.FIREBALL.value)]
+    for seed in range(100):
+        assert _search(casts, seed) == _search([*casts, SearchTactic(Maneuver.MELEE)], seed), seed
+
+
+def test_spells_and_a_parley_do_not_start_a_melee_by_themselves():
+    tactics = [SearchTactic(Maneuver.CAST, Spell.INVISIBILITY.value), SearchTactic(Maneuver.TALK)]
+    unsettled = [result for result in (_search(tactics, seed) for seed in range(200)) if not result.combat_resolved]
+
+    assert unsettled and not any(result.melee_swings for result in unsettled if result.talk_ignored)

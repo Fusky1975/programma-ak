@@ -40761,3 +40761,10 @@ Pursue e incontri casuali generati a caso. Corretti:
 - Talk o Fulfill dopo dei colpi: il dialogo è raccontato dopo i colpi, non prima.
 
 Test: `tests/test_melee_report.py`.
+
+### 2026-12-24 — Search con soli incantesimi: alla fine del piano si va di Melee
+
+Decisione dell'utente: in un piano d'incontro di soli incantesimi (anche da bacchetta, anche insieme a frecce),
+se non è scritto Melee, finiti gli incantesimi il personaggio passa al Melee da solo, come se ME fosse scritto
+in fondo al piano. Prima lo scontro restava a metà, senza esito. Vale anche per un piano con la sola
+Invisibility. I piani con altre azioni (Talk, Flee, Steal, …) non sono cambiati.
