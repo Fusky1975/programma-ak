@@ -679,7 +679,6 @@ class MoveExecutionResult:
     # exploration (half an Explore). The original (AK.EXE 0xAAC4: `cmp [bp-6],100; jl`) tells a Move's
     # exploration (COEXP.X, `_LExpCo`) only once that percentage has reached 100.
     kingdom_explored_percent: int | None = None
-    mine_gold: int = 0
     # Phase 715 -- Fleet/Whale cargo-capacity subsystem's own Phase B:
     # every army id `_auto_board_transport_group()` actually boarded
     # this call (empty when `auto_board` is `False`, the default).
@@ -788,7 +787,6 @@ class PassingExploration:
     kingdom_explored_percent: int | None
     revealed_provinces: tuple = ()
     discovered_features: list = field(default_factory=list)
-    mine_gold: int = 0
     moved: bool = True
 
 
@@ -813,7 +811,7 @@ def explore_in_passing(
     exploration = record_kingdom_exploration(
         province, leader.kingdom_id, skill, partial=True, state=state, rng=rng if rng is not None else random.Random(),
         has_military_maps=has_military_maps, has_difficult_terrain=has_difficult_terrain,
-        has_find_mines=AdvancedAbility.EXPLORER_FIND_MINES in leader.advanced_abilities, leader_id=leader.leader_id,
+        leader_id=leader.leader_id,
     )
     for feature in exploration.discovered_features:
         # Chancellor Merit ("+2 per Special Place discovered first"), same credit as an Explore or a Move.
@@ -825,7 +823,6 @@ def explore_in_passing(
         kingdom_explored_percent=exploration.new_percent if exploration.explored else None,
         revealed_provinces=tuple(revealed),
         discovered_features=exploration.discovered_features,
-        mine_gold=exploration.mine_gold,
     )
 
 
@@ -912,7 +909,8 @@ def record_kingdom_exploration(
     straight through to ``resolve_explore()`` -- see that function's
     own docstring.
 
-    ``has_find_mines`` (Phase 509): rolls ``turn/exploration.py
+    ``has_find_mines`` (Phase 509): for an Explore order only (``partial=False``; user ruling 2026-12-24, as the
+    original does) rolls ``turn/exploration.py
     resolve_find_mines()`` once, same ``state``-gated opt-in as feature
     discovery above (the "when exploring an enemy province, this ability
     is not used" check needs real ``GameState`` ownership data). Skipped
@@ -980,14 +978,14 @@ def record_kingdom_exploration(
     discovered: list[Feature] = []
     if state is not None and explored:
         rng = rng if rng is not None else random.Random()
-        if has_find_mines and _classify_hex_ownership(state, kingdom_id, province.coord) is not HexOwnershipTier.ENEMY:
+        if has_find_mines and not partial and _classify_hex_ownership(state, kingdom_id, province.coord) is not HexOwnershipTier.ENEMY:
             gold = resolve_find_mines(
                 province.effective_terrain(), province.mine_find_attempts, province.mine_gold_bonus, rng
             )
             province.mine_find_attempts += 1
             province.mine_gold_bonus += gold
             mine_gold = gold
-        discovered = discover_features(state, province.coord, kingdom_id, result.new_percent, rng)
+        discovered = discover_features(state, province.coord, kingdom_id, result.new_percent, rng, prior_percent=prior)
     return KingdomExplorationResult(result.new_percent, discovered, explored, mine_gold)
 
 
@@ -1654,7 +1652,6 @@ def execute_move(
     rng: random.Random | None = None,
     has_military_maps: bool = False,
     has_difficult_terrain: bool = False,
-    has_find_mines: bool = False,
     has_march_cavalry: bool = False,
     has_march_cavalry_mastery: bool = False,
     has_march_cavalry_true_mastery: bool = False,
@@ -2244,7 +2241,6 @@ def execute_move(
             rng=rng,
             has_military_maps=has_military_maps,
             has_difficult_terrain=has_difficult_terrain,
-            has_find_mines=has_find_mines,
             has_march_cavalry=has_march_cavalry,
             has_march_cavalry_mastery=has_march_cavalry_mastery,
             has_march_cavalry_true_mastery=has_march_cavalry_true_mastery,
@@ -2305,7 +2301,6 @@ def execute_move(
         rng=rng,
         has_military_maps=has_military_maps,
         has_difficult_terrain=has_difficult_terrain,
-        has_find_mines=has_find_mines,
         leader_id=leader_id,
     )
     revealed_neighbors = reveal_adjacent_provinces(state, target_province, kingdom_id, bounds)
@@ -2342,7 +2337,6 @@ def execute_move(
                         rng=rng,
                         has_military_maps=has_military_maps,
                         has_difficult_terrain=has_difficult_terrain,
-                        has_find_mines=has_find_mines,
                         leader_id=leader_id,
                     )
                     # Phase 1044 bug fix -- models/game_state.py's own
@@ -2583,7 +2577,6 @@ def execute_move(
         discovered_features=entry_exploration.discovered_features,
         revealed_provinces=tuple(revealed_neighbors),
         kingdom_explored_percent=entry_exploration.new_percent if entry_exploration.explored else None,
-        mine_gold=entry_exploration.mine_gold,
         boarded_army_ids=boarded_army_ids,
         followed_mercenary_army_ids=followed_mercenary_army_ids,
         entered_foreign_illusory_fog=entered_foreign_illusory_fog,

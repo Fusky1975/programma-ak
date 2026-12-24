@@ -10401,7 +10401,6 @@ def describe_passing_exploration(
     lines.extend(describe_revealed_neighbors(result, state, rng=rng))
     for feature in result.discovered_features:
         lines.extend(describe_feature_discovery(feature, character_name, _province_label(state, feature.coord), rng))
-    lines.extend(describe_found_mine(result.mine_gold, character_name, _province_label(state, result.new_location), rng))
     return lines
 
 
@@ -13869,6 +13868,7 @@ def describe_turn_results(
             # real originating PlanPhase this turn, same convention as the
             # "gate-angel-visit"/"forced-rebattle" sentinels.
             lines.extend(describe_defend_reinforcement(entry.result, state, defender_name=caster_name, rng=rng))
+            lines.extend(describe_passing_exploration(entry.result.passing, state, character_name=caster_name, rng=rng))
             continue
         elif isinstance(entry.result, DefendReturn):
             # The general went back home after the battle he was drawn into: same sentinel convention as the reinforcement.
@@ -13910,12 +13910,6 @@ def describe_turn_results(
             # A Special Place turned up by the partial exploration of the entered province.
             for feature in entry.result.discovered_features:
                 lines.extend(describe_feature_discovery(feature, caster_name, _province_label(state, feature.coord), rng))
-            if line is not None and entry.result.new_location is not None:
-                lines.extend(
-                    describe_found_mine(
-                        entry.result.mine_gold, caster_name, _province_label(state, entry.result.new_location), rng
-                    )
-                )
             continue
         elif entry.action is None and isinstance(entry.result, MoveExecutionResult):
             # Phase 766: the Naval Hug Coastline stragglers sentinel
@@ -23822,7 +23816,7 @@ def _feature_discovery_news(feature: Feature, character_name: str, province_name
 
 
 def _record_feature_news(state: GameState, entry: PhaseDispatchResult, features: list, rng: random.Random) -> None:
-    """The Special Places a Pursue or a Trail turned up on the way, as news (like those of a Move)."""
+    """The Special Places a Pursue, a Trail or a Defend march turned up on the way, as news (like those of a Move)."""
 
     leader = state.leaders.get(entry.leader_id)
     if leader is None:
