@@ -24375,6 +24375,7 @@ def record_wandering_world_events(state: GameState, results: list[PhaseDispatchR
         origin_owner = origin_province.owner_kingdom_id if origin_province is not None else None
         destination_owner = destination_province.owner_kingdom_id if destination_province is not None else None
 
+        army_id = None
         if relocation.kind == "hero":
             leader = state.leaders.get(relocation.entity_id)
             if leader is None:
@@ -24385,6 +24386,7 @@ def record_wandering_world_events(state: GameState, results: list[PhaseDispatchR
             army = state.armies.get(relocation.entity_id)
             if army is None:
                 continue
+            army_id = army.army_id
             race = MONSTROUS_ARMY_RACE.get(
                 army.army_type, origin_province.race if origin_province is not None else Race.HUMAN
             )
@@ -24397,7 +24399,7 @@ def record_wandering_world_events(state: GameState, results: list[PhaseDispatchR
         if origin_owner is not None and _king_leader_id(state, origin_owner) is not None:
             is_sea = origin_province is not None and origin_province.terrain_for_report() is Terrain.SEA
             line = away_fn(entity_name, origin_name, destination_name, rng, is_sea=is_sea)
-            state.record_world_event(relocation.origin, [line], kind="wander")
+            state.record_world_event(relocation.origin, [line], kind="wander", army_id=army_id)
 
         if (
             destination_owner is not None
@@ -24406,7 +24408,7 @@ def record_wandering_world_events(state: GameState, results: list[PhaseDispatchR
         ):
             is_sea = destination_province is not None and destination_province.terrain_for_report() is Terrain.SEA
             line = in_fn(entity_name, origin_name, destination_name, rng, is_sea=is_sea)
-            state.record_world_event(relocation.destination, [line], kind="wander")
+            state.record_world_event(relocation.destination, [line], kind="wander", army_id=army_id)
 
 
 # SAY.PAS `_MInc`/`_MDec`/`_MSplut` (RUMORS.PAS ids 4100-4102, all S_AA): what happens to a free
@@ -24441,7 +24443,8 @@ def record_mercenary_quality_narratives(state: GameState, results: list[PhaseDis
     """Populates ``state.mercenary_quality_notices_by_kingdom`` with the SAY.PAS ``_MInc``/``_MDec``/
     ``_MSplut`` sentence of every free mercenary band whose quality changed (or that dissolved)
     this turn (``turn/wandering_units.py roll_mercenary_quality_change()``), for the Kingdom that
-    owns the province the band stands in -- its own ACTION REPORT, not GENERAL INTELLIGENCE (the
+    owns the province the band stands in -- the news of wanderers in its own ACTION REPORT (as in
+    SE3__T6.K1 / T7.K1 / T11.K7), not GENERAL INTELLIGENCE (the
     messages are S_AA, below the foreign-news threshold). Same "call once per turn, before any
     ``compose_letter_report()``" contract as the other recorders. A band with no province owner
     has no one to tell."""
@@ -24455,15 +24458,17 @@ def record_mercenary_quality_narratives(state: GameState, results: list[PhaseDis
             continue
         race = MONSTROUS_ARMY_RACE.get(event.army_type, province.race)
         quality_name = QUALITY_NAME[event.new_quality] if event.new_quality is not None else None
-        line = render_mercenary_quality_change(
-            make_army_name(event.army_id, event.army_type, race),
-            _province_label(state, event.coord),
-            event.kind,
-            quality_name,
-            rng,
-            is_sea=province.terrain_for_report() is Terrain.SEA,
-        )
-        state.mercenary_quality_notices_by_kingdom.setdefault(province.owner_kingdom_id, []).append(line)
+        for kind in (event.kind, "dissolved") if event.dissolved_too else (event.kind,):
+            line = render_mercenary_quality_change(
+                make_army_name(event.army_id, event.army_type, race),
+                _province_label(state, event.coord),
+                kind,
+                quality_name,
+                rng,
+                is_sea=province.terrain_for_report() is Terrain.SEA,
+            )
+            notices = state.mercenary_quality_notices_by_kingdom.setdefault(province.owner_kingdom_id, [])
+            notices.append((event.army_id, line))
 
 
 _GENERAL_INTELLIGENCE_REPORT_HEADER = "GENERAL INTELLIGENCE REPORT"
@@ -25905,17 +25910,31 @@ def _polish_state_sections(lines: list[str], units: set[str], possessives: dict[
 WANDERERS_NEWS_INTRO = "  Your Majesty, I have news to report of wanderers in our kingdom:  "
 
 
+def _mercenary_quality_news(state: GameState, kingdom_id: int) -> list[tuple[int, str]]:
+    """``(army_id, sentence)`` for the free bands of this Kingdom's provinces that rose, sank or broke up."""
+
+    notices = state.mercenary_quality_notices_by_kingdom.get(kingdom_id, [])
+    return [(0, entry) if isinstance(entry, str) else entry for entry in notices]  # older saves hold bare text
+
+
 def _wanderer_news_lines(state: GameState, kingdom_id: int) -> list[str]:
     """Heroes and mercenary armies that wandered in or out of this
-    Kingdom's own provinces this turn."""
+    Kingdom's own provinces this turn, and the free bands that changed quality or broke up: the Heroes first, then
+    the bands in army order, as the original's own loop tells them."""
 
     lines: list[str] = []
+    army_news = _mercenary_quality_news(state, kingdom_id)
     for event in state.world_events:
         if getattr(event, "kind", "") != "wander":
             continue
         province = state.provinces.get(event.coord)
         if province is not None and province.owner_kingdom_id == kingdom_id:
-            lines.extend(event.lines)
+            army_id = getattr(event, "army_id", None)
+            if army_id is None:
+                lines.extend(event.lines)
+            else:
+                army_news.extend((army_id, line) for line in event.lines)
+    lines.extend(line for _, line in sorted(army_news, key=lambda item: item[0]))
     return lines
 
 
@@ -26563,7 +26582,8 @@ def _compose_letter_report(
     story_lines = story_lines + state.theft_victim_notices_by_kingdom.get(kingdom_id, [])
     # 2026-11-24: a free mercenary band's quality change/dissolution in this Kingdom's own province
     # (SAY.PAS `_MInc`/`_MDec`/`_MSplut`) -- already rendered at record time.
-    story_lines = story_lines + state.mercenary_quality_notices_by_kingdom.get(kingdom_id, [])
+    if not pascal_layout:  # the pascal layout tells it among the news of wanderers (_wanderer_news_lines)
+        story_lines = story_lines + [line for _, line in _mercenary_quality_news(state, kingdom_id)]
     # Phase 939: Tornado's own real S_AA bystander notice for a Kingdom
     # whose own army was destroyed by someone else's Tornado cast --
     # already fully rendered at record time, same placement reasoning as

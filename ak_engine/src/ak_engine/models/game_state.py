@@ -1761,6 +1761,9 @@ class WorldEvent:
     # The character did it under Spy/Thief cover (``turn/spy_cover.py acted_unnoticed()``): the others do not
     # read it, except a Kingdom whose Clairvoyance watches him. Read with ``getattr(event, "under_cover", False)``.
     under_cover: bool = False
+    # The mercenary band a "wander" news item is about, to keep the bands' news in the original's order.
+    # Read with ``getattr(event, "army_id", None)``: saved games predate it.
+    army_id: int | None = None
 
 
 @dataclass(slots=True)
@@ -2322,7 +2325,8 @@ class GameState:
     # 2026-11-24 -- SAY.PAS `_MInc`/`_MDec`/`_MSplut`: a free mercenary band's own quality change or
     # dissolution, told (in their ACTION REPORT) to the Kingdom that owns the province it stands in.
     # Populated once per turn by `report/turn_report.py record_mercenary_quality_narratives()`.
-    mercenary_quality_notices_by_kingdom: dict[int, list[str]] = field(default_factory=dict)
+    # Each entry is ``(army_id, sentence)``: told among the news of wanderers, in army order.
+    mercenary_quality_notices_by_kingdom: dict[int, list[tuple[int, str]]] = field(default_factory=dict)
     # Phase 939 -- Tornado's own real bystander notice (`SAY.PAS`
     # `_ATDestr: Sps(Tornado,S_AA)`, a separate real dispatch from the
     # caster's own `_STorn`-based view `turn/cast_execution.py
@@ -3105,6 +3109,7 @@ class GameState:
         leader_ids: tuple[int, ...] = (),
         present_leader_ids: tuple[int, ...] = (),
         under_cover: bool = False,
+        army_id: int | None = None,
     ) -> None:
         """Appends one ``WorldEvent`` at ``coord`` -- see that class's own
         docstring for GENERAL INTELLIGENCE REPORT's own real raw material
@@ -3114,7 +3119,7 @@ class GameState:
 
         event = WorldEvent(
             coord, lines, kind, phase, actor_kingdom_id, section_kingdom_ids, involved_kingdom_ids, involved_view,
-            seasonal, leader_id, severity, leader_ids, present_leader_ids, under_cover,
+            seasonal, leader_id, severity, leader_ids, present_leader_ids, under_cover, army_id,
         )
         if after_leader and leader_id is not None:
             for index in range(len(self.world_events) - 1, -1, -1):

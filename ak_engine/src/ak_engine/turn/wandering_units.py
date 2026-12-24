@@ -359,7 +359,8 @@ def resolve_army_wander(state: GameState, army: ArmyState, rng: random.Random) -
 # Original rule (AK.OVR 0xDD1C-0xE488, the same per-army loop as the wandering): each turn a free
 # band either tries to wander (roll ``IRand(6) < 3``) or STAYS PUT (roll >= 3, half the time);
 # only a band that stays put gets the quality check, so the two never happen in the same turn.
-# For a band that stayed put: a Depleted one always dissolves ("_MSplut"); any other one
+# For a band that stayed put: a Depleted one always dissolves ("_MSplut"), and so does one that has just sunk to
+# Depleted -- told and removed in the same turn (0xE3EF-0xE486); any other one
 # changes quality only when ``IRand(100) < 100 >> (quality - 1)`` (Green 100, Average 50, Veteran
 # 25, Crack 12, Elite 6 percent), and then a coin decides one level down ("_MDec") or up
 # ("_MInc"; an Elite band cannot rise, so nothing happens). (The coin being fair is inferred.)
@@ -378,21 +379,23 @@ class MercenaryQualityEvent:
     """One free mercenary band's quality change (``kind`` "up"/"down") or dissolution
     ("dissolved"), for the report layer -- SAY.PAS ``_MInc``/``_MDec``/``_MSplut``."""
 
-    __slots__ = ("army_id", "army_type", "coord", "kind", "new_quality")
+    __slots__ = ("army_id", "army_type", "coord", "kind", "new_quality", "dissolved_too")
 
     def __init__(
-        self, army_id: int, army_type: ArmyType, coord: HexCoord, kind: str, new_quality: Quality | None
+        self, army_id: int, army_type: ArmyType, coord: HexCoord, kind: str, new_quality: Quality | None,
+        dissolved_too: bool = False,
     ) -> None:
         self.army_id = army_id
         self.army_type = army_type
         self.coord = coord
         self.kind = kind
         self.new_quality = new_quality
+        self.dissolved_too = dissolved_too  # sank to Depleted: the band also breaks up this same turn
 
 
 def roll_mercenary_quality_change(state: GameState, army: ArmyState, rng: random.Random) -> MercenaryQualityEvent | None:
     """The quality check of a free band that stayed put this turn (see the rule above): a Depleted
-    band dissolves (and is removed) for certain; any other one draws ``int(random()*100)`` against
+    band dissolves (and is removed) for certain, and so does one that sinks to Depleted now; any other one draws ``int(random()*100)`` against
     its threshold, then a coin for down/up. Returns the event, or ``None`` when nothing changed."""
 
     if army.quality is Quality.DEPLETED:
@@ -410,7 +413,10 @@ def roll_mercenary_quality_change(state: GameState, army: ArmyState, rng: random
     else:
         army.quality = Quality(int(army.quality) + 1)
         kind = "up"
-    return MercenaryQualityEvent(army.army_id, army.army_type, army.location, kind, army.quality)
+    dissolves = army.quality is Quality.DEPLETED
+    if dissolves:
+        state.remove_army(army.army_id)
+    return MercenaryQualityEvent(army.army_id, army.army_type, army.location, kind, army.quality, dissolves)
 
 
 class WanderRelocation:

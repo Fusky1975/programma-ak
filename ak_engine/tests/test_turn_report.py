@@ -19941,8 +19941,8 @@ def test_a_mercenary_band_rising_is_told_to_the_owner_of_its_province():
 
     record_mercenary_quality_narratives(state, [_quality_result(300, origin, "up", Quality.VETERAN)], random.Random(1))
 
-    [line] = state.mercenary_quality_notices_by_kingdom[1]
-    assert "Origin Fort" in line and "rose to Veteran quality" in line
+    [(army_id, line)] = state.mercenary_quality_notices_by_kingdom[1]
+    assert army_id == 300 and "Origin Fort" in line and "rose to Veteran quality" in line
     assert 2 not in state.mercenary_quality_notices_by_kingdom
 
 
@@ -19955,7 +19955,7 @@ def test_a_mercenary_band_sinking_and_dissolving_use_their_own_original_texts():
 
     record_mercenary_quality_narratives(state, results, random.Random(1))
 
-    sinking, dissolving = state.mercenary_quality_notices_by_kingdom[1]
+    sinking, dissolving = [line for _, line in state.mercenary_quality_notices_by_kingdom[1]]
     assert "Origin Fort" in sinking and "sank to Green quality" in sinking
     assert "301st Bowmen" in dissolving and "Origin Fort" not in dissolving
 
@@ -19971,13 +19971,39 @@ def test_a_mercenary_band_in_an_unowned_province_is_told_to_no_one():
 
 def test_the_letter_report_carries_the_mercenary_quality_notice_of_its_kingdom():
     state, _origin, _destination = _wandering_state()
-    state.mercenary_quality_notices_by_kingdom[1] = ["A free band rose in quality."]
+    state.mercenary_quality_notices_by_kingdom[1] = [(300, "A free band rose in quality.")]
 
     owner_lines = compose_letter_report([], state, 1, ScriptedRandom([]))
     other_lines = compose_letter_report([], state, 2, ScriptedRandom([]))
 
     assert "A free band rose in quality." in owner_lines
     assert "A free band rose in quality." not in other_lines
+
+
+def test_a_band_that_sinks_to_depleted_is_told_to_break_up_in_the_same_report():
+    state, origin, _destination = _wandering_state()
+    result = _quality_result(300, origin, "down", Quality.DEPLETED)
+    result.result.dissolved_too = True
+
+    record_mercenary_quality_narratives(state, [result], random.Random(1))
+
+    sinking, dissolving = [line for _, line in state.mercenary_quality_notices_by_kingdom[1]]
+    assert "sank to Depleted quality" in sinking and "300th Bowmen" in dissolving
+
+
+def test_the_mercenary_news_stands_with_the_wanderers_in_army_order():
+    state, origin, _destination = _wandering_state()
+    state.record_world_event(origin, ["The 302nd Bowmen left."], kind="wander", army_id=302)
+    state.record_world_event(origin, ["A Hero left."], kind="wander")
+    state.mercenary_quality_notices_by_kingdom[1] = [(303, "The 303rd Bowmen rose."), (301, "The 301st Bowmen sank.")]
+
+    lines = compose_letter_report([], state, 1, random.Random(1), pascal_layout=True)
+
+    text = " ".join(line.strip() for line in lines)
+    start = text.index("news to report of wanderers")
+    assert text.index("Thus endeth") < start
+    places = [text.index(news, start) for news in ("A Hero left.", "301st Bowmen", "302nd Bowmen", "303rd Bowmen")]
+    assert places == sorted(places)
 
 
 # -- Explore audit of 2026-11-24: battlefield disclosure and Move discoveries ------------

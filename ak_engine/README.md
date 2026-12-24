@@ -40770,3 +40770,14 @@ in fondo al piano. Prima lo scontro restava a metà, senza esito. Vale anche per
 Invisibility. I piani con altre azioni (Talk, Flee, Steal, …) non sono cambiati.
 
 Lo stesso vale dopo un Flee fallito (decisione dell'utente, 2026-12-24): se il piano finisce, si va di Melee.
+
+### 2026-12-24 — Unità mercenarie: notizie fra i viandanti, scioglimento immediato a Depleted
+
+Segnalazione dell'utente: il cambio di qualità di una banda mercenaria usciva in coda all'ACTION REPORT, prima
+di "Thus endeth". Ora sta nel paragrafo dei viandanti ("I have news to report of wanderers in our kingdom"),
+come nei report veri (SE3__T6.K1, T7.K1, T11.K7): prima gli eroi, poi le bande in ordine di numero.
+Vale per salita, discesa e scioglimento.
+
+Corretto anche un errore di lettura del 2026-12-11: una banda che **scende** a Depleted si scioglie nello stesso
+turno (`AK.OVR` 0xE3EF-0xE486, **certo**; SE3__T11.K7: "sank to Depleted quality. The 182nd Trolls laid down
+their swords"), non al controllo successivo.
