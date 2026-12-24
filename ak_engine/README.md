@@ -40687,3 +40687,7 @@ Decisione dell'utente. La tattica `FL` del Piano Speciale d'Incontro di chi è *
 - **duello di battaglia** ([5.10]): `FL` riesce sempre, per entrambi i comandanti, e le truppe di chi fugge perdono il 25%.
 
 La ritirata dei mostri erranti feriti non cambia.
+
+### 2026-12-24 — Valhalla: Gilgamesh è il primo visitatore dei Druidi
+
+Decisione dell'utente. Gilgamesh è ora l'ultimo della lista dei Druidi (nell'originale lo è Bo), quindi è lui che arriva a un Re Druido se la visita viene estratta nei primi due turni. In una partita già avviata, con visite ai Druidi oltre il turno 2, lo spostamento può far ripetere o saltare un nome nel giro in corso.
