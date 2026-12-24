@@ -331,6 +331,7 @@ from ak_engine.turn.discovery_effects import (
     holds_bow_of_elven_kings,
 )
 from ak_engine.turn.encounter import (
+    take_temper_switches,
     take_unanswered_round_kind,
     SUMMON_SPELLS,
     CHARACTER_HIT_POINTS,
@@ -350,6 +351,7 @@ from ak_engine.turn.encounter import (
     FireArrowShot,
     MeleeSwing,
     apply_temper_melee_setup,
+    control_temper_adjust,
     wield_weapon,
     archery_free_attack_bonus,
     blocks_cast_and_archery,
@@ -418,6 +420,7 @@ from ak_engine.turn.encounter import (
 )
 from ak_engine.turn.experience import add_experience
 from ak_engine.turn.office_holder import cached_office_holder_leader_id, resolve_office_holder
+from ak_engine.turn.sensed_traits import sensed_traits, spy_exact_roll
 from ak_engine.turn.search_decode import SearchTactic
 from ak_engine.turn.sickness import make_sick
 from ak_engine.turn.sep_decode import plan_intent, sep_accepts_challenge, target_uses_special_encounter_plan
@@ -2030,6 +2033,10 @@ def _consume_bonus_attacks(
     while attacker.bonus_unanswered_attacks > 0:
         attacker.bonus_unanswered_attacks -= 1
         kind = take_unanswered_round_kind(attacker)
+        control_temper_adjust(attacker, defender)
+        if melee_swings is not None:
+            pair = (attacker, defender) if side == "a" else (defender, attacker)
+            melee_swings.extend(take_temper_switches(*pair))
         raw_damage = roll_melee_attack(
             rng,
             damage_range=attacker.melee_damage_range,
@@ -3211,6 +3218,7 @@ def resolve_challenge_combat(
         # guaranteed no-op is discovered.
         if not target.blocked_from_cast:
             swing_result = resolve_reactive_melee_swing(caster, target, rng)
+            melee_swings.extend(take_temper_switches(caster, target))
             melee_swings.append(
                 MeleeSwing(
                     attacker="a",
@@ -3353,6 +3361,7 @@ def resolve_challenge_combat(
                     and AdvancedAbility.SHORT_RANGE_ARCHERY in caster_leader.advanced_abilities
                 ):
                     swing_result = resolve_reactive_melee_swing(target, caster, rng)
+                    melee_swings.extend(take_temper_switches(caster, target))
                     melee_swings.append(
                         MeleeSwing(
                             attacker="b",
@@ -3512,6 +3521,7 @@ def resolve_challenge_combat(
                 # -- if it has a Cast of its own queued instead, it casts
                 # too (Cast-vs-Cast, below) rather than reactively swinging.
                 swing_result = resolve_reactive_melee_swing(target, caster, rng)
+                melee_swings.extend(take_temper_switches(caster, target))
                 damage = swing_result.damage
                 melee_swings.append(
                     MeleeSwing(
@@ -4029,12 +4039,17 @@ def is_friendly_meeting(state: GameState, leader_id: int, request: ChallengeRequ
 
 
 def _talk_snapshot(
-    state: GameState, challenger_leader_id: int, request: ChallengeRequest, *, require_colocated: bool = True
+    state: GameState,
+    challenger_leader_id: int,
+    request: ChallengeRequest,
+    *,
+    require_colocated: bool = True,
 ) -> tuple[bool, int | None, Alignment | None, Temper | None] | None:
     """What a Talk (TA) at the head of the plan finds out about the target, read before anything else happens in the
     encounter: ``(target serves a King, price to hire him, his Alignment, his Temper)``; ``None`` when the plan does not
     open with Talk or the two are not together. An independent Hero names the gold per turn he asks of the challenger's
-    King (``required_pay``); a Hero (not a King) also lets his Alignment and Temper be known."""
+    King (``required_pay``); a Hero (not a King) also lets his Alignment and Temper be judged (``sensed_traits()``:
+    an estimate, exact for the Psychic Mage or by the Spy roll)."""
 
     plan = split_opening_weapons(state, challenger_leader_id, request.tactics)[1]
     if not plan or plan[0].maneuver is not Maneuver.TALK:
@@ -4043,7 +4058,12 @@ def _talk_snapshot(
     target = state.leaders.get(request.target_character_id)
     if challenger is None or target is None or (require_colocated and challenger.location != target.location):
         return None
-    alignment, temper = (None, None) if target.is_king else (target.alignment, target.temper)
+    alignment, temper = (None, None)
+    if not target.is_king:
+        # Its own derived stream, so the roll never shifts any other roll of the encounter.
+        stream = random.Random(f"talk:{state.game_number}:{state.turn_number}:{challenger.leader_id}:{target.leader_id}")
+        spy_exact = spy_exact_roll(state, challenger, stream)
+        alignment, temper = sensed_traits(state, challenger, target, spy_exact=spy_exact)
     if target.is_king or target.kingdom_id is not None:
         return True, None, alignment, temper
     king = state.leaders.get(challenger.kingdom_id) if challenger.kingdom_id is not None else None

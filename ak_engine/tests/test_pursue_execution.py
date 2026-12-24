@@ -1384,5 +1384,5 @@ def test_execute_pursue_opening_talk_never_fights_and_still_plays_the_gifts():
     result = execute_pursue(state, 1, request, rng=ScriptedRandom([0.0, 0.5, 0.5, 0.9, 0.9]))
 
     assert result.caught_up is True and result.combat_occurred is False and result.talked is True
-    assert (result.talk_revealed_alignment, result.talk_revealed_temper) == (Alignment.EVIL, Temper.BERSERK)
+    assert (result.talk_revealed_alignment, result.talk_revealed_temper) == (Alignment.PAGAN, Temper.BERSERK)
     assert state.items[item.item_id].owner_leader_id == 2

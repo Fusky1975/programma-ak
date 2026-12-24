@@ -40652,3 +40652,16 @@ Simulata una partita a 4 Re (chiamata, voto con astensione, turno successivo). C
 - il messaggio del coma dice «cowardly»: il coma deve anche rendere Codardo? Il regolamento parla solo dei Talenti a zero;
 - Talk e Trail danno allineamento e temperamento **esatti**; il regolamento parla di «stima», come già fa Hire;
 - **«Melee, Control Temper»**: modellati solo i punti ferita iniziali; manca il cambio di temperamento in combattimento e la sua frase (`SANOTE.X2`), da ricavare da `AK.OVR`.
+
+### 2026-12-24 — Le tre scelte sui temperamenti: coma, Talk e Trail, «Melee, Control Temper»
+
+- **Coma**: non cambia il temperamento (decisione dell'utente).
+- **Talk e Trail**: allineamento e temperamento sono ora una **stima** (`Align_Est`/`Temper_Est`), come in Hire e Spy. Sono esatti per lo Psychic Mage, per il talento «Know Alignment» (solo l'allineamento) o se riesce il tiro del **10% per livello di Spy** (nel Trail è lo stesso tiro che rende esatto il resto del rapporto). `turn/sensed_traits.py`.
+- **«Melee, Control Temper»**, decodificato da `AK.OVR` (`turn/encounter.py`):
+  - a inizio scontro chi non è Berserk passa a Berserk (0x45D7) e tira la furia **una volta sola** (prima il motore la sommava due volte a un Berserk);
+  - prima di ogni suo fendente (0xA583, chiamata a 0xCC43) prova i quattro temperamenti, da quello attuale in su, e tiene il punteggio più alto: probabilità di colpire sua / dell'avversario, pesata ×1,5 (Berserk, se >5), ×1,05 (Brave, se >1; Cautious, se <1), ×1,5 (Cowardly, se <0,2, e ancora se <0,1). I pesi non valgono dopo la decisione di fuggire, tranne l'ultimo;
+  - per la fuga è controllato sempre come un Brave (0xE63C), anche da Berserk; se era Berserk passa a Cautious prima di scappare (0xF62E);
+  - ogni cambio è detto con la frase originale (`SANOTE.X2` 25): «Using his special Control Temper ability, Aldric switched to a Cautious temperament.».
+  - Il rifiuto dell'incontro (mai) era già giusto.
+
+**Non modellato**: dopo una fuga fallita l'originale porta il possessore a Cowardly e gli fa supplicare pietà (0xF5F3..0xF629); il motore fa un solo tentativo di fuga e non ha la supplica tra personaggi. La fuga per temperamento nel motore c'è solo nelle Search contro un guardiano.

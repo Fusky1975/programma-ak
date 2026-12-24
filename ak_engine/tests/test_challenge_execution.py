@@ -4201,8 +4201,9 @@ def test_execute_challenge_opening_talk_reveals_the_heros_alignment_and_temper_a
 
     result = execute_challenge(state, 1, _peaceful_request(2), rng=ScriptedRandom([]))
 
-    assert (result.talk_revealed_alignment, result.talk_revealed_temper) == (Alignment.EVIL, Temper.BERSERK)
-    assert state.kingdoms[1].known_character_traits == {2: (Alignment.EVIL, Temper.BERSERK)}
+    # An estimate (user ruling 2026-12-24): one step off in Alignment for an even target seen by an odd observer.
+    assert (result.talk_revealed_alignment, result.talk_revealed_temper) == (Alignment.PAGAN, Temper.BERSERK)
+    assert state.kingdoms[1].known_character_traits == {2: (Alignment.PAGAN, Temper.BERSERK)}
     assert bard.experience_credit > credit_before
 
 

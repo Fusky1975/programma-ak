@@ -899,5 +899,5 @@ def test_execute_patrol_opening_talk_never_fights_and_reveals_the_intruder():
     )
 
     assert result.intercepted is True and result.combat_occurred is False and result.talked is True
-    assert (result.talk_revealed_alignment, result.talk_revealed_temper) == (Alignment.EVIL, Temper.BERSERK)
-    assert state.kingdoms[1].known_character_traits == {2: (Alignment.EVIL, Temper.BERSERK)}
+    assert (result.talk_revealed_alignment, result.talk_revealed_temper) == (Alignment.PAGAN, Temper.BERSERK)
+    assert state.kingdoms[1].known_character_traits == {2: (Alignment.PAGAN, Temper.BERSERK)}

@@ -6405,6 +6405,9 @@ def _describe_kill_enemy_berserk_lines(
     swing_lines: list[str] = []
     for swing in result.melee_swings:
         attacker_name, defender_name = (caster_name, target_name) if swing.attacker == "a" else (target_name, caster_name)
+        if swing.temper_switch is not None:
+            swing_lines.append(render_control_temper(attacker_name, swing.temper_switch, rng))
+            continue
         if getattr(swing, "unanswered", ""):
             swing_lines.append(render_lost_round(swing.unanswered, defender_name, rng))
         attack_line = render_melee_attack(attacker_name, defender_name, melee_attack_method(rng), rng)
@@ -6569,6 +6572,9 @@ def describe_illusion_log(log, caster_name: str, target_name: str, rng: random.R
             first, second = (image, target_name) if stage == 1 else (caster_name, image)
             for swing in swings:
                 attacker, defender = (first, second) if swing.attacker == "a" else (second, first)
+                if swing.temper_switch is not None:
+                    lines.append(render_control_temper(attacker, swing.temper_switch, rng))
+                    continue
                 line = render_melee_attack(attacker, defender, melee_attack_method(rng, None), rng)
                 line += (
                     render_attack_hit(defender, swing.damage, rng)
@@ -8995,6 +9001,17 @@ _BRAINWASH_TEMPLATE = (
     '< used/Rargued_with > advanced/Rspecial Spy "Brainwash" ability/Rmethods to persuade/Rconvince [ to move/Rcome one step '
     "closer/Rnearer in alignment to <2."
 )
+# ``SANOTE.X2`` 25, verbatim: Melee Control Temper changes the holder's Temper (at the start of a fight and before a blow).
+_CONTROL_TEMPER_TEMPLATE = (
+    "using/Rremembering > special Control Temper ability, < adopted/Rswitched_to a $T temper{ament}."
+)
+
+
+def render_control_temper(name: str, temper: Temper, rng: random.Random) -> str:
+    line = render(_CONTROL_TEMPER_TEMPLATE, {"<": name, ">": _own(name), "$T": TEMPER_NAME[temper]}, rng=rng)
+    return line[:1].upper() + line[1:]
+
+
 _KNOW_ALIGNMENT_OPENING = "Calling_upon/Rusing > special alignment-detection/RKnow_Alignment talent,_"
 
 
@@ -11161,6 +11178,9 @@ def _describe_encounter_combat_lines(
         swinger = getattr(swing, "demon", None)
         if swinger is not None:
             attacker_name = f"the {MONSTER_NAMES.get(swinger, 'demon')}"  # a Gate Demon fighting in the caster's place
+        if swing.temper_switch is not None:
+            lines.append(render_control_temper(attacker_name, swing.temper_switch, rng))
+            return
         if getattr(swing, "unanswered", ""):
             lines.append(render_lost_round(swing.unanswered, defender_name, rng, is_sea=is_sea))
         attack_line = render_melee_attack(attacker_name, defender_name, melee_attack_method(rng, swinger), rng)
@@ -11368,6 +11388,9 @@ def describe_random_encounter_combat(
         swinger = getattr(swing, "demon", None) or (None if swing.attacker == "a" else result.monster)
         if getattr(swing, "demon", None) is not None:
             attacker_name = f"the {MONSTER_NAMES.get(swing.demon, 'demon')}"  # a Gate Demon fighting in the caster's place
+        if swing.temper_switch is not None:
+            lines.append(render_control_temper(attacker_name, swing.temper_switch, rng))
+            return
         if getattr(swing, "unanswered", ""):
             lines.append(render_lost_round(swing.unanswered, defender_name, rng, is_sea=is_sea))
         attack_line = render_melee_attack(attacker_name, defender_name, melee_attack_method(rng, swinger), rng)
@@ -17522,6 +17545,9 @@ def _describe_search_lines(
         swinger = getattr(swing, "demon", None) or (None if swing.attacker == "a" else result.guardian_monster)
         if getattr(swing, "demon", None) is not None:
             melee_attacker = f"the {MONSTER_NAMES.get(swing.demon, 'demon')}"  # a Gate Demon fighting in the caster's place
+        if swing.temper_switch is not None:
+            lines.append(render_control_temper(melee_attacker, swing.temper_switch, rng))
+            return
         if getattr(swing, "unanswered", ""):
             lines.append(render_lost_round(swing.unanswered, melee_defender, rng, is_sea=is_sea))
         attack_line = render_melee_attack(melee_attacker, melee_defender, melee_attack_method(rng, swinger), rng)

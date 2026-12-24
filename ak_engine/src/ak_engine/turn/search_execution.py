@@ -581,6 +581,7 @@ from ak_engine.turn.discovery_effects import (
 )
 from ak_engine.turn.movement import MapBounds, hex_distance_wrapped, neighbors
 from ak_engine.turn.encounter import (
+    take_temper_switches,
     take_unanswered_round_kind,
     FULFILL_VISIT_BONUS,
     FULFILL_WISH_BONUS,
@@ -614,6 +615,7 @@ from ak_engine.turn.encounter import (
     MONSTER_TALK_REPLY_OUTCOME,
     TalkReplyOutcome,
     apply_temper_melee_setup,
+    control_temper_adjust,
     wield_weapon,
     archery_free_attack_bonus,
     blocks_cast_and_archery,
@@ -2481,7 +2483,10 @@ def _resolve_search_encounter_body(
     # regardless of his tactical plan" -- by AK.OVR's own rule for a character (hit points against the opponent's
     # biggest blow, once he has been hurt), then the [5.6] chance to get away from this monster's speed. Berserk never
     # runs.
-    if leader.temper in MONSTER_TEMPERS_THAT_FLEE_BY_THEMSELVES:
+    if (
+        leader.temper in MONSTER_TEMPERS_THAT_FLEE_BY_THEMSELVES
+        or AdvancedAbility.MELEE_CONTROL_TEMPER in leader.advanced_abilities
+    ):
         # AK.OVR's own routine for a character (``character_flight_triggers()``), not the monster's thresholds.
         leader_combatant.flees_like_a_character = True
         leader_combatant.flight_base_chance = hero_flight_base_chance(
@@ -3915,10 +3920,12 @@ def _resolve_search_encounter_body(
         while attacker.bonus_unanswered_attacks > 0:
             attacker.bonus_unanswered_attacks -= 1
             kind = take_unanswered_round_kind(attacker)
+            control_temper_adjust(attacker, defender)
+            melee_swings.extend(take_temper_switches(leader_combatant, monster_combatant))
             raw_damage = roll_melee_attack(
                 rng,
                 damage_range=attacker.melee_damage_range,
-                **swing_terms,
+                **(melee_swing_terms(attacker, defender) if attacker.has_control_temper_ability else swing_terms),
             )
             damage = max(0, raw_damage - attacker.melee_damage_dealt_reduction)
             melee_swings.append(
@@ -4318,7 +4325,7 @@ def _resolve_search_encounter_body(
         """
 
         combat_temper = MONSTER_RUNTIME_PROFILE[feature.guardian_monster].temper
-        packets = [swing.damage for swing in melee_swings if swing.attacker == "a"]
+        packets = [swing.damage for swing in melee_swings if swing.attacker == "a" and swing.temper_switch is None]
         packets += [shot.damage for shot in fire_arrow_shots if shot.shooter == "a"]
         if roll_guardian_intimidation(feature, packets, combat_temper, rng):
             # Rulebook, Carica di Difensore, nota 2: a monster that the character's efforts ("negoziare... o
@@ -4469,6 +4476,7 @@ def _resolve_search_encounter_body(
             # discovered.
             if not monster_combatant.blocked_from_cast:
                 swing_result = resolve_reactive_melee_swing(leader_combatant, monster_combatant, rng)
+                melee_swings.extend(take_temper_switches(leader_combatant, monster_combatant))
                 damage = swing_result.damage
                 melee_swings.append(_melee_swing_from_reactive("a", swing_result))
                 if monster_combatant.hit_points <= 0:
@@ -4493,6 +4501,7 @@ def _resolve_search_encounter_body(
             # skipped instead of landing before that no-op is discovered.
             if not leader_combatant.blocked_from_cast:
                 swing_result = resolve_reactive_melee_swing(monster_combatant, leader_combatant, rng)
+                melee_swings.extend(take_temper_switches(leader_combatant, monster_combatant))
                 damage = swing_result.damage
                 melee_swings.append(_melee_swing_from_reactive("b", swing_result))
                 if leader_combatant.hit_points <= 0:
@@ -5406,6 +5415,7 @@ def _resolve_search_encounter_body(
                     and AdvancedAbility.SHORT_RANGE_ARCHERY in leader.advanced_abilities
                 ):
                     swing_result = resolve_reactive_melee_swing(monster_combatant, leader_combatant, rng)
+                    melee_swings.extend(take_temper_switches(leader_combatant, monster_combatant))
                     melee_swings.append(_melee_swing_from_reactive("b", swing_result))
                     if leader_combatant.hit_points <= 0:
                         return _finish_melee_outcome(EncounterCombatResult(winner="b", rounds=0))

@@ -3318,6 +3318,11 @@ class Combatant:
     # given for "most favorable," so this project's own "no source, no
     # guess" policy leaves it undone; see that same addendum.
     has_control_temper_ability: bool = False
+    # Set by ``apply_temper_melee_setup()``: the Temper whose hit-chance terms are in ``offensive_hit_multiplier``
+    # (Melee Control Temper swaps them), and the temper changes of that ability not yet told (``take_temper_switches``).
+    temper_setup_done: bool = False
+    melee_temper: Temper | None = None
+    temper_switches: tuple[Temper, ...] = ()
     # Phase 520 -- Archery category, all three "Free Attack" tiers
     # (`AdvancedAbility.ARCHERY_FREE_ATTACK`/`_MASTERY`/`_TRUE_MASTERY`)
     # share the identical sourced text ("One more free attack is gained
@@ -3856,6 +3861,13 @@ def apply_temper_melee_setup(a: "Combatant", b: "Combatant", rng: random.Random)
     multiplier.
     """
 
+    # Melee Control Temper (AK.OVR 0x45D7's end, 0x527D..0x532E): a holder who is not Berserk turns Berserk as the
+    # fight starts, and says so; the Rage hit points below are then rolled once, not once more for the ability.
+    for combatant in (a, b):
+        if combatant.has_control_temper_ability and combatant.temper is not Temper.BERSERK:
+            combatant.temper = Temper.BERSERK
+            combatant.temper_switches += (Temper.BERSERK,)
+
     for combatant, opponent in ((a, b), (b, a)):
         if combatant.equipped_weapon is Treasure.WEAPON_1 and opponent.is_undead_or_anti_holy:
             # The hit bonuses are additive points: swap the weapon's own +20 for the vs-Undead +40.
@@ -3873,8 +3885,6 @@ def apply_temper_melee_setup(a: "Combatant", b: "Combatant", rng: random.Random)
             combatant.melee_damage_dealt_bonus += MELEE_DUELLISTS_MEDAL_DAMAGE_BONUS
             opponent.offensive_hit_multiplier -= MELEE_DUELLISTS_MEDAL_HIT_CHANCE_BONUS
             opponent.melee_damage_dealt_bonus -= MELEE_DUELLISTS_MEDAL_DAMAGE_BONUS
-        if combatant.has_control_temper_ability:
-            combatant.hit_points += berserk_fury_bonus_hit_points(rng)
         if combatant.has_melee_hit_points_ability:
             combatant.hit_points += roll_melee_hit_points_ability_bonus(rng)
         if combatant.temper is Temper.BERSERK:
@@ -3893,6 +3903,94 @@ def apply_temper_melee_setup(a: "Combatant", b: "Combatant", rng: random.Random)
         elif combatant.temper is Temper.CAUTIOUS:
             # Parrying: -10 points on the opponent's chance to hit.
             opponent.offensive_hit_multiplier -= CAUTIOUS_DODGE_HIT_CHANCE_REDUCTION
+    for combatant in (a, b):
+        combatant.melee_temper = combatant.temper
+        combatant.temper_setup_done = True
+
+
+def _temper_hit_terms(first: Temper | None, second: Temper | None) -> tuple[float, float]:
+    """What the two sides' Tempers add to the first's and to the second's chance to hit (Elan, Parrying,
+    Intimidation), as ``apply_temper_melee_setup()`` puts them in ``offensive_hit_multiplier``."""
+
+    added = [0.0, 0.0]
+    for side, temper, other in ((0, first, second), (1, second, first)):
+        if temper is Temper.BRAVE:
+            added[side] += BRAVE_MOMENTUM_HIT_CHANCE_BONUS
+        elif temper is Temper.CAUTIOUS:
+            added[1 - side] -= CAUTIOUS_DODGE_HIT_CHANCE_REDUCTION
+        elif temper is Temper.BERSERK and other is not None:
+            added[1 - side] -= BERSERK_INTIMIDATION_HIT_CHANCE_REDUCTION.get(other, 0.0)
+    return added[0], added[1]
+
+
+def _set_melee_temper(combatant: "Combatant", opponent: "Combatant", temper: Temper) -> None:
+    """Changes the Temper of a combatant in the middle of a fight, hit-chance terms included."""
+
+    old_own, old_other = _temper_hit_terms(combatant.melee_temper, opponent.melee_temper)
+    new_own, new_other = _temper_hit_terms(temper, opponent.melee_temper)
+    combatant.offensive_hit_multiplier = round(combatant.offensive_hit_multiplier + new_own - old_own, 6)
+    opponent.offensive_hit_multiplier = round(opponent.offensive_hit_multiplier + new_other - old_other, 6)
+    combatant.temper = combatant.melee_temper = temper
+
+
+def _melee_hit_percent(attacker: "Combatant", defender: "Combatant") -> int:
+    terms = melee_swing_terms(attacker, defender)
+    chance = (MELEE_HIT_CHANCE + terms["skill_hit_bonus"] + terms["hit_chance_bonus"]) * terms["hit_chance_multiplier"]
+    return int(min(1.0, max(0.0, chance)) * 100 + 1e-6)
+
+
+def _control_temper_score(combatant: "Combatant", opponent: "Combatant") -> float:
+    """How good the combatant's present Temper is (AK.OVR 0xA583): its chance to hit over the opponent's, with the
+    original's weight for each Temper. The Cowardly and the other weights count while he has not decided to flee."""
+
+    score = _melee_hit_percent(combatant, opponent) / max(1, _melee_hit_percent(opponent, combatant))
+    temper = combatant.temper
+    if not combatant.flight_attempted:
+        if temper is Temper.BERSERK and score > 5.0:
+            score *= 1.5
+        elif temper is Temper.BRAVE and score > 1.0:
+            score *= 1.05
+        elif temper is Temper.CAUTIOUS and score < 1.0:
+            score *= 1.05
+        elif temper is Temper.COWARDLY and score < 0.2:
+            score *= 1.5
+    if temper is Temper.COWARDLY and score < 0.1:  # begging for mercy starts to look like the best way out
+        score *= 1.5
+    return score
+
+
+def control_temper_adjust(combatant: "Combatant", opponent: "Combatant") -> None:
+    """Melee Control Temper (AK.OVR 0xA583, run before each of the holder's Melee blows at 0xCC43): the four Tempers
+    are tried, the present one first and then upwards, and the first best score is kept."""
+
+    if not (combatant.has_control_temper_ability and combatant.temper_setup_done):
+        return
+    present = combatant.melee_temper
+    best, best_score = present, None
+    tempers = tuple(Temper)
+    for step in range(len(tempers)):
+        temper = tempers[(tempers.index(present) + step) % len(tempers)]
+        _set_melee_temper(combatant, opponent, temper)
+        score = _control_temper_score(combatant, opponent)
+        if best_score is None or score > best_score:
+            best, best_score = temper, score
+    _set_melee_temper(combatant, opponent, present)
+    if best is not present:
+        _set_melee_temper(combatant, opponent, best)
+        combatant.temper_switches += (best,)
+
+
+def take_temper_switches(a: "Combatant", b: "Combatant") -> list["MeleeSwing"]:
+    """The temper changes not yet told, as entries of the Melee log (no blow: ``temper_switch`` set), "a" and "b"
+    naming the two combatants as the log does."""
+
+    entries = [
+        MeleeSwing(attacker=side, hit=False, damage=0, temper_switch=temper)
+        for side, combatant in (("a", a), ("b", b))
+        for temper in combatant.temper_switches
+    ]
+    a.temper_switches = b.temper_switches = ()
+    return entries
 
 
 def monsters_alive_in_world(state: "GameState") -> frozenset[Monster]:
@@ -4660,6 +4758,8 @@ class MeleeSwing:
     # struggled in the ice (Ice Suspension that slowed it: _LBIce), "ice_last" the round it broke out (_LFIce); "" for an
     # ordinary swing. The report tells that sentence before the blow -- AK.OVR 0xAD19 / 0xADFD, the round loop.
     unanswered: str = ""
+    # Not a blow: Melee Control Temper changed the Temper of ``attacker`` to this one (``take_temper_switches()``).
+    temper_switch: "Temper | None" = None
 
 
 @dataclass(slots=True)
@@ -4772,12 +4872,14 @@ def character_flight_triggers(runner: "Combatant", other: "Combatant", rng: rand
 
     maximum = max(1, other.melee_damage_range[1] + other.melee_damage_dealt_bonus)
     hit_points = runner.hit_points
-    if runner.temper is Temper.COWARDLY:
+    # A Melee Control Temper holder is checked as a Brave character whatever his Temper of the moment (AK.OVR 0xE63C).
+    temper = Temper.BRAVE if runner.has_control_temper_ability else runner.temper
+    if temper is Temper.COWARDLY:
         return hit_points <= int(rng.random() * 10) or hit_points <= maximum
-    if runner.temper is Temper.CAUTIOUS:
+    if temper is Temper.CAUTIOUS:
         quotient = hit_points / (maximum + 1)
         return quotient * quotient < (rng.random() + CHARACTER_FLIGHT_STAGE_ONE_OFFSET) / CHARACTER_FLIGHT_STAGE_ONE_DIVISOR
-    if runner.temper is Temper.BRAVE:
+    if temper is Temper.BRAVE:
         if not hit_points / (maximum + 1) < (rng.random() + CHARACTER_FLIGHT_STAGE_ONE_OFFSET) / CHARACTER_FLIGHT_STAGE_ONE_DIVISOR:
             return False
         first, second = rng.random(), rng.random()
@@ -4801,6 +4903,10 @@ def _character_flees_before_swinging(attacker: "Combatant", defender: "Combatant
     if not character_flight_triggers(attacker, defender, rng):
         return ""
     attacker.flight_attempted = True
+    if attacker.has_control_temper_ability and attacker.temper is Temper.BERSERK:
+        # AK.OVR 0xF62E..0xF66F: before running, a Berserk holder turns Cautious (better at getting away), and says so.
+        _set_melee_temper(attacker, defender, Temper.CAUTIOUS)
+        attacker.temper_switches += (Temper.CAUTIOUS,)
     return "fled" if monster_flight_succeeds(attacker, rng) else "failed"
 
 
@@ -4838,6 +4944,7 @@ def resolve_one_melee_round(
     provable no-op for every case except a fresh Psychic Flail proc.
     """
 
+    swings: list[MeleeSwing] = take_temper_switches(a, b)
     for runner, other, label in ((a, b, "a"), (b, a, "b")):
         if (
             runner.flees_by_temper
@@ -4846,7 +4953,9 @@ def resolve_one_melee_round(
             and monster_wants_to_flee_by_temper(runner, other)
             and monster_flight_succeeds(runner, rng)
         ):
-            return MeleeRoundOutcome(result=EncounterCombatResult(winner=None, rounds=round_number, fled_side=label))
+            return MeleeRoundOutcome(
+                result=EncounterCombatResult(winner=None, rounds=round_number, fled_side=label), swings=tuple(swings)
+            )
 
     skill_a, skill_b = effective_melee_skill(a), effective_melee_skill(b)
     first, second = (
@@ -4864,11 +4973,11 @@ def resolve_one_melee_round(
     )
     first.went_first_last_round, second.went_first_last_round = True, False
     outcome = MeleeRoundOutcome(result=None)
-    swings: list[MeleeSwing] = []
     for attacker, defender in ((first, second), (second, first)):
         if attacker.hit_points <= 0 or defender.hit_points <= 0:
             continue
         flight = _character_flees_before_swinging(attacker, defender, rng)
+        swings.extend(take_temper_switches(a, b))
         if flight == "fled":
             outcome.result = EncounterCombatResult(
                 winner=None, rounds=round_number, fled_side="a" if attacker is a else "b"
@@ -4877,6 +4986,8 @@ def resolve_one_melee_round(
             return outcome
         if flight == "failed":
             continue  # the attempt was his action
+        control_temper_adjust(attacker, defender)
+        swings.extend(take_temper_switches(a, b))
         # Phase 1051: both already computed once, above, as skill_a/
         # skill_b -- reused here instead of calling effective_melee_
         # skill() again for every swing (regular and bonus alike) this
@@ -4914,6 +5025,8 @@ def resolve_one_melee_round(
         while attacker.bonus_unanswered_attacks > 0:
             attacker.bonus_unanswered_attacks -= 1
             kind = take_unanswered_round_kind(attacker, flail=True)
+            control_temper_adjust(attacker, defender)
+            swings.extend(take_temper_switches(a, b))
             bonus_raw_damage = roll_melee_attack(
                 rng,
                 damage_range=attacker.melee_damage_range,
@@ -4962,6 +5075,7 @@ def resolve_reactive_melee_swing(attacker: Combatant, defender: Combatant, rng: 
     for its own target/caster hit-point checks).
     """
 
+    control_temper_adjust(attacker, defender)  # the caller logs the change (``take_temper_switches``)
     raw_damage = roll_melee_attack(
         rng,
         damage_range=attacker.melee_damage_range,
