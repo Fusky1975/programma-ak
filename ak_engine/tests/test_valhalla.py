@@ -1,12 +1,9 @@
 from __future__ import annotations
 
 from ak_engine.models.alignment import Alignment
-from ak_engine.models.race import Race
-from ak_engine.models.temper import Temper
 from ak_engine.models.treasure import Treasure
 from ak_engine.models.valhalla import (
     VALHALLA_ROSTER,
-    VALHALLA_ROSTER_UNCONFIRMED,
     VALHALLA_VISITOR_LEADER_ID,
     _valhalla_stay_phase_count,
 )
@@ -116,74 +113,8 @@ def test_valhalla_stay_phase_count_matches_the_rulebooks_own_table():
     assert _valhalla_stay_phase_count(20) == 5
 
 
-# -- Phase 551: 27 further real heroes, deliberately excluded from selection --
-
-
-def test_unconfirmed_roster_covers_all_5_alignments_with_23_heroes_total():
-    # Phase 560: +1 (a second real "Artur" slot, Neutral) -- see this
-    # module's own Phase 560 docstring note.
-    assert set(VALHALLA_ROSTER_UNCONFIRMED.keys()) == {
-        Alignment.GOOD,
-        Alignment.DRUID,
-        Alignment.NEUTRAL,
-        Alignment.PAGAN,
-        Alignment.EVIL,
-    }
-    # User ruling 2026-12-24: the five Evil names were deleted.
-    assert sum(len(heroes) for heroes in VALHALLA_ROSTER_UNCONFIRMED.values()) == 23
-
-
-def test_unconfirmed_roster_per_alignment_hero_counts():
-    assert len(VALHALLA_ROSTER_UNCONFIRMED[Alignment.GOOD]) == 7
-    assert len(VALHALLA_ROSTER_UNCONFIRMED[Alignment.DRUID]) == 1
-    assert len(VALHALLA_ROSTER_UNCONFIRMED[Alignment.NEUTRAL]) == 8
-    assert len(VALHALLA_ROSTER_UNCONFIRMED[Alignment.PAGAN]) == 7
-    assert len(VALHALLA_ROSTER_UNCONFIRMED[Alignment.EVIL]) == 0
-
-
-def test_unconfirmed_roster_every_hero_has_a_30_value_skill_table():
-    for heroes in VALHALLA_ROSTER_UNCONFIRMED.values():
-        for hero in heroes:
-            assert len(hero.skills.raw_values) == 30
-
-
-def test_unconfirmed_roster_every_hero_has_no_resolved_fixed_item():
-    # Unlike VALHALLA_ROSTER (Phase 198 closed every real gap), none of
-    # these 27 has a sourced fixed_item -- see module docstring for why.
-    for heroes in VALHALLA_ROSTER_UNCONFIRMED.values():
-        for hero in heroes:
-            assert hero.fixed_item is None
-
-
-def test_unconfirmed_roster_spot_check_race_and_temper():
-    # AKGEN_name_catalogs.json.txt stats_raw[2]/[10], cross-checked
-    # against all 137 already-confirmed heroes before trusting the
-    # decode on these new ones.
-    evelyn = next(h for h in VALHALLA_ROSTER_UNCONFIRMED[Alignment.GOOD] if h.name == "Evelyn")
-    assert evelyn.race is Race.ELVEN
-    assert evelyn.temper is Temper.CAUTIOUS
-
-    kratos = VALHALLA_ROSTER_UNCONFIRMED[Alignment.DRUID][0]
-    assert kratos.name == "Kratos"
-    assert kratos.race is Race.HUMAN
-    assert kratos.temper is Temper.BRAVE
-
-
-def test_unconfirmed_roster_names_never_duplicate_the_real_roster_within_an_alignment():
-    # Per-alignment, not global: the same name can legitimately appear
-    # in two different alignment buckets as two distinct roster slots
-    # (e.g. "SWK" is already real in Good and newly found in Pagan) --
-    # what must never happen is the same alignment's own two rosters
-    # silently colliding.
-    for alignment in VALHALLA_ROSTER_UNCONFIRMED:
-        real_names = {hero.name for hero in VALHALLA_ROSTER[alignment]}
-        unconfirmed_names = {hero.name for hero in VALHALLA_ROSTER_UNCONFIRMED[alignment]}
-        assert real_names.isdisjoint(unconfirmed_names), alignment
-
-
-def test_unconfirmed_roster_is_not_merged_into_the_real_roster_counts():
-    # VALHALLA_ROSTER itself must stay at its own Phase 560 baseline
-    # (150) -- this phase (551) is purely additive, in a separate dict.
+def test_the_roster_holds_150_slots():
+    # Phase 560 baseline: the reordering of the early visitors moves slots, it adds and removes none.
     assert sum(len(heroes) for heroes in VALHALLA_ROSTER.values()) == 150
 
 
@@ -228,7 +159,3 @@ def test_confirmed_roster_final_entry_per_alignment_is_unchanged_by_the_duplicat
     assert VALHALLA_ROSTER[Alignment.NEUTRAL][-1].name == "Hercules"  # user ruling 2026-12-24 (Kitralus in the original)
     assert VALHALLA_ROSTER[Alignment.PAGAN][-1].name == "Beowulf"  # user ruling 2026-12-24 (Kelderek in the original)
     assert VALHALLA_ROSTER[Alignment.EVIL][-1].name == "Dracula"  # user ruling 2026-12-24 (Dietrich in the original)
-
-
-def test_unconfirmed_roster_artur_duplicate_slot_count():
-    assert _name_count(VALHALLA_ROSTER_UNCONFIRMED[Alignment.NEUTRAL], "Artur") == 2
