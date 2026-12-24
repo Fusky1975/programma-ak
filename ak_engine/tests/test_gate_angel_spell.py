@@ -120,7 +120,7 @@ def test_the_caster_reads_the_note_of_the_original():
     assert "King1 cast a Gate Angel spell, praying for a visitor from Valhalla." in _letter(state, results, 1)
 
 
-def test_when_two_kingdoms_cast_one_gets_the_hero_and_the_other_is_told_its_spell_was_nullified():
+def test_when_two_kingdoms_cast_one_gets_the_hero_and_the_other_is_told_why_not():
     state, results, casts = _play(
         {1: Alignment.GOOD, 2: Alignment.GOOD}, [1, 2], want=lambda c: c[1].applied and c[2].applied
     )
@@ -129,8 +129,9 @@ def test_when_two_kingdoms_cast_one_gets_the_hero_and_the_other_is_told_its_spel
 
     assert VALHALLA_VISITOR_LEADER_ID in state.leaders and state.leaders[VALHALLA_VISITOR_LEADER_ID].kingdom_id == winner
     assert "was visited by a hero from Valhalla" in _letter(state, results, winner)
-    assert "But no hero came: another Gate Angel spell cast this turn nullified it." in _letter(state, results, loser)
-    assert "nullified" not in _letter(state, results, winner)
+    letter = _letter(state, results, loser)
+    assert ("another Kingdom had already had its prayers answered" in letter) != ("the Gods broke their promise" in letter)
+    assert "But the Gods" not in _letter(state, results, winner)
 
 
 def test_a_cast_of_the_wrong_alignment_is_told_as_a_failure():

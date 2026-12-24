@@ -342,6 +342,7 @@ from ak_engine.turn.encounter import (
     MIRROR_IMAGE_MONSTER_INTELLIGENCE_TIER,
     STEAL_THIEF_MASTERY_ABILITIES,
     PERSONAL_COMBAT_SPELL_ABILITY,
+    combat_cast_slot_refusal,
     combat_spell_ability,
     PERSONAL_COMBAT_SPELL_SELF_ONLY,
     Combatant,
@@ -1104,6 +1105,13 @@ def _resolve_personal_combat_cast(
                 caster.name, target.name, spell, False, by_target=bool(kwargs.get("is_defensive")), detail="warded"
             )
         )
+    elif result is None and caster_leader is not None and COMBAT_CAST_DETAIL.get() in COMBAT_CAST_REFUSALS:
+        cast_events.append(
+            refused_cast_event(
+                caster_leader, caster.name, target.name, spell, COMBAT_CAST_DETAIL.get(),
+                by_target=bool(kwargs.get("is_defensive")),
+            )
+        )
     elif caster_leader is not None and not kwargs.get("summon_probe"):
         # Every other way out of the resolver (a victim the spell cannot touch, a secret spell not mastered, no combat
         # cast left...) is told too: an order is never silent.
@@ -1379,7 +1387,13 @@ def _resolve_personal_combat_cast_inner(
         Spell.LAVA_POOL: LAVA_POOL_KNOWN_ABILITY_LEVEL,
         Spell.AUGUR_COMBAT: AUGUR_COMBAT_KNOWN_ABILITY_LEVEL,
     }.get(spell)
+    # [4.2]: "un personaggio può lanciare un incantesimo solo se ha un livello di abilità di almeno 1 nel relativo
+    # Talento" (a caster with no skills recorded at all is not judged, as for an Action Cast).
+    if not from_wand and caster_leader.skills is not None and level < 1:
+        COMBAT_CAST_DETAIL.set("no_skill")
+        return None
     if known_level is not None and level < known_level:
+        COMBAT_CAST_DETAIL.set("unknown")
         return None
 
     caster_is_pagan = not from_wand and personal_combat_pagan_bonus_applies(state, caster_leader, ability)
@@ -1415,6 +1429,7 @@ def _resolve_personal_combat_cast_inner(
     # A genuine cast spends one of the caster's combat casts, right before the success roll, once every other
     # precondition above has passed; a wand has no such limit ([5.1]).
     if not from_wand and not try_consume_combat_cast_slot(ability, spell, level, cast_slots_used, cast_spells_attempted):
+        COMBAT_CAST_DETAIL.set(combat_cast_slot_refusal(ability, level, cast_slots_used))
         return None
 
     # Kill Enemy [4.25.2]: "la possibilità di riuscita è ridotta alla metà in un incontro in un
@@ -2325,6 +2340,26 @@ class CombatCastEvent:
     wand_exhausted: bool = False
     # The magic items a spell took from its victim on the spot (Ice Suspension on a guardian: SAY.PAS ``G_ISpoils``).
     items: tuple = ()
+    # For a spell the character could not even try (``detail`` in ``COMBAT_CAST_REFUSALS``): the talent it needs and the
+    # caster's own "his"/"her"/"their".
+    ability: Ability | None = None
+    possessive: str = "his"
+
+
+# Why a character may not try a spell of the Encounter Plan: no skill in its talent, the same spell already tried in this
+# fight, the talent's combat casts all used, a secret spell beyond him.
+COMBAT_CAST_REFUSALS = ("no_skill", "repeated", "no_slots", "unknown")
+
+
+def refused_cast_event(caster_leader: LeaderState, caster_name: str, target_name: str, spell: Spell, detail: str, **kwargs) -> CombatCastEvent:
+    """The record of a spell that was refused before any roll, with what the report needs to tell why."""
+
+    return CombatCastEvent(
+        caster_name, target_name, spell, False, detail=detail,
+        ability=combat_spell_ability(spell, caster_is_undead=caster_leader.alignment is Alignment.UNDEAD),
+        possessive={Sex.FEMALE: "her", Sex.NON_BINARY: "their"}.get(caster_leader.sex, "his"),
+        **kwargs,
+    )
 
 
 # Set by the combat-spell resolvers for the report (see ``CombatCastEvent.detail``); read and cleared by the wrapper that

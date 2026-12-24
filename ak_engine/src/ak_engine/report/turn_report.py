@@ -1442,13 +1442,18 @@ from ak_engine.turn.battle_resolution import BattleColumnResult, BattleResult
 from ak_engine.turn.intelligence_estimate import estimate_temper
 from ak_engine.turn.merit_points import LEGENDARY_ITEM_BONUS_TREASURES, visitor_item_ids
 from ak_engine.turn.cast_execution import (
+    GATE_ANGEL_VISITED_REASON,
+    INSUFFICIENT_SKILL_REASON,
+    NO_CAST_SLOT_REASON,
     SPELL_EFFECT_NOT_MODELED_REASON,
+    SPELL_NOT_KNOWN_REASON,
+    action_spell_ability,
     CastExecutionResult,
     WAND_PERSONAL_COMBAT_ONLY_SPELLS,
     WAND_USED_IMPROPERLY_REASON,
     is_unfinalized_royal_heir,
 )
-from ak_engine.turn.challenge_execution import ChallengeExecutionResult
+from ak_engine.turn.challenge_execution import COMBAT_CAST_REFUSALS, ChallengeExecutionResult
 from ak_engine.turn.combat import QUALITY_NAME, Quality
 from ak_engine.turn.emperor_election import (
     _ORDINARY_ALIGNMENTS,
@@ -11171,6 +11176,8 @@ def _describe_encounter_combat_lines(
                     lines.append(render_spell_disrupted(caster_label))
                 elif getattr(event, "blocked", False):
                     lines.append(render_spell_blocked(caster_label, SPELL_NAME[event.spell], rng))
+                elif getattr(event, "detail", "") in COMBAT_CAST_REFUSALS:
+                    lines.append(_refused_combat_cast_line(event, caster_label))
                 elif getattr(event, "detail", "") in ("warded", "no_effect"):
                     lines.append(render_spell_stopped(caster_label, SPELL_NAME[event.spell], event.detail, rng))
                 elif event.succeeded:
@@ -11392,6 +11399,8 @@ def describe_random_encounter_combat(
                 lines.append(render_spell_disrupted(caster))
             elif getattr(event, "blocked", False):
                 lines.append(render_spell_blocked(caster, SPELL_NAME[event.spell], rng))
+            elif getattr(event, "detail", "") in COMBAT_CAST_REFUSALS:
+                lines.append(_refused_combat_cast_line(event, caster))
             elif getattr(event, "detail", "") in ("warded", "no_effect"):
                 lines.append(render_spell_stopped(caster, SPELL_NAME[event.spell], event.detail, rng))
             elif event.succeeded:
@@ -12462,6 +12471,8 @@ def _illegal_character_cast_line(result: CastExecutionResult, state: GameState, 
         reflexive = {"he": "himself", "she": "herself"}.get(subject, "themselves")
         return f"{caster_name} could not cast Charm because {subject} cannot charm {reflexive}."
     opening = f"{caster_name} could not cast {SPELL_NAME[spell]} on {target} because "
+    if spell in _DEAD_TARGET_SPELLS and reason == "target character not found" and target_id in state.dead_leaders:
+        return f"{caster_name} could not see {target} because {subject} {was} dead."  # ILLEG.X2 record 26
     if reason == "not co-located" and spell in _CHARACTER_TARGET_ILLEGAL_SPELLS:
         return f"{opening}{subject} {was} in another province."
     if spell is Spell.RESURRECTION:
@@ -12483,7 +12494,70 @@ def _illegal_character_cast_line(result: CastExecutionResult, state: GameState, 
     return None
 
 
-_CHARACTER_TARGET_ILLEGAL_SPELLS = frozenset({Spell.RESURRECTION, Spell.CHARM, Spell.KILL_ENEMY})
+_CHARACTER_TARGET_ILLEGAL_SPELLS = frozenset(
+    {Spell.RESURRECTION, Spell.CHARM, Spell.KILL_ENEMY, Spell.ORATORY, Spell.ILLUS_ARMIES, Spell.MYSTIC_WINDS}
+)
+_DEAD_TARGET_SPELLS = frozenset({Spell.ORATORY, Spell.ILLUS_ARMIES, Spell.MYSTIC_WINDS, Spell.CLAIRVOYANCE})
+
+
+# ILLEG.X2 records 25, 39, 68 and 91: the original's words for a caster who may not even try the spell (no skill in the
+# talent, the talent's casts all used, a secret spell beyond him), for a feature in another province, and record 94 for a
+# Gate Angel whose alignment was already visited.
+def _refused_cast_line(
+    result: CastExecutionResult, state: GameState, caster_name: str, caster_id: int, board_width: int | None
+) -> str | None:
+    spell = result.request.spell
+    reason = result.reason
+    if spell not in SPELL_NAME:
+        return None
+    name = SPELL_NAME[spell]
+    own = "my" if caster_name == "I" else _possessive_for(state, caster_id)
+    caster = state.leaders.get(caster_id) or state.dead_leaders.get(caster_id)
+    if reason in (INSUFFICIENT_SKILL_REASON, NO_CAST_SLOT_REASON) and caster is not None:
+        ability = action_spell_ability(caster, spell)
+        opening = f"{caster_name} could not cast a {name} spell because {caster_name} had "
+        if reason == INSUFFICIENT_SKILL_REASON:
+            return f"{opening}no skill in {ABILITY_NAME[ability]}."
+        return f"{opening}already cast {own} allowed number of {ABILITY_NAME[ability]} spells."
+    if reason == SPELL_NOT_KNOWN_REASON:
+        return f"{caster_name} could not cast {name}, a spell which was beyond {own} knowledge."
+    if reason == GATE_ANGEL_VISITED_REASON:
+        return (
+            f"{render_secret_spell_cast(Spell.GATE_ANGEL, caster_name)} But the Gods could not answer {own} prayers, for a "
+            f"Kingdom of {own} alignment had already been visited in the current 5-turn period."
+        )
+    other_province = ("not co-located with the target province", _ILLEGAL_CAST_REASON_RANGE)
+    if spell is Spell.HIDE_FEATURE and reason in other_province and board_width is not None:
+        # The original knows no range for this one: the caster has to be where the feature is.
+        coord = decode_hex_number(result.request.target, board_width)
+        if coord not in state.provinces:
+            return None
+        features = state.features_at(coord)
+        if result.request.feature_id is not None:
+            features = [feature for feature in features if feature.feature_id == result.request.feature_id]
+        kind = FEATURE_TYPE_NAMES[features[0].kind] if len(features) == 1 else "feature"
+        return f"{caster_name} could not cast {name} on the {kind} because the {kind} is in another province."
+    return None
+
+
+def _refused_combat_cast_line(event, caster_name: str) -> str | None:
+    """A spell of an Encounter Plan the caster could not even try (ILLEG.X2 records 24, 25, 68 and 91, the original's own
+    words for the combat routine): ``None`` for any other event."""
+
+    detail = getattr(event, "detail", "")
+    if detail not in COMBAT_CAST_REFUSALS:
+        return None
+    name = SPELL_NAME[event.spell]
+    own = "my" if caster_name == "I" else event.possessive
+    if detail == "unknown":
+        return f"{caster_name} could not cast {name}, a spell which was beyond {own} knowledge."
+    opening = f"{caster_name} could not cast a {name} spell because {caster_name} had "
+    if detail == "repeated":
+        return f"{opening}cast it before in the combat."
+    ability = ABILITY_NAME[event.ability]
+    if detail == "no_skill":
+        return f"{opening}no skill in {ability}."
+    return f"{opening}already cast {own} allowed number of {ability} spells."
 
 
 def _crystal_ball_lines(result: CastExecutionResult, caster_name: str, state: GameState) -> list[str]:
@@ -13054,8 +13128,15 @@ def describe_turn_results(
             if isinstance(entry.result.spy_report, SpyReport):
                 lines.extend(_describe_spy_report(entry.result.spy_report, state, entry.leader_id, caster_name, rng))
             continue
-        elif entry.action is ActionCode.CAST and isinstance(entry.result, CastExecutionResult):
+        elif entry.action in (ActionCode.CAST, ActionCode.TRADE) and isinstance(entry.result, CastExecutionResult):
+            # ActionCode.TRADE: a self-targeted Give of a secret spell's number is read as a Cast (DEF2.PAS R_HPlan).
             spell = entry.result.request.spell
+            refused = None
+            if not entry.result.applied:
+                refused = _refused_cast_line(entry.result, state, caster_name, entry.leader_id, board_width)
+            if refused is not None:
+                lines.append(refused)
+                continue
             if spell is Spell.LOCATE_OBJECT:
                 # Phase 878: target shape here is an item id, not a leader
                 # id -- a genuinely different resolution than every other
@@ -13251,9 +13332,9 @@ def describe_turn_results(
             if spell is Spell.GATE_ANGEL:
                 line = render_secret_spell_cast(spell, caster_name)
                 if line is not None:
-                    # "If more than one player casts the Gate Angel spell, one of the spells will be nullified": the cast
-                    # itself succeeded, but another Kingdom's gate was the one the hero of the turn came through. No
-                    # original text survives for the loser, so this sentence is project-original.
+                    # "If more than one player casts the Gate Angel spell, one of the spells will be nullified": AK.EXE's
+                    # words for a prayer not answered (ILLEG.X2 record 92) and, for one that held the visit and lost it
+                    # to a later caster, record 93.
                     caster = state.leaders.get(entry.leader_id) or state.dead_leaders.get(entry.leader_id)
                     winner = state.last_gate_angel_kingdom
                     if (
@@ -13263,7 +13344,17 @@ def describe_turn_results(
                         and caster.kingdom_id is not None
                         and winner != caster.kingdom_id
                     ):
-                        line += " But no hero came: another Gate Angel spell cast this turn nullified it."
+                        own = "my" if caster_name == "I" else _possessive_for(state, entry.leader_id)
+                        if entry.result.gate_angel_took_slot:
+                            king = find_king_of_kingdom(state, winner)
+                            other = king.name if king is not None else "another Kingdom"
+                            whom = "me" if caster_name == "I" else caster_name
+                            line += f" But the Gods broke their promise to send an angel to {whom}, instead preferring to send help to {other}."
+                        else:
+                            line += (
+                                f" But the Gods could not answer {own} prayers, for another Kingdom had already had its prayers "
+                                "answered, having been promised the deliverance of an angel."
+                            )
                     lines.append(line)
                 continue
             if spell in (Spell.SCAR_TERRAIN, Spell.ILLUS_FOG, Spell.MYSTIC_WINDS):
@@ -13387,7 +13478,12 @@ def describe_turn_results(
             cast_result = entry.result.cast_result
             if cast_result is not None and not cast_result.applied and cast_result.kill_enemy_berserk_winner is None:
                 # The same, for a wand: a cast that did nothing is told (WAND_USED_IMPROPERLY / _SDub / _SFail).
-                line = describe_cast(cast_result, caster_name=caster_name, rng=rng)
+                line = (
+                    _refused_cast_line(cast_result, state, caster_name, entry.leader_id, board_width)
+                    or _illegal_province_cast_line(cast_result, state, caster_name, board_width)
+                    or _illegal_character_cast_line(cast_result, state, caster_name)
+                    or describe_cast(cast_result, caster_name=caster_name, rng=rng)
+                )
                 if line is not None:
                     lines.append(line)
                 continue
@@ -17567,6 +17663,8 @@ def _describe_search_lines(
                     lines.append(render_spell_disrupted(caster_name))
                 elif getattr(event, "blocked", False):
                     lines.append(render_spell_blocked(caster_name, SPELL_NAME[event.spell], rng))
+                elif getattr(event, "detail", "") in COMBAT_CAST_REFUSALS:
+                    lines.append(_refused_combat_cast_line(event, caster_name))
                 elif getattr(event, "detail", "") in ("warded", "antimagic", "no_effect"):
                     lines.append(
                         render_spell_stopped(

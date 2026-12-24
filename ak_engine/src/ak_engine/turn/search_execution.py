@@ -598,6 +598,7 @@ from ak_engine.turn.encounter import (
     MIRROR_IMAGE_MONSTER_INTELLIGENCE_TIER,
     STEAL_THIEF_MASTERY_ABILITIES,
     PERSONAL_COMBAT_SPELL_ABILITY,
+    combat_cast_slot_refusal,
     combat_spell_ability,
     PERSONAL_COMBAT_SPELL_SELF_ONLY,
     WARP_SPACE_ARCHERY_HIT_CHANCE_MULTIPLIER,
@@ -695,6 +696,8 @@ from ak_engine.models.treasure import (
 )
 from ak_engine.turn.challenge_execution import (
     COMBAT_CAST_DETAIL,
+    COMBAT_CAST_REFUSALS,
+    refused_cast_event,
     COMBAT_CAST_ILLUSION_LOG,
     COMBAT_CAST_ITEMS,
     CombatCastEvent,
@@ -2986,27 +2989,23 @@ def _resolve_search_encounter_body(
         # real monster_encounter_plan.py species plan) and requires
         # ILLUS_HERO_KNOWN_ABILITY_LEVEL -- checked before the roll, same
         # "ineligible means no roll at all" pattern as Control Undead.
-        if spell is Spell.ILLUS_HERO and level < ILLUS_HERO_KNOWN_ABILITY_LEVEL:
+        # [4.2]: no spell without at least level 1 in its talent (a character with no skills recorded is not judged).
+        if forced_level is None and caster_is_leader and leader.skills is not None and level < 1:
+            COMBAT_CAST_DETAIL.set("no_skill")
             return None
-        if spell is Spell.HEAL and level < WORDS_OF_HEALING_KNOWN_ABILITY_LEVEL:
-            return None
-        # Phase 761: the same secret-spell skill-5+ gate for the other 3
-        # secret Personal-Combat spells this module dispatches -- checked
-        # unconditionally regardless of caster, matching Illusory Hero/
-        # Words of Healing's own exact shape above (and, like Words of
-        # Healing's own real ``MONSTER_MAGIC_ABILITIES`` data, no real
-        # monster in that table reaches level 5 for any Ability -- a
-        # monster genuinely can't cast any of these today, the same as
-        # Words of Healing already was; a synthetic ``patch.dict`` test
-        # fixture is how this project already exercises that hypothetical
-        # path, see this module's own test suite).
-        if spell is Spell.GATE_DEMON and level < GATE_DEMON_KNOWN_ABILITY_LEVEL:
-            return None
-        if spell is Spell.GATE_ANGEL and level < GATE_ANGEL_KNOWN_ABILITY_LEVEL:
-            return None
-        if spell is Spell.LAVA_POOL and level < LAVA_POOL_KNOWN_ABILITY_LEVEL:
-            return None
-        if spell is Spell.AUGUR_COMBAT and level < AUGUR_COMBAT_KNOWN_ABILITY_LEVEL:
+        known_level = {
+            Spell.ILLUS_HERO: ILLUS_HERO_KNOWN_ABILITY_LEVEL,
+            Spell.HEAL: WORDS_OF_HEALING_KNOWN_ABILITY_LEVEL,
+            Spell.GATE_DEMON: GATE_DEMON_KNOWN_ABILITY_LEVEL,
+            Spell.GATE_ANGEL: GATE_ANGEL_KNOWN_ABILITY_LEVEL,
+            Spell.LAVA_POOL: LAVA_POOL_KNOWN_ABILITY_LEVEL,
+            Spell.AUGUR_COMBAT: AUGUR_COMBAT_KNOWN_ABILITY_LEVEL,
+        }.get(spell)
+        # Illusory Hero and the other secret spells need their skill level before any roll (no monster of
+        # ``MONSTER_MAGIC_ABILITIES`` reaches it).
+        if known_level is not None and level < known_level:
+            if caster_is_leader:
+                COMBAT_CAST_DETAIL.set("unknown")
             return None
 
         # Phase 732: a wand-cast (`forced_level` set) is [3.11]'s own
@@ -3018,6 +3017,7 @@ def _resolve_search_encounter_body(
             slots_used = leader_cast_slots_used if caster_is_leader else monster_cast_slots_used
             spells_attempted = leader_cast_spells_attempted if caster_is_leader else monster_cast_spells_attempted
             if not try_consume_combat_cast_slot(ability, spell, level, slots_used, spells_attempted):
+                COMBAT_CAST_DETAIL.set(combat_cast_slot_refusal(ability, level, slots_used))
                 return None
 
         cast_attempt_applied = True  # every real precondition above is now passed
@@ -3895,6 +3895,8 @@ def _resolve_search_encounter_body(
                 )
             except (ValueError, TypeError):
                 pass
+        elif caster_is_leader and outcome is None and COMBAT_CAST_DETAIL.get() in COMBAT_CAST_REFUSALS:
+            cast_events.append(refused_cast_event(leader, side, other, Spell(tactic.sub_object), COMBAT_CAST_DETAIL.get()))
         elif caster_is_leader and outcome is None:
             # Every other way out of the resolver (a guardian the spell cannot touch, a secret spell not mastered, no
             # combat cast left...) is told too: an order is never silent.

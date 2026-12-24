@@ -1083,7 +1083,7 @@ def test_resolve_personal_combat_cast_kill_enemy_hidden_tattoos_wards_the_target
 
 def test_resolve_personal_combat_cast_kill_enemy_backfire_berserk_retaliation_kills_the_caster():
     state = _base_state()
-    caster_leader = LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.NECROMANCY, 0, 9))
+    caster_leader = LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.NECROMANCY, 1, 9))
     target_leader = LeaderState(2, kingdom_id=2, name="B", location=FIELD)
     state.add_leader(caster_leader)
     state.add_leader(target_leader)
@@ -1123,7 +1123,7 @@ def test_resolve_personal_combat_cast_kill_enemy_retaliator_gets_25_percent_more
     # turns on its caster; a victim that is already Berserk keeps its hit points.
     for original_temper, expected in ((Temper.CAUTIOUS, 25), (Temper.BERSERK, 20)):
         state = _base_state()
-        caster_leader = LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.NECROMANCY, 0, 9))
+        caster_leader = LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.NECROMANCY, 1, 9))
         target_leader = LeaderState(2, kingdom_id=2, name="B", location=FIELD)
         state.add_leader(caster_leader)
         state.add_leader(target_leader)
@@ -1147,7 +1147,7 @@ def test_resolve_personal_combat_cast_kill_enemy_retaliator_gets_25_percent_more
 
 def test_resolve_personal_combat_cast_kill_enemy_backfire_berserk_retaliation_the_caster_survives():
     state = _base_state()
-    caster_leader = LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.NECROMANCY, 0, 9))
+    caster_leader = LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.NECROMANCY, 1, 9))
     target_leader = LeaderState(2, kingdom_id=2, name="B", location=FIELD)
     state.add_leader(caster_leader)
     state.add_leader(target_leader)
@@ -1175,7 +1175,7 @@ def test_resolve_personal_combat_cast_kill_enemy_retaliation_threads_skip_temper
     # accumulator -- so neither Melee XP crediting nor the turn
     # report's own narration ever saw them.
     state = _base_state()
-    caster_leader = LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.NECROMANCY, 0, 9))
+    caster_leader = LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.NECROMANCY, 1, 9))
     target_leader = LeaderState(2, kingdom_id=2, name="B", location=FIELD)
     state.add_leader(caster_leader)
     state.add_leader(target_leader)
@@ -1233,9 +1233,9 @@ def test_resolve_personal_combat_cast_records_a_fizzle_on_a_failed_roll():
     # Phase 858: SBUNGLE.X's own real "personal-combat Cast that just
     # fizzles" trigger -- `resolve_personal_combat_spell_cast()` (real,
     # sourced "30% + 15%/level" roll) failing with no other precondition
-    # involved. Skill 0 gives a flat 30% chance; a scripted 0.9 roll fails.
+    # involved. Skill 1 gives a 45% chance; a scripted 0.9 roll fails.
     state = _base_state()
-    caster_leader = LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.PSYCHIC, 0, 9))
+    caster_leader = LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.PSYCHIC, 1, 9))
     target_leader = LeaderState(2, kingdom_id=2, name="B", location=FIELD)
     state.add_leader(caster_leader)
     state.add_leader(target_leader)

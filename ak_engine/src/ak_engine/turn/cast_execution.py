@@ -1049,6 +1049,12 @@ _SPELL_ABILITY: dict[Spell, Ability] = {
 }
 
 
+def action_spell_ability(caster: LeaderState, spell: Spell) -> Ability:
+    """The talent ``caster`` casts the Action spell ``spell`` with."""
+
+    return _spell_ability(caster, spell)
+
+
 @dataclass(frozen=True)
 class CastRoll:
     """The dice of an Action Cast, for the GM's processing log: the chance the spell had (0..1) and what was rolled (0..1);
@@ -1135,6 +1141,9 @@ class CastExecutionResult:
     # Race.NO_RACE`` alone, since a Sea province can legitimately
     # already be NO_RACE from world generation, unrelated to this cast.
     scar_terrain_collapsed: bool = False
+    # A successful Gate Angel: whether this Kingdom's prayer held the turn's one visit right after it was cast (the report
+    # tells a refusal apart from a promise broken later by another caster).
+    gate_angel_took_slot: bool = False
     # Phase 878: a successful Locate Object cast's own real answer
     # (``locate_object()``'s return value, called from within
     # ``_execute_locate_object()`` itself rather than left for a caller
@@ -1334,6 +1343,10 @@ def execute_cast(
         visitor = state.leaders.get(VALHALLA_VISITOR_LEADER_ID)
         if visitor is not None and visitor.valhalla_active_turn is not None:
             return CastExecutionResult(request, applied=False, reason="the Valhalla visitor is immune to this spell")
+
+    refusal = _action_cast_refusal(state, state.leaders[leader_id], spell, wand_skill_level)
+    if refusal is not None:
+        return CastExecutionResult(request, applied=False, reason=refusal)
 
     if spell is Spell.CHARM:
         result = _execute_charm(state, kingdom_id, leader_id, request, rng, wand_skill_level)
@@ -1590,6 +1603,34 @@ SECRET_ACTION_SPELLS = frozenset(
 )
 
 
+INSUFFICIENT_SKILL_REASON = "insufficient skill"
+SPELL_NOT_KNOWN_REASON = "spell not yet known"
+NO_CAST_SLOT_REASON = "no action-cast slots remaining this turn for this ability"
+
+
+def _action_cast_refusal(state: GameState, caster: LeaderState, spell: Spell, wand_skill_level: int | None) -> str | None:
+    """Why this caster may not even try ``spell`` as an Action, checked before anything about its target (AK.EXE's order:
+    no skill in the talent, the talent's Action casts of the turn all used, a secret spell not yet known). ``None`` when
+    he may try: a magic item, a caster with no recorded skills, a spell that is not an Action spell, and the High
+    Chancellor's Crystal Ball ("even if you have no skill in psychic magic") skip the check. Nothing is spent here."""
+
+    if wand_skill_level is not None or caster.skills is None or spell not in _SPELL_ABILITY:
+        return None
+    if spell is Spell.CLAIRVOYANCE:
+        chancellor = resolve_office_holder(state, Office.CHANCELLOR)
+        if chancellor is not None and chancellor.leader_id == caster.leader_id:
+            return None
+    ability = _spell_ability(caster, spell)
+    level = effective_skill_level(state, caster, ability)
+    if level < 1:
+        return INSUFFICIENT_SKILL_REASON
+    if state.action_casts_used.get((caster.leader_id, ability), 0) >= action_cast_slots(level):
+        return NO_CAST_SLOT_REASON
+    if spell in SECRET_ACTION_SPELLS and level < SECRET_ACTION_SPELL_KNOWN_ABILITY_LEVEL:
+        return SPELL_NOT_KNOWN_REASON
+    return None
+
+
 def _roll_cast_success(
     state: GameState,
     caster: LeaderState,
@@ -1639,12 +1680,12 @@ def _roll_cast_success(
     ability = _spell_ability(caster, spell)
     level = effective_skill_level(state, caster, ability)
     if level < 1:
-        return False, "insufficient skill"
+        return False, INSUFFICIENT_SKILL_REASON
     if spell in SECRET_ACTION_SPELLS and level < SECRET_ACTION_SPELL_KNOWN_ABILITY_LEVEL:
-        return False, "spell not yet known"
+        return False, SPELL_NOT_KNOWN_REASON
 
     if not _consume_action_cast_slot(state, caster.leader_id, ability, level):
-        return False, "no action-cast slots remaining this turn for this ability"
+        return False, NO_CAST_SLOT_REASON
 
     chance = ACTION_SPELL_BASE_CHANCE + ACTION_SPELL_CHANCE_PER_LEVEL * min(level, ACTION_SPELL_LEVEL_CAP)
     if ability is not Ability.WHITE and _caster_kingdom_is_pagan(state, caster):
@@ -3965,6 +4006,9 @@ def _execute_hide_feature(
     return CastExecutionResult(request, applied=True)
 
 
+GATE_ANGEL_VISITED_REASON = "this alignment was already visited in the current 5-turn period"
+
+
 def gate_angel_due_alignment(state: GameState, rng: random.Random) -> Alignment:
     """The VALHALLA rotation (Phase 195, user-supplied): "Ciascun
     allineamento da Buono a Malvagio... riceverà una visita una volta
@@ -4019,7 +4063,7 @@ def gate_angel_due_alignment(state: GameState, rng: random.Random) -> Alignment:
     return chosen
 
 
-def _gate_angel_register_candidate(state: GameState, kingdom_id: int, rng: random.Random) -> None:
+def _gate_angel_register_candidate(state: GameState, kingdom_id: int, rng: random.Random) -> bool:
     """**Phase 386 correction**: AKGEN's own confirmed ``gate_angel.
     multiple_casts``/``more_than_two_quirk`` replace what this function
     used to do (reservoir sampling for a *uniformly* random winner) with
@@ -4041,6 +4085,7 @@ def _gate_angel_register_candidate(state: GameState, kingdom_id: int, rng: rando
     if won:
         state.last_gate_angel_kingdom = kingdom_id
         state.last_gate_angel_turn = state.turn_number
+    return state.last_gate_angel_kingdom == kingdom_id
 
 
 def _execute_gate_angel(
@@ -4088,11 +4133,16 @@ def _execute_gate_angel(
 
     due_alignment = gate_angel_due_alignment(state, rng)
     if kingdom.alignment is not due_alignment:
-        return CastExecutionResult(request, applied=False, reason="not this alignment's turn for a Valhalla visit")
+        # AK.EXE's own words for an alignment already visited in the 5-turn period; any other alignment that is not the
+        # one due this turn has no original sentence.
+        visited = kingdom.alignment in state.gate_angel_cycle_visited
+        return CastExecutionResult(
+            request, applied=False, reason=GATE_ANGEL_VISITED_REASON if visited else "not this alignment's turn for a Valhalla visit"
+        )
 
     succeeded, reason = _roll_cast_success(state, caster, request.spell, rng, wand_skill_level)
     if not succeeded:
         return CastExecutionResult(request, applied=False, reason=reason)
 
-    _gate_angel_register_candidate(state, kingdom_id, rng)
-    return CastExecutionResult(request, applied=True)
+    holds_slot = _gate_angel_register_candidate(state, kingdom_id, rng)
+    return CastExecutionResult(request, applied=True, gate_angel_took_slot=holds_slot)

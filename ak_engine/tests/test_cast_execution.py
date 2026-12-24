@@ -1161,7 +1161,7 @@ def test_kill_enemy_berserk_counterattack_caster_survives_and_kills_the_retaliat
 def test_execute_kill_enemy_landed_melee_hit_credits_the_caster():
     state = build_state()
     state.add_leader(LeaderState(78, 2, "Enemy Hero", LOCATION))
-    state.leaders[CASTER_ID].skills = _skills_with(Ability.NECROMANCY, 0)  # guaranteed cast failure
+    state.leaders[CASTER_ID].skills = _skills_with(Ability.NECROMANCY, 1)  # Random(0) rolls 0.84: the cast fails
     request = CastRequest(spell=Spell.KILL_ENEMY, target=78)
 
     with patch("ak_engine.turn.cast_execution.resolve_melee_duel") as mock_resolve, patch(
@@ -1178,7 +1178,7 @@ def test_execute_kill_enemy_landed_melee_hit_credits_the_caster():
 def test_execute_kill_enemy_landed_melee_hit_credits_the_target_independently():
     state = build_state()
     state.add_leader(LeaderState(78, 2, "Enemy Hero", LOCATION))
-    state.leaders[CASTER_ID].skills = _skills_with(Ability.NECROMANCY, 0)  # guaranteed cast failure
+    state.leaders[CASTER_ID].skills = _skills_with(Ability.NECROMANCY, 1)  # Random(0) rolls 0.84: the cast fails
     request = CastRequest(spell=Spell.KILL_ENEMY, target=78)
 
     with patch("ak_engine.turn.cast_execution.resolve_melee_duel") as mock_resolve, patch(
@@ -1197,7 +1197,7 @@ def test_execute_kill_enemy_landed_melee_hit_credits_the_target_independently():
 def test_execute_kill_enemy_all_miss_credits_nothing():
     state = build_state()
     state.add_leader(LeaderState(78, 2, "Enemy Hero", LOCATION))
-    state.leaders[CASTER_ID].skills = _skills_with(Ability.NECROMANCY, 0)  # guaranteed cast failure
+    state.leaders[CASTER_ID].skills = _skills_with(Ability.NECROMANCY, 1)  # Random(0) rolls 0.84: the cast fails
     request = CastRequest(spell=Spell.KILL_ENEMY, target=78)
 
     with patch("ak_engine.turn.cast_execution.resolve_melee_duel") as mock_resolve, patch(
@@ -4356,7 +4356,7 @@ def test_illus_terrain_success_chance_halved_by_provinces_owning_kingdoms_anti_i
 
 def test_illus_fog_success_chance_halved_by_provinces_owning_kingdoms_anti_illusion_amulet():
     state = _state_with_amulet_owned_province(Treasure.AMULET_ANTI_ILLUSION, Terrain.PLAINS)
-    state.leaders[CASTER_ID].skills = _skills_with(Ability.ILLUSION, 4)
+    state.leaders[CASTER_ID].skills = _skills_with(Ability.ILLUSION, 5)  # a secret spell: level 5
     request = CastRequest(spell=Spell.ILLUS_FOG, target=_target(LOCATION))
 
     result = execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=ScriptedRandom([0.5]))
@@ -4378,7 +4378,7 @@ def test_plague_success_chance_halved_by_provinces_owning_kingdoms_anti_necroman
 
 def test_scar_terrain_success_chance_halved_by_provinces_owning_kingdoms_anti_necromancy_amulet():
     state = _state_with_amulet_owned_province(Treasure.AMULET_ANTI_NECROMANCY, Terrain.PLAINS)
-    state.leaders[CASTER_ID].skills = _skills_with(Ability.NECROMANCY, 4)
+    state.leaders[CASTER_ID].skills = _skills_with(Ability.NECROMANCY, 5)  # a secret spell: level 5
     request = CastRequest(spell=Spell.SCAR_TERRAIN, target=_target(LOCATION))
 
     result = execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=ScriptedRandom([0.5]))
