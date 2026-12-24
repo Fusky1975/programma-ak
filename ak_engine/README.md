@@ -40695,3 +40695,7 @@ Decisione dell'utente. Gilgamesh è ora l'ultimo della lista dei Druidi (nell'or
 ### 2026-12-24 — Valhalla: Hercules è il primo visitatore dei Neutrali
 
 Decisione dell'utente. Hercules è ora l'ultimo della lista dei Neutrali (nell'originale lo è Kitralus), quindi è lui che arriva a un Re Neutrale se la visita viene estratta nei primi due turni. Come per Gilgamesh, in una partita già avviata lo spostamento può far ripetere o saltare un nome nel giro in corso. Kitralus resta disponibile nel giro normale e come eroe della generazione del mondo.
+
+### 2026-12-24 — Valhalla: Beowulf è il primo visitatore dei Pagani
+
+Decisione dell'utente. Beowulf è ora l'ultimo della lista dei Pagani (nell'originale lo è Kelderek), quindi è lui che arriva a un Re Pagano se la visita viene estratta nei primi due turni. Come per gli altri spostamenti, in una partita già avviata può far ripetere o saltare un nome nel giro in corso.

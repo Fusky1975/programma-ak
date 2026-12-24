@@ -1218,15 +1218,6 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             fixed_item_name="Sword Excalibur",
         ),
         ValhallaHero(
-            name="Beowulf",
-            true_alignment=Alignment.PAGAN,
-            temper=Temper.BRAVE,
-            race=Race.HUMAN,
-            skills=SkillTable(raw_values=[2, 4, 1, 3, 3, 4, 2, 4, 5, 4, 0, 2, 0, 2, 1, 5, 0, 2, 0, 2, 0, 2, 1, 3, 2, 4, 0, 2, 1, 3]),
-            fixed_item=Treasure.ABILITY_MELEE,
-            fixed_item_name="Bracelets of Swordsmanship",
-        ),
-        ValhallaHero(
             name="Fafnir",
             true_alignment=Alignment.PAGAN,
             temper=Temper.BRAVE,
@@ -1288,6 +1279,17 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[2, 2, 2, 3, 1, 2, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 7, 5, 1, 2, 2, 2, 1, 2, 0, 4, 0, 2, 1, 3]),
             fixed_item=Treasure.WEAPON_2,
             fixed_item_name="Shadow Sword",
+        ),
+        # User ruling 2026-12-24: Beowulf closes the Pagan list (Kelderek did in the original), so he is the visitor
+        # of the first two turns.
+        ValhallaHero(
+            name="Beowulf",
+            true_alignment=Alignment.PAGAN,
+            temper=Temper.BRAVE,
+            race=Race.HUMAN,
+            skills=SkillTable(raw_values=[2, 4, 1, 3, 3, 4, 2, 4, 5, 4, 0, 2, 0, 2, 1, 5, 0, 2, 0, 2, 0, 2, 1, 3, 2, 4, 0, 2, 1, 3]),
+            fixed_item=Treasure.ABILITY_MELEE,
+            fixed_item_name="Bracelets of Swordsmanship",
         ),
     ),
     Alignment.EVIL: (

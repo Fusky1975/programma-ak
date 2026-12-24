@@ -233,8 +233,8 @@ def _select_visitor_template(
     lists already ends with exactly the hero the source's own
     ``distributed_defaults`` names for that alignment (Good/Quintilian,
     Druidic/Bo, Neutral/Kitralus, Pagan/Kelderek, Evil/Dietrich) -- a
-    5-for-5 exact match. (The Druidic list now ends with Gilgamesh instead of Bo, and the Neutral one with Hercules instead of
-    Kitralus, user rulings 2026-12-24.) From turn 6 on: "(IRand MOD choices)+1 on first
+    5-for-5 exact match. (The Druidic list now ends with Gilgamesh instead of Bo, the Neutral one with Hercules instead of
+    Kitralus and the Pagan one with Beowulf instead of Kelderek, user rulings 2026-12-24.) From turn 6 on: "(IRand MOD choices)+1 on first
     invocation," then "advance with a randomly signed coprime stride,
     producing a full permutation before repetition" -- the stride is
     drawn once (uniformly among the roster-size's own coprime residues)

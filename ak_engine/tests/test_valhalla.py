@@ -225,7 +225,7 @@ def test_confirmed_roster_final_entry_per_alignment_is_unchanged_by_the_duplicat
     assert VALHALLA_ROSTER[Alignment.GOOD][-1].name == "Quintilian"
     assert VALHALLA_ROSTER[Alignment.DRUID][-1].name == "Gilgamesh"  # user ruling 2026-12-24 (Bo in the original)
     assert VALHALLA_ROSTER[Alignment.NEUTRAL][-1].name == "Hercules"  # user ruling 2026-12-24 (Kitralus in the original)
-    assert VALHALLA_ROSTER[Alignment.PAGAN][-1].name == "Kelderek"
+    assert VALHALLA_ROSTER[Alignment.PAGAN][-1].name == "Beowulf"  # user ruling 2026-12-24 (Kelderek in the original)
     assert VALHALLA_ROSTER[Alignment.EVIL][-1].name == "Dietrich"
 
 
