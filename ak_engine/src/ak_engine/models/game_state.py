@@ -165,12 +165,13 @@ for the full rule text and design rationale; summarized here:
   per "Ciascun allineamento da Buono a Malvagio (quindi non Divine o
   Undead)... I re Non-Morti e Divini... non ricevono visite dal
   Vahlalla") have already been visited in the current 5-turn rotation
-  cycle; cleared once all 5 have had their turn.
-- ``gate_angel_due_alignment``/``gate_angel_due_alignment_turn``: this
-  turn's randomly-chosen due alignment (see
+  cycle; cleared once all 5 have had their turn. Divine and Undead
+  Kingdoms get no ordinary visit; with Gate Angel they pray as Good and
+  Evil ones (``cast_execution.gate_angel_alignment()``).
+- ``gate_angel_due_alignment``/``gate_angel_due_alignment_turn``: the
+  alignment drawn for this turn's ordinary visit (see
   ``turn/cast_execution.py gate_angel_due_alignment()``), cached once
-  per ``turn_number`` so
-  multiple same-turn casters all see the same answer -- **replaces**
+  per ``turn_number``; Gate Angel does not draw it -- **replaces**
   Phase 194's original ``gate_angel_alignment_cooldown: dict[Alignment,
   int]`` (an independent-per-alignment 5-turn cooldown), which modeled
   the wrong mechanic; the real rule is a rotating *exclusion* cycle
@@ -179,12 +180,9 @@ for the full rule text and design rationale; summarized here:
   Good/Evil's own slot, as Phase 194 had incorrectly modeled).
 - ``gate_angel_candidates_this_turn: int``: reservoir-sampling counter
   (see ``_gate_angel_register_candidate()``) -- how many successful
-  due-alignment casters have been seen so far this turn, used to give
-  every one of them a uniformly random ``1/N`` chance of being *the*
-  visit, honoring "se c'è più di un giocatore in un allineamento, la
-  scelta verrà fatta a caso" / "If more than one player casts the Gate
-  Angel spell, one of the spells will be nullified" without new
-  end-of-turn batch-resolution machinery.
+  casters have been seen so far this turn: the first takes the angel,
+  each later one has 50% to take it over ("If more than one player casts
+  the Gate Angel spell, one of the spells will be nullified").
 - ``last_gate_angel_turn``/``last_gate_angel_kingdom``: the *current*
   reservoir winner -- unlike every other per-turn flag in this
   dataclass (each scoped to one leader/army/province), this is a

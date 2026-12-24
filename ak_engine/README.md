@@ -40806,3 +40806,23 @@ Scelta dell'utente: seguire AK.OVR (gestore di Shoot, 0x1C41A–0x1C6FC) e i tem
 **Mostri.** Massi, soffi, sguardi, acido e urlo usano gli stessi template delle frecce, col verbo e l'arma del mostro (`whit`/`wname`): "The Medusa glared an angry stony gaze at X". Tolte le sei frasi al presente di Phase 155. Un mostro senza arma da lancio resta raccontato con la freccia.
 
 Test aggiornati dove si aspettavano il tiro di risposta automatico; nuovi casi in `tests/test_fire_arrow_report.py`, `tests/test_encounter.py`, `tests/test_challenge_execution.py`.
+
+### 2026-12-24 — Controllo del comando CAST: rifiuti con le frasi dell'originale, talento obbligatorio in combattimento
+
+**Certo, corretto.**
+- **In combattimento si lanciava senza talento.** Un personaggio con livello 0 poteva lanciare un Incantesimo di Combattimento (30% di riuscita), contro il regolamento [4.2] ("solo se ha un livello di abilità di almeno 1") e l'originale. Ora non lancia e lo legge: "X could not cast a Fireball spell because X had no skill in Element Magic." Un personaggio senza abilità registrate non viene giudicato, come per l'azione Cast.
+- **Rifiuti in combattimento** (`ILLEG.X2`), al posto di "seemed to have no effect": incantesimo già tentato nello scontro ("had cast it before in the combat"), lanci del talento esauriti ("had already cast his allowed number of ... spells"), incantesimo segreto oltre il livello ("a spell which was beyond his knowledge").
+- **Azione Cast**: nessuna abilità, lanci del turno esauriti e incantesimo segreto non noto si controllano prima del bersaglio (ordine di `AK.EXE`), con la frase dell'originale invece di "bungled it". Un Kill Enemy senza abilità non provoca più la reazione Berserk del bersaglio.
+- **Oratory, Phantasmal Armies, Mystic Winds**: bersaglio in un'altra provincia o morto, con la frase dell'originale; morto anche per Clairvoyance. **Hide Feature** su un luogo di un'altra provincia: "could not cast Hide Feature on the Dungeon because the Dungeon is in another province."
+- **Gate Angel**: allineamento già visitato nel periodo di 5 turni, preghiera non esaudita e promessa revocata usano i testi dell'originale (quello scritto da noi, "nullified it", è tolto).
+- **Incantesimi segreti lanciati con Give a se stessi**: l'esito non veniva raccontato.
+- **Oggetti magici**: un rifiuto (portata, terreno, bersaglio lontano o morto) si racconta come per il Cast, non "bungled it".
+
+Il testo "a Earthquake" / "a Illusory Terrain" resta: è quello di `SAY.PAS` e dei report veri.
+
+**Da decidere (non toccato).**
+- Seconda Clairvoyance nello stesso turno: il regolamento dice che annulla la precedente (così fa il motore), l'originale la rifiuta ("would have interfered with his previous Clairvoyance spell").
+
+**Gate Angel come nell'originale (deciso dall'utente).** Può pregare qualsiasi allineamento non ancora visitato nel periodo (tutti, se i cinque sono già stati visitati); non si estrae più un allineamento al momento del lancio. Prima il tiro di riuscita, poi il controllo sui visitati. Il primo Regno ottiene l'angelo, ogni altro lo toglie con il 50%. A fine turno conta come visitato l'allineamento di chi ha ricevuto l'eroe; l'estrazione casuale (visita ordinaria) avviene solo se nessuno ha l'angelo, e al turno con resto 4 (diviso 5) l'elenco si azzera **dopo** l'estrazione, non prima. **Divine e Non-Morti (deciso dall'utente).** Con Gate Angel pregano come nell'originale: un Divine come Good, un Non-Morto come Evil (così anche Anti-Holy, Mechanical e Special), con l'eroe preso da quella lista; la loro visita non segna nessuno dei cinque allineamenti. Le visite ordinarie di fine turno continuano a non toccare Divine e Non-Morti.
+
+Nuovi casi in `tests/test_cast_refusals.py`; aggiornati i test che lanciavano con abilità 0 e quelli di Gate Angel.

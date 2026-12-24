@@ -392,7 +392,7 @@ def test_an_order_the_spell_cannot_carry_out_is_never_silent():
     state, _wand, _book = _state()
     state.leaders[1].skills = SkillTable(skills)
     _result, lines = _duel(state, [SearchTactic(Maneuver.CAST, Spell.GATE_DEMON.value), FLEE])
-    assert "the Gate Demon spell cast by Gvidon seemed to have no effect." in lines
+    assert "Gvidon could not cast Gate Demon, a spell which was beyond his knowledge." in lines
 
 
 # -- places that are always on, unpaid Heroes, the undead King ---------------------------------------

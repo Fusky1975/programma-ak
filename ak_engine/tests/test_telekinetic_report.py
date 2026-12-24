@@ -19,6 +19,7 @@ from ak_engine.turn.search_decode import SearchTactic
 def _cast_at(monster: Monster, spell: Spell = Spell.TELEK_STORM) -> CombatCastEvent:
     state = _base_state()
     caster_leader = LeaderState(1, kingdom_id=1, name="Garin", location=FIELD, skills=_skills_with(Ability.PSYCHIC, 4, 9))
+    caster_leader.skills.set_pair_for_ability(Ability.ELEMENTAL, 4, 9)  # a Fireball needs its own talent
     standin = wandering_monster_leader(monster, FIELD)
     state.add_leader(caster_leader)
     caster, target = _leader_combatant(caster_leader, state), _leader_combatant(standin, state)

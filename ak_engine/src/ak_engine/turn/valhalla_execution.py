@@ -153,7 +153,7 @@ from ak_engine.models.valhalla import (
     _valhalla_stay_phase_count,
 )
 from ak_engine.turn.battle_orchestrator import find_king_of_kingdom
-from ak_engine.turn.cast_execution import GATE_ANGEL_ELIGIBLE_ALIGNMENTS, gate_angel_due_alignment
+from ak_engine.turn.cast_execution import GATE_ANGEL_ELIGIBLE_ALIGNMENTS, gate_angel_alignment, gate_angel_due_alignment
 from ak_engine.turn.movement import MapBounds, neighbors
 from ak_engine.turn.practice_execution import grant_advanced_abilities_for_skills
 
@@ -357,8 +357,9 @@ def finalize_gate_angel_visit(state: GameState, rng: random.Random, *, board_wid
     """Spawns this turn's Valhalla visitor, if Gate Angel produced one.
 
     Returns ``None`` (no state mutation at all) when no Gate Angel cast
-    succeeded this turn, or (see ``_spawn_valhalla_visitor()``'s own
-    docstring) the winning turn's due alignment has no roster entries.
+    succeeded this turn. The holder's alignment counts as visited; the
+    visitor is ``None`` too (see ``_spawn_valhalla_visitor()``) when the
+    roster has no entries.
     ``board_width`` (Phase 780, default ``None``) falls back to ``state.
     board_width`` -- the real value the world was actually built at --
     since departure processing only needs it for the adjacent-province
@@ -373,7 +374,12 @@ def finalize_gate_angel_visit(state: GameState, rng: random.Random, *, board_wid
     if kingdom_id is None:
         return None
 
-    visitor = _spawn_valhalla_visitor(state, kingdom_id, state.gate_angel_due_alignment, rng, board_width)
+    # The visit counts for the holder's own alignment (AK.EXE 0x226C1..0x226E1: no draw and no 5-turn clearing this turn);
+    # that of a Divine or Undead Kingdom marks none of the five, while its hero comes from the Good or Evil roster.
+    alignment = state.kingdoms[kingdom_id].alignment
+    if alignment in GATE_ANGEL_ELIGIBLE_ALIGNMENTS:
+        state.gate_angel_cycle_visited.add(alignment)
+    visitor = _spawn_valhalla_visitor(state, kingdom_id, gate_angel_alignment(alignment), rng, board_width)
     if visitor is not None:
         _record_valhalla_visit(state, kingdom_id)
     return visitor

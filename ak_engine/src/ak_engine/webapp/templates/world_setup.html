@@ -117,7 +117,7 @@
             <option value="{{ kingdom_id }}" {% if state.last_gate_angel_kingdom == kingdom_id %}selected{% endif %}>{{ kingdom.name }}</option>
           {% endfor %}
         </select>
-        <br><span class="hex-map-legend-note">This turn's reservoir-sampling winner -- which Kingdom gets the Gate Angel visit, and when.</span>
+        <br><span class="hex-map-legend-note">Which Kingdom obtained the Gate Angel visit this turn (the first to pray; each later Kingdom takes it over half of the times), and when.</span>
       </p>
 
       <p>
@@ -139,7 +139,7 @@
             <option value="{{ alignment.name }}" {% if state.gate_angel_due_alignment == alignment %}selected{% endif %}>{{ alignment|display_name }}</option>
           {% endfor %}
         </select>
-        <br><span class="hex-map-legend-note">This turn's randomly-chosen due alignment, cached once per turn so every caster this turn sees the same answer.</span>
+        <br><span class="hex-map-legend-note">The alignment drawn at the end of the turn for the ordinary visit, when nobody obtained the angel with Gate Angel.</span>
       </p>
 
       <p>
@@ -151,7 +151,7 @@
       <p>
         <label for="gate_angel_candidates_this_turn">Gate Angel Candidates This Turn</label><br>
         <input type="number" id="gate_angel_candidates_this_turn" name="gate_angel_candidates_this_turn" value="{{ state.gate_angel_candidates_this_turn }}" style="width: 6em;">
-        <br><span class="hex-map-legend-note">How many successful due-alignment casters have been seen so far this turn.</span>
+        <br><span class="hex-map-legend-note">How many successful Gate Angel casters have been seen so far this turn.</span>
       </p>
 
       <p>
@@ -161,7 +161,7 @@
             <option value="{{ alignment.name }}" {% if alignment in state.gate_angel_cycle_visited %}selected{% endif %}>{{ alignment|display_name }}</option>
           {% endfor %}
         </select>
-        <br><span class="hex-map-legend-note">Which of the 5 eligible alignments (never Divine or Undead) have already had their turn in the current 5-turn rotation cycle. Ctrl/Cmd-click to select more than one.</span>
+        <br><span class="hex-map-legend-note">Which of the 5 eligible alignments (never Divine or Undead) have already been visited in the current 5-turn period: they may not use Gate Angel until the list is cleared. Ctrl/Cmd-click to select more than one.</span>
       </p>
 
       <p>

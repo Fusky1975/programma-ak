@@ -2854,6 +2854,13 @@ def combat_cast_slots(level: int) -> int:
     return COMBAT_CAST_SLOTS_LEVEL_1 if level <= 1 else COMBAT_CAST_SLOTS_LEVEL_2_PLUS
 
 
+def combat_cast_slot_refusal(ability: Ability, level: int, slots_used: dict[Ability, int]) -> str:
+    """Why ``try_consume_combat_cast_slot()`` said no: "no_slots" (the talent's casts are all used) or "repeated" (this
+    spell was already tried in this fight)."""
+
+    return "no_slots" if slots_used.get(ability, 0) >= combat_cast_slots(level) else "repeated"
+
+
 def try_consume_combat_cast_slot(
     ability: Ability, spell: Spell, level: int, slots_used: dict[Ability, int], spells_attempted: set[Spell]
 ) -> bool:
