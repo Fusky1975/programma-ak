@@ -40691,3 +40691,7 @@ La ritirata dei mostri erranti feriti non cambia.
 ### 2026-12-24 — Valhalla: Gilgamesh è il primo visitatore dei Druidi
 
 Decisione dell'utente. Gilgamesh è ora l'ultimo della lista dei Druidi (nell'originale lo è Bo), quindi è lui che arriva a un Re Druido se la visita viene estratta nei primi due turni. In una partita già avviata, con visite ai Druidi oltre il turno 2, lo spostamento può far ripetere o saltare un nome nel giro in corso.
+
+### 2026-12-24 — Valhalla: Hercules è il primo visitatore dei Neutrali
+
+Decisione dell'utente. Hercules è ora l'ultimo della lista dei Neutrali (nell'originale lo è Kitralus), quindi è lui che arriva a un Re Neutrale se la visita viene estratta nei primi due turni. Come per Gilgamesh, in una partita già avviata lo spostamento può far ripetere o saltare un nome nel giro in corso. Kitralus resta disponibile nel giro normale e come eroe della generazione del mondo.
