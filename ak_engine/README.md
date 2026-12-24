@@ -40744,3 +40744,20 @@ un luogo speciale, soglia del campo di battaglia.
 
 **Find Mines** solo con l'ordine Explore (decisione dell'utente, come l'originale): Move, Pursue, Trail e la marcia del
 Defend non trovano più miniere.
+
+### 2026-12-24 — Controllo del comando Melee: ogni colpo e ogni attacco nel report
+
+Confronto fra i colpi tirati dal motore e le frasi scritte nel report, su migliaia di Search, Challenge,
+Pursue e incontri casuali generati a caso. Corretti:
+
+- un Search che finiva senza vincitore (piano esaurito, Talk o missione dopo un round) perdeva tutti i colpi,
+  le frecce e gli incantesimi già avvenuti;
+- un secondo Shoot nel piano cancellava le frecce del primo;
+- Hand of Death: i contrattacchi mancati della vittima non erano raccontati, e negli incontri casuali il
+  canale non era raccontato affatto;
+- Illusory Hero: il combattimento dell'immagine non compariva;
+- Gate Demon e Gate Angel: i colpi ora nominano la creatura evocata (non l'evocatore), ne è raccontata la
+  morte, e i lati sono giusti quando evoca il mostro;
+- Talk o Fulfill dopo dei colpi: il dialogo è raccontato dopo i colpi, non prima.
+
+Test: `tests/test_melee_report.py`.

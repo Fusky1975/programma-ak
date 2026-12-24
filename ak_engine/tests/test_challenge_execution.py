@@ -1870,7 +1870,7 @@ def test_execute_challenge_hand_of_death_records_a_winning_channel():
     # 2026-11-21: no Hand of Death channel used to reach the encounter report.
     result = _run_hand_of_death_challenge(EncounterCombatResult(winner="a", rounds=2, squeeze_hits=(2, 3)))
 
-    assert result.hand_of_death_channels == (("A", "B", (2, 3), 0, "won"),)
+    assert result.hand_of_death_channels == (("A", "B", (2, 3), 0, "won", ()),)
 
 
 def test_execute_challenge_hand_of_death_records_an_interrupted_channel():
@@ -1878,7 +1878,7 @@ def test_execute_challenge_hand_of_death_records_an_interrupted_channel():
         EncounterCombatResult(winner=None, rounds=2, squeeze_hits=(2,), interrupt_damage=4)
     )
 
-    assert result.hand_of_death_channels == (("A", "B", (2,), 4, "interrupted"),)
+    assert result.hand_of_death_channels == (("A", "B", (2,), 4, "interrupted", ()),)
 
 
 def test_execute_challenge_hand_of_death_records_a_lethal_counter_attack():
@@ -1886,7 +1886,7 @@ def test_execute_challenge_hand_of_death_records_a_lethal_counter_attack():
         EncounterCombatResult(winner="b", rounds=2, squeeze_hits=(2,)), melee_winner="b"
     )
 
-    assert result.hand_of_death_channels == (("A", "B", (2,), 0, "caster_killed"),)
+    assert result.hand_of_death_channels == (("A", "B", (2,), 0, "caster_killed", ()),)
 
 
 def test_execute_challenge_hand_of_death_records_an_immune_target():
@@ -1894,7 +1894,7 @@ def test_execute_challenge_hand_of_death_records_an_immune_target():
         EncounterCombatResult(winner=None, rounds=0), target_alignment=Alignment.UNDEAD
     )
 
-    assert result.hand_of_death_channels == (("A", "B", (), None, "immune"),)
+    assert result.hand_of_death_channels == (("A", "B", (), None, "immune", ()),)
 
 
 def test_execute_challenge_cast_hand_of_death_enhanced_ability_overrides_the_immune_flag():

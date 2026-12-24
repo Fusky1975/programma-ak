@@ -392,6 +392,7 @@ from ak_engine.turn.encounter import (
     resolve_illusory_hero_duel,
     lava_pool_leader_speed,
     resolve_lava_pool_escape,
+    mark_summoned_duel,
     resolve_melee_duel,
     resolve_mirror_image_duel,
     resolve_one_melee_round,
@@ -1224,7 +1225,7 @@ def _resolve_personal_combat_cast_inner(
     cast_spells_attempted: set[Spell],
     fizzled_spells: list[tuple[str, Spell]] | None = None,
     cast_successes: list[tuple[int, Ability]] | None = None,
-    hand_of_death_channels: list[tuple[str, str, tuple[int, ...], int | None, str]] | None = None,
+    hand_of_death_channels: list[tuple[str, str, tuple[int, ...], int | None, str, tuple[int, ...]]] | None = None,
     is_defensive: bool = False,
     melee_setup_done: list[bool] | None = None,
     melee_swings: list[MeleeSwing] | None = None,
@@ -1846,6 +1847,7 @@ def _resolve_personal_combat_cast_inner(
                     channel_result.squeeze_hits,
                     None if target_is_immune else channel_result.interrupt_damage,
                     channel_ending,
+                    channel_result.counter_misses,
                 )
             )
         if channel_result.winner == "a":
@@ -1905,6 +1907,7 @@ def _resolve_personal_combat_cast_inner(
             and illusory_hero_alignments_are_implacably_hostile(hero.alignment, opponent_alignment)
         )
         # Phase 494: same Detect Illusions wiring as the Mirror-Image branch above.
+        illusion_log = []
         duel_result = resolve_illusory_hero_duel(
             caster,
             target,
@@ -1918,7 +1921,9 @@ def _resolve_personal_combat_cast_inner(
             ),
             caster_has_detect_illusions=AdvancedAbility.DETECT_ILLUSIONS_TALENT in caster_leader.advanced_abilities,
             turns_on_master=turns_on_master,
+            log=illusion_log,
         )
+        COMBAT_CAST_ILLUSION_LOG.set(tuple(illusion_log))
         if duel_result.winner == "a":
             return "a"
         if duel_result.winner == "b":
@@ -1957,9 +1962,10 @@ def _resolve_personal_combat_cast_inner(
         duel_result = resolve_melee_duel(demon, target, rng, skip_temper_setup=skip_setup)
         if melee_setup_done is not None:
             melee_setup_done[0] = True
-        for demon_swing in duel_result.melee_swings:
-            if demon_swing.attacker == "a":
-                demon_swing.demon = demon_species  # the report names the demon, not the caster
+        mark_summoned_duel(
+            duel_result.melee_swings, f"the {MONSTER_NAMES.get(demon_species, 'demon')}",
+            slain=duel_result.winner == "b", demon=demon_species,  # the report names the demon, not the caster
+        )
         if melee_swings is not None:
             # the demon is the sub-duel's "a" and fights for the caster: that is the encounter's "a" unless it answered
             melee_swings.extend(_swings_in_outer_convention(duel_result.melee_swings, flip=bool(is_defensive)))
@@ -2388,7 +2394,7 @@ class ChallengeCombatOutcome:
     # "immune" (the spell never engaged). Previously none of it reached the
     # report -- not even a winning channel -- so a real cast looked like it
     # was never carried out.
-    hand_of_death_channels: tuple[tuple[str, str, tuple[int, ...], int | None, str], ...] = ()
+    hand_of_death_channels: tuple[tuple[str, str, tuple[int, ...], int | None, str, tuple[int, ...]], ...] = ()
     # Every personal-combat spell that came off, as ``(caster leader id, its school)`` -- what the caller
     # credits with school experience (``award_combat_cast_experience``).
     cast_successes: tuple[tuple[int, Ability], ...] = ()
@@ -2800,7 +2806,7 @@ def resolve_challenge_combat(
     fizzled_spells: list[tuple[str, Spell]] = []
     cast_successes: list[tuple[int, Ability]] = []
     cast_events: list[CombatCastEvent] = []
-    hand_of_death_channels: list[tuple[str, str, tuple[int, ...], int | None, str]] = []
+    hand_of_death_channels: list[tuple[str, str, tuple[int, ...], int | None, str, tuple[int, ...]]] = []
     # Chronology for the report: where a side closed the distance, where a shot was refused, where a new round began
     # (``(kind, side, range, casts, shots, swings, channels)``, the counts being what had happened by then).
     round_markers: list[tuple] = []
@@ -3887,7 +3893,7 @@ class ChallengeExecutionResult:
     # "immune" (the spell never engaged). Previously none of it reached the
     # report -- not even a winning channel -- so a real cast looked like it
     # was never carried out.
-    hand_of_death_channels: tuple[tuple[str, str, tuple[int, ...], int | None, str], ...] = ()
+    hand_of_death_channels: tuple[tuple[str, str, tuple[int, ...], int | None, str, tuple[int, ...]], ...] = ()
 
 
 def _apply_bravest_talk_inspiration(state: GameState, challenger: LeaderState, target: LeaderState) -> None:

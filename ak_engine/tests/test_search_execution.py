@@ -3084,7 +3084,7 @@ def test_execute_search_cast_hand_of_death_records_an_interrupted_channel():
         mock_melee.return_value = EncounterCombatResult(winner="a", rounds=1)
         result = execute_search(state, LEADER_ID, request, random.Random(0))
 
-    assert result.hand_of_death_aborts == (("leader", (2, 3), 4, "interrupted"),)
+    assert result.hand_of_death_aborts == (("leader", (2, 3), 4, "interrupted", ()),)
 
 
 def test_execute_search_cast_hand_of_death_records_an_immune_target_as_no_effect():
@@ -3100,7 +3100,7 @@ def test_execute_search_cast_hand_of_death_records_an_immune_target_as_no_effect
         mock_melee.return_value = EncounterCombatResult(winner="a", rounds=1)
         result = execute_search(state, LEADER_ID, request, random.Random(0))
 
-    assert result.hand_of_death_aborts == (("leader", (), None, "interrupted"),)
+    assert result.hand_of_death_aborts == (("leader", (), None, "interrupted", ()),)
 
 
 def test_execute_search_cast_hand_of_death_win_records_no_abort():
