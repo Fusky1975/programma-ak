@@ -23,7 +23,6 @@ from ak_engine.models.treasure import Treasure
 from ak_engine.turn.cast_decode import CastRequest
 from ak_engine.turn.cast_execution import (
     GATE_ANGEL_ELIGIBLE_ALIGNMENTS,
-    GATE_ANGEL_NO_VISITS_REASON,
     GATE_ANGEL_VISITED_REASON,
     gate_angel_due_alignment,
     ILLUSORY_FOG_DISSIPATES_AT_END_OF_GAMETURN,
@@ -3236,18 +3235,22 @@ def test_gate_angel_a_second_cast_of_the_holder_rolls_no_contest():
     assert state.gate_angel_candidates_this_turn == 1
 
 
-@pytest.mark.parametrize("alignment", [Alignment.DIVINE, Alignment.UNDEAD])
-def test_gate_angel_divine_and_undead_kingdoms_never_receive_a_visit(alignment):
-    # Ruling of the user (VALHALLA.txt): "I re Non-Morti e Divini... non ricevono visite dal Vahlalla" -- the original
-    # would count them as Good and Evil.
+@pytest.mark.parametrize(
+    ("alignment", "counts_as"),
+    [(Alignment.DIVINE, Alignment.GOOD), (Alignment.UNDEAD, Alignment.EVIL), (Alignment.ANTI_HOLY, Alignment.EVIL)],
+)
+def test_gate_angel_alignments_outside_good_to_evil_pray_as_one_of_the_ends(alignment, counts_as):
     state = build_state()
     state.kingdoms[1].alignment = alignment
+    state.gate_angel_cycle_visited = {counts_as}
     request = CastRequest(spell=Spell.GATE_ANGEL, target=0)
 
+    refused = execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=ScriptedRandom([]))
+    state.gate_angel_cycle_visited = set()
     result = execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=ScriptedRandom([]))
 
-    assert result.applied is False and result.reason == GATE_ANGEL_NO_VISITS_REASON
-    assert state.last_gate_angel_kingdom is None
+    assert refused.reason == GATE_ANGEL_VISITED_REASON
+    assert result.applied is True and state.last_gate_angel_kingdom == 1
 
 
 def test_gate_angel_contention_second_candidate_can_win():

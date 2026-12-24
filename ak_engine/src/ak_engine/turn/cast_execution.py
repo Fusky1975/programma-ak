@@ -299,17 +299,11 @@ mischaracterized as already-uniform for years.
      (``GameState.gate_angel_cycle_visited``); the ordinary visit draws
      one of the unvisited alignments at the end of a turn in which nobody
      obtained the angel (``gate_angel_due_alignment()``).
-  2. **Divine and Undead kingdoms never receive a visit at all** -- "ma
-     non ricevono visite dal Vahlalla" is unconditional, contradicting a
-     literal reading of the original Gate Angel spell text's own
-     "Divine kingdoms are treated as Good, and Undead as Evil" as
-     meaning they share the Good/Evil visit slot. The user's newer,
-     more detailed text is authoritative: that phrase instead describes
-     which roster a Divine/Undead King's *own* future legendary
-     character joins if *they* achieve Valhalla entry -- a fact about
-     Valhalla's own membership, not about who can *receive* a visit.
-     Since ``GATE_ANGEL_ELIGIBLE_ALIGNMENTS`` never contains ``DIVINE``
-     or ``UNDEAD``, a Divine/Undead kingdom's cast always fails.
+  2. **Divine and Undead kingdoms receive no ordinary visit** -- "ma non
+     ricevono visite dal Vahlalla". With Gate Angel they may pray, as the
+     spell's own text says ("Divine kingdoms are treated as Good, and
+     Undead as Evil") and as the original does (ruling of the user,
+     2026-12-24): see ``gate_angel_alignment()``.
   3. **"If more than one player casts... one is nullified"**: the first
      successful caster takes the angel and each later one has 50% to take
      it from them (``_gate_angel_register_candidate()``).
@@ -3989,7 +3983,16 @@ def _execute_hide_feature(
 
 
 GATE_ANGEL_VISITED_REASON = "this alignment was already visited in the current 5-turn period"
-GATE_ANGEL_NO_VISITS_REASON = "Divine and Undead Kingdoms receive no Valhalla visits"
+
+
+def gate_angel_alignment(alignment: Alignment) -> Alignment:
+    """The alignment a Kingdom prays as with Gate Angel (``SAY.PAS`` ``Get_VFN``, ``AK.EXE`` 0xF7C0..0xF7E7: the ordinal
+    limited to Good..Evil): Divine counts as Good; Undead, Anti-Holy, Mechanical and Special as Evil.
+    """
+
+    if alignment in GATE_ANGEL_ELIGIBLE_ALIGNMENTS:
+        return alignment
+    return Alignment.GOOD if alignment is Alignment.DIVINE else Alignment.EVIL
 
 
 def gate_angel_due_alignment(state: GameState, rng: random.Random) -> Alignment:
@@ -4055,8 +4058,8 @@ def _execute_gate_angel(
     Kingdom takes the angel; a later one wins it from them half of the times; a Kingdom already holding it gets nothing
     more. The hero arrives at the end of the turn (``turn/valhalla_execution.py finalize_gate_angel_visit``).
 
-    Divine and Undead Kingdoms never receive a visit (ruling of the user, ``VALHALLA.txt``), unlike the original, which
-    counts them as Good and Evil.
+    A Divine Kingdom prays as a Good one, an Undead one as an Evil one (``gate_angel_alignment``); the ordinary visit of
+    the end of the turn never goes to them.
     """
 
     caster = state.leaders[leader_id]
@@ -4065,13 +4068,10 @@ def _execute_gate_angel(
     succeeded, reason = _roll_cast_success(state, caster, request.spell, rng, wand_skill_level)
     if not succeeded:
         return CastExecutionResult(request, applied=False, reason=reason)
-    if kingdom.alignment not in GATE_ANGEL_ELIGIBLE_ALIGNMENTS:
-        return CastExecutionResult(request, applied=False, reason=GATE_ANGEL_NO_VISITS_REASON)
-
     if state.last_gate_angel_turn == state.turn_number and state.last_gate_angel_kingdom == kingdom_id:
         return CastExecutionResult(request, applied=True, gate_angel_took_slot=True)
     visited = state.gate_angel_cycle_visited
-    if kingdom.alignment in visited and not visited.issuperset(GATE_ANGEL_ELIGIBLE_ALIGNMENTS):
+    if gate_angel_alignment(kingdom.alignment) in visited and not visited.issuperset(GATE_ANGEL_ELIGIBLE_ALIGNMENTS):
         return CastExecutionResult(request, applied=False, reason=GATE_ANGEL_VISITED_REASON)
 
     holds_slot = _gate_angel_register_candidate(state, kingdom_id, rng)

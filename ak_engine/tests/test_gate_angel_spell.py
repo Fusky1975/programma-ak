@@ -1,6 +1,6 @@
 """The whole Gate Angel spell (secret spell of the "Gate Angel" Advanced Ability, White Magic): a Kingdom whose alignment has not
-been visited yet in the period may call a hero of Valhalla, one Kingdom wins when several cast, Divine and Undead Kingdoms never
-receive a visit, the visitor arrives at the end of the turn -- and the words the report uses for the caster."""
+been visited yet in the period may call a hero of Valhalla, one Kingdom wins when several cast, Divine and Undead Kingdoms pray as Good
+and Evil ones, the visitor arrives at the end of the turn -- and the words the report uses for the caster."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from ak_engine.models.leader import Leader
 from ak_engine.models.map import HexCoord, Terrain
 from ak_engine.models.plan import ActionPlan, PlanPhase, PlanSegment
 from ak_engine.models.race import Race
-from ak_engine.models.valhalla import VALHALLA_VISITOR_LEADER_ID
+from ak_engine.models.valhalla import VALHALLA_ROSTER, VALHALLA_VISITOR_LEADER_ID
 from ak_engine.orchestrator import ABILITY_NAME
 from ak_engine.report.turn_report import compose_letter_report
 from ak_engine.turn.cast_decode import CastRequest
@@ -56,11 +56,14 @@ def test_every_alignment_not_visited_yet_may_cast_it():
     assert refused.applied is False and refused.reason == GATE_ANGEL_VISITED_REASON
 
 
-@pytest.mark.parametrize("alignment", [Alignment.DIVINE, Alignment.UNDEAD])
-def test_divine_and_undead_kingdoms_never_receive_a_visit(alignment):
-    # Ruling of the user (VALHALLA text, 2026-12): "I re Non-Morti e Divini ... non ricevono visite dal Vahlalla".
-    assert alignment not in GATE_ANGEL_ELIGIBLE_ALIGNMENTS
-    assert _cast(_world({1: alignment}), 1).applied is False
+@pytest.mark.parametrize(
+    ("alignment", "counts_as"), [(Alignment.DIVINE, Alignment.GOOD), (Alignment.UNDEAD, Alignment.EVIL)]
+)
+def test_divine_and_undead_kingdoms_pray_as_good_and_evil_ones(alignment, counts_as):
+    # AK.EXE and SAY.PAS Get_VFN (ruling of the user: follow the original).
+    assert _cast(_world({1: alignment}), 1).applied is True
+    refused = _cast(_world({1: alignment}, visited=(counts_as,)), 1)
+    assert refused.applied is False and refused.reason == GATE_ANGEL_VISITED_REASON
 
 
 def test_an_alignment_is_not_drawn_twice_in_the_same_cycle_and_the_cycle_restarts_on_the_fifth_turn():
@@ -127,6 +130,18 @@ def test_when_two_kingdoms_cast_one_gets_the_hero_and_the_other_is_told_why_not(
     letter = _letter(state, results, loser)
     assert ("another Kingdom had already had its prayers answered" in letter) != ("the Gods broke their promise" in letter)
     assert "But the Gods" not in _letter(state, results, winner)
+
+
+@pytest.mark.parametrize(
+    ("alignment", "roster"), [(Alignment.DIVINE, Alignment.GOOD), (Alignment.UNDEAD, Alignment.EVIL)]
+)
+def test_the_hero_of_a_divine_or_undead_king_comes_from_the_good_or_evil_roster_and_marks_no_alignment(alignment, roster):
+    state, results, _casts = _play({1: alignment}, [1], want=lambda c: c[1].applied)
+
+    visitor = state.leaders[VALHALLA_VISITOR_LEADER_ID]
+    assert visitor.kingdom_id == 1 and visitor.name in {hero.name for hero in VALHALLA_ROSTER[roster]}
+    assert state.gate_angel_cycle_visited == set()
+    assert "was visited by a hero from Valhalla" in _letter(state, results, 1)
 
 
 def test_the_visit_counts_for_the_alignment_of_the_kingdom_that_received_it():

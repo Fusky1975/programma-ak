@@ -165,7 +165,9 @@ for the full rule text and design rationale; summarized here:
   per "Ciascun allineamento da Buono a Malvagio (quindi non Divine o
   Undead)... I re Non-Morti e Divini... non ricevono visite dal
   Vahlalla") have already been visited in the current 5-turn rotation
-  cycle; cleared once all 5 have had their turn.
+  cycle; cleared once all 5 have had their turn. Divine and Undead
+  Kingdoms get no ordinary visit; with Gate Angel they pray as Good and
+  Evil ones (``cast_execution.gate_angel_alignment()``).
 - ``gate_angel_due_alignment``/``gate_angel_due_alignment_turn``: the
   alignment drawn for this turn's ordinary visit (see
   ``turn/cast_execution.py gate_angel_due_alignment()``), cached once
