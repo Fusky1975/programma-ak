@@ -40632,7 +40632,7 @@ Simulata una partita a 4 Re (chiamata, voto con astensione, turno successivo). C
 - **All-star e Valhalla**: testo originale, detto solo al Re interessato nel suo report (prima una riga riassunta a tutti, «Aldric of Aldric»).
 - La frase sui tesori dice «held by the Kingdom»: contano anche quelli degli Eroi (moderatore, `RQ.TXT`).
 
-**Da decidere (non cambiato)**:
-- l'oggetto del visitatore del Valhalla conta oggi come Punto Vittoria e come 5 voti del Regno ospitante;
-- il regolamento dice che cariche, titoli e oggetti contano anche per il 55% della chiamata: oggi si guarda solo la rendita in tasse;
-- il regolamento ha il voto automatico quando i Re di uno stesso Allineamento hanno il 55% del mondo: è disattivato per scelta dell'utente (2026-11-18).
+**Scelte dell'utente (2026-12-24)**:
+- l'oggetto magico portato dal visitatore del Valhalla **non conta**: né Punto Vittoria, né voti, né elenco dei Greater Magic Items (quello che il visitatore conquista e lascia al Re conta);
+- per il 55% che serve a chiamare il voto **si guarda solo la rendita in tasse**, anche se il regolamento cita cariche, titoli e oggetti;
+- il voto automatico per Allineamento del regolamento **resta disattivato**: serviva a far finire presto le partite, che invece finiscono quando lo decidono i giocatori.

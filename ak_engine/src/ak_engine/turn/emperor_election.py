@@ -205,7 +205,7 @@ from ak_engine.models.alignment import ALIGNMENT_BY_ORDINAL, Alignment
 from ak_engine.models.game_state import GameState
 from ak_engine.models.kingdom import KingdomMoveHeader
 from ak_engine.models.office import OFFICE_VALUE
-from ak_engine.turn.merit_points import LEGENDARY_ITEM_BONUS_TREASURES
+from ak_engine.turn.merit_points import LEGENDARY_ITEM_BONUS_TREASURES, visitor_item_ids
 from ak_engine.turn.office_holder import resolve_all_army_office_holders, resolve_all_office_holders
 from ak_engine.turn.tax_base import compute_tax_base
 from ak_engine.turn.victory_points import OUTLOOK_REDUCTION, _alignment_distance_capped_at_hellish
@@ -282,8 +282,9 @@ def _kingdom_treasure_vote_points(state: GameState, kingdom_id: int) -> int:
     """
 
     total = 0
+    lent = visitor_item_ids(state)
     for item in state.items.values():
-        if item.treasure not in LEGENDARY_ITEM_BONUS_TREASURES:
+        if item.treasure not in LEGENDARY_ITEM_BONUS_TREASURES or item.item_id in lent:
             continue
         if item.owner_leader_id is None:
             continue

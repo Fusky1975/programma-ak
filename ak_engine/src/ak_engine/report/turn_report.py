@@ -1438,7 +1438,7 @@ from ak_engine.turn.battle_luck import (
     render_cluck_event,
 )
 from ak_engine.turn.battle_resolution import BattleColumnResult, BattleResult
-from ak_engine.turn.merit_points import LEGENDARY_ITEM_BONUS_TREASURES
+from ak_engine.turn.merit_points import LEGENDARY_ITEM_BONUS_TREASURES, visitor_item_ids
 from ak_engine.turn.cast_execution import (
     SPELL_EFFECT_NOT_MODELED_REASON,
     CastExecutionResult,
@@ -21503,8 +21503,9 @@ def describe_greater_magic_items(state: GameState) -> list[str]:
     if state.emperor_kingdom_id is None:
         return []
     rows: list[str] = []
+    lent = visitor_item_ids(state)
     for item in sorted(state.items.values(), key=lambda item: item.item_id):
-        if item.treasure not in LEGENDARY_ITEM_BONUS_TREASURES:
+        if item.treasure not in LEGENDARY_ITEM_BONUS_TREASURES or item.item_id in lent:
             continue
         holder = state.leaders.get(item.owner_leader_id) if item.owner_leader_id is not None else None
         kingdom_id = holder.kingdom_id if holder is not None else None

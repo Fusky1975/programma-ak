@@ -1088,6 +1088,15 @@ def bravest_merit_points(leader: LeaderState) -> int:
     return leader.merit_tally.bravery_merit
 
 
+def visitor_item_ids(state: GameState) -> frozenset[int]:
+    """The magic items a Valhalla visitor brought with him: they leave when he does, whoever holds them by then, so they are
+    worth no Victory Point and no vote to anyone (user ruling 2026-12-24)."""
+
+    return frozenset(
+        leader.valhalla_fixed_item_id for leader in state.leaders.values() if leader.valhalla_fixed_item_id is not None
+    )
+
+
 def legendary_item_victory_point_bonus_count(state: GameState, leader_id: int) -> int:
     """How many of the 10 rulebook-named legendary items (see module
     docstring) this leader currently holds -- **not** an Office Merit
@@ -1095,7 +1104,12 @@ def legendary_item_victory_point_bonus_count(state: GameState, leader_id: int) -
     Victory Point share from the 8-office Rank contest above.
     """
 
-    return sum(1 for item in state.items_held_by(leader_id) if item.treasure in LEGENDARY_ITEM_BONUS_TREASURES)
+    lent = visitor_item_ids(state)
+    return sum(
+        1
+        for item in state.items_held_by(leader_id)
+        if item.treasure in LEGENDARY_ITEM_BONUS_TREASURES and item.item_id not in lent
+    )
 
 
 def merit_point_tiebreak_key(state: GameState, leader: LeaderState) -> tuple[int, int, int]:
