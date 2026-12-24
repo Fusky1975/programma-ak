@@ -40741,3 +40741,6 @@ un luogo speciale, soglia del campo di battaglia.
   Un'azione che non esplora nulla di nuovo non trova nulla. Vale per Explore, Move, Pursue, Trail e Defend.
 - **La marcia del Defend esplora** la provincia raggiunta, come un Move (0x12EFE chiama 0xB11F). Il ritorno a casa no.
 - **Campo di battaglia:** resta il tiro casuale a ogni Explore.
+
+**Find Mines** solo con l'ordine Explore (decisione dell'utente, come l'originale): Move, Pursue, Trail e la marcia del
+Defend non trovano più miniere.

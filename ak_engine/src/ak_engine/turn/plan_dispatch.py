@@ -805,7 +805,6 @@ def _dispatch_phase_inner(
             rng=rng,
             has_military_maps=has_military_maps,
             has_difficult_terrain=has_difficult_terrain,
-            has_find_mines=has_find_mines,
             has_march_cavalry=has_march_cavalry,
             has_march_cavalry_mastery=has_march_cavalry_mastery,
             has_march_cavalry_true_mastery=has_march_cavalry_true_mastery,
@@ -911,7 +910,7 @@ def _dispatch_phase_inner(
         # maps are received" trigger -- deliberately EXPLORE-only, not
         # threaded into LMOVE's partial-exploration branch above (see
         # turn/exploration.py's own module docstring for why this one
-        # differs from Find Mines' broader "whenever explored" wiring).
+        # is Explore-only, like Find Mines).
         if leader is not None and AdvancedAbility.EXPLORERS_SOCIETY_MAPS in leader.advanced_abilities:
             maps_rng = rng if rng is not None else random.Random()
             maps_count = maps_rng.randint(*SOCIETY_MAPS_EXPLORE_COUNT_RANGE)

@@ -454,7 +454,6 @@ class MultiAttackerMoveResult:
     # records it: the Special Places it turned up and the Kingdom's resulting percentage (told only at 100%).
     discovered_features: list = field(default_factory=list)
     kingdom_explored_percent: int | None = None
-    mine_gold: int = 0
     # The neighbors of the invaded province this mover's Kingdom had never seen (see ``MoveExecutionResult``'s field).
     revealed_provinces: tuple = ()
 
@@ -4040,7 +4039,6 @@ def _dispatch_multi_attacker_lmove(
             rng=rng,
             has_military_maps=_has_ability(mover, AdvancedAbility.EXPLORER_MILITARY_MAPS),
             has_difficult_terrain=_has_ability(mover, AdvancedAbility.EXPLORING_DIFFICULT_TERRAIN),
-            has_find_mines=_has_ability(mover, AdvancedAbility.EXPLORER_FIND_MINES),
             leader_id=tl.leader.leader_id,
         )
         explorations[tl.leader.leader_id] = exploration
@@ -4090,7 +4088,6 @@ def _dispatch_multi_attacker_lmove(
             moved=moved, battle=battle, movement_points_spent=cost, new_location=target if moved else None,
             discovered_features=list(exploration.discovered_features) if exploration is not None else [],
             kingdom_explored_percent=exploration.new_percent if exploration is not None and exploration.explored else None,
-            mine_gold=exploration.mine_gold if exploration is not None else 0,
             revealed_provinces=revealed_by_leader.get(tl.leader.leader_id, ()),
         )
         results.append(PhaseDispatchResult(tl.leader.leader_id, segment_index, phase.label, phase.action, result, None))

@@ -223,3 +223,15 @@ def test_the_march_of_a_defend_explores_the_province_entered():
 
     assert state.provinces[THERE].explored_percent_by_kingdom[1] == 100
     assert _mentioning(lines, "100% of P43")
+
+
+def test_find_mines_works_only_with_an_explore_order():
+    state = _state()
+    _hero(state, 10, "Ann", HERE, (AdvancedAbility.EXPLORER_FIND_MINES,))
+
+    with patch("ak_engine.turn.move_execution.resolve_find_mines", return_value=2) as roll:
+        lines = _play(state, (ActionCode.LMOVE, encode_hex_number(THERE, WIDTH)))
+
+    roll.assert_not_called()
+    assert state.provinces[THERE].mine_gold_bonus == 0
+    assert not _mentioning(lines, "rich mine")

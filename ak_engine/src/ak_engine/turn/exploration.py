@@ -67,9 +67,9 @@ below): quoted directly from ``models/advanced_ability.py
 ADVANCED_ABILITY_DESCRIPTION[EXPLORER_FIND_MINES]``, a real user-supplied
 rulebook excerpt, the sole source (no disassembly reference exists for
 this ability). Wired into ``turn/move_execution.py record_kingdom_
-exploration()`` -- the one call site both the EXPLORE action and Move's
-own partial-exploration side effect already share, matching the
-rulebook's own "whenever a province is explored" trigger exactly.
+exploration()``, for an Explore order only: the partial exploration of a
+Move, Pursue, Trail or Defend march finds no mine (user ruling 2026-12-24,
+as the original does -- AK.EXE 0xAD48 skips it on the move flag).
 
 **Society Maps** (Advanced Ability, Phase 510 -- ``receive_society_
 maps()`` below): quoted rulebook text names *two separate, specifically
