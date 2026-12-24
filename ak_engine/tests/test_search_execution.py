@@ -73,6 +73,9 @@ _MONSTERS_WITHOUT_TEMPER = {
 LEADER_ID = 1
 
 
+_FIRE_PLAN = (SearchTactic(maneuver=Maneuver.SHOOT),)  # a guardian whose own plan orders Fire Arrow
+
+
 def _one_level_of_archery() -> SkillTable:
     """A character with no skill in Archery cannot carry out a Fire Arrow order at all."""
 
@@ -1043,7 +1046,7 @@ def test_execute_search_all_miss_melee_credits_nothing():
 
 
 def test_execute_search_landed_fire_arrow_shot_credits_the_leaders_archery_experience():
-    state = _state_with_leader()
+    state = _state_with_leader(skills=_one_level_of_archery())
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.CAVE, guardian_monster=Monster.GARGOYLE))
     request = _shoot_request(1, Maneuver.SHOOT)
 
@@ -1395,7 +1398,7 @@ def _shoot_request(feature_id: int, *maneuvers: Maneuver) -> SearchRequest:
 
 
 def test_execute_search_shoot_tactic_leader_wins_marks_feature_looted():
-    state = _state_with_leader()
+    state = _state_with_leader(skills=_one_level_of_archery())
     feature = Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.GARGOYLE)
     state.add_feature(feature)
 
@@ -1434,7 +1437,7 @@ def test_execute_search_shoot_tactic_exhausted_falls_through_to_melee():
     # Significato: Tirare con l'Arco, poi fuggire") -- Fire Arrow runs
     # first; when it exhausts its free attacks with nobody dead, the
     # plan's next tactic (here Melee, not Flee) still runs.
-    state = _state_with_leader()
+    state = _state_with_leader(skills=_one_level_of_archery())
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.GARGOYLE))
     request = _shoot_request(1, Maneuver.SHOOT, Maneuver.MELEE)
 
@@ -1455,7 +1458,7 @@ def test_execute_search_shoot_then_flee_tries_shoot_first():
     # Same real example as above, but this time Flee genuinely is the
     # plan's second tactic -- confirms Fire Arrow is attempted before
     # Flee, not the other way around (Phase 169's original bug).
-    state = _state_with_leader()
+    state = _state_with_leader(skills=_one_level_of_archery())
     feature = Feature(feature_id=1, coord=LOCATION, kind=FeatureType.CAVE, guardian_monster=Monster.GRYPHON)
     state.add_feature(feature)
     request = _shoot_request(1, Maneuver.SHOOT, Maneuver.FLEE)
@@ -1508,7 +1511,7 @@ def test_execute_search_monster_missile_damage_range_defaults_when_unarmed():
     # Gargoyle has missile_skill=0 and missile_damage=None (no ranged
     # attack at all) -- the Combatant must fall back to the character
     # rule rather than crash on an unpacking of None.
-    state = _state_with_leader()
+    state = _state_with_leader(skills=_one_level_of_archery())
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.GARGOYLE))
 
     with patch("ak_engine.turn.search_execution.resolve_fire_arrow_duel") as mock_resolve:
@@ -1524,7 +1527,7 @@ def test_execute_search_monster_missile_damage_range_defaults_when_unarmed():
 
 
 def test_execute_search_shoot_tactic_carries_shots_and_guardian_monster_on_win():
-    state = _state_with_leader()
+    state = _state_with_leader(skills=_one_level_of_archery())
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.GARGOYLE))
     shots = (FireArrowShot(shooter="a", hit=True, damage=4),)
 
@@ -1541,7 +1544,7 @@ def test_execute_search_shoot_exhausted_then_melee_still_carries_the_earlier_sho
     # tactic actually ends the fight, since a shot fired earlier in the
     # plan is still worth narrating even though it didn't decide the
     # outcome (turn/search_execution.py's own Phase 175 addendum).
-    state = _state_with_leader()
+    state = _state_with_leader(skills=_one_level_of_archery())
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.GARGOYLE))
     request = _shoot_request(1, Maneuver.SHOOT, Maneuver.MELEE)
     shots = (FireArrowShot(shooter="a", hit=False, damage=0), FireArrowShot(shooter="b", hit=False, damage=0))
@@ -1689,7 +1692,7 @@ def test_execute_search_shoot_exhausted_with_no_further_tactic_defaults_to_melee
     # Phase 178: a plan whose tactic list runs out without a winner no
     # longer reports "inconclusive" -- it now defaults to Melee until
     # someone dies, per the user's own confirmed default behavior.
-    state = _state_with_leader()
+    state = _state_with_leader(skills=_one_level_of_archery())
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.GARGOYLE))
     shots = (FireArrowShot(shooter="a", hit=False, damage=0),)
 
@@ -1719,7 +1722,7 @@ def test_execute_search_long_range_archery_fires_from_spell_range_one_sided():
         mock_resolve.return_value = EncounterCombatResult(winner="a", rounds=1)
         result = execute_search(state, LEADER_ID, _shoot_request(1, Maneuver.SHOOT), random.Random(0))
 
-    assert mock_resolve.call_args.kwargs == {"long_range_archer": "a"}
+    assert mock_resolve.call_args.kwargs == {"shooters": "a", "long_range_archer": "a"}
     assert result.winner == "leader"
 
 
@@ -1733,25 +1736,20 @@ def test_execute_search_shoot_without_long_range_archery_closes_to_bow_range_fir
         mock_resolve.return_value = EncounterCombatResult(winner="a", rounds=1)
         execute_search(state, LEADER_ID, _shoot_request(1, Maneuver.SHOOT), random.Random(0))
 
-    assert mock_resolve.call_args.kwargs == {"closing_side": "a"}
+    assert mock_resolve.call_args.kwargs == {"shooters": "a", "closing_side": "a"}
 
 
-def test_execute_search_the_archer_fires_nothing_in_the_round_spent_closing_in():
-    # Real (unmocked) duel: the leader (Archery 2) closes in during round 1 while the Archer guardian
-    # (Archery 3) fires normally -- so the very first shot of the encounter is the guardian's.
-    raw = [0] * 30
-    raw[Ability.ARCHERY.value * 2] = 2
-    raw[Ability.ARCHERY.value * 2 + 1] = 9
-    checked = 0
-    for seed in range(20):
-        state = _state_with_leader(skills=SkillTable(raw_values=raw))
-        state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
-        result = execute_search(state, LEADER_ID, _shoot_request(1, Maneuver.SHOOT), random.Random(seed))
-        shots = result.fire_arrow_shots
-        if shots:
-            checked += 1
-            assert shots[0].shooter == "b"
-    assert checked > 0
+def test_execute_search_leader_and_guardian_on_fire_in_the_same_round_take_turns():
+    # Both plans open with FI: one call with both as shooters; the leader spends the first try closing in.
+    state = _state_with_leader(skills=_one_level_of_archery())
+    state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
+
+    with patch("ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=_FIRE_PLAN), patch(
+        "ak_engine.turn.search_execution.resolve_fire_arrow_duel", return_value=EncounterCombatResult(winner="a", rounds=1)
+    ) as mock_fire:
+        execute_search(state, LEADER_ID, _shoot_request(1, Maneuver.SHOOT), random.Random(0))
+
+    assert mock_fire.call_args.kwargs == {"shooters": "ab", "closing_side": "a"}
 
 
 def test_execute_search_short_range_archery_fires_at_melee_range_after_reactive_swing():
@@ -1778,7 +1776,7 @@ def test_execute_search_short_range_archery_fires_at_melee_range_after_reactive_
 
     assert mock_round.called
     assert mock_swing.called
-    assert mock_fire.call_args.kwargs == {"short_range_archer": "a"}
+    assert mock_fire.call_args.kwargs == {"shooters": "a", "short_range_archer": "a"}
     assert result.winner == "leader"
     assert result.melee_swings == (
         MeleeSwing(attacker="a", hit=False, damage=0),
@@ -1854,9 +1852,11 @@ def test_execute_search_monster_wanting_shoot_ignores_the_leaders_own_archery_ab
     state = _state_with_leader()
     state.leaders[LEADER_ID].advanced_abilities.add(AdvancedAbility.LONG_RANGE_ARCHERY)
     state.leaders[LEADER_ID].advanced_abilities.add(AdvancedAbility.SHORT_RANGE_ARCHERY)
-    state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.TITAN))
+    state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
 
-    with patch("ak_engine.turn.search_execution.resolve_fire_arrow_duel") as mock_shoot, patch(
+    with patch("ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=_FIRE_PLAN), patch(
+        "ak_engine.turn.search_execution.resolve_fire_arrow_duel"
+    ) as mock_shoot, patch(
         "ak_engine.turn.search_execution.resolve_melee_duel"
     ) as mock_melee, patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=False):
         mock_shoot.return_value = EncounterCombatResult(winner=None, rounds=1)
@@ -1864,7 +1864,7 @@ def test_execute_search_monster_wanting_shoot_ignores_the_leaders_own_archery_ab
         execute_search(state, LEADER_ID, _melee_request(1), random.Random(0))
 
     assert mock_shoot.called
-    assert mock_shoot.call_args.kwargs == {}
+    assert mock_shoot.call_args.kwargs == {"shooters": "b"}
 
 
 def test_execute_search_steal_caught_bow_range_ignores_the_leaders_own_archery_abilities():
@@ -1879,7 +1879,7 @@ def test_execute_search_steal_caught_bow_range_ignores_the_leaders_own_archery_a
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
     request = _steal_request(1)
 
-    with patch("ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=()), patch(
+    with patch("ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=_FIRE_PLAN), patch(
         "ak_engine.turn.search_execution.resolve_steal_attempt", return_value=False
     ), patch(
         "ak_engine.turn.search_execution.resolve_steal_evasion", return_value=False
@@ -1890,7 +1890,7 @@ def test_execute_search_steal_caught_bow_range_ignores_the_leaders_own_archery_a
         result = execute_search(state, LEADER_ID, request, rng)
 
     assert mock_fire.called
-    assert mock_fire.call_args.kwargs == {}
+    assert mock_fire.call_args.kwargs == {"shooters": "b"}
     assert result.winner == "leader"
 
 
@@ -1906,9 +1906,11 @@ def test_execute_search_monster_wanting_shoot_fires_even_when_the_leaders_plan_n
     # isolate this test's own Fire-Arrow-ordering concern from the CAST
     # dispatch behavior covered separately in the Phase 209 CAST tests.
     state = _state_with_leader()
-    state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.TITAN))
+    state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
 
-    with patch("ak_engine.turn.search_execution.resolve_fire_arrow_duel") as mock_shoot, patch(
+    with patch("ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=_FIRE_PLAN), patch(
+        "ak_engine.turn.search_execution.resolve_fire_arrow_duel"
+    ) as mock_shoot, patch(
         "ak_engine.turn.search_execution.resolve_melee_duel"
     ) as mock_melee, patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=False):
         mock_shoot.return_value = EncounterCombatResult(winner=None, rounds=1)
@@ -1937,11 +1939,13 @@ def test_execute_search_monster_not_wanting_shoot_never_triggers_fire_arrow():
 
 
 def test_execute_search_monster_wanting_shoot_does_not_double_resolve_when_leader_plan_also_shoots():
-    state = _state_with_leader()
-    state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.TITAN))
+    state = _state_with_leader(skills=_one_level_of_archery())
+    state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
     request = _shoot_request(1, Maneuver.SHOOT, Maneuver.MELEE)
 
-    with patch("ak_engine.turn.search_execution.resolve_fire_arrow_duel") as mock_shoot, patch(
+    with patch("ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=_FIRE_PLAN), patch(
+        "ak_engine.turn.search_execution.resolve_fire_arrow_duel"
+    ) as mock_shoot, patch(
         "ak_engine.turn.search_execution.resolve_melee_duel"
     ) as mock_melee, patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=False):
         mock_shoot.return_value = EncounterCombatResult(winner=None, rounds=1)
@@ -1949,6 +1953,7 @@ def test_execute_search_monster_wanting_shoot_does_not_double_resolve_when_leade
         execute_search(state, LEADER_ID, request, random.Random(0))
 
     assert mock_shoot.call_count == 1
+    assert mock_shoot.call_args.kwargs == {"shooters": "ab", "closing_side": "a"}
     assert mock_melee.call_count == 1
 
 
@@ -4902,7 +4907,7 @@ def test_execute_search_steal_caught_bow_range_resolves_fire_arrow_duel():
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
     request = _steal_request(1)
 
-    with patch("ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=()), patch(
+    with patch("ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=_FIRE_PLAN), patch(
         "ak_engine.turn.search_execution.resolve_steal_attempt", return_value=False
     ), patch(
         "ak_engine.turn.search_execution.resolve_steal_evasion", return_value=False
@@ -5405,7 +5410,7 @@ def test_execute_search_beg_success_flees_unharmed():
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
     request = _beg_request(1, Maneuver.MELEE)
 
-    with patch("ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=()), patch(
+    with patch("ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=_FIRE_PLAN), patch(
         "ak_engine.turn.search_execution.resolve_fire_arrow_duel", side_effect=_damage_leader_fire_arrow_duel
     ), patch(
         "ak_engine.turn.search_execution.resolve_melee_duel"
@@ -6164,7 +6169,7 @@ def test_execute_search_intimidation_beg_success_after_crossing_threshold():
     state.add_feature(feature)
     request = _beg_request(1)
 
-    with patch("ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=()), patch(
+    with patch("ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=_FIRE_PLAN), patch(
         "ak_engine.turn.search_execution.resolve_fire_arrow_duel", side_effect=_damage_leader_and_monster_via_fire_arrow(5)
     ), patch(
         "ak_engine.turn.search_execution.resolve_beg_for_mercy", return_value=True
@@ -6185,7 +6190,7 @@ def test_execute_search_intimidation_beg_success_below_threshold_leaves_guardian
     state.add_feature(feature)
     request = _beg_request(1)
 
-    with patch("ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=()), patch(
+    with patch("ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=_FIRE_PLAN), patch(
         "ak_engine.turn.search_execution.resolve_fire_arrow_duel", side_effect=_damage_leader_fire_arrow_duel
     ), patch(
         "ak_engine.turn.search_execution.resolve_beg_for_mercy", return_value=True
@@ -6219,7 +6224,7 @@ def test_execute_search_intimidation_flee_success_after_crossing_threshold():
         tactics=[SearchTactic(maneuver=Maneuver.SHOOT), SearchTactic(maneuver=Maneuver.FLEE)],
     )
 
-    with patch("ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=()), patch(
+    with patch("ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=_FIRE_PLAN), patch(
         "ak_engine.turn.search_execution.resolve_fire_arrow_duel", side_effect=_damage_leader_and_monster_via_fire_arrow(5)
     ), patch(
         "ak_engine.turn.search_execution.effective_flee_chance", return_value=1.0

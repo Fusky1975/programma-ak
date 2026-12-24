@@ -3340,21 +3340,29 @@ def resolve_challenge_combat(
 
     # The opponent's leading spells come off before anything else, unless the caster casts too: then they are cast
     # round by round, side by side with his, the one with the higher talent going first (see the CAST branch below).
-    # Each side's Fire Arrow order is its own: the opponent shoots when *his* plan says so before it gets to Melee,
-    # whether or not the caster wrote FI too. (A wandering monster's plan is flagged by the caller.)
-    def _shoots_before_melee(plan) -> bool:
+    # Each side shoots only if its own plan orders Fire Arrow (AK.OVR, Shoot handler): a lone archer looses all his
+    # arrows in his round; two on Shoot in the same round take turns (``resolve_fire_arrow_duel``).
+    def _fire_step(plan, leader_id) -> int | None:
+        """The round (0 the first) in which a plan orders Fire Arrow, ``None`` if it never does before its Melee."""
+        step = 0
         for planned in plan:
-            if planned.maneuver is Maneuver.MELEE:
-                return False
             if planned.maneuver is Maneuver.SHOOT:
-                return True
-        return False
+                return step
+            if planned.maneuver is Maneuver.MELEE:
+                return None
+            if planned.maneuver is not Maneuver.SAY and weapon_of_tactic(state, leader_id, planned) is None:
+                step += 1
+        return None
 
-    target_orders_fire = _shoots_before_melee(target_tactics or ())
-    if target_orders_fire and target_leader is not None and not fire_arrow_shot_count(target):
-        _mark("no_bow", "b")  # ILLEG.X2: he ordered it without any skill in Archery
-        target_orders_fire = False
-    target_fires_first = (target_opens_with_missiles or target_orders_fire) and not _shoots_before_melee(tactics)
+    target_step = _fire_step(target_tactics or (), target_id)  # ``None`` once he has had his shot
+    if target_step is None and target_opens_with_missiles:
+        target_step = 0  # a wandering monster with a missile attack in its plan
+    if target_step is not None and not fire_arrow_shot_count(target):
+        if target_leader is not None:
+            _mark("no_bow", "b")  # ILLEG.X2: he ordered it without any skill in Archery
+        target_step = None
+    caster_step = _fire_step(tactics, caster_id)
+    target_fires_first = target_step is not None and (caster_step is None or target_step < caster_step)
     casts_side_by_side = any(t.maneuver is Maneuver.CAST for t in tactics) and not target_fires_first
 
     def _drain_target_casts() -> ChallengeCombatOutcome | None:
@@ -3371,16 +3379,113 @@ def resolve_challenge_combat(
             return drained_outcome
 
     caster_has_shot = False  # one Fire Arrow order per plan: the arrows are gone after it
-    if target_fires_first and not target.blocked_from_archery:
-        # The opponent whose own plan has a missile attack (an archer, a dragon, a character who wrote FI) fires as
-        # the caster closes in, even though the caster's plan never orders a shot first -- the same "each side
-        # follows its own plan" reading `turn/search_execution.py` uses for a guardian's `FI`.
-        needs_closing = current_range is not CombatRange.BOW_RANGE
-        _close("a", CombatRange.BOW_RANGE)
-        opening_volley = resolve_fire_arrow_duel(caster, target, rng, closing_side="a" if needs_closing else None)
-        fire_arrow_shots.extend(opening_volley.shots)
-        if opening_volley.winner is not None:
-            return _outcome(winner=opening_volley.winner)
+
+    def _target_arrows_spent() -> None:
+        orders = sum(t.maneuver is Maneuver.SHOOT for t in target_tactics or ())
+        if target_leader is not None and orders > 1:
+            _mark("no_arrows", "b")  # a second order finds no arrows left
+
+    def _target_volley() -> ChallengeCombatOutcome | None:
+        """The opponent's own Fire Arrow order, when the caster is not shooting in the same round."""
+        nonlocal target_step
+        target_step = None
+        if target.hit_points <= 0:
+            return None
+        if target.blocked_from_archery:
+            if target_leader is not None:
+                _mark("blocked_shot", "b")
+            return None
+        abilities = target_leader.advanced_abilities if target_leader is not None else ()
+        reach: dict[str, str] = {}
+        if current_range is CombatRange.MELEE_RANGE:
+            if AdvancedAbility.SHORT_RANGE_ARCHERY not in abilities:
+                if target_leader is not None:
+                    _mark("skip_shot", "b")  # [5.2]: in the melee zone the order is ignored
+                return None
+            reach["short_range_archer"] = "b"
+        elif current_range is CombatRange.SPELL_RANGE and AdvancedAbility.LONG_RANGE_ARCHERY in abilities:
+            reach["long_range_archer"] = "b"
+        else:
+            _close("b", CombatRange.BOW_RANGE)  # [5.2]: the one told to shoot moves to bow range
+        result = resolve_fire_arrow_duel(caster, target, rng, shooters="b", **reach)
+        fire_arrow_shots.extend(result.shots)
+        if result.winner is not None:
+            return _outcome(winner=result.winner)
+        _target_arrows_spent()
+        return None
+
+    def _caster_shot() -> ChallengeCombatOutcome | None:
+        """The caster's own Fire Arrow order; the opponent shoots with him only if his plan says so this round."""
+        nonlocal caster_has_shot, target_step
+        if caster_has_shot:
+            _mark("no_arrows", "a")  # a second FI order finds no arrows left
+            return None
+        caster_has_shot = True
+        if not fire_arrow_shot_count(caster):
+            _mark("no_bow", "a")  # ILLEG.X2: no skill in Archery, so no closing in and no shot
+            return None
+        together = False
+        if current_range is CombatRange.MELEE_RANGE:
+            # Phase 701: AdvancedAbility.SHORT_RANGE_ARCHERY -- "may now use the Fire tactic at Melee Range, with the
+            # normal chance to hit." The target stands right next to the archer, so it gets a free reactive Melee
+            # swing against him first (the user's confirmed design choice). Phase 887: not for a caster whom
+            # Spiritwrack/Hand of Death keep from his bow.
+            if (
+                caster.blocked_from_archery
+                or caster_leader is None
+                or AdvancedAbility.SHORT_RANGE_ARCHERY not in caster_leader.advanced_abilities
+            ):
+                # [5.2]: "in zona di mischia ignorerà il comando e userà invece la successiva tattica".
+                _mark("skip_shot", "a")
+                return None
+            if not target_busy:
+                swing_result = resolve_reactive_melee_swing(target, caster, rng)
+                melee_swings.extend(take_temper_switches(caster, target))
+                melee_swings.append(
+                    MeleeSwing(
+                        attacker="b",
+                        hit=swing_result.hit,
+                        damage=swing_result.damage,
+                        weapon_proc=swing_result.weapon_proc,
+                        weapon_proc_hit_points=swing_result.weapon_proc_hit_points,
+                    )
+                )
+                if caster.hit_points <= 0:
+                    return _outcome(winner="b")
+            result = resolve_fire_arrow_duel(caster, target, rng, shooters="a", short_range_archer="a")
+        elif caster.blocked_from_archery:
+            _mark("blocked_shot", "a")  # the report tells that he reached for the bow in vain
+            return None
+        elif (
+            current_range is CombatRange.SPELL_RANGE
+            and caster_leader is not None
+            and AdvancedAbility.LONG_RANGE_ARCHERY in caster_leader.advanced_abilities
+        ):
+            # Phase 700: "may now use the Fire tactic at Spell Range, with half the normal chance to hit".
+            result = resolve_fire_arrow_duel(caster, target, rng, shooters="a", long_range_archer="a")
+        else:
+            # RULES.AK [5.2]: ordered to shoot from Spell Range he first moves to bow range, losing that moment.
+            needs_closing = current_range is not CombatRange.BOW_RANGE
+            _close("a", CombatRange.BOW_RANGE)
+            together = target_step is not None and not target_busy and not target.blocked_from_archery
+            if together:
+                target_step = None
+                result = resolve_fire_arrow_duel(caster, target, rng, closing_side="a" if needs_closing else None)
+            else:
+                result = resolve_fire_arrow_duel(caster, target, rng, shooters="a")
+        fire_arrow_shots.extend(result.shots)
+        if result.winner is not None:
+            return _outcome(winner=result.winner)
+        for side in result.dry_archers:
+            _mark("dry", side)  # SAY.PAS 32101: all his tries, and never an arrow
+        if together:
+            _target_arrows_spent()
+        return None
+
+    if target_fires_first:
+        ended = _target_volley()
+        if ended is not None:
+            return ended
 
     for index, tactic in enumerate(tactics):
         if index in consumed_caster_tactics:
@@ -3423,107 +3528,11 @@ def resolve_challenge_combat(
             _mark("flee_failed", "a")
             continue
         if tactic.maneuver is Maneuver.SHOOT:
-            if caster_has_shot:
-                _mark("no_arrows", "a")  # SAY.PAS 32101: a second FI order finds no arrows left
-                continue
-            caster_has_shot = True
-            if not fire_arrow_shot_count(caster):
-                _mark("no_bow", "a")  # ILLEG.X2: no skill in Archery, so no closing in and no shot of his own
-                if current_range is not CombatRange.MELEE_RANGE and not target_busy and not target_fires_first:
-                    result = resolve_fire_arrow_duel(caster, target, rng)  # the opponent's own arrows still fly
-                    fire_arrow_shots.extend(result.shots)
-                    if result.winner is not None:
-                        return _outcome(winner=result.winner)
-                continue
-            if current_range is CombatRange.MELEE_RANGE:
-                # Phase 701: AdvancedAbility.SHORT_RANGE_ARCHERY -- "may
-                # now use the Fire tactic at Melee Range, with the
-                # normal chance to hit." Unlike Long Range Archery, the
-                # target stands right next to the archer, so -- mirroring
-                # this same function's own existing Cast-at-Melee-Range
-                # reactive-swing branch just below -- they get a free
-                # reactive Melee swing against the archer first (the
-                # user's own confirmed design choice, extending that
-                # established pattern to this ability). Phase 887: gated
-                # on `not caster.blocked_from_archery` too -- Spiritwrack/
-                # Hand of Death's own "cannot ... shoot with a bow" victim
-                # effect, mirroring turn/search_execution.py's own
-                # equivalent branch exactly (a real, pre-existing gap in
-                # this file found while wiring Hand of Death's own
-                # archery block: this branch never consulted the flag at
-                # all before this phase, so Spiritwrack's own already-
-                # shipped restriction silently never blocked Short Range
-                # Archery here).
-                if (
-                    not caster.blocked_from_archery
-                    and caster_leader is not None
-                    and AdvancedAbility.SHORT_RANGE_ARCHERY in caster_leader.advanced_abilities
-                ):
-                    if not target_busy:
-                        swing_result = resolve_reactive_melee_swing(target, caster, rng)
-                        melee_swings.extend(take_temper_switches(caster, target))
-                        melee_swings.append(
-                            MeleeSwing(
-                                attacker="b",
-                                hit=swing_result.hit,
-                                damage=swing_result.damage,
-                                weapon_proc=swing_result.weapon_proc,
-                                weapon_proc_hit_points=swing_result.weapon_proc_hit_points,
-                            )
-                        )
-                        if caster.hit_points <= 0:
-                            return _outcome(winner="b")
-                    result = resolve_fire_arrow_duel(caster, target, rng, short_range_archer="a")
-                    fire_arrow_shots.extend(result.shots)
-                    if result.winner is not None:
-                        return _outcome(winner=result.winner)
-                    continue
-                # [5.2]: "in zona di mischia ignorerà il comando e userà invece la successiva tattica".
-                _mark("skip_shot", "a")
-                continue  # [5.0]: only spells or Melee are usable in the melee zone
-            # Phase 887: the ordinary (non-Melee-Range) shot is refused
-            # outright for a blocked caster too -- same real gap/fix as
-            # the Melee-Range branch above, checked before Long Range
-            # Archery's own eligibility so a blocked caster can't reach
-            # that branch either.
-            if caster.blocked_from_archery:
-                _mark("blocked_shot", "a")  # the report tells that he reached for the bow in vain
-                continue
-            # Phase 700: AdvancedAbility.LONG_RANGE_ARCHERY -- "may now
-            # use the Fire tactic at Spell Range, with half the normal
-            # chance to hit" -- fires from Spell Range itself instead of
-            # the ordinary unconditional close-to-Bow-Range below. See
-            # turn/encounter.py's own Phase 700 addendum for why this is
-            # one-sided (the target gets no return fire and no melee
-            # counter -- too far away -- only a Cast counter, already
-            # resolved independently above via _resolve_target_casts()).
-            if (
-                current_range is CombatRange.SPELL_RANGE
-                and caster_leader is not None
-                and AdvancedAbility.LONG_RANGE_ARCHERY in caster_leader.advanced_abilities
-            ):
-                result = resolve_fire_arrow_duel(caster, target, rng, long_range_archer="a")
-            else:
-                # RULES.AK [5.2]: "Se un personaggio riceve l'ordine di
-                # attaccare con armi da lancio a portata d'incantesimo,
-                # si avvicina a portata d'arco, consumando così un round
-                # e tira quindi nel round successivo" -- closing from
-                # Spell Range costs the caster the round he closes in
-                # (no shot that round), confirmed with the user: the
-                # *target* still fires back normally that same round if
-                # they have Archery of their own -- resolve_fire_arrow_
-                # duel()'s own `closing_side` models exactly that.
-                needs_closing = current_range is not CombatRange.BOW_RANGE
-                _close("a", CombatRange.BOW_RANGE)
-                if not target_busy:
-                    result = resolve_fire_arrow_duel(caster, target, rng, closing_side="a" if needs_closing else None)
-                elif needs_closing:
-                    continue  # the round went on closing in, and nobody shoots back
-                else:
-                    result = resolve_fire_arrow_duel(caster, target, rng, short_range_archer="a")  # no return fire
-            fire_arrow_shots.extend(result.shots)
-            if result.winner is not None:
-                return _outcome(winner=result.winner)
+            ended = _caster_shot()
+            if ended is None and target_step is not None and not target_busy:
+                ended = _target_volley()  # his own order comes later in his plan: he shoots on his own
+            if ended is not None:
+                return ended
             continue
         if tactic.maneuver is Maneuver.MELEE:
             # RULES.AK [5.3]: "Se un personaggio riceve l'ordine di
@@ -3802,6 +3811,10 @@ def resolve_challenge_combat(
         drained_outcome = _drain_target_casts()
         if drained_outcome is not None:
             return drained_outcome
+    if target_step is not None and not target_busy:
+        ended = _target_volley()
+        if ended is not None:
+            return ended
     while current_range is not CombatRange.MELEE_RANGE:
         _close("a", CombatRange.MELEE_RANGE)
     if not target_busy and not _target_has_more_casts_pending():

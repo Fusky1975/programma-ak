@@ -2610,7 +2610,8 @@ def _resolve_search_encounter_body(
         attacker_is_undead=leader.alignment is Alignment.UNDEAD,
         variety_rng=variety_rng,
     )
-    monster_wants_shoot = monster_plan is not None and any(t.maneuver is Maneuver.SHOOT for t in monster_plan)
+    # The round (0 the first) in which the guardian's own plan orders Fire Arrow, ``None`` if it never does.
+    guardian_fire_step = next((i for i, t in enumerate(monster_plan or ()) if t.maneuver is Maneuver.SHOOT), None)
     # Phase 209: the guardian's own CAST entries, resolved once, right
     # before the first real combat phase -- same injection point already
     # established for `monster_wants_shoot` above (Phase 178). See module
@@ -4243,17 +4244,22 @@ def _resolve_search_encounter_body(
             current_range = CombatRange(current_range.value + 1)
             _mark("close", side, current_range)
 
+    def _guardian_has_arrows() -> bool:
+        """Its own plan orders Fire Arrow and that order is still to be carried out."""
+        return (
+            guardian_fire_step is not None
+            and not fire_arrow_resolved
+            and not monster_combatant.blocked_from_archery
+            and fire_arrow_shot_count(monster_combatant) > 0
+        )
+
     def _monster_closing_goal() -> CombatRange | None:
         """Where the guardian is heading while the leader stays put and casts: to bow range if its plan has it fire an
         arrow, otherwise (Melee "fino alla fine") all the way to the melee zone -- unless it still has a spell to cast."""
 
         if monster_combatant.hit_points <= 0 or _peek_monster_action() is not None:
             return None
-        goal = (
-            CombatRange.BOW_RANGE
-            if monster_wants_shoot and not fire_arrow_resolved and not monster_combatant.blocked_from_archery
-            else CombatRange.MELEE_RANGE
-        )
+        goal = CombatRange.BOW_RANGE if _guardian_has_arrows() else CombatRange.MELEE_RANGE
         return goal if current_range.value < goal.value else None
 
     def _leader_cast_talent(tactic) -> int:
@@ -4574,12 +4580,14 @@ def _resolve_search_encounter_body(
 
     def _resolve_fire_arrow_phase(
         *,
+        shooters: str,
         long_range_archer: str | None = None,
         short_range_archer: str | None = None,
         closing_side: str | None = None,
     ) -> SearchExecutionResult | None:
         nonlocal fire_arrow_shots, fire_arrow_resolved
-        fire_arrow_resolved = True
+        if "b" in shooters:
+            fire_arrow_resolved = True  # the guardian has had its shot
         outcome = _resolve_monster_casts()
         if outcome is not None:
             return outcome
@@ -4589,7 +4597,7 @@ def _resolve_search_encounter_body(
         # calling resolve_fire_arrow_duel() with no such kwarg at all in
         # the ordinary case, keeping every pre-Phase-719 call/mock byte-
         # for-byte identical.
-        kwargs: dict[str, str] = {}
+        kwargs: dict[str, str] = {"shooters": shooters}
         if long_range_archer is not None:
             kwargs["long_range_archer"] = long_range_archer
         if short_range_archer is not None:
@@ -4599,14 +4607,29 @@ def _resolve_search_encounter_body(
         duel_result = resolve_fire_arrow_duel(leader_combatant, monster_combatant, rng, **kwargs)
         fire_arrow_shots = fire_arrow_shots + duel_result.shots
         outcome = _outcome_from(duel_result)
-        if outcome is not None:
+        if outcome is None:
+            for side in duel_result.dry_archers:
+                _mark("dry", side)  # SAY.PAS 32101: all his tries, and never an arrow
+        else:
             outcome.fire_arrow_shots = fire_arrow_shots
+            outcome.melee_swings = tuple(melee_swings)  # the blows struck before the arrows are told too
             outcome.fizzled_spells = tuple(fizzled_spells)
             outcome.cast_events = tuple(cast_events)
             outcome.round_markers = tuple(round_markers)
             outcome.hand_of_death_aborts = tuple(hand_of_death_aborts)
             outcome.guardian_monster = feature.guardian_monster
         return outcome
+
+    def _guardian_volley() -> SearchExecutionResult | None:
+        """The guardian's own Fire Arrow order, when the leader is not shooting in the same round."""
+        nonlocal fire_arrow_resolved
+        if not _guardian_has_arrows():
+            return None
+        if current_range is CombatRange.MELEE_RANGE:
+            fire_arrow_resolved = True  # [5.2]: in the melee zone the order is ignored
+            return None
+        _close("b", CombatRange.BOW_RANGE)
+        return _resolve_fire_arrow_phase(shooters="b")
 
     def _log_steal(kind: str, caught_range: CombatRange | None) -> None:
         steal_log = _STEAL_LOG.get()
@@ -4773,32 +4796,8 @@ def _resolve_search_encounter_body(
                 outcome.hand_of_death_aborts = tuple(hand_of_death_aborts)
                 outcome.guardian_monster = feature.guardian_monster
             return outcome
-        # Phase 1052 bug fix: this used to call resolve_fire_arrow_duel()
-        # directly, bypassing _resolve_fire_arrow_phase() entirely, so it
-        # never set fire_arrow_resolved=True -- an inconclusive duel here
-        # left the later `monster_wants_shoot and not fire_arrow_resolved`
-        # guard still True, firing a second, independent Fire Arrow phase
-        # for a `monster_wants_shoot` guardian (e.g. Titan/Red Dragon)
-        # later in the same encounter, violating this module's own
-        # documented "at most one Fire Arrow phase per encounter"
-        # invariant (Phase 178 addendum). Also merges into the nonlocal
-        # `fire_arrow_shots` accumulator, same as `_resolve_fire_arrow_
-        # phase()` itself does, so an inconclusive duel's shots aren't
-        # lost from `_resolve_guardian_pacification()`'s own intimidation-
-        # packet accounting or from a later `_finish_melee_outcome()`.
-        nonlocal fire_arrow_resolved, fire_arrow_shots
-        fire_arrow_resolved = True
-        duel_result = resolve_fire_arrow_duel(leader_combatant, monster_combatant, rng)
-        fire_arrow_shots = fire_arrow_shots + duel_result.shots
-        outcome = _outcome_from(duel_result)
-        if outcome is not None:
-            outcome.fire_arrow_shots = fire_arrow_shots
-            outcome.fizzled_spells = tuple(fizzled_spells)
-            outcome.cast_events = tuple(cast_events)
-            outcome.round_markers = tuple(round_markers)
-            outcome.hand_of_death_aborts = tuple(hand_of_death_aborts)
-            outcome.guardian_monster = feature.guardian_monster
-        return outcome
+        current_range = combat_range  # bow range: nobody ordered the thief to shoot, the guardian follows its plan
+        return _guardian_volley()
 
     def _resolve_talk() -> SearchExecutionResult | None:
         """Talk [TA], rulebook [5.5] -- Phase 240, **superseded by Phase 528**
@@ -5447,27 +5446,27 @@ def _resolve_search_encounter_body(
                 _close("b", closing_goal)
             continue
         if tactic.maneuver is Maneuver.SHOOT:
+            # Each side shoots only if its own plan says so (AK.OVR, Shoot handler): in the same round the two take
+            # turns, otherwise the one whose round comes first looses all his arrows first.
             if leader_has_shot:
-                _mark("no_arrows", "a")  # SAY.PAS 32101: a second FI order finds no arrows left
+                _mark("no_arrows", "a")  # a second FI order finds no arrows left
                 continue
             leader_has_shot = True
+            step = sum(
+                t.maneuver not in (Maneuver.SAY, Maneuver.SCOUT) and weapon_of_tactic(state, leader_id, t) is None
+                for t in walk[:tactic_index]
+            )
+            if guardian_fire_step is not None and guardian_fire_step < step:
+                outcome = _guardian_volley()
+                if outcome is not None:
+                    return outcome
+            outcome = None
             if not fire_arrow_shot_count(leader_combatant):
-                _mark("no_bow", "a")  # ILLEG.X2: no skill in Archery, so no closing in and no shot of his own
+                _mark("no_bow", "a")  # ILLEG.X2: no skill in Archery, so no closing in and no shot
                 combat_attempted = True
-                if current_range is not CombatRange.MELEE_RANGE and not fire_arrow_resolved:
-                    outcome = _resolve_fire_arrow_phase()  # the guardian's own missiles still fly
-                    if outcome is not None:
-                        return outcome
-                continue
-            if current_range is CombatRange.MELEE_RANGE:
-                # Phase 719: AdvancedAbility.SHORT_RANGE_ARCHERY -- "may
-                # now use the Fire tactic at Melee Range, with the normal
-                # chance to hit." Mirrors turn/challenge_execution.py's
-                # own Phase 701 wiring exactly: the guardian gets a free
-                # reactive Melee swing against the archer first (this
-                # module's own established Cast-at-Melee-Range reactive-
-                # swing pattern, lines above), then the shot itself
-                # resolves one-sided at normal accuracy.
+            elif current_range is CombatRange.MELEE_RANGE:
+                # Phase 719: AdvancedAbility.SHORT_RANGE_ARCHERY -- "may now use the Fire tactic at Melee Range, with
+                # the normal chance to hit." The guardian gets a free reactive Melee swing against the archer first.
                 if (
                     not leader_combatant.blocked_from_archery
                     and AdvancedAbility.SHORT_RANGE_ARCHERY in leader.advanced_abilities
@@ -5478,45 +5477,26 @@ def _resolve_search_encounter_body(
                     if leader_combatant.hit_points <= 0:
                         return _finish_melee_outcome(EncounterCombatResult(winner="b", rounds=0))
                     combat_attempted = True
-                    outcome = _resolve_fire_arrow_phase(short_range_archer="a")
-                    if outcome is not None:
-                        # _resolve_fire_arrow_phase() never sets
-                        # melee_swings itself (safe everywhere else it's
-                        # called -- this is the only path where a real
-                        # Melee round, and now this reactive swing, could
-                        # already have populated the shared accumulator
-                        # before Fire Arrow ends the encounter).
-                        outcome.melee_swings = tuple(melee_swings)
-                        return outcome
-                    continue
-                # [5.2]: "in zona di mischia ignorerà il comando e userà invece la successiva tattica".
-                _mark("skip_shot", "a")
-                continue  # [5.0]: only spells or Melee are usable in the melee zone
-            if leader_combatant.blocked_from_archery:
+                    outcome = _resolve_fire_arrow_phase(shooters="a", short_range_archer="a")
+                else:
+                    # [5.2]: "in zona di mischia ignorerà il comando e userà invece la successiva tattica".
+                    _mark("skip_shot", "a")
+            elif leader_combatant.blocked_from_archery:
                 _mark("blocked_shot", "a")  # the report tells that he reached for the bow in vain
-                continue
-            combat_attempted = True
-            # Phase 719: AdvancedAbility.LONG_RANGE_ARCHERY -- "may now use
-            # the Fire tactic at Spell Range, with half the normal chance
-            # to hit." This engine has no explicit "close to Bow Range"
-            # step the way turn/challenge_execution.py's own SHOOT branch
-            # does (current_range only ever tracks SPELL_RANGE vs. MELEE_
-            # RANGE here) -- an ordinary shot at Spell Range already fires
-            # at full accuracy, bidirectionally. The ability instead trades
-            # that full accuracy and the guardian's own return fire for
-            # half accuracy and a one-sided shot, via the same real
-            # `resolve_fire_arrow_duel()` kwarg Phase 700 already built.
-            if current_range is CombatRange.SPELL_RANGE and AdvancedAbility.LONG_RANGE_ARCHERY in leader.advanced_abilities:
-                outcome = _resolve_fire_arrow_phase(long_range_archer="a")
             else:
-                # [5.2]: "Se un personaggio riceve l'ordine di attaccare con armi da lancio a portata
-                # d'incantesimo, si avvicina a portata d'arco, consumando così un round e tira quindi
-                # nel round successivo" -- the same rule turn/challenge_execution.py applies: the
-                # leader spends the first round closing in (no shot of his own), the guardian fires
-                # normally from round 1.
-                closing_now = "a" if current_range is CombatRange.SPELL_RANGE else None
-                _close("a", CombatRange.BOW_RANGE)
-                outcome = _resolve_fire_arrow_phase(closing_side=closing_now)
+                combat_attempted = True
+                # Phase 719: AdvancedAbility.LONG_RANGE_ARCHERY -- "may now use the Fire tactic at Spell Range, with
+                # half the normal chance to hit."
+                if current_range is CombatRange.SPELL_RANGE and AdvancedAbility.LONG_RANGE_ARCHERY in leader.advanced_abilities:
+                    outcome = _resolve_fire_arrow_phase(shooters="a", long_range_archer="a")
+                else:
+                    # [5.2]: "si avvicina a portata d'arco, consumando così un round e tira quindi nel round successivo".
+                    closing_now = "a" if current_range is CombatRange.SPELL_RANGE else None
+                    _close("a", CombatRange.BOW_RANGE)
+                    together = _guardian_has_arrows() and guardian_fire_step == step
+                    outcome = _resolve_fire_arrow_phase(shooters="ab" if together else "a", closing_side=closing_now)
+            if outcome is None:
+                outcome = _guardian_volley()  # an order of its own that comes later, or that he did not answer
             if outcome is not None:
                 return outcome
             continue  # free attacks exhausted, nobody dead -- fall through
@@ -5529,10 +5509,10 @@ def _resolve_search_encounter_body(
             # already wires for the leader's own SHOOT tactic (this
             # file's own gate a few lines above, and turn/challenge_
             # execution.py's newly-fixed equivalent), applied here to
-            # the guardian's own monster_wants_shoot trigger.
-            if monster_wants_shoot and not fire_arrow_resolved and not monster_combatant.blocked_from_archery:
+            # the guardian's own Fire Arrow order.
+            if _guardian_has_arrows() and current_range is not CombatRange.MELEE_RANGE:
                 _close("a", CombatRange.BOW_RANGE)  # he closes in, the guardian fires as he comes
-                outcome = _resolve_fire_arrow_phase()
+                outcome = _resolve_fire_arrow_phase(shooters="b")
                 if outcome is not None:
                     return outcome
                 # nobody died from the guardian's own shots -- fall through to melee
@@ -5667,6 +5647,9 @@ def _resolve_search_encounter_body(
         # side), still letting the guardian's own remaining plan (if any
         # CAST tactics are left past its own first Melee) interleave.
         _mark("round")
+        outcome = _guardian_volley()  # an order of the guardian's not yet carried out
+        if outcome is not None:
+            return outcome
         outcome = _resolve_monster_casts()
         if outcome is not None:
             return outcome

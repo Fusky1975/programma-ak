@@ -3648,6 +3648,7 @@ def test_resolve_challenge_combat_a_character_targets_flee_is_tried_in_its_round
 
 def test_resolve_challenge_combat_target_with_missiles_opens_with_a_volley_the_caster_never_ordered():
     state, caster_leader, caster, target_leader, target = _combatants()
+    target.archery_skill = 1
     shot = FireArrowShot(shooter="b", hit=True, damage=3)
 
     with patch("ak_engine.turn.challenge_execution.resolve_fire_arrow_duel") as mock_volley, patch(
@@ -3668,6 +3669,7 @@ def test_resolve_challenge_combat_target_with_missiles_opens_with_a_volley_the_c
         )
 
     assert mock_volley.call_count == 1
+    assert mock_volley.call_args.kwargs == {"shooters": "b"}
     assert shot in outcome.fire_arrow_shots
     assert outcome.winner == "a"
 
@@ -4797,7 +4799,7 @@ def test_resolve_challenge_combat_long_range_archery_fires_from_spell_range():
             [SearchTactic(Maneuver.SHOOT)], caster_leader, caster, target_leader, target, state, ScriptedRandom([])
         )
 
-    mock_resolve.assert_called_once_with(caster, target, ANY, long_range_archer="a")
+    mock_resolve.assert_called_once_with(caster, target, ANY, shooters="a", long_range_archer="a")
 
 
 def test_resolve_challenge_combat_without_the_ability_closes_to_bow_range():
@@ -4820,7 +4822,7 @@ def test_resolve_challenge_combat_without_the_ability_closes_to_bow_range():
             [SearchTactic(Maneuver.SHOOT)], caster_leader, caster, target_leader, target, state, ScriptedRandom([])
         )
 
-    mock_resolve.assert_called_once_with(caster, target, ANY, closing_side="a")
+    mock_resolve.assert_called_once_with(caster, target, ANY, shooters="a")
 
 
 def test_resolve_challenge_combat_no_caster_leader_closes_to_bow_range():
@@ -4841,7 +4843,7 @@ def test_resolve_challenge_combat_no_caster_leader_closes_to_bow_range():
             [SearchTactic(Maneuver.SHOOT)], None, caster, target_leader, target, state, ScriptedRandom([])
         )
 
-    mock_resolve.assert_called_once_with(caster, target, ANY, closing_side="a")
+    mock_resolve.assert_called_once_with(caster, target, ANY, shooters="a")
 
 
 # -- 2026-11-04: RULES.AK [5.2]/[5.3] -- closing from Spell Range costs
@@ -4849,22 +4851,38 @@ def test_resolve_challenge_combat_no_caster_leader_closes_to_bow_range():
 # other side still acts completely normally that same round.
 
 
-def test_resolve_challenge_combat_shoot_closing_round_the_target_still_fires_back():
+def test_resolve_challenge_combat_only_the_one_who_ordered_fire_shoots():
     state, caster_leader, caster, target_leader, target = _combatants(
         caster_kwargs={"skills": _skills_with(Ability.ARCHERY, 2, 9)},
         target_kwargs={"skills": _skills_with(Ability.ARCHERY, 1, 9)},
     )
-    tactics = [SearchTactic(Maneuver.SHOOT)]
-    # Round 1: only the target fires (the caster is closing). Round 2:
-    # only the caster fires (the target is already out of shots). Round
-    # 3: the caster's own second shot.
-    rng = ScriptedRandom([0.99, 0.99, 0.99])
+    rng = ScriptedRandom([0.99, 0.99])
 
     with patch("ak_engine.turn.challenge_execution.resolve_melee_duel") as mock_duel:
         mock_duel.return_value = EncounterCombatResult(winner=None, rounds=1)
-        outcome = resolve_challenge_combat(tactics, caster_leader, caster, target_leader, target, state, rng)
+        outcome = resolve_challenge_combat(
+            [SearchTactic(Maneuver.SHOOT)], caster_leader, caster, target_leader, target, state, rng
+        )
 
-    assert [shot.shooter for shot in outcome.fire_arrow_shots] == ["b", "a", "a"]
+    assert [shot.shooter for shot in outcome.fire_arrow_shots] == ["a", "a"]
+
+
+def test_resolve_challenge_combat_both_on_fire_in_the_same_round_take_turns():
+    state, caster_leader, caster, target_leader, target = _combatants(
+        caster_kwargs={"skills": _skills_with(Ability.ARCHERY, 2, 9)},
+        target_kwargs={"skills": _skills_with(Ability.ARCHERY, 1, 9)},
+    )
+
+    with patch("ak_engine.turn.challenge_execution.resolve_fire_arrow_duel") as mock_resolve, patch(
+        "ak_engine.turn.challenge_execution.resolve_melee_duel", return_value=EncounterCombatResult(winner=None, rounds=1)
+    ):
+        mock_resolve.return_value = EncounterCombatResult(winner=None, rounds=1)
+        resolve_challenge_combat(
+            [SearchTactic(Maneuver.SHOOT)], caster_leader, caster, target_leader, target, state, ScriptedRandom([]),
+            target_tactics=[SearchTactic(Maneuver.SHOOT)],
+        )
+
+    mock_resolve.assert_called_once_with(caster, target, ANY, closing_side="a")
 
 
 def test_resolve_challenge_combat_melee_closing_from_spell_range_advances_one_tier_per_round():
@@ -4944,7 +4962,7 @@ def test_resolve_challenge_combat_short_range_archery_fires_with_a_reactive_swin
         resolve_challenge_combat(tactics, caster_leader, caster, target_leader, target, state, ScriptedRandom([]))
 
     mock_swing.assert_called_once_with(target, caster, ANY)
-    mock_shoot.assert_called_once_with(caster, target, ANY, short_range_archer="a")
+    mock_shoot.assert_called_once_with(caster, target, ANY, shooters="a", short_range_archer="a")
 
 
 def test_resolve_challenge_combat_short_range_archery_ends_early_if_the_swing_kills_the_archer():

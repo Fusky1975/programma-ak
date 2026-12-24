@@ -214,10 +214,6 @@ from ak_engine.report.turn_report import (
     render_invasion_intro,
     render_invasion_won,
     render_bluck_narration,
-    render_boulder_throw_hit,
-    render_boulder_throw_missed,
-    render_breath_weapon_hit,
-    render_breath_weapon_missed,
     render_caught_up,
     render_guessed_distance,
     render_cluck_narration,
@@ -298,7 +294,6 @@ from ak_engine.report.turn_report import (
     render_patrol_release,
     render_random_encounter_failure,
     render_random_encounter_intro,
-    render_petrifying_gaze_hit,
     render_shadow_sword_drain,
     render_weapon_proc_line,
     render_stun_recovery,
@@ -337,7 +332,6 @@ from ak_engine.report.turn_report import (
     render_monster_reinforcement_arrives,
     render_monster_reinforcement_helped,
     render_binoculars_preview,
-    render_petrifying_gaze_missed,
     render_homeland_defense_morale,
     render_race_fanaticism,
     render_oratory_speech,
@@ -412,7 +406,6 @@ from ak_engine.report.turn_report import (
     render_wandering_encounter,
     render_weapon_rally,
     render_will,
-    missile_attack_flavor,
     tactical_margin_bucket,
     _best_ability,
     _leader_ability_description,
@@ -4036,65 +4029,10 @@ def test_render_binoculars_preview_sixth_variant():
 # -- Phase 155: monster missile-attack flavor text + Troll regeneration --
 
 
-def test_render_breath_weapon_hit():
-    rng = ScriptedRandom([])
-    result = render_breath_weapon_hit("Red Dragon", "Aldric", 7, rng)
-    assert result == "The Red Dragon breathes, and the impact deals 7 damage points."
-
-
-def test_render_breath_weapon_missed():
-    rng = ScriptedRandom([])
-    result = render_breath_weapon_missed("Red Dragon", "Aldric", rng)
-    assert result == "The Red Dragon breathes, but Aldric miraculously manages to evade it!"
-
-
-def test_render_boulder_throw_hit():
-    rng = ScriptedRandom([])
-    result = render_boulder_throw_hit("Giant", "Aldric", 5, rng)
-    assert result == "The Giant hurls a huge boulder, and the impact deals 5 damage points."
-
-
-def test_render_boulder_throw_missed():
-    rng = ScriptedRandom([])
-    result = render_boulder_throw_missed("Giant", "Aldric", rng)
-    assert result == "The Giant hurls a huge boulder, but Aldric dodges it."
-
-
-def test_render_petrifying_gaze_hit():
-    rng = ScriptedRandom([])
-    result = render_petrifying_gaze_hit("Basilisk", "Aldric", 4, rng)
-    assert result == "The Basilisk casts a petrifying gaze, and Aldric takes 4 damage points."
-
-
-def test_render_petrifying_gaze_missed():
-    rng = ScriptedRandom([])
-    result = render_petrifying_gaze_missed("Basilisk", "Aldric", rng)
-    assert result == "The Basilisk casts a gaze, but Aldric evades it."
-
-
 def test_render_troll_regeneration():
     rng = ScriptedRandom([])
     result = render_troll_regeneration("Troll", rng)
     assert result == "Horror! The Troll is regenerating its wounds."
-
-
-def test_missile_attack_flavor_breath_weapons():
-    assert missile_attack_flavor(Weapon.FLAME_BREATH) == "breath_weapon"
-    assert missile_attack_flavor(Weapon.SPIT_ACID) == "breath_weapon"
-    assert missile_attack_flavor(Weapon.POIS_BREATH) == "breath_weapon"
-
-
-def test_missile_attack_flavor_boulder():
-    assert missile_attack_flavor(Weapon.BOULDER) == "boulder_throw"
-
-
-def test_missile_attack_flavor_gaze():
-    assert missile_attack_flavor(Weapon.GAZE) == "petrifying_gaze"
-
-
-def test_missile_attack_flavor_none_for_unrelated_weapon():
-    assert missile_attack_flavor(Weapon.BOW) is None
-    assert missile_attack_flavor(Weapon.NO_WEAP) is None
 
 
 def test_melee_attack_and_missed_concatenate_into_one_sentence():
@@ -4901,8 +4839,10 @@ def test_a_wandering_dragon_breathes_instead_of_firing_an_arrow():
         result, character_name="Bouticca", opponent_name="the Red Dragon", rng=random.Random(1)
     )
 
-    assert lines[0] == "The Red Dragon breathes, and the impact deals 7 damage points."
-    assert lines[1].startswith("The Red Dragon breathes, but Bouticca")
+    # FARR.X with the monster's own verb and weapon: "the Red Dragon breathed/exhaled a flame breath at Bouticca".
+    for line in lines[:2]:
+        assert "flame breath" in line and ("breathed" in line or "exhaled" in line)
+    assert "inflicted" in lines[0] or "7" in lines[0]
     assert "arrow" in lines[2] and lines[2].startswith("Bouticca")  # the hero's own shot is still an arrow
     assert not any("the Red Dragon fired" in line or "the Red Dragon shot" in line for line in lines)
 
@@ -10862,80 +10802,36 @@ def test_describe_search_no_feature_power_outcome_skips_needs_more_info_entirely
 # boulder-throw/petrifying-gaze species flavor --
 
 
-def test_describe_search_monster_breath_weapon_hit_uses_flavored_renderer():
+def _monster_shot_line(monster, *, hit, damage=0, seed=1):
     result = SearchExecutionResult(
         accepted=True,
         combat_resolved=True,
         winner=None,
-        fire_arrow_shots=(FireArrowShot(shooter="b", hit=True, damage=7),),
-        guardian_monster=Monster.R_DRAGON,
+        fire_arrow_shots=(FireArrowShot(shooter="b", hit=hit, damage=damage),),
+        guardian_monster=monster,
     )
-    rng = ScriptedRandom([0.1] * 10, choice_indices=[0])
-
-    lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
-    lines = _without_the_encounter_line(lines)
-
-    assert lines == [
-        "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
-        "The Red Dragon breathes, and the impact deals 7 damage points.",
-    ]
+    lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=random.Random(seed))
+    return _without_the_encounter_line(lines)[1]
 
 
-def test_describe_search_monster_breath_weapon_miss_uses_flavored_renderer():
-    result = SearchExecutionResult(
-        accepted=True,
-        combat_resolved=True,
-        winner=None,
-        fire_arrow_shots=(FireArrowShot(shooter="b", hit=False, damage=0),),
-        guardian_monster=Monster.GR_DRAGON,
-    )
-    rng = ScriptedRandom([0.1] * 10, choice_indices=[0])
-
-    lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
-    lines = _without_the_encounter_line(lines)
-
-    assert lines == [
-        "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
-        "The Green Dragon breathes, but Aldric miraculously manages to evade it!",
-    ]
-
-
-def test_describe_search_giant_boulder_throw_hit_uses_flavored_renderer():
-    result = SearchExecutionResult(
-        accepted=True,
-        combat_resolved=True,
-        winner=None,
-        fire_arrow_shots=(FireArrowShot(shooter="b", hit=True, damage=6),),
-        guardian_monster=Monster.GIANT,
-    )
-    rng = ScriptedRandom([0.1] * 10, choice_indices=[0])
-
-    lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
-    lines = _without_the_encounter_line(lines)
-
-    assert lines == [
-        "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
-        "The Giant hurls a huge boulder, and the impact deals 6 damage points.",
-    ]
-
-
-def test_describe_search_basilisk_petrifying_gaze_miss_uses_flavored_renderer():
-    result = SearchExecutionResult(
-        accepted=True,
-        combat_resolved=True,
-        winner=None,
-        fire_arrow_shots=(FireArrowShot(shooter="b", hit=False, damage=0),),
-        guardian_monster=Monster.BASILISK,
-    )
-    rng = ScriptedRandom([0.1] * 10, choice_indices=[0])
-
-    lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
-    lines = _without_the_encounter_line(lines)
-
-    assert lines == [
-        "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
-        "The Basilisk casts a gaze, but Aldric evades it.",
-    ]
+@pytest.mark.parametrize(
+    "monster, verbs, missile",
+    [
+        (Monster.R_DRAGON, ("breathed", "exhaled"), "flame breath"),
+        (Monster.GR_DRAGON, ("breathed", "exhaled"), "poisonous breath"),
+        (Monster.B_DRAGON, ("spat", "sprayed"), "acid stream"),
+        (Monster.GIANT, ("threw", "hurled"), "boulder"),
+        (Monster.MEDUSA, ("glared", "glowered"), "stony gaze"),
+        (Monster.BANSHEE, ("voiced", "sounded"), "horrid scream"),
+        (Monster.ARCHER, ("fired", "shot"), "arrow"),
+    ],
+)
+def test_a_monsters_missile_is_told_with_its_own_verb_and_weapon(monster, verbs, missile):
+    for seed in range(30):
+        for hit in (True, False):
+            line = _monster_shot_line(monster, hit=hit, damage=7 if hit else 0, seed=seed)
+            assert any(verb in line for verb in verbs) and missile in line and "Aldric" in line, line
+            assert not any(mark in line for mark in ("$", "^", "{", "}", "[", "<", ">")), line
 
 
 def test_describe_search_leader_shot_always_uses_the_generic_renderer_even_vs_a_flavored_monster():
@@ -10959,25 +10855,11 @@ def test_describe_search_leader_shot_always_uses_the_generic_renderer_even_vs_a_
     assert lines[1] == "Aldric fired an arrow at the Red Dragon and inflicted 4 damage points."
 
 
-def test_describe_search_titan_has_no_flavor_mapping_falls_back_to_generic():
-    # models/weapon.py's own deliberately-preserved discrepancy: Titan
-    # maps to Weapon.NO_WEAP, not Weapon.BOULDER, despite the user's own
-    # footnote naming Titan alongside Giant/Treant for the boulder throw.
-    result = SearchExecutionResult(
-        accepted=True,
-        combat_resolved=True,
-        winner=None,
-        fire_arrow_shots=(FireArrowShot(shooter="b", hit=False, damage=0),),
-        guardian_monster=Monster.TITAN,
-    )
-    rng = ScriptedRandom([0.1] * 40, choice_indices=[0, 0, 0])
-
-    lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
-    lines = _without_the_encounter_line(lines)
-
-    assert len(lines) == 2
-    assert "hurls a huge boulder" not in lines[1]
-    assert lines[1] == "the Titan fired an arrow at Aldric and missed."
+def test_a_monster_with_no_missile_of_its_own_is_told_with_an_arrow():
+    # ``mtrweap`` gives the Titan "no weapon": never "a no weapon".
+    for seed in range(20):
+        line = _monster_shot_line(Monster.TITAN, hit=False, seed=seed)
+        assert "arrow" in line and "no weapon" not in line
 
 
 def test_describe_search_shot_narration_appears_before_the_mortal_wound_line():
@@ -10990,17 +10872,13 @@ def test_describe_search_shot_narration_appears_before_the_mortal_wound_line():
         guardian_monster=Monster.R_DRAGON,
     )
     # Phase 611: HORDEATH.X's own generic closing beat now follows.
-    rng = ScriptedRandom([0.1] * 10, choice_indices=[0, 0, 0])
+    rng = random.Random(1)
 
     lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
     lines = _without_the_encounter_line(lines)
 
-    assert lines == [
-        "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
-        "The Red Dragon breathes, and the impact deals 9 damage points.",
-        "Aldric was mortally wounded.",
-        "and so it was that Aldric met Aldric's unseemly end.",
-    ]
+    assert "flame breath" in lines[1]
+    assert len(lines) == 4 and "flame breath" not in lines[2]  # then the mortal wound, then the closing line
 
 
 # -- Phase 413: Hand of Death's own per-round squeeze narration ------------

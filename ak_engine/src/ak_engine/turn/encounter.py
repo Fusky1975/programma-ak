@@ -1810,6 +1810,10 @@ LONG_RANGE_ARCHERY_HIT_MULTIPLIER = 0.5
 FIRE_ARROW_BASE_HIT_CHANCE = 0.30
 FIRE_ARROW_HIT_CHANCE_PER_LEVEL = 0.10
 FIRE_ARROW_DAMAGE_RANGE = (1, 6)
+# AK.OVR (Shoot handler, 0x1C59F-0x1C685): when both fighters are on Shoot they take turns, up to 100 tries each, and a
+# try lets an arrow fly with a chance of (Archery level) in 49 -- "about double" the arrows of a lone archer ([5.2]).
+FIRE_ARROW_EXCHANGE_TRIES = 100
+FIRE_ARROW_EXCHANGE_ODDS = 49
 
 # [5.0]: Neutral Kingdom characters' "Order of Duelists" +1 Melee/Archery.
 NEUTRAL_DUELIST_BONUS = 1
@@ -4825,6 +4829,8 @@ class EncounterCombatResult:
     # fading instead of leaving the whole cast invisible. 0 for every other
     # result.
     interrupt_damage: int = 0
+    # Two archers trading shots: the sides whose tries all went by without a single arrow ("a" / "b").
+    dry_archers: tuple[str, ...] = ()
     # Phase 415: every Melee swing across every round, in order, for
     # narrating each individually -- the same per-swing-detail role
     # `shots` plays for Fire Arrow. Only `resolve_melee_duel()` (via
@@ -5276,8 +5282,12 @@ def resolve_fire_arrow_duel(
     long_range_archer: str | None = None,
     short_range_archer: str | None = None,
     closing_side: str | None = None,
+    shooters: str = "ab",
 ) -> EncounterCombatResult:
-    """Rulebook [5.2]: each combatant fires up to ``fire_arrow_free_attacks(archery_skill)``
+    """``shooters`` names the sides whose own plan orders Fire Arrow now: the others never shoot. A lone archer looses
+    all his arrows; with both (``"ab"``) they take turns as in AK.OVR (see ``FIRE_ARROW_EXCHANGE_TRIES``).
+
+    Rulebook [5.2]: each combatant fires up to ``fire_arrow_free_attacks(archery_skill)``
     shots, interleaved round-by-round by initiative (higher Archery
     skill first, tie random -- see ``_acts_first``). Stops once one
     combatant dies, or once both have exhausted their free attacks with
@@ -5356,41 +5366,55 @@ def resolve_fire_arrow_duel(
         shots_b = 0
     elif long_range_archer == "b" or short_range_archer == "b":
         shots_a = 0
+    if "a" not in shooters:
+        shots_a = 0
+    if "b" not in shooters:
+        shots_b = 0
     long_range_multiplier_a = LONG_RANGE_ARCHERY_HIT_MULTIPLIER if long_range_archer == "a" else 1.0
     long_range_multiplier_b = LONG_RANGE_ARCHERY_HIT_MULTIPLIER if long_range_archer == "b" else 1.0
     side_a = _FireArrowSide("a", a, b, skill_a, shots_a, long_range_multiplier_a)
     side_b = _FireArrowSide("b", b, a, skill_b, shots_b, long_range_multiplier_b)
+    exchange = shots_a > 0 and shots_b > 0  # both on Shoot: they take turns, try after try
     rounds_needed_a = shots_a + (1 if closing_side == "a" else 0)
     rounds_needed_b = shots_b + (1 if closing_side == "b" else 0)
     total_rounds = max(rounds_needed_a, rounds_needed_b)
+    if exchange:
+        total_rounds = FIRE_ARROW_EXCHANGE_TRIES + (1 if closing_side else 0)
     shots: list[FireArrowShot] = []
 
-    round_number = 0
+    rounds_shot = 0
+    order: tuple[_FireArrowSide, ...] = ()
     for round_number in range(1, total_rounds + 1):
-        order = (
-            (side_a, side_b)
-            if _acts_first(
-                skill_a,
-                skill_b,
-                rng,
-                a_always_first=a.always_acts_first,
-                b_always_first=b.always_acts_first,
-                melee_a=effective_melee_skill(a),
-                melee_b=effective_melee_skill(b),
-                a_first_last=a.went_first_last_round,
-                b_first_last=b.went_first_last_round,
+        if not (exchange and order):  # once the turns are taken in an exchange, they keep alternating
+            order = (
+                (side_a, side_b)
+                if _acts_first(
+                    skill_a,
+                    skill_b,
+                    rng,
+                    a_always_first=a.always_acts_first,
+                    b_always_first=b.always_acts_first,
+                    melee_a=effective_melee_skill(a),
+                    melee_b=effective_melee_skill(b),
+                    a_first_last=a.went_first_last_round,
+                    b_first_last=b.went_first_last_round,
+                )
+                else (side_b, side_a)
             )
-            else (side_b, side_a)
-        )
         order[0].shooter.went_first_last_round, order[1].shooter.went_first_last_round = True, False
+        fired = False
         for side in order:
             if a.hit_points <= 0 or b.hit_points <= 0:
                 break
             if closing_side == side.label and round_number == 1:
                 continue  # spent this round closing to Bow Range, not shooting
-            if side.used >= side.shots_allowed:
+            if exchange:
+                if rng.random() >= min(1.0, side.shots_allowed / FIRE_ARROW_EXCHANGE_ODDS):
+                    continue  # this try lets no arrow fly
+            elif side.used >= side.shots_allowed:
                 continue
             side.used += 1
+            fired = True
             raw_damage = roll_fire_arrow_attack(
                 side.skill,
                 rng,
@@ -5401,15 +5425,18 @@ def resolve_fire_arrow_duel(
             damage = _fire_arrow_landed_damage(raw_damage, side.shooter, side.target)
             shots.append(FireArrowShot(shooter=side.label, hit=raw_damage > 0, damage=damage))
             side.target.hit_points -= damage
+        if fired or not exchange:
+            rounds_shot += 1
         if a.hit_points <= 0 or b.hit_points <= 0:
             break
-        _apply_end_of_round_regeneration(a, b, round_number)
+        if fired or not exchange:
+            _apply_end_of_round_regeneration(a, b, rounds_shot)
 
-    if b.hit_points <= 0:
-        return EncounterCombatResult(winner="a", rounds=round_number, shots=tuple(shots))
-    if a.hit_points <= 0:
-        return EncounterCombatResult(winner="b", rounds=round_number, shots=tuple(shots))
-    return EncounterCombatResult(winner=None, rounds=round_number, shots=tuple(shots))
+    dry: tuple[str, ...] = ()
+    if exchange and a.hit_points > 0 and b.hit_points > 0:
+        dry = tuple(side.label for side in (side_a, side_b) if not side.used)
+    winner = "a" if b.hit_points <= 0 else "b" if a.hit_points <= 0 else None
+    return EncounterCombatResult(winner=winner, rounds=rounds_shot, shots=tuple(shots), dry_archers=dry)
 
 
 def resolve_encounter_combat(

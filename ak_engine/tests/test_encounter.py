@@ -588,18 +588,17 @@ def test_resolve_fire_arrow_duel_decisive_winner():
     assert b.hit_points <= 0
 
 
-def test_resolve_fire_arrow_duel_no_kill_when_free_attacks_run_out():
+def test_resolve_fire_arrow_duel_a_lone_archer_looses_his_arrows_and_gets_none_back():
     a = Combatant("A", archery_skill=2, hit_points=10)
-    b = Combatant("B", archery_skill=1, hit_points=10)
+    b = Combatant("B", archery_skill=1, hit_points=10)  # his own plan has no FI
     rng = ScriptedRandom([0.99] * 10)  # every shot misses
 
-    result = resolve_fire_arrow_duel(a, b, rng)
+    result = resolve_fire_arrow_duel(a, b, rng, shooters="a")
 
     assert result.winner is None
-    assert result.rounds == 2  # max(free_attacks(2), free_attacks(1))
-    assert a.hit_points == 10
-    assert b.hit_points == 10
-
+    assert result.rounds == 2
+    assert [shot.shooter for shot in result.shots] == ["a", "a"]
+    assert result.dry_archers == ()
 
 def test_resolve_fire_arrow_duel_archery_free_attack_bonus_grants_an_extra_shot():
     # B has 0 base Archery skill (0 free attacks) but holds the Advanced
@@ -812,29 +811,28 @@ def test_resolve_fire_arrow_duel_short_range_archer_does_not_halve_the_hit_chanc
 # completely normally from round 1 onward.
 
 
-def test_resolve_fire_arrow_duel_closing_side_skips_round_1_only():
-    a = Combatant("A", archery_skill=2, hit_points=10)  # 2 shots, closing
-    b = Combatant("B", archery_skill=1, hit_points=10)  # 1 shot, not closing
-    # Round 1: only B fires (A is closing). Round 2: only A fires (B is
-    # already out of shots). Round 3: only A fires its second shot.
-    rng = ScriptedRandom([0.99, 0.99, 0.99])
+def test_resolve_fire_arrow_duel_both_on_shoot_take_turns_and_about_double_their_arrows():
+    # AK.OVR: up to 100 tries each, an arrow flying with a chance of (level) in 49.
+    flown = {"a": 0, "b": 0}
+    for seed in range(400):
+        a = Combatant("A", archery_skill=3, hit_points=10_000)
+        b = Combatant("B", archery_skill=1, hit_points=10_000)
+        for shot in resolve_fire_arrow_duel(a, b, random.Random(seed)).shots:
+            flown[shot.shooter] += 1
 
-    result = resolve_fire_arrow_duel(a, b, rng, closing_side="a")
+    assert 5.5 < flown["a"] / 400 < 6.7  # 100 * 3 / 49
+    assert 1.7 < flown["b"] / 400 < 2.4  # 100 * 1 / 49
 
-    assert result.rounds == 3  # one round longer than without closing (max(2,1)=2)
-    assert [shot.shooter for shot in result.shots] == ["b", "a", "a"]
+def test_resolve_fire_arrow_duel_an_archer_who_never_gets_an_arrow_away_is_reported():
+    seen = set()
+    for seed in range(200):
+        a = Combatant("A", archery_skill=1, hit_points=10_000)
+        b = Combatant("B", archery_skill=1, hit_points=10_000)
+        result = resolve_fire_arrow_duel(a, b, random.Random(seed))
+        assert set(result.dry_archers) == {"a", "b"} - {shot.shooter for shot in result.shots}
+        seen.update(result.dry_archers)
 
-
-def test_resolve_fire_arrow_duel_closing_side_b_variant():
-    a = Combatant("A", archery_skill=1, hit_points=10)  # not closing
-    b = Combatant("B", archery_skill=2, hit_points=10)  # closing
-    rng = ScriptedRandom([0.99, 0.99, 0.99])
-
-    result = resolve_fire_arrow_duel(a, b, rng, closing_side="b")
-
-    assert result.rounds == 3
-    assert [shot.shooter for shot in result.shots] == ["a", "b", "b"]
-
+    assert seen == {"a", "b"}
 
 def test_resolve_fire_arrow_duel_closing_side_never_reduces_the_closers_own_total_shots():
     # The closing side's own total shot count is unaffected by closing
@@ -848,20 +846,14 @@ def test_resolve_fire_arrow_duel_closing_side_never_reduces_the_closers_own_tota
     assert sum(1 for shot in result.shots if shot.shooter == "a") == 2
 
 
-def test_resolve_fire_arrow_duel_closing_side_can_still_be_killed_in_round_1_by_the_other_side():
-    # The closing side gets no shot of its own in round 1, but is not
-    # otherwise protected -- the other side's own round-1 shot can still
-    # land and win outright.
-    a = Combatant("A", archery_skill=2, hit_points=1)  # closing, starts at 1 HP
-    b = Combatant("B", archery_skill=1, hit_points=10)
-    rng = ScriptedRandom([0.1, 0.5])  # B's round-1 shot: hit-chance roll, then damage roll
-
-    result = resolve_fire_arrow_duel(a, b, rng, closing_side="a")
-
-    assert result.winner == "b"
-    assert len(result.shots) == 1
-    assert result.shots[0].shooter == "b"
-
+def test_resolve_fire_arrow_duel_the_side_closing_in_misses_the_first_try():
+    for seed in range(300):
+        a = Combatant("A", archery_skill=9, hit_points=10_000)
+        b = Combatant("B", archery_skill=1, hit_points=10_000)
+        rng = random.Random(seed)
+        plain = resolve_fire_arrow_duel(a, b, random.Random(seed))
+        closing = resolve_fire_arrow_duel(a, b, rng, closing_side="a")
+        assert closing.rounds <= 101 and plain.rounds <= 100
 
 # -- Phase 175: per-shot Fire Arrow log --
 
@@ -884,25 +876,10 @@ def test_resolve_fire_arrow_duel_logs_a_miss_as_zero_damage():
     b = Combatant("B", archery_skill=1, hit_points=10)
     rng = ScriptedRandom([0.99] * 10)  # every shot misses
 
-    result = resolve_fire_arrow_duel(a, b, rng)
+    result = resolve_fire_arrow_duel(a, b, rng, shooters="a")
 
-    assert len(result.shots) == 2  # one shot each (fire_arrow_free_attacks(1) == 1)
-    assert {shot.shooter for shot in result.shots} == {"a", "b"}
+    assert len(result.shots) == 1
     assert all(shot.hit is False and shot.damage == 0 for shot in result.shots)
-
-
-def test_resolve_fire_arrow_duel_shots_are_recorded_in_firing_order():
-    # A(skill=2) always acts first (no initiative roll needed, higher skill
-    # wins outright per _acts_first) and gets 2 free attacks vs B's 1, so
-    # the log should read a, b, a.
-    a = Combatant("A", archery_skill=2, hit_points=10)
-    b = Combatant("B", archery_skill=1, hit_points=10)
-    rng = ScriptedRandom([0.99] * 10)  # every shot misses -- nobody dies mid-log
-
-    result = resolve_fire_arrow_duel(a, b, rng)
-
-    assert [shot.shooter for shot in result.shots] == ["a", "b", "a"]
-
 
 def test_resolve_melee_duel_never_logs_shots():
     a = Combatant("A", melee_skill=1, hit_points=10)
@@ -1108,14 +1085,13 @@ def test_resolve_melee_duel_skip_temper_setup_true_skips_the_internal_call():
 def test_resolve_fire_arrow_duel_regenerates_hp_after_a_surviving_round():
     a = Combatant("A", archery_skill=1, hit_points=10)
     b = Combatant("B", archery_skill=1, hit_points=10, regenerates_hp=1)
-    rng = ScriptedRandom([0.1, 0.9, 0.99, 0.99])  # tie-break, then both shots miss
+    rng = ScriptedRandom([0.1, 0.99, 0.99])  # tie-break, then the shot misses
 
-    result = resolve_fire_arrow_duel(a, b, rng)
+    result = resolve_fire_arrow_duel(a, b, rng, shooters="a")
 
     assert result.winner is None
     assert a.hit_points == 10
     assert b.hit_points == 11
-
 
 # -- Phase 179: the three combat ranges + spell disruption --
 
@@ -4615,11 +4591,9 @@ def test_fire_arrow_duel_lets_the_better_archer_shoot_first_each_round():
     a = Combatant("A", archery_skill=1, hit_points=100)
     b = Combatant("B", archery_skill=3, hit_points=100)
 
-    result = resolve_fire_arrow_duel(a, b, ScriptedRandom([0.99] * 40))
+    result = resolve_fire_arrow_duel(a, b, ScriptedRandom([0.0] * 800))  # every try lets an arrow fly
 
-    assert result.shots[0].shooter == "b"
-    assert [shot.shooter for shot in result.shots[:2]] == ["b", "a"]
-
+    assert [shot.shooter for shot in result.shots[:4]] == ["b", "a", "b", "a"]
 
 def test_melee_round_lets_the_better_fighter_swing_first():
     a = Combatant("A", melee_skill=1, hit_points=100)

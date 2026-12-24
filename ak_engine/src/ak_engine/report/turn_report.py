@@ -1213,7 +1213,8 @@ templates (no file), all previously unrendered:
   "the gift will be made only if the recipient Gives you a specified
   magic item... in the same phase"). `render_trade_deal_failed()`.
 
-**Phase 155 addendum -- monster missile-attack flavor text and Troll
+**Phase 155 addendum (its missile sentences were replaced on 2026-12-24 by the original's FARR.X templates with
+each monster's own verb and weapon) -- monster missile-attack flavor text and Troll
 regeneration narration, project-original.** `Desktop/MOSTRI con
 statistiche.txt` (Phase 154's own combat-stats source, confirmed by the
 user to be their own compilation, not a Pascal transcription) gives
@@ -1404,7 +1405,7 @@ from ak_engine.models.treasure import (
     Treasure,
     TreasureCategory,
 )
-from ak_engine.models.weapon import MONSTER_RANGED_WEAPON, Weapon
+from ak_engine.models.weapon import MONSTER_RANGED_WEAPON, WEAPON_NAME, Weapon
 from ak_engine.report.ascii_map import (
     LAYOUT_TIERS,
     MAP_REGION_LABEL_RULE,
@@ -6535,6 +6536,12 @@ def render_no_arrows_left(character_name: str) -> str:
     return f"{character_name} had no arrows left to fire."
 
 
+def render_no_arrow_flew(character_name: str) -> str:
+    """SAY.PAS 32101, verbatim: two archers traded shots and one of them never got an arrow away."""
+
+    return f"{character_name} did not have enough skill in archery to fire an arrow."
+
+
 def render_shot_blocked(character_name: str) -> str:
     """The Spiritwrack / Hand of Death victim who reaches for the bow ("cannot shoot with a bow")."""
 
@@ -7028,7 +7035,9 @@ _FARR_TEMPLATES: list[str] = [
 ]
 
 
-def render_fire_arrow_attack(character_name: str, opponent_name: str, rng: random.Random) -> str:
+def render_fire_arrow_attack(
+    character_name: str, opponent_name: str, rng: random.Random, *, weapon: Weapon = Weapon.BOW
+) -> str:
     """Renders FARR.X's sentence for the Fire Arrow attack action itself
     -- no trailing punctuation, meant to be immediately followed by
     ``render_attack_missed()`` (or a future hit/mortal-wound
@@ -7040,8 +7049,8 @@ def render_fire_arrow_attack(character_name: str, opponent_name: str, rng: rando
         "<": character_name,
         "[": opponent_name,
         ">": _own(character_name),
-        "$S": render(_WEAPON_HIT_PHRASES[_WEAPON_NAMES.index("Bow")], {}, rng=rng),  # whit[Bow]: "fired" / "shot"
-        "^W": "arrow",
+        "$S": render(_WEAPON_HIT_PHRASES[weapon.value], {}, rng=rng),  # whit[]: "fired", "threw", "breathed" ...
+        "^W": WEAPON_NAME[weapon],  # wname[]: "arrow", "boulder", "flame breath", "stony gaze" ...
     }
     return render(variant, values, rng=rng)
 
@@ -8929,74 +8938,6 @@ def melee_attack_method(rng: random.Random, monster: Monster | None = None) -> s
     return render(_WEAPON_HIT_PHRASES[_WEAPON_NAMES.index(weapon)], {}, rng=rng)
 
 
-# Project-original, not sourced from PROSE.TXT (Phase 155) -- see module
-# docstring's own Phase 155 addendum for the user's exact footnote text
-# and provenance. Each is a single, complete sentence (unlike FARR.X's
-# own attack+continuation split) -- only one wording was supplied per
-# case, so there's no variant list to pick from.
-_BREATH_WEAPON_HIT_TEMPLATE = "The < breathes, and the impact deals # damage points."
-_BREATH_WEAPON_MISSED_TEMPLATE = "The < breathes, but [ miraculously manages to evade it!"
-
-
-def render_breath_weapon_hit(monster_type_name: str, defender_name: str, damage_points: int, rng: random.Random) -> str:
-    """Renders the project-original breath-weapon hit sentence (dragons,
-    Chimera -- see ``missile_attack_flavor()``). ``monster_type_name``
-    is the specific species' own display name (e.g. "Red Dragon").
-    """
-
-    values = {"<": monster_type_name, "[": defender_name, "#": str(damage_points)}
-    return render(_BREATH_WEAPON_HIT_TEMPLATE, values, rng=rng)
-
-
-def render_breath_weapon_missed(monster_type_name: str, defender_name: str, rng: random.Random) -> str:
-    """Renders the project-original breath-weapon miss sentence."""
-
-    values = {"<": monster_type_name, "[": defender_name}
-    return render(_BREATH_WEAPON_MISSED_TEMPLATE, values, rng=rng)
-
-
-_BOULDER_THROW_HIT_TEMPLATE = "The < hurls a huge boulder, and the impact deals # damage points."
-_BOULDER_THROW_MISSED_TEMPLATE = "The < hurls a huge boulder, but [ dodges it."
-
-
-def render_boulder_throw_hit(monster_type_name: str, defender_name: str, damage_points: int, rng: random.Random) -> str:
-    """Renders the project-original boulder-throw hit sentence (Giant --
-    see ``missile_attack_flavor()`` and module docstring's own note on
-    why Treant/Titan don't reach this renderer despite the footnote's
-    own text naming them too).
-    """
-
-    values = {"<": monster_type_name, "[": defender_name, "#": str(damage_points)}
-    return render(_BOULDER_THROW_HIT_TEMPLATE, values, rng=rng)
-
-
-def render_boulder_throw_missed(monster_type_name: str, defender_name: str, rng: random.Random) -> str:
-    """Renders the project-original boulder-throw miss sentence."""
-
-    values = {"<": monster_type_name, "[": defender_name}
-    return render(_BOULDER_THROW_MISSED_TEMPLATE, values, rng=rng)
-
-
-_PETRIFYING_GAZE_HIT_TEMPLATE = "The < casts a petrifying gaze, and [ takes # damage points."
-_PETRIFYING_GAZE_MISSED_TEMPLATE = "The < casts a gaze, but [ evades it."
-
-
-def render_petrifying_gaze_hit(monster_type_name: str, defender_name: str, damage_points: int, rng: random.Random) -> str:
-    """Renders the project-original petrifying-gaze hit sentence
-    (Basilisk, Medusa -- see ``missile_attack_flavor()``).
-    """
-
-    values = {"<": monster_type_name, "[": defender_name, "#": str(damage_points)}
-    return render(_PETRIFYING_GAZE_HIT_TEMPLATE, values, rng=rng)
-
-
-def render_petrifying_gaze_missed(monster_type_name: str, defender_name: str, rng: random.Random) -> str:
-    """Renders the project-original petrifying-gaze miss sentence."""
-
-    values = {"<": monster_type_name, "[": defender_name}
-    return render(_PETRIFYING_GAZE_MISSED_TEMPLATE, values, rng=rng)
-
-
 _TROLL_REGENERATION_TEMPLATE = "Horror! The < is regenerating its wounds."
 
 
@@ -9010,25 +8951,12 @@ def render_troll_regeneration(monster_type_name: str, rng: random.Random) -> str
     return render(_TROLL_REGENERATION_TEMPLATE, values, rng=rng)
 
 
-def missile_attack_flavor(weapon: Weapon) -> str | None:
-    """Classifies a monster's own ``models/weapon.py
-    MONSTER_RANGED_WEAPON`` assignment into one of Phase 155's three
-    project-original narration categories -- ``"breath_weapon"``,
-    ``"boulder_throw"``, ``"petrifying_gaze"`` -- or ``None`` for every
-    other weapon (the caller falls back to the generic
-    ``render_fire_arrow_attack()``/``render_attack_hit()``/
-    ``render_attack_missed()`` triplet, Phase 111-112). See module
-    docstring's own Phase 155 addendum for the Titan/Treant discrepancy
-    this classification deliberately does *not* paper over.
-    """
+def _missile_of(monster: Monster | None) -> Weapon:
+    """What a monster looses when it shoots (``mtrweap``): a boulder, a flame breath, a stony gaze ... An arrow for a
+    character, and for a species with no missile of its own."""
 
-    if weapon in (Weapon.FLAME_BREATH, Weapon.SPIT_ACID, Weapon.POIS_BREATH):
-        return "breath_weapon"
-    if weapon is Weapon.BOULDER:
-        return "boulder_throw"
-    if weapon is Weapon.GAZE:
-        return "petrifying_gaze"
-    return None
+    weapon = MONSTER_RANGED_WEAPON.get(monster, Weapon.BOW) if monster is not None else Weapon.BOW
+    return Weapon.BOW if weapon is Weapon.NO_WEAP else weapon
 
 
 # HostAK/TP/PROSE/ACCHIRE.X -- a successful Hire. See module
@@ -11352,6 +11280,8 @@ def _describe_encounter_combat_lines(
                 lines.append(render_no_archery_skill(shooter, other))
             elif kind == "no_arrows":
                 lines.append(render_no_arrows_left(a_name if side == "a" else b_name))
+            elif kind == "dry":
+                lines.append(render_no_arrow_flew(a_name if side == "a" else b_name))
             elif kind == "steal":
                 _tell_steal()
             elif kind == "wield":  # Use Item: ``to_range`` carries the weapon taken up
@@ -11481,32 +11411,18 @@ def describe_random_encounter_combat(
                 lines.append(render_wand_exhausted(event.wand))  # `_TrDust`
         done["cast"] = max(done["cast"], upto)
 
-    monster_ranged = MONSTER_RANGED_WEAPON.get(result.monster) if result.monster is not None else None
-    ranged_flavor = missile_attack_flavor(monster_ranged) if monster_ranged is not None else None
-    bare_monster_name = MONSTER_NAMES.get(result.monster, "monster") if result.monster is not None else "monster"
+    monster_ranged = _missile_of(result.monster)
 
     def _tell_shots(upto: int) -> None:
         for shot in result.fire_arrow_shots[done["shot"]:upto]:
-            # A monster's own missile (a dragon's breath, a giant's boulder, a basilisk's gaze) is not an arrow
-            # (user report SE0__T2.K3: "the Red Dragon fired an arrow at me").
-            if shot.shooter == "b" and ranged_flavor is not None:
-                tell_hit, tell_miss = {
-                    "breath_weapon": (render_breath_weapon_hit, render_breath_weapon_missed),
-                    "boulder_throw": (render_boulder_throw_hit, render_boulder_throw_missed),
-                    "petrifying_gaze": (render_petrifying_gaze_hit, render_petrifying_gaze_missed),
-                }[ranged_flavor]
-                lines.append(
-                    tell_hit(bare_monster_name, character_name, shot.damage, rng)
-                    if shot.hit
-                    else tell_miss(bare_monster_name, character_name, rng)
-                )
-                continue
             attacker_name, defender_name = (character_name, opponent_name) if shot.shooter == "a" else (opponent_name, character_name)
-            attack_line = render_fire_arrow_attack(attacker_name, defender_name, rng)
+            # A monster's missile is its own: a dragon breathes, a giant throws a boulder, a basilisk glares.
+            weapon = monster_ranged if shot.shooter == "b" else Weapon.BOW
+            attack_line = render_fire_arrow_attack(attacker_name, defender_name, rng, weapon=weapon)
             attack_line += (
                 render_attack_hit(defender_name, shot.damage, rng)
                 if shot.hit
-                else render_attack_missed(attacker_name, defender_name, "arrow", rng, is_sea=is_sea)
+                else render_attack_missed(attacker_name, defender_name, WEAPON_NAME[weapon], rng, is_sea=is_sea)
             )
             lines.append(attack_line)
         done["shot"] = max(done["shot"], upto)
@@ -11580,9 +11496,12 @@ def describe_random_encounter_combat(
             elif kind == "wield":
                 lines.append(render_weapon_wielded(character_name if side == "a" else opponent_name, to_range, rng))
             elif kind == "skip_shot":
-                lines.append(f"{character_name} could not fire a bow because {opponent_name} was too close.")
+                mover, other = (character_name, opponent_name) if side != "b" else (opponent_name, character_name)
+                lines.append(f"{mover} could not fire a bow because {other} was too close.")
             elif kind == "blocked_shot":
-                lines.append(render_shot_blocked(character_name))
+                lines.append(render_shot_blocked(character_name if side != "b" else opponent_name))
+            elif kind == "dry":
+                lines.append(render_no_arrow_flew(character_name if side == "a" else opponent_name))
             elif kind == "no_bow":
                 shooter, other = (character_name, opponent_name) if side == "a" else (opponent_name, character_name)
                 lines.append(render_no_archery_skill(shooter, other))
@@ -17368,24 +17287,9 @@ def _describe_search_lines(
       its outcome.
     - **Phase 175: each Fire Arrow shot in ``result.fire_arrow_shots`` is
       narrated individually**, in order, right after the opening line.
-      Only the guardian's own shots (``shot.shooter == "b"``, matching
-      ``turn/encounter.py EncounterCombatResult``'s own "a"/"b" convention
-      where ``a``=leader/``b``=monster, ``turn/search_execution.py``'s own
-      Phase 175 addendum) are checked against ``missile_attack_flavor(
-      MONSTER_RANGED_WEAPON.get(result.guardian_monster))`` for a species-
-      specific dragon-breath/boulder-throw/petrifying-gaze sentence
-      (Phase 155's renderers, previously never called from anywhere); the
-      leader's own shots (``shooter == "a"``) always use the generic
-      ``render_fire_arrow_attack()``/``render_attack_hit()``/
-      ``render_attack_missed()`` triplet (Phase 111-112), per the user's
-      own footnote wording ("cosa viene scritto quando parte il missile
-      [del mostro]" -- what gets written when the monster's own missile
-      is fired) -- the flavor describes what the *monster* does, never
-      the character. A monster with no flavor mapping (``missile_attack_
-      flavor()`` returns ``None`` -- includes Titan/Treant, ``models/
-      weapon.py``'s own deliberately-preserved discrepancy, see that
-      module's Phase 94 addendum) also falls back to the generic triplet
-      for its own shots.
+      The guardian's own shots (``shot.shooter == "b"``) use the same FARR.X templates as the leader's, with the
+      verb and noun of its own missile (``MONSTER_RANGED_WEAPON``): "threw a boulder at", "breathed a flame breath
+      at", "glared an angry stony gaze at" (2026-12-24, as the original does).
     - **Phase 1027**: a Talk resolving to ``MonsterTalkReply.R_RIDDLE``
       (``result.guardian_riddle is not None``) appends
       ``render_guardian_poses_riddle()``, right after the opening line
@@ -17520,8 +17424,7 @@ def _describe_search_lines(
     monster_name = MONSTER_NAMES.get(result.guardian_monster, "guardian") if result.guardian_monster is not None else "guardian"
     # The original writes a monster as "the Succubus" wherever the sentence does not carry its own article.
     foe = f"the {monster_name}"
-    weapon = MONSTER_RANGED_WEAPON.get(result.guardian_monster) if result.guardian_monster is not None else None
-    flavor = missile_attack_flavor(weapon) if weapon is not None else None
+    ranged_weapon = _missile_of(result.guardian_monster)
 
     # Phase 1027/1028: Talks resolving to MonsterTalkReply.R_RIDDLE or
     # R_VISIT are the two QUEST_OR_AGREEMENT replies this project
@@ -17715,34 +17618,15 @@ def _describe_search_lines(
 
     def _tell_shots(upto: int) -> None:
         for shot in result.fire_arrow_shots[done['shot']:upto]:
-            if shot.shooter == "b" and flavor == "breath_weapon":
-                lines.append(
-                    render_breath_weapon_hit(monster_name, character_name, shot.damage, rng)
-                    if shot.hit
-                    else render_breath_weapon_missed(monster_name, character_name, rng)
-                )
-            elif shot.shooter == "b" and flavor == "boulder_throw":
-                lines.append(
-                    render_boulder_throw_hit(monster_name, character_name, shot.damage, rng)
-                    if shot.hit
-                    else render_boulder_throw_missed(monster_name, character_name, rng)
-                )
-            elif shot.shooter == "b" and flavor == "petrifying_gaze":
-                lines.append(
-                    render_petrifying_gaze_hit(monster_name, character_name, shot.damage, rng)
-                    if shot.hit
-                    else render_petrifying_gaze_missed(monster_name, character_name, rng)
-                )
-            else:
-                attacker_name, defender_name = (foe, character_name) if shot.shooter == "b" else (character_name, foe)
-                attack_line = render_fire_arrow_attack(attacker_name, defender_name, rng)
-                attack_line += (
-                    render_attack_hit(defender_name, shot.damage, rng)
-                    if shot.hit
-                    else render_attack_missed(attacker_name, defender_name, "arrow", rng, is_sea=is_sea)
-                )
-                lines.append(attack_line)
-
+            attacker_name, defender_name = (foe, character_name) if shot.shooter == "b" else (character_name, foe)
+            missile = ranged_weapon if shot.shooter == "b" else Weapon.BOW
+            attack_line = render_fire_arrow_attack(attacker_name, defender_name, rng, weapon=missile)
+            attack_line += (
+                render_attack_hit(defender_name, shot.damage, rng)
+                if shot.hit
+                else render_attack_missed(attacker_name, defender_name, WEAPON_NAME[missile], rng, is_sea=is_sea)
+            )
+            lines.append(attack_line)
         done['shot'] = max(done['shot'], upto)
 
     def _tell_squeeze() -> None:
@@ -17858,6 +17742,8 @@ def _describe_search_lines(
                 lines.append(f"{character_name} could not fire a bow because {foe} was too close.")
             elif kind == "blocked_shot":
                 lines.append(render_shot_blocked(character_name))
+            elif kind == "dry":
+                lines.append(render_no_arrow_flew(character_name if side == "a" else foe))
             elif kind == "no_bow":
                 lines.append(render_no_archery_skill(character_name, foe))
             elif kind == "no_arrows":
