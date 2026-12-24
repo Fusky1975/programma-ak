@@ -77,9 +77,7 @@ def _count_arrows(monkeypatch):
 
     monkeypatch.setattr(encounter, "roll_fire_arrow_attack", rolled)
     for name in (
-        "render_fire_arrow_attack", "render_breath_weapon_hit", "render_breath_weapon_missed",
-        "render_boulder_throw_hit", "render_boulder_throw_missed", "render_petrifying_gaze_hit",
-        "render_petrifying_gaze_missed",
+        "render_fire_arrow_attack",
     ):
         real = getattr(turn_report, name)
 
@@ -150,7 +148,7 @@ def test_no_shot_for_the_challenged_character_whose_fire_order_comes_after_melee
 def test_a_second_fire_order_finds_no_arrows():
     twice = [SearchTactic(Maneuver.SHOOT), SearchTactic(Maneuver.SHOOT)]
     for seed in range(40):
-        for result, lines in (_search(twice, 2, Monster.GIANT, seed), _challenge(twice, 2, 0, (), seed)):
+        for result, lines in (_search(twice, 2, Monster.GARGOYLE, seed), _challenge(twice, 2, 0, (), seed)):
             assert sum(shot.shooter == "a" for shot in result.fire_arrow_shots) <= 2, seed
             if any(marker[0] == "no_arrows" for marker in result.round_markers):
                 assert any(NO_ARROWS in line for line in lines), seed
@@ -158,3 +156,28 @@ def test_a_second_fire_order_finds_no_arrows():
 
 def _index(lines, text):
     return next(index for index, line in enumerate(lines) if text in line)
+
+
+def test_nobody_shoots_without_an_order_of_his_own():
+    shoots = lambda plan: any(t.maneuver is Maneuver.SHOOT for t in plan)
+    for seed in range(400):
+        rng = random.Random(seed)
+        mine, theirs = _plan(rng), _plan(rng)
+        result, _ = _challenge(mine, 3, 3, theirs, seed)
+        sides = {shot.shooter for shot in result.fire_arrow_shots}
+        assert "a" not in sides or shoots(mine), (seed, mine, theirs)
+        assert "b" not in sides or shoots(theirs), (seed, mine, theirs)
+
+
+def test_two_archers_on_fire_together_take_turns_and_a_dry_one_is_told():
+    fire = [SearchTactic(Maneuver.SHOOT)]
+    more_than_their_level = dry = 0
+    for seed in range(300):
+        result, lines = _challenge(fire, 1, 1, fire, seed)
+        sides = [shot.shooter for shot in result.fire_arrow_shots]
+        more_than_their_level += max(sides.count("a"), sides.count("b")) > 1
+        if any(marker[0] == "dry" for marker in result.round_markers):
+            dry += 1
+            assert any("did not have enough skill in archery to fire an arrow" in line for line in lines), seed
+
+    assert more_than_their_level and dry

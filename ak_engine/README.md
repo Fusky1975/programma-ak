@@ -40796,3 +40796,13 @@ Confrontato con AK.OVR (tattica 8, 0x1C41A–0x1C6FC). Tre difetti corretti:
 Verificato con turni simulati (Search, Challenge, Pursue, incontri casuali): ogni freccia tirata ha la sua riga nel report. Test in `tests/test_fire_arrow_report.py`; i test sulle gittate ora danno all'arciere almeno un livello di Tiro con l'Arco.
 
 Non modificato: se uno solo ordina FI, l'altro arciere risponde comunque al tiro (nell'originale ognuno tira solo se la sua tattica è FI).
+
+### 2026-12-24 — Fire an Arrow come nell'originale: chi tira e le frasi dei mostri
+
+Scelta dell'utente: seguire AK.OVR (gestore di Shoot, 0x1C41A–0x1C6FC) e i template di `FARR.X`.
+
+**Chi tira.** Ognuno tira solo se il suo piano d'incontro ordina FI (personaggio sfidato, guardiano di un luogo, mostro errante compresi). Un arciere solo lancia tutte le sue frecce; chi non ha l'ordine non risponde. Se i due ordinano FI nello stesso momento del piano si alternano, con 100 tentativi a testa e probabilità di scoccare pari a (frecce del personaggio)/49: in media circa il doppio delle frecce ([5.2]). Chi non ne scocca nessuna lo legge: "X did not have enough skill in archery to fire an arrow." (`SAY.PAS` 32101). "Stesso momento" è la stessa posizione di FI nei due piani (Use Item e Say non contano); se le posizioni sono diverse, tira per primo chi l'ha scritto prima.
+
+**Mostri.** Massi, soffi, sguardi, acido e urlo usano gli stessi template delle frecce, col verbo e l'arma del mostro (`whit`/`wname`): "The Medusa glared an angry stony gaze at X". Tolte le sei frasi al presente di Phase 155. Un mostro senza arma da lancio resta raccontato con la freccia.
+
+Test aggiornati dove si aspettavano il tiro di risposta automatico; nuovi casi in `tests/test_fire_arrow_report.py`, `tests/test_encounter.py`, `tests/test_challenge_execution.py`.
