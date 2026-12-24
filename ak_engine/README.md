@@ -40707,3 +40707,7 @@ Decisione dell'utente. Dracula è ora l'ultimo della lista dei Malvagi (nell'ori
 ### 2026-12-24 — Valhalla: cancellati i cinque nomi di riserva dei Malvagi
 
 Decisione dell'utente. RasAlGul, John (quello dei Malvagi), Aragorn, TNSTFL e Royal Heir 0 sono stati tolti da `VALHALLA_ROSTER_UNCONFIRMED`: il programma non li faceva mai arrivare. In gioco non cambia nulla. Restano i nomi di riserva degli altri allineamenti.
+
+### 2026-12-24 — Valhalla: cancellato tutto l'elenco di riserva
+
+Decisione dell'utente. Dopo i cinque nomi dei Malvagi sono stati cancellati anche gli altri (7 Buoni, Kratos, 7 Neutrali, 7 Pagani): `VALHALLA_ROSTER_UNCONFIRMED` non esiste più, con i suoi test. In gioco non cambia nulla: non arrivavano mai. I nomi uguali presenti nelle liste vere restano.
