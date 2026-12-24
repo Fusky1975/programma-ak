@@ -40711,3 +40711,24 @@ Decisione dell'utente. RasAlGul, John (quello dei Malvagi), Aragorn, TNSTFL e Ro
 ### 2026-12-24 — Valhalla: cancellato tutto l'elenco di riserva
 
 Decisione dell'utente. Dopo i cinque nomi dei Malvagi sono stati cancellati anche gli altri (7 Buoni, Kratos, 7 Neutrali, 7 Pagani): `VALHALLA_ROSTER_UNCONFIRMED` non esiste più, con i suoi test. In gioco non cambia nulla: non arrivavano mai. I nomi uguali presenti nelle liste vere restano.
+
+### 2026-12-24 — Explore e l'esplorazione di Move, Pursue e Trail: frasi mancanti nel report
+
+Controllo dell'ordine Explore contro il codice originale (AK.EXE: esplorazione a 0xA780, movimento a 0xB11F) e i report
+veri.
+
+- **Pursue e Trail esplorano** la provincia in cui il personaggio entra, come un Move (metà di un Explore): province
+  intorno, "now 100% of … has been explored", luoghi speciali (anche nel GENERAL INTELLIGENCE REPORT), miniere. Nell'originale
+  passano dalla stessa routine di movimento (0x12DA7, 0x12E78); prima qui non esploravano affatto.
+- **Explore racconta le province circostanti** che rivela (prima le rivelava sulla mappa senza dirlo).
+- **Explore nomina la provincia esplorata**: se nel turno il personaggio si muoveva dopo, la frase usava la provincia di
+  arrivo.
+- **Move in una provincia già esplorata al limite** non dice più "now 100% … has been explored" e non cerca luoghi né
+  miniere (0xB557).
+- Frasi di SANOTE.X2 che mancavano: miniera trovata con Find Mines (Explore, Move, Pursue, Trail), Military Maps quando si
+  supera il 100%, mappe dell'Explorer's Society dopo un Explore.
+- Un luogo già saccheggiato si racconta con "The … has already been killed; the …, sacked and looted." invece di
+  descrivere il guardiano vivo.
+
+Non cambiate, da decidere: esperienza di un Explore su provincia già esplorata (l'originale la dà), probabilità di scoprire
+un luogo speciale, soglia del campo di battaglia.

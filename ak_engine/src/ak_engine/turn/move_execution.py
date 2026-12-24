@@ -299,7 +299,15 @@ from ak_engine.turn.conquest import movement_cost_for_move
 from ak_engine.turn.contested_province import IllegalMoveFromContestedError, is_illegal_move_from_contested
 from ak_engine.turn.diplomacy import is_attackable_at
 from ak_engine.turn.experience import add_experience
-from ak_engine.turn.exploration import ExploreResult, discover_features, resolve_explore, resolve_find_mines
+from ak_engine.turn.discovery_effects import effective_skill_level
+from ak_engine.turn.exploration import (
+    EXPLORATION_CAP,
+    EXPLORATION_CAP_WITH_MILITARY_MAPS,
+    ExploreResult,
+    discover_features,
+    resolve_explore,
+    resolve_find_mines,
+)
 from ak_engine.turn.office_holder import resolve_office_holder
 from ak_engine.turn.sea_transport import (
     apply_battle_carrier_destruction,
@@ -671,6 +679,7 @@ class MoveExecutionResult:
     # exploration (half an Explore). The original (AK.EXE 0xAAC4: `cmp [bp-6],100; jl`) tells a Move's
     # exploration (COEXP.X, `_LExpCo`) only once that percentage has reached 100.
     kingdom_explored_percent: int | None = None
+    mine_gold: int = 0
     # Phase 715 -- Fleet/Whale cargo-capacity subsystem's own Phase B:
     # every army id `_auto_board_transport_group()` actually boarded
     # this call (empty when `auto_board` is `False`, the default).
@@ -764,6 +773,60 @@ def _classify_hex_ownership(state: GameState, kingdom_id: int, coord: HexCoord) 
 class KingdomExplorationResult:
     new_percent: int
     discovered_features: list[Feature]
+    # ``False`` for an arrival in a province already explored to the explorer's limit: nothing is explored or told.
+    explored: bool = True
+    # Gold per turn of the mine found by Find Mines, 0 for none.
+    mine_gold: int = 0
+
+
+@dataclass(slots=True)
+class PassingExploration:
+    """What a character explored on arriving in a province by a Pursue or a Trail: the original moves him with the same
+    routine as a Move (AK.EXE 0x12DA7/0x12E78 call 0xB11F), which explores for half an Explore order."""
+
+    new_location: HexCoord
+    kingdom_explored_percent: int | None
+    revealed_provinces: tuple = ()
+    discovered_features: list = field(default_factory=list)
+    mine_gold: int = 0
+    moved: bool = True
+
+
+def explore_in_passing(
+    state: GameState, leader: LeaderState | None, origin: HexCoord | None, destination: HexCoord | None, rng: random.Random | None
+) -> PassingExploration | None:
+    """The partial exploration of ``destination`` by a character who travelled there from ``origin`` outside a Move order.
+    ``None`` when he did not travel (or serves no Kingdom)."""
+
+    if leader is None or leader.kingdom_id is None or origin is None or destination is None or origin == destination:
+        return None
+    province = state.provinces.get(destination)
+    if province is None:
+        return None
+    skill = effective_skill_level(state, leader, Ability.EXPLORER)
+    has_military_maps = AdvancedAbility.EXPLORER_MILITARY_MAPS in leader.advanced_abilities
+    has_difficult_terrain = AdvancedAbility.EXPLORING_DIFFICULT_TERRAIN in leader.advanced_abilities
+    province.explored_percent = resolve_explore(
+        province.explored_percent, province.effective_terrain(), skill, partial=True,
+        has_military_maps=has_military_maps, has_difficult_terrain=has_difficult_terrain,
+    ).new_percent
+    exploration = record_kingdom_exploration(
+        province, leader.kingdom_id, skill, partial=True, state=state, rng=rng if rng is not None else random.Random(),
+        has_military_maps=has_military_maps, has_difficult_terrain=has_difficult_terrain,
+        has_find_mines=AdvancedAbility.EXPLORER_FIND_MINES in leader.advanced_abilities, leader_id=leader.leader_id,
+    )
+    for feature in exploration.discovered_features:
+        # Chancellor Merit ("+2 per Special Place discovered first"), same credit as an Explore or a Move.
+        if len(feature.discovered_by_kingdom) == 1:
+            leader.merit_tally.features_discovered_first += 1
+    revealed = reveal_adjacent_provinces(state, province, leader.kingdom_id, MapBounds(state.board_width, state.board_height))
+    return PassingExploration(
+        new_location=destination,
+        kingdom_explored_percent=exploration.new_percent if exploration.explored else None,
+        revealed_provinces=tuple(revealed),
+        discovered_features=exploration.discovered_features,
+        mine_gold=exploration.mine_gold,
+    )
 
 
 # Phase 630: the 6 terrain-King royal titles' own MeritTally field
@@ -901,6 +964,11 @@ def record_kingdom_exploration(
         has_terrain_king_title=has_terrain_king_title,
     )
     province.explored_percent_by_kingdom[kingdom_id] = result.new_percent
+    # An arrival in a province already explored to the limit explores nothing (AK.EXE 0xB557 skips the whole routine):
+    # no sentence, no Special Place, no mine. An Explore order still looks (``partial=False``).
+    cap = EXPLORATION_CAP_WITH_MILITARY_MAPS if has_military_maps else EXPLORATION_CAP
+    explored = not (partial and prior >= cap)
+    mine_gold = 0
     if state is not None and prior < KNOWN_PROVINCE_MIN_PERCENT <= result.new_percent:
         kingdom = state.kingdoms.get(kingdom_id)
         if kingdom is not None:
@@ -910,7 +978,7 @@ def record_kingdom_exploration(
         if leader is not None:
             credit_terrain_king_title(leader, terrain)
     discovered: list[Feature] = []
-    if state is not None:
+    if state is not None and explored:
         rng = rng if rng is not None else random.Random()
         if has_find_mines and _classify_hex_ownership(state, kingdom_id, province.coord) is not HexOwnershipTier.ENEMY:
             gold = resolve_find_mines(
@@ -918,8 +986,9 @@ def record_kingdom_exploration(
             )
             province.mine_find_attempts += 1
             province.mine_gold_bonus += gold
+            mine_gold = gold
         discovered = discover_features(state, province.coord, kingdom_id, result.new_percent, rng)
-    return KingdomExplorationResult(result.new_percent, discovered)
+    return KingdomExplorationResult(result.new_percent, discovered, explored, mine_gold)
 
 
 def reveal_adjacent_provinces(
@@ -2513,7 +2582,8 @@ def execute_move(
         wind_walking=wind_walking,
         discovered_features=entry_exploration.discovered_features,
         revealed_provinces=tuple(revealed_neighbors),
-        kingdom_explored_percent=entry_exploration.new_percent,
+        kingdom_explored_percent=entry_exploration.new_percent if entry_exploration.explored else None,
+        mine_gold=entry_exploration.mine_gold,
         boarded_army_ids=boarded_army_ids,
         followed_mercenary_army_ids=followed_mercenary_army_ids,
         entered_foreign_illusory_fog=entered_foreign_illusory_fog,

@@ -1533,6 +1533,7 @@ from ak_engine.turn.plan_dispatch import (
 )
 from ak_engine.turn.practice_execution import MAX_SKILL_LEVEL, PracticeExecutionResult
 from ak_engine.turn.patrol_execution import PatrolExecutionResult
+from ak_engine.turn.move_execution import PassingExploration
 from ak_engine.turn.pursue_execution import PursueExecutionResult
 from ak_engine.turn.random_encounter_execution import RandomEncounterResult
 from ak_engine.turn.recruit_execution import RecruitExecutionResult
@@ -10344,6 +10345,66 @@ def _neighbor_defence_sentence(province: ProvinceState, rng: random.Random) -> s
     return text[:1].upper() + text[1:]
 
 
+# SANOTE.X2, verbatim: what an Explorer's Advanced Abilities add to an exploration.
+_MILITARY_MAPS_PREFIX = "using/Rapplying > special/Radvanced Explorer ability/Rtechnique of making/Rdrawing Military Maps, "
+_FOUND_MINE_TEMPLATE = (
+    "using/Rapplying > advanced/Rspecial Explorer ability/Rskills, < found/Rprospected a valuable/Rrich mine in @!  It "
+    "will_increase_revenues/Renriches_the_tax_base by # gold per turn/Ryear."
+)
+
+
+_SOCIETY_MAPS_TEMPLATE = (
+    "using/Rtaking_advantage_of > special/Radvanced Explorer connections/Rstatus, < received/Rprocured {some }maps "
+    "{of faraway/Rdistant provinces/Rlands }from the Explorer's Society."
+)
+
+
+def describe_society_maps(count: int, character_name: str, rng: random.Random) -> str:
+    """The maps an Explore brings from the Explorers' Society (SANOTE.X2; a Practice has its own sentence)."""
+
+    text = render(_SOCIETY_MAPS_TEMPLATE, {"<": character_name, ">": _own(character_name)}, rng=rng)
+    return text[:1].upper() + text[1:]
+
+
+def _with_military_maps_note(sentence: str, character_name: str, percent: int, rng: random.Random) -> str:
+    """``_SANote`` before an exploration taken past 100%, which only Military Maps can do (AK.EXE 0xAA67)."""
+
+    if percent <= EXPLORATION_CAP:
+        return sentence
+    prefix = render(_MILITARY_MAPS_PREFIX, {">": _own(character_name)}, rng=rng)
+    return prefix[:1].upper() + prefix[1:] + sentence
+
+
+def describe_found_mine(
+    gold: int, character_name: str, province_name: str, rng: random.Random
+) -> list[str]:
+    """The mine found by Find Mines, if any (SANOTE.X2)."""
+
+    if not gold:
+        return []
+    values = {"<": character_name, ">": _own(character_name), "@": province_name, "#": str(gold)}
+    text = render(_FOUND_MINE_TEMPLATE, values, rng=rng)
+    return [text[:1].upper() + text[1:]]
+
+
+def describe_passing_exploration(
+    result: PassingExploration | None, state: GameState, *, character_name: str, rng: random.Random
+) -> list[str]:
+    """What a Pursue or a Trail tells of the province it entered: the same as a Move."""
+
+    if result is None:
+        return []
+    lines: list[str] = []
+    sentence = describe_move_exploration(result, state, character_name=character_name, rng=rng)
+    if sentence is not None:
+        lines.append(sentence)
+    lines.extend(describe_revealed_neighbors(result, state, rng=rng))
+    for feature in result.discovered_features:
+        lines.extend(describe_feature_discovery(feature, character_name, _province_label(state, feature.coord), rng))
+    lines.extend(describe_found_mine(result.mine_gold, character_name, _province_label(state, result.new_location), rng))
+    return lines
+
+
 def describe_move_exploration(
     result: MoveExecutionResult, state: GameState, *, character_name: str, rng: random.Random
 ) -> str | None:
@@ -10359,9 +10420,10 @@ def describe_move_exploration(
         return None
     province = state.provinces.get(result.new_location)
     is_sea = province is not None and province.terrain_for_report() is Terrain.SEA
-    return render_explore_continued(
+    sentence = render_explore_continued(
         character_name, _province_label(state, result.new_location), result.kingdom_explored_percent, rng, is_sea=is_sea
     )
+    return _with_military_maps_note(sentence, character_name, result.kingdom_explored_percent, rng)
 
 
 # Phase 766 -- **project-original text, explicitly authorized by the
@@ -13516,6 +13578,7 @@ def describe_turn_results(
                     chase_location=chase_location, rng=rng,
                 )
             )
+            lines.extend(describe_passing_exploration(entry.result.passing, state, character_name=caster_name, rng=rng))
             if entry.result.caught_up and not entry.result.talked:
                 lines.extend(
                     describe_know_alignment_meeting(state, entry.leader_id, caster_name, request.target_character_id, rng)
@@ -13652,6 +13715,7 @@ def describe_turn_results(
                     chase_location=chase_location, rng=rng,
                 )
             )
+            lines.extend(describe_passing_exploration(entry.result.passing, state, character_name=caster_name, rng=rng))
             if entry.result.spied_on:
                 lines.append(
                     describe_trail(
@@ -13707,7 +13771,8 @@ def describe_turn_results(
             lines.extend(_describe_spy_report(entry.result, state, entry.leader_id, caster_name, rng))
             continue
         elif entry.action is ActionCode.EXPLORE and isinstance(entry.result, ExploreResult):
-            explore_coord = _leader_location(state, entry.leader_id)
+            # The province explored, not where the explorer stands at the end of the turn.
+            explore_coord = entry.result.new_location or _leader_location(state, entry.leader_id)
             if explore_coord is not None:
                 explore_province_name = _province_label(state, explore_coord)
                 explore_province = state.provinces.get(explore_coord)
@@ -13715,11 +13780,11 @@ def describe_turn_results(
                 if entry.result.fully_explored and entry.result.delta_applied == 0:
                     lines.append(render_explore_already_maxed(caster_name, explore_province_name, rng))
                 else:
-                    lines.append(
-                        render_explore_progress(
-                            caster_name, explore_province_name, entry.result.new_percent, rng, is_sea=explore_is_sea
-                        )
+                    sentence = render_explore_progress(
+                        caster_name, explore_province_name, entry.result.new_percent, rng, is_sea=explore_is_sea
                     )
+                    lines.append(_with_military_maps_note(sentence, caster_name, entry.result.new_percent, rng))
+                lines.extend(describe_revealed_neighbors(entry.result, state, rng=rng))
             for feature in entry.result.discovered_features:
                 province_name = _province_label(state, feature.coord)
                 lines.extend(describe_feature_discovery(feature, caster_name, province_name, rng))
@@ -13730,6 +13795,10 @@ def describe_turn_results(
                         army_ids=entry.result.battlefield_fallen_army_ids,
                     )
                 )
+            if explore_coord is not None:
+                lines.extend(describe_found_mine(entry.result.mine_gold, caster_name, explore_province_name, rng))
+            if entry.result.society_maps_revealed:
+                lines.append(describe_society_maps(len(entry.result.society_maps_revealed), caster_name, rng))
             continue
         elif isinstance(entry.result, RandomEncounterResult):
             # Phase 709 -- the Phase 708 random-encounter sentinel always
@@ -13830,10 +13899,10 @@ def describe_turn_results(
             line = describe_move(entry.result, state, character_name=caster_name, rng=rng)
             if line is not None:
                 lines.append(line)
-                lines.extend(describe_revealed_neighbors(entry.result, state, rng=rng))
                 exploration_line = describe_move_exploration(entry.result, state, character_name=caster_name, rng=rng)
                 if exploration_line is not None:
                     lines.append(exploration_line)
+                lines.extend(describe_revealed_neighbors(entry.result, state, rng=rng))
             if isinstance(entry.result, MoveExecutionResult):  # (a united invasion has no cargo, sensing or free conquest)
                 lines.extend(describe_cargo_boarded(entry.result, state, character_name=caster_name, rng=rng))
                 lines.extend(describe_sensed_magic_items(entry.result, state, character_name=caster_name, rng=rng))
@@ -13841,6 +13910,12 @@ def describe_turn_results(
             # A Special Place turned up by the partial exploration of the entered province.
             for feature in entry.result.discovered_features:
                 lines.extend(describe_feature_discovery(feature, caster_name, _province_label(state, feature.coord), rng))
+            if line is not None and entry.result.new_location is not None:
+                lines.extend(
+                    describe_found_mine(
+                        entry.result.mine_gold, caster_name, _province_label(state, entry.result.new_location), rng
+                    )
+                )
             continue
         elif entry.action is None and isinstance(entry.result, MoveExecutionResult):
             # Phase 766: the Naval Hug Coastline stragglers sentinel
@@ -16697,6 +16772,13 @@ def render_battlefield_discovery(
     return f"{header} {body}."
 
 
+def _render_guardian_already_dead(feature: Feature) -> str:
+    """``_MDead``: "The Black Dragon has already been killed; the Cavern, sacked and looted." (SE3__T10.K1)."""
+
+    monster = MONSTER_NAMES[feature.guardian_monster]
+    return f"The {monster} has already been killed; the {FEATURE_TYPE_NAMES[feature.kind]}, sacked and looted."
+
+
 def describe_feature_discovery(feature: Feature, character_name: str, province_name: str, rng: random.Random) -> list[str]:
     """Renders FINDFEAT.X's sentence for a feature just found in person --
     ``turn/exploration.py discover_features()`` (Phase 242), now surfaced
@@ -16724,6 +16806,8 @@ def describe_feature_discovery(feature: Feature, character_name: str, province_n
     monster_name = MONSTER_NAMES[feature.guardian_monster]
     values = {"<": character_name, "@": province_name, "&": feature_label(feature), "+": monster_name}
     variant = pick_variant(_FINDFEAT_TEMPLATES, rng).replace("§", feature_name)
+    if feature.looted:
+        return [render(variant, values, rng=rng), _render_guardian_already_dead(feature)]
     return [render(variant, values, rng=rng), render_monster_description(feature.guardian_monster)]
 
 
@@ -23737,6 +23821,23 @@ def _feature_discovery_news(feature: Feature, character_name: str, province_name
     return re.sub(r" {2,}", " ", _tidy_sentences(render(variant, values, rng=rng)))
 
 
+def _record_feature_news(state: GameState, entry: PhaseDispatchResult, features: list, rng: random.Random) -> None:
+    """The Special Places a Pursue or a Trail turned up on the way, as news (like those of a Move)."""
+
+    leader = state.leaders.get(entry.leader_id)
+    if leader is None:
+        return
+    hidden = acted_unnoticed(state, entry.leader_id, entry.phase_label)
+    for feature in features:
+        state.record_world_event(
+            feature.coord,
+            [_feature_discovery_news(feature, leader.name, _province_label(state, feature.coord), rng)],
+            phase=entry.phase_label, seasonal=True, leader_id=entry.leader_id,
+            section_kingdom_ids=(leader.kingdom_id,) if leader.kingdom_id is not None else (),
+            under_cover=hidden,
+        )
+
+
 def record_exploration_world_events(
     state: GameState, results: list[PhaseDispatchResult], rng: random.Random, announced: set[int] | None = None
 ) -> None:
@@ -23747,9 +23848,14 @@ def record_exploration_world_events(
     announced = announced if announced is not None else set()
     for entry in results:
         result = entry.result
+        passing = getattr(result, "passing", None)
+        # (two characters who sought each other share one result: the news is the initiator's, once)
+        initiator_id = getattr(result, "mutual_initiator_id", None)
+        if passing is not None and passing.discovered_features and initiator_id in (None, entry.leader_id):
+            _record_feature_news(state, entry, passing.discovered_features, rng)
         if entry.action is not ActionCode.EXPLORE or not isinstance(result, ExploreResult):
             continue
-        coord = _leader_location(state, entry.leader_id)
+        coord = result.new_location or _leader_location(state, entry.leader_id)
         leader = state.leaders.get(entry.leader_id)
         if coord is None or leader is None:
             continue

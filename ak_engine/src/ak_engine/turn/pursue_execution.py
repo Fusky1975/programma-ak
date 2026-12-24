@@ -184,6 +184,7 @@ from ak_engine.models.map import HexCoord
 from ak_engine.models.office import Office
 from ak_engine.models.race import HUMANOID_RACES
 from ak_engine.models.temper import Temper
+from ak_engine.turn.move_execution import PassingExploration, explore_in_passing
 from ak_engine.turn.battle_orchestrator import BattleReport, fight_battle, snapshot_army_types
 from ak_engine.turn.diplomacy import is_attackable_at
 from ak_engine.turn.sea_transport import apply_battle_carrier_destruction
@@ -333,6 +334,8 @@ class PursueExecutionResult:
     # Where the pursuer stood when the phase ended (the province the report tells him "journeyed to"; the target's own when he
     # caught up, the step he made otherwise). Set by ``execute_pursue()`` / ``advance_pursuit()``.
     pursuer_location: HexCoord | None = None
+    # What the pursuer explored on arriving (``None`` when he did not travel).
+    passing: PassingExploration | None = None
     pursuer_start_location: HexCoord | None = None  # and where he stood when the phase began
     # An opening Talk (TA): see ``ChallengeExecutionResult.talked`` -- same fields, same meaning.
     talked: bool = False
@@ -489,6 +492,7 @@ def execute_pursue(
     mutual_encounter: bool = False,
     has_spy_super_sleuth: bool = False,
     step_when_not_caught: bool = True,
+    explore_from: HexCoord | None = None,
 ) -> PursueExecutionResult:
     """One phase of a Pursue order (see ``_execute_pursue``), plus where the pursuer stands at the end of it. A chase that does
     not catch the target in this phase still moves him one province toward the target ("Il personaggio continuerà a muovere di
@@ -497,6 +501,8 @@ def execute_pursue(
 
     pursuer = state.leaders.get(pursuer_leader_id)
     start_location = pursuer.location if pursuer is not None else None
+    quarry = state.leaders.get(request.target_character_id)
+    quarry_location = quarry.location if quarry is not None else None
     result = _execute_pursue(
         state, pursuer_leader_id, request, rng, mutual_encounter=mutual_encounter, has_spy_super_sleuth=has_spy_super_sleuth
     )
@@ -517,6 +523,9 @@ def execute_pursue(
                 army.location = new_location
     if pursuer is not None:
         result.pursuer_location = pursuer.location
+        # The province he entered is explored in passing (before any battle that may send him back out of it).
+        entered = quarry_location if result.battle_report is not None else pursuer.location
+        result.passing = explore_in_passing(state, pursuer, explore_from or start_location, entered, rng)
     return result
 
 
@@ -830,6 +839,7 @@ def advance_pursuit(
         return PursueExecutionResult(caught_up=False, reason="pursuer or target not found")
 
     bounds = MapBounds(board_width, board_height)
+    origin = pursuer.location
     new_location = step_toward_target(pursuer.location, target.location, bounds)
     if new_location != pursuer.location:
         pursuer.location = new_location
@@ -841,6 +851,7 @@ def advance_pursuit(
         pursuer_leader_id,
         request,
         rng,
+        explore_from=origin,
         mutual_encounter=mutual_encounter,
         has_spy_super_sleuth=has_spy_super_sleuth,
         step_when_not_caught=False,
