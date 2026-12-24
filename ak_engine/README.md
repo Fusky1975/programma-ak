@@ -40593,3 +40593,33 @@ Il tiro vale per tutto il rapporto di quella fase. Allineamento, temperamento, t
 ### 2026-12-23 — Da Veteran a Crack in prima linea: 17,5%
 
 Decisione dell'utente. La probabilità di salire da Veteran a Crack dopo una battaglia, per un'unità in prima linea, passa dal 15% al **17,5%**. Con le penalità di qualità si riduce in proporzione (10,5% a −1, 3,5% a −2); chi perde senza ritirarsi ha l'8,75% di salire (prima 7,5%). Seconda e terza linea (7% e 1%), la probabilità di scendere e l'addestramento (1% con Practice) non cambiano.
+
+### 2026-12-24 — Controllo dell'Iniziativa ([3] Azioni e Iniziativa)
+
+**Formula confermata.** Somma dei Talenti (con oggetti e scoperte) + 2 × Marcia: coincide con la «move precedence» in 634 righe su 634 dei report veri.
+
+**Quattro difetti nell'ordine delle azioni, corretti** (`turn/turn_processor.py`):
+- **Parità**: vinceva chi arrivava prima nell'ordine dei file mosse (l'Eroe #30 del Regno 1 agiva prima del Re #2). Ora vince il numero d'ordine più basso, come da regolamento. Il commento nel codice attribuiva la vecchia regola a una conferma dell'utente, data quando non c'era altro «numero d'ordine» da usare.
+- **Attacchi uniti, pratiche di gruppo, incontri reciproci**: passavano davanti a tutti gli ordini singoli, qualunque fosse l'Iniziativa. Ora hanno il loro posto nella fase: l'attacco unito dove sta il suo membro più lento, l'incontro reciproco dove sta il più veloce.
+- **Incontri amichevoli** (Talk, Give o semplice incontro con un personaggio proprio o alleato nella stessa provincia): chi era visitato non aspettava («…e per gli Incontri»), quindi partiva prima e il dono andava perso.
+- **Inseguimenti e marce già avviati**: il passo della fase veniva eseguito prima di tutti; ora avviene al turno di Iniziativa di chi insegue, e chi deve fare qualcosa per lui agisce prima.
+
+**Restano così** Difesa e Pattuglia, che reagiscono prima degli ordini.
+
+**Battaglie a fine fase**: vedi la nota qui sotto.
+
+### 2026-12-24 — Battaglie a fine fase ([7]): primo passo, DA COMPLETARE
+
+Il regolamento: «Le battaglie si svolgono alla fine della fase, dopo che tutti i personaggi hanno effettuato le proprie azioni». Il motore combatte invece appena l'invasore arriva.
+
+**Fatto (scelta dell'utente, «per ora va bene così»)**: chi si trova nella provincia invasa, e non è dalla parte dell'invasore, esegue **Recruit, Pick Up, Leave, Cast e Give** prima che l'invasione arrivi, anche se è più lento. Si sposta solo il suo ordine, gli altri restano al loro posto. Vale per Move, attacchi uniti, marce già avviate e Pursue di un'armata dalla provincia accanto.
+
+**Esclusi (scelta dell'utente)**: gli incantesimi contro gli invasori (Kill Enemy, Charm, Tornado, Plague, Flood, Part Sea, Illusory Fog) restano al loro turno di Iniziativa: anticipati li mancherebbero, o li terrebbero fuori dalla provincia. Charm comunque non riesce su chi comanda armate.
+
+**DA RICORDARE: ampliare la rosa dei comandi fino alla strada completa del regolamento.** Mancano:
+- [ ] il difensore che nella stessa fase se ne va (Move, anche in marcia o in inseguimento);
+- [ ] Use Item, Disband, Encounter con un dono nel piano, e gli altri ordini di chi è nella provincia;
+- [ ] gli alleati del difensore che entrano nella stessa fase (le loro armate si uniscono alla difesa);
+- [ ] gli incantesimi contro gli invasori: dopo il loro arrivo e prima della battaglia;
+- [ ] gli inseguimenti già avviati che portano a una battaglia;
+- [ ] **strada completa**: tutti i movimenti al turno di Iniziativa, tutte le battaglie alla fine della fase (tocca anche la narrazione dei report).

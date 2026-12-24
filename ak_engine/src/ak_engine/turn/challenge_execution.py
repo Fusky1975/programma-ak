@@ -3999,6 +3999,18 @@ def plan_only_gives(state: GameState, leader_id: int, request: ChallengeRequest)
     )
 
 
+def is_friendly_meeting(state: GameState, leader_id: int, request: ChallengeRequest) -> bool:
+    """An Encounter that does the other one no harm -- the "Incontri" of [3]'s waiting rule: it opens with Talk (the talk
+    ends it), or it has no Steal and nothing that fights (a gift, or just a meeting)."""
+
+    plan = split_opening_weapons(state, leader_id, request.tactics)[1]
+    if plan and plan[0].maneuver is Maneuver.TALK:
+        return True
+    return not any(tactic.maneuver is Maneuver.STEAL for tactic in request.tactics) and not has_hostile_combat_intent(
+        request, state, leader_id
+    )
+
+
 def _talk_snapshot(
     state: GameState, challenger_leader_id: int, request: ChallengeRequest, *, require_colocated: bool = True
 ) -> tuple[bool, int | None, Alignment | None, Temper | None] | None:

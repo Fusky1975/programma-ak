@@ -90,7 +90,8 @@ of the gameturn." An unresolved Pursue or Trail now genuinely preempts
 that leader's own later-phase orders: at the start of each phase, any
 leader still listed in ``active_pursuits`` has their real plan entry
 for *this* phase dropped entirely from ``entries`` before any grouping
-detection runs, and ``_continue_active_pursuits`` dispatches one
+detection runs, and ``_continue_active_pursuits`` dispatches, at the
+chaser's own place in the Initiative order of the phase, one
 ``turn/pursue_execution.py advance_pursuit``/``turn/trail_execution.py
 advance_trail`` step for them instead (``segment_index=-1`` sentinel,
 same convention as ``_dispatch_contested_rebattles``, since this
@@ -106,7 +107,7 @@ function) that comes back unresolved the same way is registered into
 ``_register_pursuit_continuation``.
 
 **A documented reading of "resolved... will be attempted", not a
-rulebook quote**: resolution is checked once per phase, at that
+rulebook quote**: the preemption is decided once per phase, at that
 phase's own start -- if the chase resolves *during* a phase's own
 continuation dispatch, that same phase's original order is still lost
 (it was already dropped from ``entries`` before the outcome was
@@ -266,7 +267,7 @@ from dataclasses import dataclass, field
 from ak_engine.turn.army_race import record_native_army_races
 from ak_engine.models.advanced_ability import AdvancedAbility
 from ak_engine.models.army_type import ARMY_TABLE, BASE_STRENGTH, GARRISON_DEFENSE_STRENGTH, ArmyType, overflight_group
-from ak_engine.models.enums import Ability, ActionCode
+from ak_engine.models.enums import Ability, ActionCode, Spell
 from ak_engine.models.game_state import DiplomaticRelation, GameState
 from ak_engine.turn.legendary_item_rescue import deliver_squire_items
 from ak_engine.turn.combat import Quality
@@ -299,7 +300,7 @@ from ak_engine.turn.sea_transport import apply_battle_carrier_destruction
 from ak_engine.turn.aspy_defend_decode import SpyProvinceRequest
 from ak_engine.turn.aspy_execution import execute_aspy
 from ak_engine.turn.cast_execution import maybe_dissolve_illusory_terrain
-from ak_engine.turn.challenge_execution import execute_challenge
+from ak_engine.turn.challenge_execution import execute_challenge, is_friendly_meeting
 from ak_engine.turn.trade_decode import decode_trade_phase
 from ak_engine.turn.use_mi_decode import decode_use_mi_phase
 from ak_engine.turn.battle_line import estimate_win_probability
@@ -713,7 +714,7 @@ def _run_turn_inner(
                     state.leaders[hero_id].special_encounter_plan = ()
 
         standing = (active_defends, pending_returns, active_pursuits, active_move_chases, active_patrols)
-        early_fires = _fires_ahead_of_standing_orders(state, turn_leaders, entries, standing)
+        early_fires = _fires_ahead_of_standing_orders(state, entries, standing)
         for tl, segment_index, phase in early_fires:
             fire_results = _dispatch_single(tl, segment_index, phase, state, board_width, explorer_skill, rng)
             results.extend(fire_results)
@@ -759,8 +760,7 @@ def _run_turn_inner(
         # order this phase instead of a mid-chase filter).
         action_this_phase_by_leader = {tl.leader.leader_id: phase.action for tl, _segment_index, phase in entries}
         state.idle_searches_this_phase = _idle_searches_in(entries)
-        results.extend(_continue_active_pursuits(active_pursuits, label, state, rng, action_this_phase_by_leader))
-        results.extend(_continue_active_move_chases(active_move_chases, label, state, board_width, explorer_skill, rng))
+        chasing_leader_ids = [*active_pursuits, *active_move_chases]  # their step of this phase, run in its own turn below
 
         # A self-targeting PURSUE phase is a Patrol declaration ("Characters
         # On Patrol", see turn/patrol_execution.py's own docstring) -- it
@@ -1033,6 +1033,20 @@ def _run_turn_inner(
                 ]
             results.extend(pair_results)
 
+        def _run_chase_step(leader_id: int) -> None:
+            if leader_id in released:  # dismissed by someone who acted before him
+                return
+            if leader_id in active_pursuits:
+                own = {leader_id: active_pursuits[leader_id]}
+                results.extend(_continue_active_pursuits(own, label, state, rng, action_this_phase_by_leader))
+                if not own:
+                    active_pursuits.pop(leader_id, None)
+            elif leader_id in active_move_chases:
+                march = {leader_id: active_move_chases[leader_id]}
+                results.extend(_continue_active_move_chases(march, label, state, board_width, explorer_skill, rng))
+                if not march:
+                    active_move_chases.pop(leader_id, None)
+
         eligible_indices = [index for index in range(len(entries)) if index not in consumed]
         dispatch_order = _order_same_kingdom_pursuits_after_their_target(
             entries, eligible_indices, phase_start_location_by_leader_id
@@ -1085,16 +1099,39 @@ def _run_turn_inner(
         # ([3]: A waits while B recruits / leaves armies / casts / gives for him, B waits for A who
         # is coming into his province): groups and pairs keep running ahead of the ordinary orders
         # as before, except when one of their members has to wait for an order that has not run yet.
-        units: list[tuple[tuple[int, int], list[int], Callable[[], None]]] = []
+        # ``entries`` is in Initiative order, so a position in it is a place in the phase: a group that marches or practices
+        # together goes where its slowest member is, a mutual encounter where the faster of the two is.
+        units: list[tuple[tuple[int, ...], list[int], Callable[[], None]]] = []
         for target, indices in multi_attacker_groups:
-            units.append(((0, len(units)), list(indices), lambda t=target, ix=indices: _run_multi_attacker_group(t, ix)))
+            units.append(((max(indices), 0), list(indices), lambda t=target, ix=indices: _run_multi_attacker_group(t, ix)))
         for ability, indices in multi_practice_groups:
-            units.append(((0, len(units)), list(indices), lambda a=ability, ix=indices: _run_multi_practice_group(a, ix)))
+            units.append(((max(indices), 0), list(indices), lambda a=ability, ix=indices: _run_multi_practice_group(a, ix)))
         for index_a, index_b in mutual_encounter_pairs:
-            units.append(((0, len(units)), [index_a, index_b], lambda a=index_a, b=index_b: _run_mutual_encounter_pair(a, b)))
-        for order_position, index in enumerate(dispatch_order):
-            units.append(((1, order_position), [index], lambda ix=index: _run_single_entry(ix)))
-        for unit in _order_phase_units(units, _same_phase_dependency_edges(entries, state, board_width)):
+            units.append(
+                ((min(index_a, index_b), 0), [index_a, index_b], lambda a=index_a, b=index_b: _run_mutual_encounter_pair(a, b))
+            )
+        for position, index in zip(eligible_indices, dispatch_order):
+            units.append(((position, 0), [index], lambda ix=index: _run_single_entry(ix)))
+        edges = _same_phase_dependency_edges(entries, state, board_width)
+        chase_indices: dict[int, int] = {}
+        for chase_number, chaser_id in enumerate(chasing_leader_ids):
+            virtual_index = len(entries) + chase_number
+            chase_indices[chaser_id] = virtual_index
+            units.append(
+                (
+                    (_chase_position(state, entries, chaser_id), -1, *_initiative_rank(state, chaser_id)),
+                    [virtual_index],
+                    lambda i=chaser_id: _run_chase_step(i),
+                )
+            )
+            # The chaser is moving out too: whoever has something to do for him this phase does it first.
+            for index, (tl, _segment_index, phase) in enumerate(entries):
+                beneficiary = _same_phase_beneficiary_leader_id(tl, phase, state, {chaser_id}, {})
+                if beneficiary == chaser_id and phase.action is not ActionCode.CHALLENGE:
+                    edges.setdefault(index, set()).add(virtual_index)
+        invasions = _invasions_of_the_phase(state, entries, active_move_chases, chase_indices, board_width)
+        _play_defenders_before_the_invasion(units, edges, entries, invasions, state)
+        for unit in _order_phase_units(units, edges):
             unit()
             # The Valhalla visitor leaves as soon as he has made his last action (before the characters who act after him in
             # this same phase), handing his armies to the lowest-numbered leader of his Kingdom who is with him.
@@ -1362,7 +1399,6 @@ def _run_turn_inner(
 
 def _fires_ahead_of_standing_orders(
     state: GameState,
-    turn_leaders: list[TurnLeader],
     entries: list[tuple[TurnLeader, int, PlanPhase]],
     standing: tuple[dict, ...],
 ) -> list[tuple[TurnLeader, int, PlanPhase]]:
@@ -1371,15 +1407,6 @@ def _fires_ahead_of_standing_orders(
     Initiative first, the lower "numero d'ordine" on a tie; a Defend is always last)."""
 
     on_the_march = (standing[2], standing[3])
-    arrival = {}
-    for position, tl in enumerate(turn_leaders):
-        arrival.setdefault(tl.leader.leader_id, position)
-
-    def rank(leader_id: int) -> tuple[int, int]:
-        leader = state.leaders.get(leader_id)
-        initiative = character_initiative(state, leader) if leader is not None else 0
-        return (-initiative, arrival.get(leader_id, len(turn_leaders)))
-
     early = []
     for entry in entries:
         tl, _segment_index, phase = entry
@@ -1391,7 +1418,7 @@ def _fires_ahead_of_standing_orders(
         patrols = any(p.action is ActionCode.PURSUE and p.obj == hero for p in own)
         if not (patrols or defends or any(hero in registry for registry in standing)):
             continue
-        if defends or rank(firer) < rank(hero):
+        if defends or _initiative_rank(state, firer) < _initiative_rank(state, hero):
             early.append(entry)
     return early
 
@@ -3178,6 +3205,10 @@ def _same_phase_beneficiary_leader_id(
         request = decode_cast_phase(phase)
         if request.spell in CHARACTER_TARGET_SPELLS:
             target_leader_id = request.target
+    elif phase.action is ActionCode.CHALLENGE:
+        request = decode_challenge_phase(phase)
+        if is_friendly_meeting(state, tl.leader.leader_id, request):
+            target_leader_id = request.target_character_id
     elif phase.action is ActionCode.USE_MI:
         # A spell wand used on a friendly character is a favourable spell too.
         use_mi_request = decode_use_mi_phase(phase)
@@ -3211,8 +3242,7 @@ def _beneficiary_is_moving_into_benefactors_province(
     personaggio B ha in programma di fare qualcosa per A ... B aspetterà A").
 
     A Move there, a longer march whose step of this phase goes through it, or a Pursue or Trail of
-    someone standing there from the next province (a chase already under way moves before every order
-    of the phase)."""
+    someone standing there from the next province."""
 
     tl, _segment_index, phase = beneficiary_entry
     if phase.action not in (ActionCode.LMOVE, ActionCode.PURSUE, ActionCode.TRAIL):
@@ -3234,18 +3264,182 @@ def _beneficiary_is_moving_into_benefactors_province(
         destination = decode_hex_number(phase.obj, width)
     except ValueError:
         return False
-    if destination == benefactor.location:
-        return True
-    if destination == beneficiary.location or is_adjacent(beneficiary.location, destination, bounds):
-        return False
-    step = step_toward_non_adjacent_target(
-        beneficiary.location, destination, bounds, lambda coord: _classify_hex_ownership(state, tl.kingdom_id, coord)
+    return destination == benefactor.location or (
+        _march_step(state, tl.kingdom_id, beneficiary.location, destination, bounds) == benefactor.location
     )
-    return step == benefactor.location
+
+
+def _meeting_needs_waiting(
+    met_entry: tuple[TurnLeader, int, PlanPhase], visitor_tl: TurnLeader, state: GameState, moving_in: bool
+) -> bool:
+    """Whether a friendly Encounter changes who goes first: only when the two are (or are about to be) together, and not
+    when the other one is looking for the visitor too (the two are then one joint encounter)."""
+
+    met_tl, _segment_index, met_phase = met_entry
+    if met_phase.action in (ActionCode.CHALLENGE, ActionCode.PURSUE) and met_phase.obj == visitor_tl.leader.leader_id:
+        return False
+    met = state.leaders.get(met_tl.leader.leader_id)
+    visitor = state.leaders.get(visitor_tl.leader.leader_id)
+    return moving_in or (met is not None and visitor is not None and met.location == visitor.location)
+
+
+def _initiative_rank(state: GameState, leader_id: int) -> tuple[int, int]:
+    """[3]: the higher Initiative acts first; on a tie the lower "numero d'ordine" (the character's own number)."""
+
+    leader = state.leaders.get(leader_id)
+    return (-(character_initiative(state, leader) if leader is not None else 0), leader_id)
+
+
+def _chase_position(state: GameState, entries: list[tuple[TurnLeader, int, PlanPhase]], leader_id: int) -> int:
+    """Where the step of a chase already under way falls among the orders of the phase: before the first order of a
+    character who acts after the chaser (a Defend is always last)."""
+
+    rank = _initiative_rank(state, leader_id)
+    for position, (tl, _segment_index, phase) in enumerate(entries):
+        if phase.action is ActionCode.DEFEND or _initiative_rank(state, tl.leader.leader_id) > rank:
+            return position
+    return len(entries)
+
+
+def _march_step(state: GameState, kingdom_id: int, start: HexCoord, destination: HexCoord, bounds: MapBounds) -> HexCoord | None:
+    """The province a march from ``start`` toward ``destination`` enters this phase (``None``: already there)."""
+
+    if destination == start:
+        return None
+    if is_adjacent(start, destination, bounds):
+        return destination
+    return step_toward_non_adjacent_target(
+        start, destination, bounds, lambda coord: _classify_hex_ownership(state, kingdom_id, coord)
+    )
+
+
+# [7]: the battles are fought at the end of the phase, after every character has acted. This engine fights an invasion's
+# battle as soon as the invader arrives, so these orders of whoever stands in the invaded province are played first.
+# A partial reading of the rule (user ruling 2026-12-24); the README note of that date lists what is still missing.
+_PLAYED_BEFORE_AN_INVASION = frozenset(
+    {ActionCode.RECRUIT, ActionCode.PICK_UP, ActionCode.LEAVE, ActionCode.CAST, ActionCode.TRADE}
+)
+# Except the spells against the invaders: played before they arrive these would miss them, or shut them out, so they keep
+# their Initiative turn (user ruling 2026-12-24).
+_SPELLS_AGAINST_THE_INVADERS = frozenset(
+    {Spell.KILL_ENEMY, Spell.CHARM, Spell.TORNADO, Spell.PLAGUE, Spell.FLOOD, Spell.PART_SEA, Spell.ILLUS_FOG}
+)
+
+
+def _played_before_an_invasion(phase: PlanPhase) -> bool:
+    if phase.action not in _PLAYED_BEFORE_AN_INVASION:
+        return False
+    return phase.action is not ActionCode.CAST or decode_cast_phase(phase).spell not in _SPELLS_AGAINST_THE_INVADERS
+
+
+def _receives_armies(leader_id: int, entries: list[tuple[TurnLeader, int, PlanPhase]]) -> bool:
+    """Whether a Recruit or a Leave of this phase is for ``leader_id``."""
+
+    for _tl, _segment_index, phase in entries:
+        if phase.action is ActionCode.RECRUIT and decode_recruit_phase(phase).leader_id == leader_id:
+            return True
+        if phase.action is ActionCode.LEAVE and decode_army_list_phase(phase).target_leader_id == leader_id:
+            return True
+    return False
+
+
+def _invaded_province(
+    state: GameState, kingdom_id: int, leader_id: int, destination: HexCoord, entries: list[tuple[TurnLeader, int, PlanPhase]]
+) -> HexCoord | None:
+    """The province an army led by ``leader_id`` invades this phase on its way to ``destination``, if it does: one of
+    another side, or with an army he would fight."""
+
+    leader = state.leaders.get(leader_id)
+    if leader is None or not (state.armies_commanded_by(leader_id) or _receives_armies(leader_id, entries)):
+        return None
+    step = _march_step(state, kingdom_id, leader.location, destination, MapBounds(state.board_width, state.board_height))
+    province = state.provinces.get(step) if step is not None else None
+    if province is None:
+        return None
+    owner = province.owner_kingdom_id
+    if owner is None or not _same_side(state, kingdom_id, owner):
+        return step
+    hostile = any(
+        not army.is_mercenary and is_attackable_at(state, army.kingdom_id, kingdom_id, province)
+        for army in state.armies_at(step)
+    )
+    return step if hostile else None
+
+
+def _invasions_of_the_phase(
+    state: GameState,
+    entries: list[tuple[TurnLeader, int, PlanPhase]],
+    active_move_chases: dict[int, "_ActiveMoveChase"],
+    chase_indices: dict[int, int],
+    board_width: int,
+) -> list[tuple[int, int, HexCoord]]:
+    """``(member index of the invading unit, invader's Kingdom, invaded province)``: a Move, a Pursue of an army from the
+    next province, or the step of a march already under way (``chase_indices``: leader id -> its index among the units)."""
+
+    bounds = MapBounds(board_width, state.board_height)
+    invasions: list[tuple[int, int, HexCoord]] = []
+    for index, (tl, _segment_index, phase) in enumerate(entries):
+        leader_id = tl.leader.leader_id
+        destination = None
+        if phase.action is ActionCode.LMOVE:
+            try:
+                destination = decode_hex_number(phase.obj, board_width)
+            except ValueError:
+                pass
+        elif phase.action is ActionCode.PURSUE and phase.obj != leader_id:
+            chased, pursuer = state.leaders.get(phase.obj), state.leaders.get(leader_id)
+            if (
+                chased is not None
+                and pursuer is not None
+                and state.armies_commanded_by(chased.leader_id)
+                and is_adjacent(pursuer.location, chased.location, bounds)
+            ):
+                destination = chased.location
+        if destination is not None:
+            province = _invaded_province(state, tl.kingdom_id, leader_id, destination, entries)
+            if province is not None:
+                invasions.append((index, tl.kingdom_id, province))
+    for leader_id, index in chase_indices.items():
+        march = active_move_chases.get(leader_id)
+        if march is not None:
+            province = _invaded_province(state, march.kingdom_id, leader_id, march.target, entries)
+            if province is not None:
+                invasions.append((index, march.kingdom_id, province))
+    return invasions
+
+
+def _play_defenders_before_the_invasion(
+    units: list[tuple[tuple[int, ...], list[int], Callable[[], None]]],
+    edges: dict[int, set[int]],
+    entries: list[tuple[TurnLeader, int, PlanPhase]],
+    invasions: list[tuple[int, int, HexCoord]],
+    state: GameState,
+) -> None:
+    """Moves the orders (``_played_before_an_invasion()``) of whoever stands in an invaded province (not on the invader's
+    side) to just before the invasion, keeping their order among themselves. Changes ``units`` and ``edges`` in place; a
+    defender already faster than the invader stays where he is, and nobody else changes place."""
+
+    unit_of_index = {index: u for u, (_rank, indices, _run) in enumerate(units) for index in indices}
+    for invader_index, kingdom_id, province in invasions:
+        for index, (tl, _segment_index, phase) in enumerate(entries):
+            leader = state.leaders.get(tl.leader.leader_id)
+            if (
+                not _played_before_an_invasion(phase)
+                or leader is None
+                or leader.location != province
+                or _same_side(state, kingdom_id, tl.kingdom_id)
+            ):
+                continue
+            edges.setdefault(index, set()).add(invader_index)
+            defender, invader = unit_of_index[index], unit_of_index[invader_index]
+            rank, members, run = units[defender]
+            earlier = (units[invader][0][0], -2, *rank)
+            if earlier < rank:
+                units[defender] = (earlier, members, run)
 
 
 def _order_phase_units(
-    units: list[tuple[tuple[int, int], list[int], Callable[[], None]]], edges: dict[int, set[int]]
+    units: list[tuple[tuple[int, ...], list[int], Callable[[], None]]], edges: dict[int, set[int]]
 ) -> list[Callable[[], None]]:
     """Orders the dispatch units of one phase. Each unit is ``(rank, member entry indexes, runner)``;
     ``edges`` is ``_same_phase_dependency_edges()``'s own "index -> indexes that must come after it".
@@ -3280,7 +3474,7 @@ def _same_phase_dependency_edges(
     ``_order_phase_entries_by_initiative()``'s docstring for the rule and its sources).
 
     1. A leader who does something *for* another same-side leader (Recruit, Leave, Pick Up, a
-       favourable spell or wand, Give) acts before that leader, whatever their initiative.
+       favourable spell or wand, Give, a friendly Encounter) acts before that leader, whatever their initiative.
     2. The mirror case ("quando il personaggio A sta entrando in una provincia in cui il
        personaggio B ha in programma di fare qualcosa per A, anche se B ha un'iniziativa più alta,
        aspetterà A"): when the beneficiary's own order is a Move into the benefactor's province
@@ -3318,7 +3512,10 @@ def _same_phase_dependency_edges(
             continue
         j = position_by_leader_id[beneficiary_id]
         if j != i:
-            if _beneficiary_is_moving_into_benefactors_province(entries[j], tl, state, board_width):
+            moving_in = _beneficiary_is_moving_into_benefactors_province(entries[j], tl, state, board_width)
+            if phase.action is ActionCode.CHALLENGE and not _meeting_needs_waiting(entries[j], tl, state, moving_in):
+                continue
+            if moving_in:
                 must_precede.setdefault(j, set()).add(i)
             else:
                 must_precede.setdefault(i, set()).add(j)
@@ -3383,16 +3580,16 @@ def _order_phase_entries_by_initiative(
     dependency mechanism at all.
 
     **Base order**: every entry sorts by ``-character_initiative()``
-    (higher first), tie-broken by its original ``turn_leaders`` index
-    -- the user's own confirmed reading of "numero d'ordine" as K1-file
-    arrival order, since no other per-character ordinal exists anywhere
-    in this project's own data model. A leader not found in
+    (higher first), tie-broken by the character's own number
+    (``_initiative_rank()``): the rulebook's "numero d'ordine più basso"
+    ("lower-numbered character goes first"), whatever Kingdom's order
+    file he came from. A leader not found in
     ``state.leaders`` reads Initiative 0, the same permissive-missing-
     data fallback every other Initiative-adjacent consumer already uses
     (``multiple_contingents.py``'s own march_level=0, etc.). A `DEFEND`
     entry sorts after every non-`DEFEND` entry regardless of Initiative
     (the quoted "sempre l'ultimo" line), tied among themselves the same
-    Initiative/arrival-order way.
+    Initiative/number way.
 
     **Same-phase "waits for" override**: `_same_phase_beneficiary_
     leader_id()` detects, per entry, whether this order benefits
@@ -3459,21 +3656,16 @@ def _order_phase_entries_by_initiative(
     waits for the Recruit/Leave/Give/spell done for him. The beneficiary's whole order waits, whatever
     it is (Move, Pursue, Trail, Search, Challenge, Defend...).
 
-    "...e per gli Incontri" (Encounters) is still left out -- Challenge/
-    Pursue already has its own dedicated same-phase pairing/sequencing
-    machinery (mutual-encounter resolution, and [3.16]'s own separate
-    "inseguitore dopo l'inseguito" rule, `_order_same_kingdom_pursuits_
-    after_their_target()` right below), and no further, distinct gap
-    was found there beyond what those already cover.
+    **2026-12-23**: "...e per gli Incontri" -- a friendly Encounter
+    (``is_friendly_meeting()``) makes the one visited wait too, when the
+    two are together (``_meeting_needs_waiting()``).
     """
 
-    def _initiative_sort_key(indexed_entry: tuple[int, tuple[TurnLeader, int, PlanPhase]]) -> tuple[bool, int, int]:
-        original_index, (tl, _segment_index, phase) = indexed_entry
-        leader_state = state.leaders.get(tl.leader.leader_id)
-        initiative = character_initiative(state, leader_state) if leader_state is not None else 0
-        return (phase.action is ActionCode.DEFEND, -initiative, original_index)
+    def _initiative_sort_key(entry: tuple[TurnLeader, int, PlanPhase]) -> tuple[bool, tuple[int, int]]:
+        tl, _segment_index, phase = entry
+        return (phase.action is ActionCode.DEFEND, _initiative_rank(state, tl.leader.leader_id))
 
-    base_order = [entry for _original_index, entry in sorted(enumerate(entries), key=_initiative_sort_key)]
+    base_order = sorted(entries, key=_initiative_sort_key)
 
     must_precede = _same_phase_dependency_edges(base_order, state, board_width)
 
