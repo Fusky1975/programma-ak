@@ -73,6 +73,14 @@ _MONSTERS_WITHOUT_TEMPER = {
 LEADER_ID = 1
 
 
+def _one_level_of_archery() -> SkillTable:
+    """A character with no skill in Archery cannot carry out a Fire Arrow order at all."""
+
+    raw = [0] * 30
+    raw[Ability.ARCHERY.value * 2] = 1
+    return SkillTable(raw)
+
+
 def _state_with_leader(*, skills: SkillTable | None = None, temper: Temper | None = None) -> GameState:
     state = GameState()
     state.add_leader(LeaderState(LEADER_ID, 1, "Searcher", LOCATION, skills=skills, temper=temper))
@@ -1703,7 +1711,7 @@ def test_execute_search_shoot_exhausted_with_no_further_tactic_defaults_to_melee
 
 
 def test_execute_search_long_range_archery_fires_from_spell_range_one_sided():
-    state = _state_with_leader()
+    state = _state_with_leader(skills=_one_level_of_archery())
     state.leaders[LEADER_ID].advanced_abilities.add(AdvancedAbility.LONG_RANGE_ARCHERY)
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.GARGOYLE))
 
@@ -1718,7 +1726,7 @@ def test_execute_search_long_range_archery_fires_from_spell_range_one_sided():
 def test_execute_search_shoot_without_long_range_archery_closes_to_bow_range_first():
     # An ordinary Shoot at Spell Range (no ability) passes only closing_side="a" ([5.2]: the
     # archer spends the first round closing in) -- no long_range_archer/short_range_archer kwarg.
-    state = _state_with_leader()
+    state = _state_with_leader(skills=_one_level_of_archery())
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.GARGOYLE))
 
     with patch("ak_engine.turn.search_execution.resolve_fire_arrow_duel") as mock_resolve:
@@ -1751,7 +1759,7 @@ def test_execute_search_short_range_archery_fires_at_melee_range_after_reactive_
     # (non-last, monster's own plan is empty so _peek_monster_action()
     # returns None -- the ordinary Melee-vs-Melee branch), landing
     # current_range on MELEE_RANGE before the SHOOT tactic is reached.
-    state = _state_with_leader()
+    state = _state_with_leader(skills=_one_level_of_archery())
     state.leaders[LEADER_ID].advanced_abilities.add(AdvancedAbility.SHORT_RANGE_ARCHERY)
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.GARGOYLE))
     request = _shoot_request(1, Maneuver.MELEE, Maneuver.SHOOT)
@@ -1783,7 +1791,7 @@ def test_execute_search_short_range_archery_reactive_swing_kills_leader_before_a
     # hit_points internally (see its own docstring) -- a mocked return
     # value alone has no such side effect, so the side_effect below
     # applies it explicitly, matching the real function's own contract.
-    state = _state_with_leader()
+    state = _state_with_leader(skills=_one_level_of_archery())
     state.leaders[LEADER_ID].advanced_abilities.add(AdvancedAbility.SHORT_RANGE_ARCHERY)
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.GARGOYLE))
     request = _shoot_request(1, Maneuver.MELEE, Maneuver.SHOOT)
@@ -8882,7 +8890,7 @@ def _stub_cast_tactic(spells_logged):
 def test_execute_search_guardian_closes_in_while_the_leader_casts_and_a_shot_is_refused():
     from ak_engine.turn.encounter import CombatRange
 
-    state = _state_with_leader()
+    state = _state_with_leader(skills=_one_level_of_archery())
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.GARGOYLE))
     request = SearchRequest(
         feature_id=1,

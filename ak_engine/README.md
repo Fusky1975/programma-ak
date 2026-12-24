@@ -40784,3 +40784,15 @@ their swords"), non al controllo successivo.
 
 Le frasi sulle bande (spostamento e qualità) ora cominciano con l'articolo e la maiuscola ("The 42nd Axemen …",
 "The captain of the 30th Eagles …", "Newly come from …"), come nei report veri.
+
+### 2026-12-24 — Controllo del comando Fire an Arrow [FI]
+
+Confrontato con AK.OVR (tattica 8, 0x1C41A–0x1C6FC). Tre difetti corretti:
+
+1. **Azione muta:** chi ordinava FI senza abilità in Tiro con l'Arco non aveva nessuna riga. Ora: "X could not Fire arrows at Y because X had no skill in Archery." (riga 70 di `ILLEG.X2`, l'originale la usa proprio quando l'abilità è 0). Non si avvicina a portata d'arco per tirare; le frecce dell'avversario partono come prima.
+2. **FI dello sfidato ignorata:** in Challenge, Pursue, Patrol e nel duello in battaglia, il personaggio sfidato con FI nel piano d'incontro tirava solo se anche lo sfidante aveva ordinato FI. Ora tira quando il suo piano lo dice, prima della mischia (come già i mostri erranti).
+3. **Secondo FI nello stesso piano** (possibile con un file di mosse importato): le frecce tiravano di nuovo, contro la regola di un solo ordine FI. Ora: "X had no arrows left to fire."
+
+Verificato con turni simulati (Search, Challenge, Pursue, incontri casuali): ogni freccia tirata ha la sua riga nel report. Test in `tests/test_fire_arrow_report.py`; i test sulle gittate ora danno all'arciere almeno un livello di Tiro con l'Arco.
+
+Non modificato: se uno solo ordina FI, l'altro arciere risponde comunque al tiro (nell'originale ognuno tira solo se la sua tattica è FI).

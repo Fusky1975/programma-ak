@@ -6523,6 +6523,18 @@ _SPELL_BLOCKED_TEMPLATES: list[str] = [
 ]
 
 
+def render_no_archery_skill(character_name: str, opponent_name: str) -> str:
+    """ILLEG.X2: "< could not Fire arrows at [ because < had no skill in Archery." """
+
+    return f"{character_name} could not Fire arrows at {opponent_name} because {character_name} had no skill in Archery."
+
+
+def render_no_arrows_left(character_name: str) -> str:
+    """A second Fire Arrow order in the same plan: one order uses up the arrows (project-original sentence)."""
+
+    return f"{character_name} had no arrows left to fire."
+
+
 def render_shot_blocked(character_name: str) -> str:
     """The Spiritwrack / Hand of Death victim who reaches for the bow ("cannot shoot with a bow")."""
 
@@ -11335,6 +11347,11 @@ def _describe_encounter_combat_lines(
             elif kind == "blocked_shot":
                 shooter = a_name if side == "a" else b_name
                 lines.append(render_shot_blocked(shooter))
+            elif kind == "no_bow":
+                shooter, other = (a_name, b_name) if side == "a" else (b_name, a_name)
+                lines.append(render_no_archery_skill(shooter, other))
+            elif kind == "no_arrows":
+                lines.append(render_no_arrows_left(a_name if side == "a" else b_name))
             elif kind == "steal":
                 _tell_steal()
             elif kind == "wield":  # Use Item: ``to_range`` carries the weapon taken up
@@ -11566,6 +11583,11 @@ def describe_random_encounter_combat(
                 lines.append(f"{character_name} could not fire a bow because {opponent_name} was too close.")
             elif kind == "blocked_shot":
                 lines.append(render_shot_blocked(character_name))
+            elif kind == "no_bow":
+                shooter, other = (character_name, opponent_name) if side == "a" else (opponent_name, character_name)
+                lines.append(render_no_archery_skill(shooter, other))
+            elif kind == "no_arrows":
+                lines.append(render_no_arrows_left(character_name if side == "a" else opponent_name))
             elif kind in _EXCHANGE_MARKERS:
                 speaker, other = (
                     (character_name, opponent_name) if side == "a" else (opponent_name, character_name)
@@ -17836,6 +17858,10 @@ def _describe_search_lines(
                 lines.append(f"{character_name} could not fire a bow because {foe} was too close.")
             elif kind == "blocked_shot":
                 lines.append(render_shot_blocked(character_name))
+            elif kind == "no_bow":
+                lines.append(render_no_archery_skill(character_name, foe))
+            elif kind == "no_arrows":
+                lines.append(render_no_arrows_left(character_name))
             elif kind in _EXCHANGE_MARKERS:
                 lines.append(_exchange_marker_line(kind, to_range, character_name, foe, rng))
             elif kind == "given_for":  # the Druid's trade: what the guardian gave in return

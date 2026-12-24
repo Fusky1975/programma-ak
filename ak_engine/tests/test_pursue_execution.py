@@ -60,6 +60,14 @@ def _melee_request(target_id: int) -> PursueRequest:
     return PursueRequest(target_character_id=target_id, unconfirmed_extra0=0, tactics=[SearchTactic(Maneuver.MELEE)])
 
 
+def _one_level_of_archery() -> SkillTable:
+    """A character with no skill in Archery cannot carry out a Fire Arrow order at all."""
+
+    raw = [0] * 30
+    raw[Ability.ARCHERY.value * 2] = 1
+    return SkillTable(raw)
+
+
 def _base_state() -> GameState:
     state = GameState()
     state.add_kingdom(KingdomState(1, "Chasia", Race.HUMAN, Alignment.GOOD, FIELD))
@@ -1220,7 +1228,7 @@ def test_execute_pursue_long_range_archery_reaches_through_the_shared_function()
     # Phase 700 branch reaches through with zero pursue-side wiring.
     state = _base_state()
     pursuer = LeaderState(
-        1, kingdom_id=1, name="Archer", location=FIELD, advanced_abilities={AdvancedAbility.LONG_RANGE_ARCHERY}
+        1, kingdom_id=1, name="Archer", location=FIELD, skills=_one_level_of_archery(), advanced_abilities={AdvancedAbility.LONG_RANGE_ARCHERY}
     )
     target = LeaderState(2, kingdom_id=2, name="Target", location=FIELD)
     state.add_leader(pursuer)
@@ -1245,7 +1253,7 @@ def test_execute_pursue_short_range_archery_reaches_through_the_shared_function(
     # Phase 701 branch reaches through with zero pursue-side wiring.
     state = _base_state()
     pursuer = LeaderState(
-        1, kingdom_id=1, name="Archer", location=FIELD, advanced_abilities={AdvancedAbility.SHORT_RANGE_ARCHERY}
+        1, kingdom_id=1, name="Archer", location=FIELD, skills=_one_level_of_archery(), advanced_abilities={AdvancedAbility.SHORT_RANGE_ARCHERY}
     )
     target = LeaderState(2, kingdom_id=2, name="Target", location=FIELD)
     state.add_leader(pursuer)

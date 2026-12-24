@@ -4787,6 +4787,7 @@ def test_resolve_challenge_combat_long_range_archery_fires_from_spell_range():
     state.add_leader(target_leader)
     caster = _leader_combatant(caster_leader, state)
     target = _leader_combatant(target_leader, state)
+    caster.archery_skill = 1
 
     with patch("ak_engine.turn.challenge_execution.resolve_fire_arrow_duel") as mock_resolve, patch(
         "ak_engine.turn.challenge_execution.resolve_melee_duel", return_value=EncounterCombatResult(winner=None, rounds=1)
@@ -4809,6 +4810,7 @@ def test_resolve_challenge_combat_without_the_ability_closes_to_bow_range():
     state.add_leader(target_leader)
     caster = _leader_combatant(caster_leader, state)
     target = _leader_combatant(target_leader, state)
+    caster.archery_skill = 1
 
     with patch("ak_engine.turn.challenge_execution.resolve_fire_arrow_duel") as mock_resolve, patch(
         "ak_engine.turn.challenge_execution.resolve_melee_duel", return_value=EncounterCombatResult(winner=None, rounds=1)
@@ -4829,6 +4831,7 @@ def test_resolve_challenge_combat_no_caster_leader_closes_to_bow_range():
     state.add_leader(target_leader)
     caster = Combatant(name="Garrison", hit_points=CHARACTER_HIT_POINTS)
     target = _leader_combatant(target_leader, state)
+    caster.archery_skill = 1
 
     with patch("ak_engine.turn.challenge_execution.resolve_fire_arrow_duel") as mock_resolve, patch(
         "ak_engine.turn.challenge_execution.resolve_melee_duel", return_value=EncounterCombatResult(winner=None, rounds=1)
@@ -4895,6 +4898,7 @@ def test_resolve_challenge_combat_melee_after_fire_arrow_only_needs_one_more_clo
     # Range -- the following Melee tactic only needs one more step from
     # there, not a fresh two-step climb from Spell Range.
     state, caster_leader, caster, target_leader, target = _combatants()
+    caster.archery_skill = 1
     tactics = [SearchTactic(Maneuver.SHOOT), SearchTactic(Maneuver.MELEE)]
 
     with patch(
@@ -4923,6 +4927,7 @@ def test_resolve_challenge_combat_short_range_archery_fires_with_a_reactive_swin
     state, caster_leader, caster, target_leader, target = _combatants(
         caster_kwargs={"advanced_abilities": {AdvancedAbility.SHORT_RANGE_ARCHERY}}
     )
+    caster.archery_skill = 1
     tactics = [SearchTactic(Maneuver.MELEE), SearchTactic(Maneuver.SHOOT)]
 
     with patch("ak_engine.turn.challenge_execution.resolve_one_melee_round") as mock_round, patch(
@@ -4946,6 +4951,7 @@ def test_resolve_challenge_combat_short_range_archery_ends_early_if_the_swing_ki
     state, caster_leader, caster, target_leader, target = _combatants(
         caster_kwargs={"advanced_abilities": {AdvancedAbility.SHORT_RANGE_ARCHERY}}
     )
+    caster.archery_skill = 1
     tactics = [SearchTactic(Maneuver.MELEE), SearchTactic(Maneuver.SHOOT)]
 
     def _lethal_swing(attacker, defender, rng):
@@ -4989,6 +4995,7 @@ def test_resolve_challenge_combat_shoot_is_refused_for_a_blocked_caster_at_spell
     # shipped "cannot ... shoot with a bow" restriction silently never
     # took effect here.
     state, caster_leader, caster, target_leader, target = _combatants()
+    caster.archery_skill = 1
     caster.blocked_from_archery = True
     tactics = [SearchTactic(Maneuver.SHOOT)]
 
@@ -5005,6 +5012,7 @@ def test_resolve_challenge_combat_long_range_archery_is_refused_for_a_blocked_ca
     # Holding the ability doesn't bypass the block either -- the check
     # runs before Long Range Archery's own eligibility check.
     state, caster_leader, caster, target_leader, target = _combatants()
+    caster.archery_skill = 1
     caster_leader.advanced_abilities.add(AdvancedAbility.LONG_RANGE_ARCHERY)
     caster.blocked_from_archery = True
     tactics = [SearchTactic(Maneuver.SHOOT)]
@@ -6137,6 +6145,7 @@ def _stub_cast(caster, caster_leader, target, target_leader, tactic, state, rng,
 
 def test_opponent_with_no_plan_closes_in_while_the_caster_casts_then_a_shot_is_refused():
     state, caster_leader, caster, target_leader, target = _combatants()
+    caster.archery_skill = 1
     tactics = [
         SearchTactic(Maneuver.CAST, Spell.TELEK_STORM.value),
         SearchTactic(Maneuver.CAST, Spell.PSYCHIC_BLAST.value),
