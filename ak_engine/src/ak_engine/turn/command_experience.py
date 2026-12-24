@@ -113,9 +113,8 @@ def award_pick_up_leave_experience(state: GameState, leader_id: int, army_ids: l
 
 
 def award_explore_experience(state: GameState, leader_id: int) -> ExperienceOutcome | None:
-    """Credits Explorer for an Explore order that actually explored something
-    (an already fully explored province teaches nothing, so repeating the
-    order there is no way to farm experience)."""
+    """Credits Explorer for an Explore order, whether or not the province had
+    anything left to explore (user ruling 2026-12-24, as the original does)."""
 
     leader = state.leaders.get(leader_id)
     if leader is None:

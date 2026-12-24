@@ -69,12 +69,16 @@ one line, no other change to the reinforcement-matching logic itself.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from ak_engine.models.advanced_ability import AdvancedAbility
 from ak_engine.models.army_type import SEA_ARMY_TYPES
 from ak_engine.models.game_state import GameState
 from ak_engine.models.map import HexCoord
 from ak_engine.turn.movement import MapBounds, hex_distance, neighbors
+
+if TYPE_CHECKING:
+    from ak_engine.turn.move_execution import PassingExploration
 
 DEFAULT_DEFEND_RADIUS = 1
 LONG_NAVAL_DEFEND_RADIUS = 2
@@ -196,3 +200,5 @@ class DefendReinforcement:
     returned: bool = False
     # The order he reacted with (to be ready again once he is back home).
     coverage: object = None
+    # What he explored on marching in (``None`` when he did not march).
+    passing: PassingExploration | None = None

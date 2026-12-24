@@ -13869,6 +13869,7 @@ def describe_turn_results(
             # real originating PlanPhase this turn, same convention as the
             # "gate-angel-visit"/"forced-rebattle" sentinels.
             lines.extend(describe_defend_reinforcement(entry.result, state, defender_name=caster_name, rng=rng))
+            lines.extend(describe_passing_exploration(entry.result.passing, state, character_name=caster_name, rng=rng))
             continue
         elif isinstance(entry.result, DefendReturn):
             # The general went back home after the battle he was drawn into: same sentinel convention as the reinforcement.
@@ -23822,7 +23823,7 @@ def _feature_discovery_news(feature: Feature, character_name: str, province_name
 
 
 def _record_feature_news(state: GameState, entry: PhaseDispatchResult, features: list, rng: random.Random) -> None:
-    """The Special Places a Pursue or a Trail turned up on the way, as news (like those of a Move)."""
+    """The Special Places a Pursue, a Trail or a Defend march turned up on the way, as news (like those of a Move)."""
 
     leader = state.leaders.get(entry.leader_id)
     if leader is None:

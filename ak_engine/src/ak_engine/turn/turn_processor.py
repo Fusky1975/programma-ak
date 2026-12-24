@@ -333,6 +333,7 @@ from ak_engine.turn.move_execution import (
     _classify_hex_ownership,
     apply_pending_mercenary_follows,
     award_move_experience,
+    explore_in_passing,
     find_transport_illegality,
     grant_movement_bonuses,
     record_kingdom_exploration,
@@ -845,7 +846,9 @@ def _run_turn_inner(
 
         phase_results_mark = len(results)
         defend_declined: dict[int, DefendReinforcement] = {}
-        reinforced = _apply_defend_reinforcements(active_defends, move_targets, entries, state, declined=defend_declined)
+        reinforced = _apply_defend_reinforcements(
+            active_defends, move_targets, entries, state, declined=defend_declined, rng=rng
+        )
         for defender_leader_id, declined_reinforcement in defend_declined.items():
             # A general whose forces were too small to defend both his own province and the invaded one stays home: told
             # ("decided to defend only @, as his forces were too small to also defend ..."), not mute.
@@ -1830,6 +1833,7 @@ def _apply_defend_reinforcements(
     entries: list[tuple[TurnLeader, int, PlanPhase]],
     state: GameState,
     declined: dict[int, DefendReinforcement] | None = None,
+    rng: random.Random | None = None,
 ) -> dict[int, DefendReinforcement]:
     """Rulebook [3.15]: relocates a Defending leader's own armies to an invaded
     covered province, so the existing battle-dispatch machinery (solo or
@@ -2147,6 +2151,8 @@ def _apply_defend_reinforcements(
             sent=sent_ids,
             left_behind=left_behind if split else (),
             coverage=coverage,
+            # The march is a Move: it explores the province entered (AK.EXE 0x12EFE calls 0xB11F).
+            passing=explore_in_passing(state, defender_state, origin, target, rng),
         )
 
     return reinforced

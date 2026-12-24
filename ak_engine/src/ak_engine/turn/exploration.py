@@ -37,17 +37,14 @@ falsification logic for rumors survives anywhere in the archive (see
 surviving source" finding for world generation itself).
 
 **``discover_features()``, project-original, confirmed directly with the
-user (project author)**: no formula for *when* a feature gets discovered
-survives anywhere in the archive either (``models/feature.py``'s own
-docstring already confirmed this -- ``fdisc``/``nfeatures`` are only ever
-*read* by ``REPORTS.PAS``, never written, anywhere in the available
-source). The confirmed design: discovery chance for a still-undiscovered
-feature equals the kingdom's own cumulative exploration percentage of
-that province *as of this action* -- monotonically increasing, and
-guaranteed once that percentage reaches 100, directly matching the
-rulebook's own "must Explore 100%... to make sure everything... has been
-found" text quoted above. Each undiscovered feature in the province rolls
-independently. A feature already discovered by this kingdom
+user (project author)**, then replaced (user ruling 2026-12-24) by the
+original's own formula, read in AK.EXE at 0xAB2F: each still-undiscovered
+feature is found with probability (new - old) / (100 - old), where old and
+new are the kingdom's cumulative exploration of that province before and
+after the action. Over any number of actions the chance adds up to the
+percentage explored, guaranteed at 100 ("A character must Explore 100%...");
+an action that explores nothing new finds nothing. Each undiscovered feature
+in the province rolls independently. A feature already discovered by this kingdom
 (``discovery_level(kingdom_id) != 0``) or magically hidden (``Feature.
 magically_hidden``, Phase 193 -- confirmed as this flag's own first real
 consumer) is skipped, not rerolled.
@@ -352,11 +349,15 @@ def feature_hidden_from(state: GameState, feature: Feature, kingdom_id: int | No
 
 
 def discover_features(
-    state: GameState, coord: HexCoord, kingdom_id: int, exploration_percent: int, rng: random.Random
+    state: GameState, coord: HexCoord, kingdom_id: int, exploration_percent: int, rng: random.Random,
+    *, prior_percent: int = 0,
 ) -> list[Feature]:
     """Roll discovery for every still-undiscovered feature at ``coord``, for
     ``kingdom_id`` specifically, after its own cumulative exploration
-    of this province reached ``exploration_percent``. See module
+    of this province rose from ``prior_percent`` to ``exploration_percent``.
+    As in the original (AK.EXE 0xAB2F), only the newly explored ground is
+    searched: the chance is (new - prior) / (100 - prior), so that over any
+    number of actions it adds up to the percentage explored. See module
     docstring for the full design and its sourcing. A successful roll
     sets full disclosure (``discovery_level`` 3 -- [3.2]'s own "told the
     name of the feature, the treasure... and the monster guarding"),
@@ -387,7 +388,7 @@ def discover_features(
             continue
         if feature.discovery_level(kingdom_id) != 0:
             continue
-        if rng.random() * 100 < exploration_percent:
+        if rng.random() * max(1, 100 - prior_percent) < exploration_percent - prior_percent:
             feature.discovered_by_kingdom[kingdom_id] = 3
             discovered.append(feature)
             state.note_hidden_feature_radar_reveal(feature, kingdom_id)

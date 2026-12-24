@@ -879,8 +879,9 @@ def _dispatch_phase_inner(
             new_location=province.coord,
             mine_gold=exploration.mine_gold,
         )
-        if result.delta_applied > 0:
-            award_explore_experience(state, leader_id)
+        # Every Explore order is experience, a province already explored to the limit included (user ruling 2026-12-24,
+        # as the original does: "I tried to explore Chaco but ... My efforts raised my prowess in Exploring.").
+        award_explore_experience(state, leader_id)
         result.battlefield_fallen = discover_battlefield(
             state, province.coord, exploration.new_percent, rng if rng is not None else random.Random()
         )

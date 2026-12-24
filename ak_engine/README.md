@@ -40732,3 +40732,12 @@ veri.
 
 Non cambiate, da decidere: esperienza di un Explore su provincia già esplorata (l'originale la dà), probabilità di scoprire
 un luogo speciale, soglia del campo di battaglia.
+
+### 2026-12-24 — Esplorazione: esperienza, luoghi speciali e marcia del Defend (decisioni dell'utente)
+
+- **Ogni ordine Explore dà esperienza**, anche su una provincia già esplorata al 100% (come l'originale).
+- **Scoperta dei luoghi speciali** con la formula dell'originale (AK.EXE 0xAB2F): probabilità (nuovo − vecchio) /
+  (100 − vecchio) per ogni luogo non ancora trovato, quindi sull'insieme delle azioni è pari alla percentuale esplorata.
+  Un'azione che non esplora nulla di nuovo non trova nulla. Vale per Explore, Move, Pursue, Trail e Defend.
+- **La marcia del Defend esplora** la provincia raggiunta, come un Move (0x12EFE chiama 0xB11F). Il ritorno a casa no.
+- **Campo di battaglia:** resta il tiro casuale a ogni Explore.

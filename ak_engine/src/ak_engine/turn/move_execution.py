@@ -987,7 +987,7 @@ def record_kingdom_exploration(
             province.mine_find_attempts += 1
             province.mine_gold_bonus += gold
             mine_gold = gold
-        discovered = discover_features(state, province.coord, kingdom_id, result.new_percent, rng)
+        discovered = discover_features(state, province.coord, kingdom_id, result.new_percent, rng, prior_percent=prior)
     return KingdomExplorationResult(result.new_percent, discovered, explored, mine_gold)
 
 

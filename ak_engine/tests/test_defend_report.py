@@ -375,7 +375,8 @@ def test_the_way_back_is_told_after_the_battle() -> None:
     text = _text(results, state, 2)
     home = f"({tp.DEFEND_HOME.x}, {tp.DEFEND_HOME.y})"
     # first he marches over to defend, then (the battle fought) he is told marching back into his own province
-    assert re.search(r"would-be conquerors\..*marched on " + re.escape(home), text), text
+    # (MARCH.X has several variants: "marched on", "marched ... forces into", "moved into")
+    assert re.search(r"would-be conquerors\..*\b(marched|moved)\b[^.]*" + re.escape(home) + r" \(#", text), text
 
 
 def _two_waves(movement_points: int = 4):
