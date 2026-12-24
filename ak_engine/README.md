@@ -40768,3 +40768,5 @@ Decisione dell'utente: in un piano d'incontro di soli incantesimi (anche da bacc
 se non è scritto Melee, finiti gli incantesimi il personaggio passa al Melee da solo, come se ME fosse scritto
 in fondo al piano. Prima lo scontro restava a metà, senza esito. Vale anche per un piano con la sola
 Invisibility. I piani con altre azioni (Talk, Flee, Steal, …) non sono cambiati.
+
+Lo stesso vale dopo un Flee fallito (decisione dell'utente, 2026-12-24): se il piano finisce, si va di Melee.

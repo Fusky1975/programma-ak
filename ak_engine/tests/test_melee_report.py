@@ -268,3 +268,24 @@ def test_spells_and_a_parley_do_not_start_a_melee_by_themselves():
     unsettled = [result for result in (_search(tactics, seed) for seed in range(200)) if not result.combat_resolved]
 
     assert unsettled and not any(result.melee_swings for result in unsettled if result.talk_ignored)
+
+
+@pytest.mark.parametrize(
+    "tactics",
+    [
+        [SearchTactic(Maneuver.FLEE)],
+        [SearchTactic(Maneuver.CAST, Spell.FIREBALL.value), SearchTactic(Maneuver.FLEE)],
+    ],
+    ids=["FL", "CA,FL"],
+)
+def test_after_a_failed_flee_the_fight_goes_on_in_melee(tactics):
+    """User ruling 2026-12-24."""
+
+    failed = 0
+    for seed in range(300):
+        result = _search(tactics, seed)
+        if result.accepted and any(marker[0] == "flee_failed" for marker in result.round_markers):
+            failed += 1
+            assert result.combat_resolved or result.fled or result.monster_fled, (seed, result)
+            assert result == _search([*tactics, SearchTactic(Maneuver.MELEE)], seed), seed
+    assert failed > 30

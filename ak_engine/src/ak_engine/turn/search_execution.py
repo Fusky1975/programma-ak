@@ -247,7 +247,8 @@ author) before ``models/monster_encounter_plan.py`` was even supplied:
   ever reaching an explicit ``MELEE`` tactic of its own -- a plan with
   no wired tactic at all still reports honestly unresolved, since no
   combat was ever attempted in the first place.
-  (User ruling 2026-12-24: a plan of spells alone also goes on in Melee -- see the walk loop.)
+  (User ruling 2026-12-24: a plan of spells alone, or one with a Flee that failed, also goes on in Melee -- see the
+  walk loop.)
 - **The guardian's own plan is independent of the leader's.** Per the
   user's own confirmation, each side follows its own Special Encounter
   Plan -- so ``models/monster_encounter_plan.py roll_monster_encounter_
@@ -5360,7 +5361,7 @@ def _resolve_search_encounter_body(
     spells_only = any(t.maneuver in casts for t in request.tactics) and all(
         t.maneuver in (*casts, Maneuver.SHOOT, Maneuver.SAY, Maneuver.SCOUT) for t in request.tactics
     )
-    walk = [*request.tactics, SearchTactic(Maneuver.MELEE)] if spells_only else request.tactics
+    walk = [*request.tactics, SearchTactic(Maneuver.MELEE)] if spells_only else list(request.tactics)
     for tactic_index, tactic in enumerate(walk):
         if tactic_index in consumed_leader_tactics:
             continue  # dissolved together with the guardian's own summon
@@ -5393,6 +5394,8 @@ def _resolve_search_encounter_body(
                 return _flee_outcome()  # a stunned guardian cannot stop him: the Flee works automatically
             flee_failures.append(len(round_markers))
             _mark("flee_failed")  # FLEEFAIL.X: told here, where the attempt was made
+            if len(walk) == len(request.tactics):
+                walk.append(SearchTactic(Maneuver.MELEE))  # and after a failed Flee the plan ends in Melee too
             continue
         if tactic.maneuver is Maneuver.CAST:
             # While the leader stays put and casts, the guardian spends its round closing in (spell range -> bow range ->
