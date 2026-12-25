@@ -168,7 +168,8 @@ _BOOK_FEATURE_ID = 62
 # SKILL_BOOK feature with a beatable guardian is now feature_id 69, a PSY_MAGE guarding BOOK_MARCH, win seed 1.
 # Rescanned again after the land/sea tax changes (2026-12-10): feature_id 62, a GHOST guarding BOOK_NAVAL, win seed 1 (also used as
 # _SEARCH_WIN_SEED).
-_BOOK_SEARCH_WIN_SEED = 1
+# Retuned 2026-12-25: that GHOST used to run away wounded with seed 1; guardians no longer retreat, so seed 9 wins it.
+_BOOK_SEARCH_WIN_SEED = 9
 
 
 def _generate_game(king_count: int = 10) -> GameState:

@@ -330,7 +330,9 @@ from ak_engine.turn.discovery_effects import (
     holder_is_immune_to_spell,
     holds_bow_of_elven_kings,
 )
+from ak_engine.models.monster_encounter_plan import hold_charm_in_reserve
 from ak_engine.turn.encounter import (
+    monster_is_dying,
     take_temper_switches,
     take_unanswered_round_kind,
     SUMMON_SPELLS,
@@ -2876,6 +2878,11 @@ def resolve_challenge_combat(
             if t.maneuver is not Maneuver.SAY and weapon_of_tactic(state, target_id, t) is None
         ]
         flight_rounds = {number for number, t in enumerate(timed, 1) if t.maneuver is Maneuver.FLEE}
+    # A monster keeps its Charm for when it is dying (user ruling 2026-12-25); a character's plan is his own.
+    charm_reserve = None
+    if target_monster is not None and target_tactics:
+        target_tactics, charm_reserve = hold_charm_in_reserve(tuple(target_tactics))
+        target_tactics = list(target_tactics)
     target_round = 0
     target_busy = False  # this round of his went on a flight that failed: he does nothing else in it
 
@@ -3077,6 +3084,8 @@ def resolve_challenge_combat(
         """
 
         nonlocal target_tactic_index
+        if charm_reserve is not None and not target.blocked_from_cast and monster_is_dying(target, caster):
+            return charm_reserve
         plan = target_tactics or ()
         while target_tactic_index < len(plan):
             current = plan[target_tactic_index]
@@ -3112,8 +3121,13 @@ def resolve_challenge_combat(
             target_tactic_index += 1  # unwired for the target's own side too -- skip defensively
         return None
 
-    def _advance_target_tactic() -> None:
-        nonlocal target_tactic_index
+    def _advance_target_tactic(played: SearchTactic | None = None) -> None:
+        """``played`` is what ``_peek_target_cast()`` answered (``None``: a Melee round)."""
+
+        nonlocal target_tactic_index, charm_reserve
+        if played is not None and played is charm_reserve:
+            charm_reserve = None  # the Charm a monster kept aside, not a place of the plan
+            return
         if target_tactics is not None and target_tactic_index < len(target_tactics):
             if target_retreats_when_wounded and target_tactics[target_tactic_index].maneuver is Maneuver.FLEE:
                 return  # a pending wounded retreat stays pending
@@ -3121,7 +3135,7 @@ def resolve_challenge_combat(
 
     def _target_has_more_casts_pending() -> bool:
         pending = (Maneuver.CAST, Maneuver.FLEE) if target_retreats_when_wounded else (Maneuver.CAST,)
-        return any(number > target_round for number in flight_rounds) or any(
+        return charm_reserve is not None or any(number > target_round for number in flight_rounds) or any(
             t.maneuver in pending or weapon_of_tactic(state, target_id, t) is not None
             for t in (target_tactics or ())[target_tactic_index:]
         )
@@ -3142,7 +3156,7 @@ def resolve_challenge_combat(
         if pending is None or not _is_summon_cast(pending):
             return None
         is_first = target_tactic_index == 0
-        _advance_target_tactic()
+        _advance_target_tactic(pending)
         probe = _resolve_personal_combat_cast(
             target,
             target_leader,
@@ -3346,7 +3360,7 @@ def resolve_challenge_combat(
         else:
             disrupted = False
         is_first_target_tactic = target_tactic_index == 0
-        _advance_target_tactic()
+        _advance_target_tactic(target_cast)
         if disrupted:
             return False, None
         target_outcome = _resolve_target_cast(target_cast, is_first=is_first_target_tactic)
@@ -3368,7 +3382,7 @@ def resolve_challenge_combat(
             if tactic is None:
                 return None
             is_first = target_tactic_index == 0
-            _advance_target_tactic()
+            _advance_target_tactic(tactic)
             outcome = _resolve_target_cast(tactic, is_first=is_first)
             if outcome is not None:
                 return outcome
@@ -3632,7 +3646,7 @@ def resolve_challenge_combat(
             if target_cast_at_melee is not None and _target_casts_first(tactic, target_cast_at_melee):
                 # Both cast and his spell is the quicker: it comes off before the caster's own.
                 is_first_target_tactic = target_tactic_index == 0
-                _advance_target_tactic()
+                _advance_target_tactic(target_cast_at_melee)
                 events_before = len(cast_events)
                 target_outcome = _resolve_target_cast(target_cast_at_melee, is_first=is_first_target_tactic)
                 if target_outcome == "fled":
@@ -3734,7 +3748,7 @@ def resolve_challenge_combat(
                 # Phase 674: Cast-vs-Cast -- both sides attempt their own spell this round, no swings. If the
                 # caster's spell, the quicker, hurt the target before its own, the damage may dissolve it ([5.1]).
                 is_first_target_tactic = target_tactic_index == 0
-                _advance_target_tactic()
+                _advance_target_tactic(target_cast_at_melee)
                 if _spell_damage_disrupts(caster_events_before, target_cast_at_melee, pending_by_target=True):
                     target_outcome = None
                 else:

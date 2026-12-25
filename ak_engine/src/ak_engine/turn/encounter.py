@@ -4031,6 +4031,12 @@ def melee_blow_damage_bounds(attacker: "Combatant", defender: "Combatant") -> tu
     return max(0.0, (low + high) / 2 + adjust), float(max(0, high + adjust))
 
 
+def monster_is_dying(own: "Combatant", opponent: "Combatant") -> bool:
+    """One average blow of the opponent would kill it: when a monster plays the Charm it kept aside."""
+
+    return 0 < own.hit_points <= melee_blow_damage_bounds(opponent, own)[0]
+
+
 def monster_wants_to_flee_by_temper(own: "Combatant", opponent: "Combatant") -> bool:
     """The Temper Table's involuntary flight ("indipendentemente dal Piano d'Incontro"), for a monster:
     Berserk never; Cowardly "when death is possible" -- a single blow of the opponent could kill it;

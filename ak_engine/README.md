@@ -40927,3 +40927,15 @@ Decisioni dell'utente, che correggono la nota precedente:
 Controllando come i mostri usano la magia: quando l'incantesimo di Charm di un mostro riusciva, dopo «the Dryad
 befriended … to get away» il report aggiungeva «… fled from the combat» riferito al **personaggio**, sia nei
 luoghi speciali sia negli incontri per strada. Ora la seconda frase non compare.
+
+### 2026-12-25 — I mostri usano la magia con più giudizio
+
+Decisioni dell'utente dopo il controllo sugli incantesimi dei mostri:
+
+- Contro un personaggio **non morto** (l'unico caso possibile: non esistono eroi Anti-Holy o Mechanical) il mostro
+  non lancia più Hand of Death né Spiritwrack, che non gli fanno nulla: al loro posto combatte in mischia.
+- **Charm solo quando sta morendo**, cioè quando un colpo medio dell'avversario basterebbe a ucciderlo: la lancia
+  appena succede, in qualunque punto del piano fosse, e mai prima. Vale per i guardiani e per i mostri incontrati
+  per strada; i piani dei personaggi non cambiano.
+- I **guardiani non si ritirano più** nemmeno quando sono feriti (la fuga per temperamento era già tolta dal 15
+  dicembre). La ritirata dei mostri incontrati per strada resta.
