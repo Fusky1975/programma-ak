@@ -16180,6 +16180,14 @@ QUEST_NO_AGREEMENT_TEMPLATE = (
 )
 
 
+def render_quest_of_another_hero(monster_name: str, wish: bool, rng: random.Random) -> str:
+    """A Fulfill by a hero of the same realm as the one the deal was struck with (user ruling 2026-12-25; no original
+    text): the monster says it is not for him."""
+
+    text = '"That ⟦deal⟧ is not for you," said [1. "It belongs to another hero of your realm."'
+    return render(text.replace("⟦deal⟧", "wish" if wish else "bargain"), {"[1": monster_name}, rng=rng)
+
+
 def render_quest_no_agreement(monster_name: str, rng: random.Random) -> str:
     """Renders ``_LFNoAg``'s sentence: no prior quest agreement ever
     existed.
@@ -17309,6 +17317,8 @@ def render_quest_fulfill_notes(
             text = render_quest_insufficient_price(monster_name, rng)
         elif note is QuestNote.NOT_QUALIFIED:
             text = render_quest_insufficient_skill(monster_name, rng)
+        elif note is QuestNote.NO_SUCH_ITEM:
+            text = render('"There is no such thing in all the world," said [1. "Think again, and speak its name!"', {"[1": monster_name}, rng=rng)
         elif note is QuestNote.DEAL_OFF:
             text = render(_DEAL_OFF_TEMPLATE, {"[1": monster_name}, rng=rng)
         elif reply in (MonsterTalkReply.R_REGAIN, MonsterTalkReply.R_TRADE, MonsterTalkReply.R_SELL):
@@ -18041,6 +18051,8 @@ def _describe_search_lines(
                 lines.extend(describe_treasure_examined(character_name, to_range))
             elif kind == "no_deal":
                 lines.append(_guardian_speech(render_quest_no_agreement(foe, rng)))
+            elif kind in ("others_deal", "others_wish"):
+                lines.append(_guardian_speech(render_quest_of_another_hero(foe, kind == "others_wish", rng)))
             elif kind == "tricked":
                 lines.append(
                     _guardian_speech(

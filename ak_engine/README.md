@@ -40886,3 +40886,13 @@ lo sceglie il programma dalle parole dette. Corretto:
 - **Più SAY nel piano**: contano tutte le frasi dette, non solo la prima (un saluto prima del desiderio faceva
   regalare un oggetto a caso).
 - Il mostro che se ne va per sempre (desiderio, compagno) non viene più raccontato mentre giura di non saccheggiare.
+
+### 2026-12-25 — Wish: si può desiderare qualsiasi oggetto; il patto di un altro eroe
+
+- **Qualsiasi oggetto magico** si può desiderare, anche se non sta in nessun luogo (decisione dell'utente: il GM lo
+  aggiungeva a mano all'eroe). Se sta in un luogo speciale viene preso da lì. I sei artefatti unici di scenario
+  (93–98) solo se il mondo li contiene.
+- Parole che non indicano nessun oggetto («a million gold»): il mostro risponde che non esiste, il patto resta e si
+  può desiderare di nuovo.
+- **Fulfill di un altro eroe dello stesso regno**: invece di «Fulfill what?» il mostro dice che il desiderio (o il
+  patto) non è per lui ma per un altro eroe del regno. Il patto resta di chi ha parlato.

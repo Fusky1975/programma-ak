@@ -8572,7 +8572,7 @@ def test_the_lonely_monster_wants_another_lair_of_its_kind_known_to_the_kingdom(
 
 # -- Stage 3, batch 2: the lost artifact, the trade and the wish ---------------------------------------------------------
 
-from ak_engine.turn.search_execution import closest_world_item, select_required_treasure  # noqa: E402
+from ak_engine.turn.search_execution import wished_item, select_required_treasure  # noqa: E402
 
 
 def _regain_world(reply):
@@ -8649,12 +8649,12 @@ def test_the_wish_names_the_nearest_item_lying_in_the_world():
     state.add_feature(own)
     state.add_feature(elsewhere)
 
-    near_fire = closest_world_item(state, own, "a wand of fireball")
-    near_lead = closest_world_item(state, own, "leadership")
+    near_fire = wished_item(state, own, "a wand of fireball")
+    near_lead = wished_item(state, own, "leadership")
 
     assert near_fire == (Treasure.WAND_FIREBALL, None)
     assert near_lead == (Treasure.LEADERSHIP_HUMAN, elsewhere)
-    assert closest_world_item(state, own, "   ") is None
+    assert wished_item(state, own, "   ") is None
 
 
 def _wish_request(text):

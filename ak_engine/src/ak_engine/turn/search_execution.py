@@ -1047,6 +1047,7 @@ class QuestNote(Enum):
     NOT_HERO = "not_hero"  # _LFHero: the one brought to be devoured is not a Hero
     NOT_QUALIFIED = "not_qualified"  # _LFNQual: the hero has not the skill the monster asks for
     BETRAYED = "betrayed"  # the monster does not keep its word and attacks (_LHaHa / _LWGrr, _LPrDie)
+    NO_SUCH_ITEM = "no_such_item"  # a wish for something there is not: the deal stays, it can be wished again
     DEAL_OFF = "deal_off"  # robbed since the bargain was struck: it asks for no costly price any more
 
 
@@ -2033,7 +2034,8 @@ def _same_wish_word(wished: str, known: str) -> bool:
     shorter, longer = sorted((wished, known), key=len)
     if len(shorter) >= 5 and longer.startswith(shorter):
         return True
-    return difflib.SequenceMatcher(None, wished, known).ratio() >= 0.8
+    # a slip of the pen, not another word ("a million gold" is not about illusion)
+    return wished[0] == known[0] and difflib.SequenceMatcher(None, wished, known).ratio() >= 0.8
 
 
 def _wish_resemblance(wished: str, treasure: Treasure) -> tuple[int, int, float]:
@@ -2052,27 +2054,48 @@ def _wish_resemblance(wished: str, treasure: Treasure) -> tuple[int, int, float]
     return said, score, difflib.SequenceMatcher(None, wished, name).ratio()
 
 
-def closest_world_item(state: GameState, feature: Feature, wished: str) -> tuple[Treasure, Feature | None] | None:
-    """The magic item "in this world which most closely resembles the wished-for item" (``MonsterTalkReply.R_WISH``):
-    among the treasures lying in the features of the world (this monster's own included), the one whose name is
-    nearest to what the hero SA-yed (``_wish_resemblance``). Returns it with the feature it lies in (``None``: the monster's own)."""
+def _wish_names_it(wished: str, treasure: Treasure) -> bool:
+    """The words really ask for this item: its name is said, or a word that names it (a spell, a skill, a school...),
+    or nothing but its sort ("a sword")."""
+
+    words = _wish_words(wished)
+    names, sorts = _item_words(treasure)
+    if _wish_resemblance(wished, treasure)[0]:
+        return True
+    if any(_same_wish_word(word, known) for word in words for known in names):
+        return True
+    return bool(words) and all(any(_same_wish_word(word, known) for known in sorts) for word in words)
+
+
+def wished_item(state: GameState, feature: Feature, wished: str) -> tuple[Treasure, Feature | None] | None:
+    """The item a wish grants (``MonsterTalkReply.R_WISH``). Any magic item of the game can be asked for, wherever it is
+    or if it lies nowhere (user ruling 2026-12-25: in the original the Game Master added it to the hero by hand); the
+    one whose name and powers come nearest to what was SA-yed. Returns it with the feature it must be taken from
+    (``None``: the monster's own, or no place holds it), or ``None`` when the words name no item there is."""
 
     wished = wished.strip().lower()
     if not wished:
         return None
-    options: list[tuple[Treasure, Feature | None]] = []
-    if feature.treasure is not None and feature.treasure.value < Treasure.GOLD_HOARD_LARGE.value:
-        options.append((feature.treasure, None))
-    for other in sorted(state.features.values(), key=lambda f: f.feature_id):
-        if other.feature_id != feature.feature_id and not other.looted and other.treasure is not None:
-            if other.treasure.value < Treasure.GOLD_HOARD_LARGE.value:
-                options.append((other.treasure, other))
-    if not options:
+    lairs = [f for f in sorted(state.features.values(), key=lambda f: f.feature_id) if not f.looted and f.treasure is not None]
+    # The game's unique artifacts beyond the common list can be asked for only where the world really holds one.
+    present = {f.treasure for f in lairs} | {item.treasure for leader_id in state.leaders for item in state.items_held_by(leader_id)}
+    candidates = [
+        treasure
+        for treasure in Treasure
+        if (treasure.value < Treasure.GOLD_HOARD_LARGE.value or (treasure.name.startswith("NAMED_UNIQUE_") and treasure in present))
+        and _wish_names_it(wished, treasure)
+    ]
+    if not candidates:
         return None
-    return max(
-        options,
-        key=lambda option: (_wish_resemblance(wished, option[0]), -option[0].value),
-    )
+    def nearness(treasure: Treasure) -> tuple:
+        said, score, letters = _wish_resemblance(wished, treasure)
+        # between items that answer the words equally well, one that is to be found in the world comes first
+        return said, score, treasure in present, letters, -treasure.value
+
+    granted = max(candidates, key=nearness)
+    if feature.treasure is granted:
+        return granted, None
+    return granted, next((f for f in lairs if f is not feature and f.treasure is granted), None)
 
 
 EXPLORER_QUESTS = frozenset(
@@ -4346,7 +4369,7 @@ def _resolve_search_encounter_body(
             (kind, side, to_range, len(cast_events), len(fire_arrow_shots), len(melee_swings), 0)
         )
         if exchanges is not None and kind in (
-            "say", "give", "give_refused", "give_missing", "given_for", "no_deal", "tricked",
+            "say", "give", "give_refused", "give_missing", "given_for", "no_deal", "others_deal", "others_wish", "tricked",
         ):
             exchanges.append(round_markers[-1])
 
@@ -5181,9 +5204,11 @@ def _resolve_search_encounter_body(
             if _held_item_of(state, leader_id, feature.quest_required_treasure) is None:
                 return _quest_requirement_unmet(QuestNote.NO_PRICE, reply)
         elif reply is MonsterTalkReply.R_WISH:
-            wished_item = closest_world_item(state, feature, _all_that_was_said(request))
-            if wished_item is None:
+            said = _all_that_was_said(request)
+            if not said.strip():
                 return _quest_requirement_unmet(QuestNote.NO_PRICE, reply)
+            if wished_item(state, feature, said) is None:
+                return _quest_requirement_unmet(QuestNote.NO_SUCH_ITEM, reply)
         elif reply is MonsterTalkReply.R_SELL:
             kingdom = state.kingdoms.get(leader.kingdom_id) if leader.kingdom_id is not None else None
             if kingdom is None or kingdom.treasury < sell_price(feature):
@@ -5234,9 +5259,9 @@ def _resolve_search_encounter_body(
         treasure = feature.treasure
         feature.treasure = None
         if reply is MonsterTalkReply.R_WISH:
-            # The monster gives the world's item nearest to the wish and leaves the earth.
-            nearest = closest_world_item(state, feature, wished_text)
-            treasure, source = nearest if nearest is not None else (treasure, None)
+            # The monster gives the item wished for and leaves the earth.
+            granted = wished_item(state, feature, wished_text)
+            treasure, source = granted if granted is not None else (treasure, None)
             if source is not None:
                 source.treasure = None  # the item is taken out of the feature where it lay
             feature.looted = True
@@ -5316,7 +5341,13 @@ def _resolve_search_encounter_body(
         """
 
         if feature.pending_deal_leader_id != leader_id:
-            _mark("no_deal")  # SAY.PAS `_LFNoAg`: "Fulfill what? We have not talked over any agreement!"
+            talker = state.leaders.get(feature.pending_deal_leader_id) if feature.pending_deal_leader_id is not None else None
+            if talker is not None and leader.kingdom_id is not None and talker.kingdom_id == leader.kingdom_id:
+                # The deal is another hero's of the same realm (user ruling 2026-12-25): say so.
+                wish = feature.guardian_talk_reply_id == MonsterTalkReply.R_WISH.value
+                _mark("others_wish" if wish else "others_deal")
+            else:
+                _mark("no_deal")  # SAY.PAS `_LFNoAg`: "Fulfill what? We have not talked over any agreement!"
             return None
         if feature.treasure is None and feature.guardian_talk_reply_id is not None:
             struck = MonsterTalkReply(feature.guardian_talk_reply_id)
