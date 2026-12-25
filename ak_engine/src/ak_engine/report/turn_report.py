@@ -11591,7 +11591,7 @@ def describe_random_encounter_combat(
     else:
         if result.monster_fled:
             lines.append(render_monster_fled(opponent_name, character_name, rng))
-        elif getattr(result, "hero_fled", False):
+        elif getattr(result, "hero_fled", False) and not _opponent_charmed_away(result.cast_events):
             # The hero's Flee worked: he left the monster behind and nothing was settled (user report SE0__T3.K1, Presto).
             lines.append(render_character_fled(character_name, rng))
         elif result.winner == "a":
@@ -17459,6 +17459,17 @@ def render_begging(character_name: str, foe: str, mercy: bool, rng: random.Rando
     return [line[:1].upper() + line[1:] for line in lines]
 
 
+def _opponent_charmed_away(cast_events) -> bool:
+    """True when the fight ended because the *other* side's Charm came off: it is the one that got away (its own
+    line, "befriended ... and used good luck to get away", says so), and the character did not flee."""
+
+    return any(
+        event.spell is Spell.CHARM and event.succeeded and event.outcome == "fled"
+        and (event.by_target or event.caster_name == "monster")
+        for event in cast_events
+    )
+
+
 def render_character_fled(character_name: str, rng: random.Random) -> str:
     """FLED.X for a character who got away from the guardian (the first line is the monster's own: tails)."""
 
@@ -18098,7 +18109,9 @@ def _describe_search_lines(
     ):
         # Flee tactic (or Charm, Augur Combat) that worked: the character left, nothing was settled.
         _tell_steals()  # the theft (or the capture) comes before the departure
-        if not (result.theft_succeeded and not any(kind == "caught" for kind, _ in steal_attempts)):
+        if not (result.theft_succeeded and not any(kind == "caught" for kind, _ in steal_attempts)) and not (
+            _opponent_charmed_away(result.cast_events)
+        ):
             lines.append(render_character_fled(character_name, rng))
     if (
         result.theft_succeeded and not result.combat_resolved and not result.monster_fled

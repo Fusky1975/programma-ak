@@ -2408,7 +2408,9 @@ def test_execute_search_guardian_charm_is_ineffective_against_a_hero_of_an_analy
         state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.DRYAD))
         with patch("ak_engine.turn.search_execution.roll_monster_encounter_plan") as mock_roll, patch(
             "ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True
-        ), patch("ak_engine.turn.search_execution.resolve_melee_duel") as mock_melee:
+        ), patch("ak_engine.turn.search_execution.monster_is_dying", return_value=True), patch(
+            "ak_engine.turn.search_execution.resolve_melee_duel"
+        ) as mock_melee:
             mock_roll.return_value = (
                 SearchTactic(maneuver=Maneuver.CAST, sub_object=Spell.CHARM.value),
                 SearchTactic(maneuver=Maneuver.MELEE),
@@ -7939,7 +7941,7 @@ def test_execute_search_cast_ice_suspend_on_a_flying_monster_crashes_it_even_whe
     assert crash.called
 
 
-# -- intelligent guardian: wounded retreat (plan tactic FLEE) --
+# -- a guardian never retreats, even if its plan has a FLEE --
 
 
 def _fleeing_guardian_search(hurt_by_round: bool):
@@ -7963,27 +7965,18 @@ def _fleeing_guardian_search(hurt_by_round: bool):
     with patch("ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=plan), patch(
         "ak_engine.turn.search_execution.resolve_one_melee_round", side_effect=fake_round
     ), patch("ak_engine.turn.search_execution.resolve_melee_duel") as mock_duel:
+        mock_duel.return_value = EncounterCombatResult(winner="a", rounds=1)
         result = execute_search(state, LEADER_ID, _melee_request(1), ScriptedRandom([0.5]))
     return result, calls, mock_duel
 
 
 @patch.dict(MONSTER_RUNTIME_PROFILE, _MONSTERS_WITHOUT_TEMPER)
-def test_a_wounded_intelligent_guardian_runs_away_and_leaves_the_field_to_the_hero():
-    result, calls, mock_duel = _fleeing_guardian_search(hurt_by_round=True)
+def test_a_wounded_intelligent_guardian_does_not_run_away():
+    result, _calls, mock_duel = _fleeing_guardian_search(hurt_by_round=True)
 
-    assert not mock_duel.called  # the plan has a pending retreat: no atomic fight to the death
-    assert result.monster_fled is True
-    assert result.winner == "leader"
-    assert result.feature_looted is True
-    assert calls["n"] == 2  # two rounds, then the wounded guardian's FLEE comes up
-
-
-@patch.dict(MONSTER_RUNTIME_PROFILE, _MONSTERS_WITHOUT_TEMPER)
-def test_an_unhurt_guardian_keeps_fighting_instead_of_fleeing():
-    result, calls, _mock_duel = _fleeing_guardian_search(hurt_by_round=False)
-
+    assert mock_duel.called  # nothing but Melee left in its plan: the fight goes to the death
     assert result.monster_fled is False
-    assert calls["n"] == 8  # fought on until the safety net ended it
+    assert result.winner == "leader"
 
 
 # ---- The old monster who wants someone to look after it (R_SLAVE): fulfilled in the year of its death ----------------

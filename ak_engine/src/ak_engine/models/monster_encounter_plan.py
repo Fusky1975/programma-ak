@@ -529,7 +529,29 @@ def roll_monster_encounter_plan(
     """
 
     tactics = _roll_table_plan(monster, rng, attacker_is_undead=attacker_is_undead, variety_rng=variety_rng)
-    return None if tactics is None else _castable_only(monster, tactics)
+    if tactics is None:
+        return None
+    tactics = _castable_only(monster, tactics)
+    if attacker_is_undead:
+        # An undead hero is immune to these: the monster fights in Melee instead (user ruling 2026-12-25).
+        tactics = tuple(_melee() if _casts(t, _USELESS_ON_UNDEAD) else t for t in tactics)
+    return tactics
+
+
+_USELESS_ON_UNDEAD = frozenset({Spell.HAND_OF_DEATH, Spell.SPIRITWRACK})
+
+
+def _casts(tactic: SearchTactic, spells: frozenset[Spell]) -> bool:
+    return tactic.maneuver is Maneuver.CAST and Spell(tactic.sub_object) in spells
+
+
+def hold_charm_in_reserve(tactics: tuple[SearchTactic, ...]) -> tuple[tuple[SearchTactic, ...], SearchTactic | None]:
+    """A monster uses its Charm only when it is dying (user ruling 2026-12-25), and as soon as it is: the Charm
+    leaves its place in the plan (Melee there) and is kept aside for ``monster_is_dying()``. Returns the plan and
+    the Charm kept aside (``None`` when the plan has none)."""
+
+    reserve = next((t for t in tactics if _casts(t, frozenset({Spell.CHARM}))), None)
+    return tuple(_melee() if _casts(t, frozenset({Spell.CHARM})) else t for t in tactics), reserve
 
 
 def _castable_only(monster: Monster, tactics: tuple[SearchTactic, ...]) -> tuple[SearchTactic, ...]:

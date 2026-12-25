@@ -564,7 +564,7 @@ from ak_engine.models.monster import (
     roll_gate_demon_type,
     roll_monster_alignment,
 )
-from ak_engine.models.monster_encounter_plan import roll_monster_encounter_plan
+from ak_engine.models.monster_encounter_plan import hold_charm_in_reserve, roll_monster_encounter_plan
 from ak_engine.models.office import Office
 from ak_engine.models.power import Power
 from ak_engine.models.race import HUMANOID_RACES
@@ -583,6 +583,7 @@ from ak_engine.turn.discovery_effects import (
 )
 from ak_engine.turn.movement import MapBounds, hex_distance_wrapped, neighbors
 from ak_engine.turn.encounter import (
+    monster_is_dying,
     take_temper_switches,
     take_unanswered_round_kind,
     FULFILL_VISIT_BONUS,
@@ -2748,6 +2749,12 @@ def _resolve_search_encounter_body(
         attacker_is_undead=leader.alignment is Alignment.UNDEAD,
         variety_rng=variety_rng,
     )
+    # A guardian never retreats (user rulings 2026-12-15 and 2026-12-25) and keeps its Charm for when it is dying.
+    charm_reserve = None
+    if monster_plan is not None:
+        monster_plan, charm_reserve = hold_charm_in_reserve(
+            tuple(t for t in monster_plan if t.maneuver is not Maneuver.FLEE)
+        )
     # The round (0 the first) in which the guardian's own plan orders Fire Arrow, ``None`` if it never does.
     guardian_fire_step = next((i for i, t in enumerate(monster_plan or ()) if t.maneuver is Maneuver.SHOOT), None)
     # Phase 209: the guardian's own CAST entries, resolved once, right
@@ -4210,6 +4217,12 @@ def _resolve_search_encounter_body(
         """
 
         nonlocal monster_tactic_index
+        if (
+            charm_reserve is not None
+            and not monster_combatant.blocked_from_cast
+            and monster_is_dying(monster_combatant, leader_combatant)
+        ):
+            return charm_reserve
         plan = monster_plan or ()
         while monster_tactic_index < len(plan):
             current = plan[monster_tactic_index]
@@ -4220,20 +4233,16 @@ def _resolve_search_encounter_body(
                 return None
             if current.maneuver is Maneuver.CAST:
                 return current
-            if current.maneuver is Maneuver.FLEE:
-                # An intelligent guardian's wounded retreat: it only runs once it is down to half its
-                # starting hit points or less; until then it keeps fighting in Melee.
-                if monster_combatant.hit_points * 2 <= monster_starting_hit_points:
-                    return current
-                return None
             monster_tactic_index += 1  # not a shape this data table ever uses -- skip defensively
         return None
 
-    def _advance_monster_tactic() -> None:
-        nonlocal monster_tactic_index
-        if monster_plan is not None and monster_tactic_index < len(monster_plan):
-            if monster_plan[monster_tactic_index].maneuver is Maneuver.FLEE:
-                return  # a pending wounded retreat stays pending until the guardian is hurt enough
+    def _advance_monster_tactic(played: SearchTactic | None) -> None:
+        """``played`` is what ``_peek_monster_action()`` answered (``None``: a Melee round)."""
+
+        nonlocal monster_tactic_index, charm_reserve
+        if played is not None and played is charm_reserve:
+            charm_reserve = None  # the Charm kept aside, not a place of the plan
+        elif monster_plan is not None and monster_tactic_index < len(monster_plan):
             monster_tactic_index += 1
 
     def _is_summon_cast(tactic) -> bool:
@@ -4254,7 +4263,7 @@ def _resolve_search_encounter_body(
             if pending is None or not _is_summon_cast(pending):
                 return None
             is_first = monster_tactic_index == 0
-            _advance_monster_tactic()
+            _advance_monster_tactic(pending)
         else:
             cursor = leader_tactic_cursor
             if (
@@ -4287,7 +4296,9 @@ def _resolve_search_encounter_body(
         waiting a few rounds later.
         """
 
-        return any(t.maneuver in (Maneuver.CAST, Maneuver.FLEE) for t in (monster_plan or ())[monster_tactic_index:])
+        return charm_reserve is not None or any(
+            t.maneuver is Maneuver.CAST for t in (monster_plan or ())[monster_tactic_index:]
+        )
 
     monster_cast_resolved = False
 
@@ -4320,7 +4331,7 @@ def _resolve_search_encounter_body(
                 return None
             is_first_tactic = monster_tactic_index == 0
             outcome = _resolve_cast(tactic, caster_is_leader=False, is_first_tactic=is_first_tactic)
-            _advance_monster_tactic()
+            _advance_monster_tactic(tactic)
             if outcome is not None:
                 return outcome
 
@@ -4624,9 +4635,6 @@ def _resolve_search_encounter_body(
 
         monster_tactic = _peek_monster_action()
 
-        if monster_tactic is not None and monster_tactic.maneuver is Maneuver.FLEE:
-            return _monster_flees_outcome()
-
         if leader_tactic.maneuver is Maneuver.MELEE and monster_tactic is None:
             round_outcome = resolve_one_melee_round(leader_combatant, monster_combatant, rng, may_plead=True)
             melee_swings.extend(round_outcome.swings)
@@ -4639,7 +4647,7 @@ def _resolve_search_encounter_body(
             # moves from "at the last index" to "past the end," which
             # `_peek_monster_action()` already reads identically ("ME
             # fino alla fine").
-            _advance_monster_tactic()
+            _advance_monster_tactic(None)
             return _finish_melee_outcome(round_outcome.result) if round_outcome.result is not None else None
 
         if leader_tactic.maneuver is Maneuver.MELEE:
@@ -4664,7 +4672,7 @@ def _resolve_search_encounter_body(
             else:
                 disrupted = False
             is_first_tactic = monster_tactic_index == 0
-            _advance_monster_tactic()
+            _advance_monster_tactic(monster_tactic)
             if disrupted:
                 return None
             return _resolve_cast(monster_tactic, caster_is_leader=False, is_first_tactic=is_first_tactic)
@@ -4688,7 +4696,7 @@ def _resolve_search_encounter_body(
                     _note_disrupted(leader_tactic, caster_is_leader=True)
             else:
                 disrupted = False
-            _advance_monster_tactic()  # this Melee entry has now been "used" too -- see the Melee-vs-Melee branch above
+            _advance_monster_tactic(None)  # this Melee entry has now been "used" too -- see the Melee-vs-Melee branch above
             if disrupted:
                 return None
             return _resolve_cast(leader_tactic, caster_is_leader=True, is_first_tactic=(leader_tactic_index == 0))
@@ -4697,7 +4705,7 @@ def _resolve_search_encounter_body(
         # dissolve the other's ([5.1]).
         if _monster_casts_first(leader_tactic, monster_tactic):
             is_first_tactic = monster_tactic_index == 0
-            _advance_monster_tactic()
+            _advance_monster_tactic(monster_tactic)
             events_before = len(cast_events)
             outcome = _resolve_cast(monster_tactic, caster_is_leader=False, is_first_tactic=is_first_tactic)
             if outcome is not None:
@@ -4710,7 +4718,7 @@ def _resolve_search_encounter_body(
         if outcome is not None:
             return outcome
         is_first_tactic = monster_tactic_index == 0
-        _advance_monster_tactic()
+        _advance_monster_tactic(monster_tactic)
         if _spell_damage_disrupts(events_before, monster_tactic, pending_is_leader=False):
             return None
         return _resolve_cast(monster_tactic, caster_is_leader=False, is_first_tactic=is_first_tactic)
@@ -5592,13 +5600,11 @@ def _resolve_search_encounter_body(
                 continue
             # Both cast this round: the one with the higher talent in his magic goes first.
             guardian_cast = _peek_monster_action() if closing_goal is None and not monster_unaware else None
-            if guardian_cast is not None and guardian_cast.maneuver is not Maneuver.CAST:
-                guardian_cast = None  # a wounded retreat only comes up in the fight itself
             guardian_cast_first = guardian_cast is not None and _monster_casts_first(tactic, guardian_cast)
             leader_cast_lost = False
             if guardian_cast_first:
                 is_first_guardian_tactic = monster_tactic_index == 0
-                _advance_monster_tactic()
+                _advance_monster_tactic(guardian_cast)
                 events_before = len(cast_events)
                 outcome = _resolve_cast(guardian_cast, caster_is_leader=False, is_first_tactic=is_first_guardian_tactic)
                 if outcome is not None:
@@ -5611,7 +5617,7 @@ def _resolve_search_encounter_body(
                     return outcome
             if guardian_cast is not None and not guardian_cast_first:
                 is_first_guardian_tactic = monster_tactic_index == 0
-                _advance_monster_tactic()
+                _advance_monster_tactic(guardian_cast)
                 if not _spell_damage_disrupts(events_before, guardian_cast, pending_is_leader=False):
                     outcome = _resolve_cast(guardian_cast, caster_is_leader=False, is_first_tactic=is_first_guardian_tactic)
                     if outcome is not None:
