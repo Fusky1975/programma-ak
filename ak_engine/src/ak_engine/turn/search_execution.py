@@ -688,6 +688,7 @@ from ak_engine.turn.encounter import (
 from ak_engine.models.item import ItemInstance
 from ak_engine.models.treasure import (
     TREASURE_CATEGORY,
+    TREASURE_LABEL,
     TREASURE_NAME,
     TREASURE_WAND_SPELL,
     Treasure,
@@ -1967,10 +1968,94 @@ def select_required_treasure(state: GameState, feature: Feature) -> Treasure | N
     return candidates[(feature.guardian_monster.value * len(candidates) + feature.feature_id) % len(candidates)]
 
 
+# The Game Master judged a wish in the original (``DEF2.PAS`` ``Check_RWish``: "Will you type the treasure number?").
+# Here the words SA-yed are matched against what each item is called and what it does.
+_WISH_FILLER = frozenset(
+    "i wish for the a an of give me please my to have want would like magic magical item that and is it one some with "
+    "in on thee thy o great from your you".split()
+)
+# Words that only say what sort of thing is meant: they count half of a name, a spell or a skill.
+_WISH_KINDS = frozenset(
+    "wand rod staff book amulet sword weapon ring horn helm crystal manual cloak crown feather bow axe golden "
+    "protection against".split()
+)
+_WISH_SAME_WORD = {
+    "thievery": "thief", "sageness": "sage", "exploration": "explorer", "spying": "spy", "tactic": "tactical",
+    "dwarf": "dwarven", "elf": "elven", "orc": "orcish",
+}
+
+
+def _all_that_was_said(request: SearchRequest) -> str:
+    return " ".join(t.say_text for t in request.tactics if t.maneuver is Maneuver.SAY and t.say_text)
+
+
+def _wish_words(text: str) -> set[str]:
+    words = set()
+    for word in re.findall(r"[a-z]+", text.lower().replace("'", "")):
+        if word in _WISH_FILLER:
+            continue
+        if len(word) > 3 and word.endswith("s"):
+            word = word[:-1]
+        words.add(_WISH_SAME_WORD.get(word, word))
+    return words
+
+
+def _item_words(treasure: Treasure) -> tuple[set[str], set[str]]:
+    """``(what names it, what sort of thing it is)`` for one magic item."""
+
+    words = _wish_words(TREASURE_NAME[treasure])
+    category = TREASURE_CATEGORY.get(treasure)
+    sort: set[str] = set()
+    if category is TreasureCategory.SPELL_WAND:
+        words |= _wish_words(TREASURE_WAND_SPELL[treasure].name.replace("_", " ")) | _wish_words(
+            " ".join(re.findall(r'"([^"]*)"', TREASURE_LABEL[treasure]))
+        )
+        sort = {"wand"}
+    elif category in (TreasureCategory.SKILL_BOOK, TreasureCategory.ABILITY_ITEM):
+        words |= _wish_words(treasure.name.split("_", 1)[1]) | _wish_words(TREASURE_LABEL[treasure].replace("when read", ""))
+        sort = {"book"} if category is TreasureCategory.SKILL_BOOK else set()
+    elif category is TreasureCategory.ANTI_MAGIC_AMULET:
+        words |= _wish_words(treasure.name.split("_ANTI_", 1)[1])
+        sort = {"amulet", "protection", "against"}
+    elif category in (TreasureCategory.COMBAT_WEAPON, TreasureCategory.LEADERSHIP_WEAPON):
+        sort = {"weapon"}
+        if treasure is Treasure.WEAPON_1:
+            words |= {"undead"}  # the Holy Sword is the one against them
+        if category is TreasureCategory.LEADERSHIP_WEAPON:
+            words |= _wish_words(treasure.name.split("_", 1)[1]) | {"leadership"}
+    sort |= words & _WISH_KINDS
+    return words - _WISH_KINDS, sort
+
+
+def _same_wish_word(wished: str, known: str) -> bool:
+    if wished in _WISH_KINDS:
+        return wished == known  # "a sword" is not the Handbook of Swordsmanship
+    shorter, longer = sorted((wished, known), key=len)
+    if len(shorter) >= 5 and longer.startswith(shorter):
+        return True
+    return difflib.SequenceMatcher(None, wished, known).ratio() >= 0.8
+
+
+def _wish_resemblance(wished: str, treasure: Treasure) -> tuple[int, int, float]:
+    """How much an item resembles the wish: its whole name said (the longer the better), then the words that name it
+    (two points) or its sort (one), then the likeness of the letters."""
+
+    name = TREASURE_NAME[treasure].lower()
+    names, sorts = _item_words(treasure)
+    score = 0
+    for word in _wish_words(wished):
+        if any(_same_wish_word(word, known) for known in names):
+            score += 2
+        elif any(_same_wish_word(word, known) for known in sorts):
+            score += 1
+    said = len(name) if re.search(rf"\b{re.escape(name)}\b", wished) else 0
+    return said, score, difflib.SequenceMatcher(None, wished, name).ratio()
+
+
 def closest_world_item(state: GameState, feature: Feature, wished: str) -> tuple[Treasure, Feature | None] | None:
     """The magic item "in this world which most closely resembles the wished-for item" (``MonsterTalkReply.R_WISH``):
     among the treasures lying in the features of the world (this monster's own included), the one whose name is
-    nearest to what the hero SA-yed. Returns it with the feature it lies in (``None``: the monster's own)."""
+    nearest to what the hero SA-yed (``_wish_resemblance``). Returns it with the feature it lies in (``None``: the monster's own)."""
 
     wished = wished.strip().lower()
     if not wished:
@@ -1986,7 +2071,7 @@ def closest_world_item(state: GameState, feature: Feature, wished: str) -> tuple
         return None
     return max(
         options,
-        key=lambda option: (difflib.SequenceMatcher(None, wished, TREASURE_NAME[option[0]].lower()).ratio(), -option[0].value),
+        key=lambda option: (_wish_resemblance(wished, option[0]), -option[0].value),
     )
 
 
@@ -5096,12 +5181,7 @@ def _resolve_search_encounter_body(
             if _held_item_of(state, leader_id, feature.quest_required_treasure) is None:
                 return _quest_requirement_unmet(QuestNote.NO_PRICE, reply)
         elif reply is MonsterTalkReply.R_WISH:
-            say_tactic = next((t for t in request.tactics if t.maneuver is Maneuver.SAY), None)
-            wished_item = (
-                closest_world_item(state, feature, say_tactic.say_text)
-                if say_tactic is not None and say_tactic.say_text
-                else None
-            )
+            wished_item = closest_world_item(state, feature, _all_that_was_said(request))
             if wished_item is None:
                 return _quest_requirement_unmet(QuestNote.NO_PRICE, reply)
         elif reply is MonsterTalkReply.R_SELL:
@@ -5118,7 +5198,7 @@ def _resolve_search_encounter_body(
             return _quest_requirement_unmet(QuestNote.KING_ONLY, reply)
 
         feature.pending_deal_leader_id = None
-        wished_text = next((t.say_text for t in request.tactics if t.maneuver is Maneuver.SAY and t.say_text), "")
+        wished_text = _all_that_was_said(request)
         sensed_fulfill_honor = feature.psychic_mage_sensed_fulfill_honor
         feature.psychic_mage_sensed_fulfill_honor = None
         silver_tongue_holder = resolve_office_holder(state, Office.DIPLOMAT)
@@ -5184,7 +5264,8 @@ def _resolve_search_encounter_body(
             accepted=True,
             combat_resolved=False,
             winner="leader",
-            guardian_pacified_by_fulfill=pacified,
+            # a monster that has left for good (the wish, the mate) is not said to swear off its raids
+            guardian_pacified_by_fulfill=pacified and not feature.looted,
             quest_fulfilled=reply,
             quest_treasure=treasure,
             quest_target_leader_id=feature.quest_target_leader_id,

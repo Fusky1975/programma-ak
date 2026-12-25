@@ -40875,3 +40875,14 @@ missioni dell'indovinello e del viaggio.
 - **Nuovo inquilino** di un luogo svuotato: porta con sé un piccolo mucchio d'oro, da 2 a 11 monete («Small Hoard of
   Gold»). Ha quindi un tesoro e si comporta come ogni altro mostro. I mostri già subentrati nelle partite in corso
   restano senza.
+
+### 2026-12-25 — Controllo del Wish concesso dai mostri
+
+Nell'originale il desiderio lo giudicava il Game Master (`DEF2.PAS` `Check_RWish`: «type the treasure number»); qui
+lo sceglie il programma dalle parole dette. Corretto:
+
+- **Scelta dell'oggetto**: oltre al nome contano l'incantesimo della bacchetta, l'abilità del libro, la scuola
+  dell'amuleto e il tipo (spada, arco, ascia…). Prima «fireball wand» dava un libro da Esploratore.
+- **Più SAY nel piano**: contano tutte le frasi dette, non solo la prima (un saluto prima del desiderio faceva
+  regalare un oggetto a caso).
+- Il mostro che se ne va per sempre (desiderio, compagno) non viene più raccontato mentre giura di non saccheggiare.
