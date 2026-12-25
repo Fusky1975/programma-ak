@@ -383,6 +383,7 @@ from ak_engine.models.race import Race
 from ak_engine.models.temper import Temper
 from ak_engine.models.treasure import Treasure
 from ak_engine.turn.move_execution import reveal_adjacent_provinces
+from ak_engine.turn.monster_raids import ensure_wish_genie
 from ak_engine.turn.movement import MapBounds
 from ak_engine.turn.rename_province import assign_province_name
 from ak_engine.turn.strength import ELEPHANTS_STRENGTH_RANGE
@@ -1246,4 +1247,5 @@ def generate_new_game(
             )
         )
 
+    ensure_wish_genie(game_state, rng)  # one Genie of the game grants a wish
     return game_state

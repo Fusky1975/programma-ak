@@ -1805,6 +1805,9 @@ class GameState:
     # restructuring the import graph for two literal ints.
     board_width: int = 30
     board_height: int = 15
+    # The one Genie of the game that grants a wish (user ruling 2026-12-25), by the number of its lair; ``None`` until
+    # ``turn/monster_raids.py ensure_wish_genie()`` chooses it, then never chosen again (the GM can move it).
+    wish_genie_feature_id: int | None = None
     # Phase 538 -- the world header's own `gametyp` (`models/game_type.py
     # GameType`), needed to gate the Arcane's Valor artifacts (93-98,
     # AKGEN_reverse_engineering_report (4).md SS11) behind `GameType.

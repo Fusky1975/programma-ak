@@ -86,6 +86,7 @@ from ak_engine.turn.final_standings import FinalStandingsReport, compose_final_s
 from ak_engine.turn.kingdom_bridge import KingdomBridgeReport, sync_leaders_from_kingdom
 from ak_engine.turn.experience import seed_zero_experience_credits
 from ak_engine.turn.move_execution import reveal_east_west_seam_neighbors
+from ak_engine.turn.monster_raids import ensure_wish_genie
 from ak_engine.turn.movement import MapBounds
 from ak_engine.turn.office_holder import commit_army_office_holders, commit_office_holders, commit_office_knowledge
 from ak_engine.turn.turn_processor import (
@@ -318,6 +319,7 @@ def process_turn(
     seed_zero_experience_credits(state)
     # What each leader's accumulator holds as the turn begins, for the GM's log.
     state.experience_start_credit = {leader_id: leader.experience_credit for leader_id, leader in state.leaders.items()}
+    ensure_wish_genie(state, rng)  # a game begun before there was one gets its wish Genie
     results = run_turn(turn_leaders, state, board_width=board_width, rng=rng)
 
     # Phase 614: the Grandfather of Assassins title's own free attempt,

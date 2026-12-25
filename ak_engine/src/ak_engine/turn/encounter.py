@@ -6584,7 +6584,7 @@ MONSTER_TALK_REPLY_FREQUENCY: dict[MonsterTalkReply, int] = {
     MonsterTalkReply.R_SLAVE: 5,
     MonsterTalkReply.R_MATE: 3,
     MonsterTalkReply.R_TRADE: 7,
-    MonsterTalkReply.R_WISH: 1,  # the rarest quest (user ruling 2026-12-25; 10 in the original's table)
+    MonsterTalkReply.R_WISH: 10,
     MonsterTalkReply.R_SELL: 10,
     MonsterTalkReply.R_SOUL: 8,
     MonsterTalkReply.R_SACH: 5,

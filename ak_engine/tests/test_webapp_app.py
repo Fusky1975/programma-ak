@@ -6050,8 +6050,13 @@ def test_feature_status_save_gives_a_wish_to_a_genie_only(tmp_path):
     response, feature = _with_guardian(Monster.TROLL)
     assert b"Only a Genie can grant a wish" in response.data and feature.guardian_talk_reply_id is None
 
+    previous = open_game(tmp_path, meta.slug)[1].wish_genie_feature_id
     response, feature = _with_guardian(Monster.GENIE)
     assert feature.guardian_talk_reply_id == MonsterTalkReply.R_WISH.value
+
+    _, state = open_game(tmp_path, meta.slug)  # one wish Genie per game: it passed to this one
+    assert state.wish_genie_feature_id == feature_id
+    assert previous == feature_id or state.features[previous].guardian_talk_reply_id is None
 
 
 def test_feature_status_save_rejects_an_invalid_pending_deal_leader(tmp_path):

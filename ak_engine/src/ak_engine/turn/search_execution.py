@@ -2067,19 +2067,19 @@ def _wish_names_it(wished: str, treasure: Treasure) -> bool:
     return bool(words) and all(any(_same_wish_word(word, known) for known in sorts) for word in words)
 
 
-def wished_item(state: GameState, feature: Feature, wished: str) -> tuple[Treasure, Feature | None] | None:
-    """The item a wish grants (``MonsterTalkReply.R_WISH``). Any magic item of the game can be asked for, wherever it is
-    or if it lies nowhere (user ruling 2026-12-25: in the original the Game Master added it to the hero by hand); the
-    one whose name and powers come nearest to what was SA-yed. Returns it with the place it lies in, which loses it (the
-    Genie's own only if no other place has it; ``None``: no place holds it), or ``None`` when the words name no item
-    there is. An item in a character's hands stays there: the only case in which there are two of the same."""
+def wished_item(state: GameState, wished: str) -> Treasure | None:
+    """The item a wish grants (``MonsterTalkReply.R_WISH``), or ``None`` when the words name no item there is. Any magic
+    item of the game can be asked for, wherever it is or if it lies nowhere (user ruling 2026-12-25: in the original the
+    Game Master added it to the hero by hand); the one whose name and powers come nearest to what was SA-yed. It is a
+    new one: what lies in a place or is in a character's hands stays there, so there can be two of it."""
 
     wished = wished.strip().lower()
     if not wished:
         return None
-    lairs = [f for f in sorted(state.features.values(), key=lambda f: f.feature_id) if not f.looted and f.treasure is not None]
     # The game's unique artifacts beyond the common list can be asked for only where the world really holds one.
-    present = {f.treasure for f in lairs} | {item.treasure for leader_id in state.leaders for item in state.items_held_by(leader_id)}
+    present = {f.treasure for f in state.features.values() if not f.looted and f.treasure is not None} | {
+        item.treasure for leader_id in state.leaders for item in state.items_held_by(leader_id)
+    }
     candidates = [
         treasure
         for treasure in Treasure
@@ -2088,14 +2088,13 @@ def wished_item(state: GameState, feature: Feature, wished: str) -> tuple[Treasu
     ]
     if not candidates:
         return None
+
     def nearness(treasure: Treasure) -> tuple:
         said, score, letters = _wish_resemblance(wished, treasure)
         # between items that answer the words equally well, one that is to be found in the world comes first
         return said, score, treasure in present, letters, -treasure.value
 
-    granted = max(candidates, key=nearness)
-    holders = sorted((f for f in lairs if f.treasure is granted), key=lambda f: f is feature)
-    return granted, holders[0] if holders else None
+    return max(candidates, key=nearness)
 
 
 EXPLORER_QUESTS = frozenset(
@@ -5047,10 +5046,13 @@ def _resolve_search_encounter_body(
             return None
         if (
             feature.guardian_talk_reply_id == MonsterTalkReply.R_WISH.value
-            and feature.guardian_monster is not Monster.GENIE
             and feature.pending_deal_leader_id is None
+            and (
+                feature.guardian_monster is not Monster.GENIE
+                or state.wish_genie_feature_id not in (None, feature.feature_id)
+            )
         ):
-            feature.guardian_talk_reply_id = None  # a wish drawn before only Genies could grant one
+            feature.guardian_talk_reply_id = None  # drawn before the wish belonged to one Genie of the game
         if feature.guardian_talk_reply_id is None:
             reply = resolve_monster_raid_reply(feature.guardian_monster, feature.feature_id, feature.treasure)
             feature.guardian_talk_reply_id = reply.value
@@ -5217,7 +5219,7 @@ def _resolve_search_encounter_body(
             said = _all_that_was_said(request)
             if not said.strip():
                 return _quest_requirement_unmet(QuestNote.NO_PRICE, reply)
-            if wished_item(state, feature, said) is None:
+            if wished_item(state, said) is None:
                 return _quest_requirement_unmet(QuestNote.NO_SUCH_ITEM, reply)
         elif reply is MonsterTalkReply.R_SELL:
             kingdom = state.kingdoms.get(leader.kingdom_id) if leader.kingdom_id is not None else None
@@ -5268,15 +5270,10 @@ def _resolve_search_encounter_body(
 
         item_id = None
         if reply is MonsterTalkReply.R_WISH:
-            # The item wished for appears, with the highest number yet; the Genie stays, keeps its own treasure (unless
-            # that is what was asked) and grants no other wish (user ruling 2026-12-25).
-            treasure = None
-            granted = wished_item(state, feature, wished_text)
-            if granted is not None:
-                treasure, source = granted
-                if source is not None:
-                    source.treasure = None  # it is no longer where it lay
-                item_id = state.new_wished_item_id()
+            # A new item appears, with the highest number yet; the Genie stays, keeps its own treasure and grants no
+            # other wish (user ruling 2026-12-25).
+            treasure = wished_item(state, wished_text)
+            item_id = state.new_wished_item_id()
             feature.wish_granted = True
         else:
             treasure = feature.treasure

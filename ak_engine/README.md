@@ -40909,3 +40909,15 @@ Regole dell'utente, che cambiano le due note precedenti sul Wish:
 - L'oggetto ottenuto prende il **numero d'ordine più alto** (sopra oggetti e luoghi: con 230 luoghi è il #231).
 - Se l'oggetto sta in un luogo viene tolto da lì. Se è in mano a un personaggio resta a quel personaggio: è l'**unico
   caso** con due oggetti uguali.
+
+### 2026-12-25 — Un solo Genio del desiderio per partita; l'oggetto resta dov'è
+
+Decisioni dell'utente, che correggono la nota precedente:
+
+- L'oggetto desiderato è sempre **nuovo**: quello che sta in un luogo resta lì (un altro giocatore può ancora
+  conquistarlo), come quello in mano a un personaggio. I doppioni sono accettati.
+- **Un solo Genio per partita** concede il desiderio, e **almeno uno** c'è sempre: alla creazione del mondo (se non
+  ci sono Geni uno va ad abitare un luogo che nessun Re conosce) o, per le partite già iniziate, al primo turno
+  processato. Il desiderio non esce più dal sorteggio delle quest.
+- Scelto una volta sola: se il Genio viene ucciso prima di concederlo, il desiderio è perso. L'editor GM può
+  spostarlo su un altro Genio.

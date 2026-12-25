@@ -3225,6 +3225,13 @@ def create_app(games_root: Path | None = None) -> Flask:
         if guardian_talk_reply_id != feature.guardian_talk_reply_id:
             feature.wish_granted = False  # the GM gives the monster a new quest
         feature.guardian_talk_reply_id = guardian_talk_reply_id
+        if guardian_talk_reply_id == MonsterTalkReply.R_WISH.value:
+            # one wish Genie per game: it passes from the other to this one
+            previous = state.features.get(state.wish_genie_feature_id)
+            if previous is not None and previous is not feature and previous.guardian_talk_reply_id == MonsterTalkReply.R_WISH.value:
+                previous.guardian_talk_reply_id = None
+                previous.pending_deal_leader_id = None
+            state.wish_genie_feature_id = feature.feature_id
         feature.guardian_state = guardian_state
         feature.power_used_turn = power_used_turn
         save_game(root, slug, state)
