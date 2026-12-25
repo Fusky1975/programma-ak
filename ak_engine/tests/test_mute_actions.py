@@ -414,6 +414,31 @@ def test_the_first_discovery_of_a_place_tells_what_it_does(power):
     assert not any("emits an anti-magic field" in line or "space-warp" in line for line in later)  # once only
 
 
+@pytest.mark.parametrize("power", [Power.DAMP_COLLEGE, Power.DAMP_MAGIC, Power.WARP_SPACE])
+def test_two_scouts_at_an_always_on_place_never_described_still_say_what_it_does(power):
+    state, _wand, _book = _state()
+    state.features[7].looted = True
+    event = FeaturePowerEvent(power=power, magic_feature=MagicFeature.BOOK, ability_parameter=Ability.ELEMENTAL)
+
+    with patch("ak_engine.turn.search_execution.derive_feature_event", lambda *args, **kwargs: event):
+        _result, lines = _search(state, [SearchTactic(Maneuver.SCOUT)] * 2)
+
+    assert sum(line.startswith("Magic runes formed on the") for line in lines) == 1
+
+
+def test_an_oracle_of_wealth_given_no_number_answers_once():
+    state, _wand, _book = _state()
+    state.features[7].looted = True
+    event = FeaturePowerEvent(power=Power.ORAC_GOLD, magic_feature=MagicFeature.BOOK)
+
+    with patch("ak_engine.turn.search_execution.derive_feature_event", lambda *args, **kwargs: event):
+        _result, lines = _search(state, [SearchTactic(Maneuver.SCOUT)])
+
+    text = " ".join(lines)
+    assert "needs more information" in text
+    assert "knows nothing" not in text
+
+
 def test_a_hero_who_goes_unpaid_and_stays_is_told():
     for seed in range(1, 40):
         state, _wand, _book = _state()

@@ -40826,3 +40826,52 @@ Il testo "a Earthquake" / "a Illusory Terrain" resta: è quello di `SAY.PAS` e d
 **Gate Angel come nell'originale (deciso dall'utente).** Può pregare qualsiasi allineamento non ancora visitato nel periodo (tutti, se i cinque sono già stati visitati); non si estrae più un allineamento al momento del lancio. Prima il tiro di riuscita, poi il controllo sui visitati. Il primo Regno ottiene l'angelo, ogni altro lo toglie con il 50%. A fine turno conta come visitato l'allineamento di chi ha ricevuto l'eroe; l'estrazione casuale (visita ordinaria) avviene solo se nessuno ha l'angelo, e al turno con resto 4 (diviso 5) l'elenco si azzera **dopo** l'estrazione, non prima. **Divine e Non-Morti (deciso dall'utente).** Con Gate Angel pregano come nell'originale: un Divine come Good, un Non-Morto come Evil (così anche Anti-Holy, Mechanical e Special), con l'eroe preso da quella lista; la loro visita non segna nessuno dei cinque allineamenti. Le visite ordinarie di fine turno continuano a non toccare Divine e Non-Morti.
 
 Nuovi casi in `tests/test_cast_refusals.py`; aggiornati i test che lanciavano con abilità 0 e quelli di Gate Angel.
+
+### 2026-12-25 — Luoghi speciali e missioni dei mostri: collegamenti e frasi dei report
+
+**Missioni** (tutte le 19, dal Talk al Fulfill mancato e riuscito): collegate e raccontate. Corretto:
+- la missione «esplora tutto» mostrava un `@` al posto del nome della provincia;
+- discorsi e frasi attaccati fra loro («I will check."Take»), «bade Annfarewell», «with an a song»;
+- il mostro che saccheggia la provincia non diceva di voler smettere se la missione viene compiuta (`Check_Raid`);
+- il viaggio di una missione notato solo a fine turno non veniva raccontato.
+
+**Luoghi speciali** (99 combinazioni di potere, condizione e incantesimo, più rifiuti e visite successive):
+- la condizione soddisfatta ora è detta e salutata («I salute you, my Evil friend…», «Welcome, my Kingly guest…»),
+  con l'ordine dei report veri: descrizione, condizione, saluto, effetto, in un'unica citazione delle rune;
+- i luoghi a pagamento riportano anche l'effetto fra le rune (`SAY.PAS` `_PowMsg` le apre sempre);
+- i luoghi del Caso dicono prima la loro frase («The effects of the … are both good and bad!…», come nei report veri);
+- Scoperta dei Sapienti: il mostro nomina la scoperta (`^D` nell'originale) e «… then learned that …» sta fuori
+  dalle rune;
+- Oracolo dell'oro senza numero del Re: rispondeva due volte («knows nothing» e «needs more information»);
+- Damp College, Damp Magic e Warp Space con due Scout alla prima visita non dicevano nulla;
+- frasi attaccate o minuscole nei messaggi dei poteri e nella riga «in …'s travels».
+
+Restano come prima: un luogo sempre attivo si descrive solo alla prima scoperta completa; un luogo creato dal GM
+senza mostro non risponde al Search.
+
+### 2026-12-25 — Mostri senza più tesoro e luoghi senza mostro
+
+Due scelte dell'utente (nessun testo dell'originale le copre, quindi le frasi nuove sono del progetto):
+
+- **Mostro senza tesoro** (rubato, scambiato o già consegnato): quando gli si parla di nuovo dice «Everything I owned
+  has been stolen from me… I have nothing left to offer you but my gratitude.» e propone la sua missione, con «my
+  gratitude» al posto del tesoro. Al Fulfill il personaggio fa la sua parte e riceve solo il ringraziamento. I costi
+  restano quelli della missione (oro per la vendita, anima, metà delle abilità, non-morte). Viaggio, vittima e oggetto
+  richiesto vengono chiesti da capo. Il desiderio non cambia: dona comunque un oggetto preso dal mondo.
+- **Luogo creato dal GM senza mostro**: il Search viene accettato e il report dice «… found the … empty: there was no
+  one there.». Lo Scout vi funziona come in un luogo col guardiano morto.
+
+Sistemato anche un caso della correzione precedente: l'offerta di smettere di saccheggiare mancava ancora per le
+missioni dell'indovinello e del viaggio.
+
+### 2026-12-25 — Mostri senza tesoro: niente missioni costose; il nuovo inquilino porta un piccolo tesoro
+
+- Un mostro senza tesoro non chiede mai una missione che costa al personaggio: oro, anima, metà delle abilità,
+  non-morte, un oggetto magico (scambio o recupero) o la vita di un compagno. Al suo posto propone, sempre la stessa per
+  quel luogo, una missione gratuita adatta al suo carattere e alla sua intelligenza (il desiderio è escluso, perché
+  donerebbe comunque un oggetto). Questo sostituisce quanto detto sopra sui costi che restano.
+- Se il mostro viene derubato dopo che un patto costoso è stato stretto, al Fulfill il patto è nullo («Our bargain is
+  void…»): non si paga nulla, e il contratto dell'anima non firmato sparisce.
+- **Nuovo inquilino** di un luogo svuotato: porta con sé un piccolo mucchio d'oro, da 2 a 11 monete («Small Hoard of
+  Gold»). Ha quindi un tesoro e si comporta come ogni altro mostro. I mostri già subentrati nelle partite in corso
+  restano senza.

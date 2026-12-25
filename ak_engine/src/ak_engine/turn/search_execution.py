@@ -720,6 +720,8 @@ from ak_engine.turn.feature_power_execution import (
 )
 from ak_engine.turn.leader_queries import find_king_of_kingdom
 from ak_engine.turn.monster_raids import (
+    COSTLY_QUESTS,
+    quest_of_a_monster_with_nothing,
     apply_fulfill_pacification,
     guardian_undeterred,
     resolve_monster_raid_reply,
@@ -1044,6 +1046,7 @@ class QuestNote(Enum):
     NOT_HERO = "not_hero"  # _LFHero: the one brought to be devoured is not a Hero
     NOT_QUALIFIED = "not_qualified"  # _LFNQual: the hero has not the skill the monster asks for
     BETRAYED = "betrayed"  # the monster does not keep its word and attacks (_LHaHa / _LWGrr, _LPrDie)
+    DEAL_OFF = "deal_off"  # robbed since the bargain was struck: it asks for no costly price any more
 
 
 @dataclass(slots=True)
@@ -1259,6 +1262,12 @@ class SearchExecutionResult:
     quest_price: int | None = None  # the gold a monster that sells its treasure asks (``MonsterTalkReply.R_SELL``)
     quest_reply: MonsterTalkReply | None = None  # the quest the notes above are about
     guardian_talk_treasure: Treasure | None = None
+    # The guardian that made the offer is raiding: it also offers to stop (RUMORS.PAS ``Check_Raid``).
+    guardian_offers_truce: bool = False
+    # A live monster with no treasure left (stolen, traded or already given): what it can offer or give is its gratitude.
+    guardian_has_nothing: bool = False
+    # A place with no monster at all.
+    feature_empty: bool = False
     guardian_talk_coord: HexCoord | None = None
 
 
@@ -1659,7 +1668,7 @@ def _apply_scout(
     if leader is None or feature is None or leader.kingdom_id is None:
         return
 
-    if feature.looted:
+    if feature.looted or feature.guardian_monster is None:
         # SS9.2: a guardian already dead (including one killed during
         # this very encounter, resolved before this function ever runs)
         # bypasses both the intent classification AND the access-denied
@@ -1762,8 +1771,11 @@ def _apply_scout(
             result.feature_power_outcome = replace(result.feature_power_outcome, feature_id=feature.feature_id)
         elif event.power in (Power.DAMP_COLLEGE, Power.DAMP_MAGIC, Power.WARP_SPACE):
             # Always on, nothing to attempt: the outcome only carries what the report needs to say what the place does.
+            # There is no use of it to tell of, so two Scouts must not leave a place never described in silence.
+            if outcome == SCOUT_OUTCOME_BLIND_USE and current_level < SCOUT_FULL_DISCOVERY_LEVEL:
+                result.feature_described = True
             result.feature_power_outcome = FeaturePowerAttemptResult(
-                power=event.power, applied=True, magic_feature=event.magic_feature,
+                power=event.power, applied=True, magic_feature=event.magic_feature, condition=event.condition,
                 described_ability=event.ability_parameter, feature_id=feature.feature_id,
             )
 
@@ -2158,6 +2170,19 @@ _MODELLED_QUESTS = frozenset(
 )
 
 
+def _void_costly_deal(state: GameState, feature: Feature) -> None:
+    """The bargain with a monster that has been robbed is off: nobody owes it anything, and an unsigned contract of
+    the soul is gone with it."""
+
+    feature.pending_deal_leader_id = None
+    feature.pending_deal_ready_turn = None
+    feature.psychic_mage_sensed_fulfill_honor = None
+    for hero in list(state.leaders.values()):
+        for item in list(state.items_held_by(hero.leader_id)):
+            if item.treasure is Treasure.QUEST_CONTRACT and item.charges == feature.feature_id:
+                state.remove_item(item.item_id)
+
+
 def _close_quest_item(state: GameState, leader_id: int, feature: Feature, reply: MonsterTalkReply) -> None:
     """The quest is done: the hero's quest item of this monster goes (the original frees it, ``trowner:= noleader``);
     the signed contract of the soul stays with the King as the mark of what he sold ("Soul is gone!")."""
@@ -2268,6 +2293,7 @@ def _select_guardian_item(monster: Monster, feature_id: int, items: tuple[Treasu
 # the game's own, ``GOLD_HOARD_DISPLAY_NAME``). The gold goes straight into the treasury of the hero's
 # Kingdom -- there is no Hoard "item" to carry about.
 GOLD_HOARD_PAYOUT: dict[Treasure, tuple[int, int]] = {
+    Treasure.GOLD_HOARD_SMALL: (2, 11),
     Treasure.GOLD_HOARD_LARGE: (10, 25),
     Treasure.GOLD_HOARD_HUGE: (15, 35),
     Treasure.GOLD_HOARD_FABULOUS: (25, 50),
@@ -2478,11 +2504,12 @@ def _resolve_search_encounter_body(
             return SearchExecutionResult(accepted=False, reason=reason)
         return SearchExecutionResult(accepted=True, combat_resolved=False, feature_looted=True, scouted_dead_guardian_feature=True)
 
-    if feature.guardian_monster is None:
-        return SearchExecutionResult(accepted=False, reason="feature has no guardian recorded")
-
     if leader.location != feature.coord:
         return SearchExecutionResult(accepted=False, reason="not co-located with feature")
+
+    if feature.guardian_monster is None:
+        # A place the GM made with no monster (user ruling 2026-12-25): the Search is answered, there is nobody there.
+        return SearchExecutionResult(accepted=True, combat_resolved=False, feature_empty=True)
 
     stats = MONSTER_COMBAT_STATS.get(feature.guardian_monster)
     if stats is None:
@@ -4921,6 +4948,16 @@ def _resolve_search_encounter_body(
             return None  # combat continues via the next tactic, or the tail's default-to-Melee
         if outcome_category is TalkReplyOutcome.IGNORE:
             return None
+        if feature.treasure is None and reply in COSTLY_QUESTS:
+            # Nothing to reward with, nothing costly asked (user ruling 2026-12-25): a free quest takes its place.
+            _void_costly_deal(state, feature)
+            reply = quest_of_a_monster_with_nothing(feature.guardian_monster, feature.feature_id)
+            feature.guardian_talk_reply_id = reply.value
+        if feature.treasure is None and feature.pending_deal_leader_id is None:
+            # Robbed, it asks again (user ruling 2026-12-25): the journey, the victim and the item are asked anew.
+            feature.quest_visit_done = False
+            feature.quest_target_leader_id = None
+            feature.quest_required_treasure = None
         feature.pending_deal_leader_id = leader_id
         # The old monster ("I have, perhaps, 2 years left to live") agrees to be fulfilled in the year of its death.
         if reply is MonsterTalkReply.R_SLAVE:
@@ -4978,6 +5015,8 @@ def _resolve_search_encounter_body(
             sensed_fulfill_honor=sensed_fulfill_honor,
             guardian_talk_reply=reply,
             guardian_talk_treasure=feature.treasure,
+            guardian_offers_truce=feature.guardian_state is MonsterEngagementState.BOLD,
+            guardian_has_nothing=feature.treasure is None and reply is not MonsterTalkReply.R_WISH,
             guardian_talk_coord=feature.coord,
             quest_target_leader_id=feature.quest_target_leader_id,
             quest_visit_coord=feature.quest_visit_coord,
@@ -5198,6 +5237,11 @@ def _resolve_search_encounter_body(
         if feature.pending_deal_leader_id != leader_id:
             _mark("no_deal")  # SAY.PAS `_LFNoAg`: "Fulfill what? We have not talked over any agreement!"
             return None
+        if feature.treasure is None and feature.guardian_talk_reply_id is not None:
+            struck = MonsterTalkReply(feature.guardian_talk_reply_id)
+            if struck in COSTLY_QUESTS:
+                _void_costly_deal(state, feature)
+                return _quest_requirement_unmet(QuestNote.DEAL_OFF, struck)
         if feature.guardian_talk_reply_id == MonsterTalkReply.R_SLAVE.value:
             return _resolve_slave_fulfill()
         if feature.guardian_talk_reply_id is not None and MonsterTalkReply(feature.guardian_talk_reply_id) in _MODELLED_QUESTS:

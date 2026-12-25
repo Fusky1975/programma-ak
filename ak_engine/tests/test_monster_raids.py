@@ -543,7 +543,7 @@ def test_a_living_feature_is_never_repopulated_and_no_roll_is_spent():
     assert feature.guardian_monster is Monster.TROLL
 
 
-def test_a_dead_feature_is_taken_over_by_a_species_that_fits_its_kind_with_no_treasure():
+def test_a_dead_feature_is_taken_over_by_a_species_that_fits_its_kind_with_a_small_hoard():
     from ak_engine.turn.monster_raids import REPOPULATION_CHANCE, maybe_repopulate_dead_feature, monsters_for_feature_kind
 
     feature = _dead_feature()
@@ -554,7 +554,7 @@ def test_a_dead_feature_is_taken_over_by_a_species_that_fits_its_kind_with_no_tr
 
     assert feature.guardian_monster in fits
     assert feature.looted is False
-    assert feature.treasure is None
+    assert feature.treasure is Treasure.GOLD_HOARD_SMALL
     assert feature.guardian_state is MonsterEngagementState.MERCENARY
     assert feature.guardian_talk_reply_id is None
 

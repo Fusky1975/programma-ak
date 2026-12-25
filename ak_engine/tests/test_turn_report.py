@@ -4765,7 +4765,7 @@ def test_render_random_encounter_failure():
 
 def test_render_random_encounter_failure_other_branch():
     rng = ScriptedRandom([0.9] * 10)
-    assert render_random_encounter_failure("Arthur", rng) == "while adventuring, Arthur encountered no marauding monsters."
+    assert render_random_encounter_failure("Arthur", rng) == "While adventuring, Arthur encountered no marauding monsters."
 
 
 def test_render_random_encounter_intro_land():
@@ -9940,9 +9940,8 @@ def test_describe_feature_power_attempt_sage_disc_exhausted():
 def test_describe_feature_power_attempt_sage_disc_success_ability_bonus():
     outcome = FeaturePowerAttemptResult(power=Power.SAGE_DISC, applied=True, revealed_discoveries=(Discovery.COMPASS,))
     line = describe_feature_power_attempt(outcome, ScriptedRandom([0.1] * 8), character_name="Erasmus")
-    assert "Erasmus then learned that the following benefits are conferred by the" in line
-    assert DISCOVERY_NAME[Discovery.COMPASS] in line
-    assert line.endswith(discovery_effect_description(Discovery.COMPASS))
+    # The speech names the discovery; what it does is told once the runes are over (describe_search).
+    assert line.endswith(f"of the {DISCOVERY_NAME[Discovery.COMPASS]}...")
 
 
 def test_describe_feature_power_attempt_sage_disc_success_antispell():
@@ -9950,7 +9949,6 @@ def test_describe_feature_power_attempt_sage_disc_success_antispell():
     outcome = FeaturePowerAttemptResult(power=Power.SAGE_DISC, applied=True, revealed_discoveries=(discovery,))
     line = describe_feature_power_attempt(outcome, ScriptedRandom([0.1] * 8), character_name="Erasmus")
     assert DISCOVERY_NAME[discovery] in line
-    assert line.endswith(discovery_effect_description(discovery))
     assert discovery_effect_description(discovery) == "Anti-spell: Skeletal Army"
 
 
@@ -9959,13 +9957,76 @@ def test_describe_feature_power_attempt_sage_disc_success_revenue_bonus():
     outcome = FeaturePowerAttemptResult(power=Power.SAGE_DISC, applied=True, revealed_discoveries=(discovery,))
     line = describe_feature_power_attempt(outcome, ScriptedRandom([0.1] * 8), character_name="Erasmus")
     assert DISCOVERY_NAME[discovery] in line
-    assert line.endswith(discovery_effect_description(discovery))
     assert discovery_effect_description(discovery) == "+1% revenue"
 
 
 def test_describe_feature_power_attempt_sage_disc_success_needs_a_character_name():
     outcome = FeaturePowerAttemptResult(power=Power.SAGE_DISC, applied=True, revealed_discoveries=(Discovery.COMPASS,))
     assert describe_feature_power_attempt(outcome, ScriptedRandom([0.1] * 8), character_name=None) is None
+
+
+def test_describe_search_sage_disc_names_the_discovery_and_tells_it_outside_the_runes():
+    discovery = Discovery.PEANUT_BUTTER_SANDWICH
+    outcome = FeaturePowerAttemptResult(
+        power=Power.SAGE_DISC, applied=True, revealed_discoveries=(discovery,), magic_feature=MagicFeature.PUZZLE, feature_id=1
+    )
+    result = SearchExecutionResult(accepted=True, combat_resolved=False, feature_power_outcome=outcome)
+
+    lines = describe_search(result, character_name="Erasmus", feature_name="Ruins", rng=random.Random(1))
+
+    assert lines[1].startswith("Magic runes formed on the")
+    assert lines[1].endswith(f'of the {DISCOVERY_NAME[discovery]}..."')
+    assert lines[2] == (
+        f"Erasmus then learned that the following benefits are conferred by the {DISCOVERY_NAME[discovery]}: "
+        "+1% revenue"
+    )
+
+
+@pytest.mark.parametrize(
+    "condition,greeting",
+    [
+        (PowerCondition.NEED_KING, "friend. You honor me"),
+        (PowerCondition.SAME_ALIGN, "Evil friend."),
+        (PowerCondition.G_TURN, "this year."),
+    ],
+)
+def test_describe_search_a_met_condition_is_stated_and_greeted_before_the_effect(condition, greeting):
+    outcome = FeaturePowerAttemptResult(
+        power=Power.NEW_SEX, applied=True, new_sex=Sex.FEMALE, magic_feature=MagicFeature.POOL, feature_id=1,
+        condition=condition, required_alignment=Alignment.EVIL,
+    )
+    result = SearchExecutionResult(
+        accepted=True, combat_resolved=False, feature_power_outcome=outcome, feature_described=True
+    )
+
+    runes = describe_search(result, character_name="Aldric", feature_name="Ruins", rng=random.Random(1))[1]
+
+    terms = {
+        PowerCondition.NEED_KING: "Only a King may use",
+        PowerCondition.SAME_ALIGN: "A character must be Evil",
+        PowerCondition.G_TURN: "may not be used again",
+    }[condition]
+    said = [runes.index("The Pool changes your sex"), runes.index(terms), runes.index(greeting, runes.index(terms) + len(terms))]
+    assert said + [runes.index("I change you to a woman")] == sorted(said + [runes.index("I change you to a woman")])
+    assert runes.count("Magic runes formed") == 1
+
+
+def test_describe_search_a_place_of_chance_says_so_before_what_chance_dealt():
+    outcome = FeaturePowerAttemptResult(
+        power=Power.NEW_SEX, applied=True, new_sex=Sex.FEMALE, magic_feature=MagicFeature.POOL, feature_id=1,
+        by_chance=True,
+    )
+    result = SearchExecutionResult(
+        accepted=True, combat_resolved=False, feature_power_outcome=outcome, feature_described=True
+    )
+
+    runes = describe_search(result, character_name="Aldric", feature_name="Ruins", rng=random.Random(1))[1]
+
+    assert runes.startswith(
+        'Magic runes formed on the Pool, saying "The effects of the Pool are both good and bad! '
+        "Chance will determine the fate of Aldric, good or ill. Care to take a chance? By the power"
+    )
+    assert "changes your sex" not in runes
 
 
 def test_describe_feature_power_attempt_new_sex_to_female():
@@ -10522,7 +10583,7 @@ def test_describe_search_needs_more_info_refusal_renders_after_the_empty_power_l
     assert lines == [
         "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
         "The Pool needs more information to perform its power.",
-        "The Pool is an Oracle of Alignment.When you scout it, just SA-y the character number "
+        "The Pool is an Oracle of Alignment. When you scout it, just SA-y the character number "
         '(not the name; e.g., "SA Tell me about character 1.") and the character\'s alignment will become '
         "known to you.",
     ]
@@ -10543,7 +10604,7 @@ def test_describe_search_grant_wish_invalid_argument_renders_the_tutorial_then_a
 
     assert lines == [
         "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
-        'Magic runes formed on the Pool, saying "The Pool will grant a wish to a character.SA-y an ability number '
+        'Magic runes formed on the Pool, saying "The Pool will grant a wish to a character. SA-y an ability number '
         "(not the skill name itself), "
         "and your skill shall be raised by one: 0-Tac, 1-Mar, 2-Nav, 3-Arc, 4-Mel, 5-Whi, 6-Nec, 7-Ele, 8-Psy, "
         "9-Ill, 10-Dru, 11-Thi, 12-Exp, 13-Spy, 14-Sage. "
@@ -10738,7 +10799,7 @@ def test_describe_search_scout_consent_refusal_renders_the_real_pcond_terms():
         "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
         'Magic runes formed on the Pool, saying "The Pool changes your sex from male to female (or vice versa.) '
         "2 skill level(s), chosen at random, will be drained from the character if the Pool is "
-        "scouted.You MUST have enough skill levels to meet the Pool's demand (to accept these "
+        "scouted. You MUST have enough skill levels to meet the Pool's demand (to accept these "
         'terms, a character must give two Scout orders when Searching this feature."',
     ]
 
@@ -10783,9 +10844,10 @@ def test_describe_search_scout_consent_success_renders_the_power_line_then_mcond
 
     assert lines == [
         "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
-        "By the power of the Pool, I change you to a woman!Hee hee, how do you like THEM apples!",
-        'Spake Aldric, "I agree to lose some of my courage in exchange for your favor".'
-        "immediately, Aldric felt less hot-tempered.",
+        'Magic runes formed on the Pool, saying "By the power of the Pool, I change you to a woman! '
+        'Hee hee, how do you like THEM apples!"',
+        'Spake Aldric, "I agree to lose some of my courage in exchange for your favor". '
+        "Immediately, Aldric felt less hot-tempered.",
     ]
 
 

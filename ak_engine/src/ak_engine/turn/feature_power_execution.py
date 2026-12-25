@@ -505,6 +505,10 @@ class FeaturePowerAttemptResult:
     # separate, unresolved question, see this module's own Phase 790
     # addendum).
     condition_satisfied: PowerCondition | None = None
+    # The place's condition, met or not: a met King/alignment/once-a-turn condition is greeted by name (MCOND.X2).
+    condition: PowerCondition = PowerCondition.PC_NONE
+    # A Chance place reports its drawn sub-power in ``power``; it still describes itself as a place of Chance.
+    by_chance: bool = False
     # Phase 803 (Desktop/PCCOND.md): `event.required_alignment` --
     # already computed by `derive_feature_event()` whenever `condition
     # is PowerCondition.SAME_ALIGN`, just never carried onto this
@@ -703,6 +707,8 @@ def resolve_feature_power_attempt(
         magic_feature=event.magic_feature,
         condition_cost=condition_cost,
         condition_satisfied=condition_satisfied,
+        condition=event.condition,
+        by_chance=event.power is Power.CHANCE,
         required_alignment=event.required_alignment,
         described_ability=event.ability_parameter,
         described_race=event.race_parameter,
