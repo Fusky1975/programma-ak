@@ -1389,6 +1389,12 @@ def _run_turn_inner(
     # it before next turn's P0, but the report of this turn (CHARACTERS) must already show it.
     commit_pending_skill_advancements(state, PHASE_LABELS[-1])
     note_quest_visits(state)  # a hero who ended the turn in his quest's province (chases, retreats, ...)
+    # A journey noticed outside a phase of his own plan is told with the last thing he did this turn.
+    last_phase_of = {done.leader_id: done.phase_label for done in results}
+    state.quest_visits = [
+        (hero_id, item, coord, label or last_phase_of.get(hero_id, ""))
+        for hero_id, item, coord, label in state.quest_visits
+    ]
     # A King who made the pact of the Undead is gone by the end of the turn; the heir comes next, as for any King.
     for pact_king in [leader for leader in state.leaders.values() if leader.undead_pact]:
         state.undead_departures.append((pact_king.kingdom_id, pact_king.name))

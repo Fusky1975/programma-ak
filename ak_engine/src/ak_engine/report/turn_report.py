@@ -4425,8 +4425,10 @@ _POWMSG_SAGE_DISC_EXHAUSTED = "Science has come to an end!There are no more disc
 # how this concatenates with `discovery_effect_description()`.
 _POWMSG_SAGE_DISC_SUCCESS_TEMPLATE = (
     "Very well, I shall fulfill/Rhonor {my part of }the contract/Ragreement (as I always do)."
-    "I speak_now/Rwill_tell_you of the ...< then learned that the following benefits are conferred by the !:"
+    "I speak_now/Rwill_tell_you of the !..."
 )
+# ``_LDTell``: once the runes are over, the story itself says what was learned.
+_PLACE_SAGE_DISC_LEARNED = "< then learned that the following benefits are conferred by the !:"
 _POWMSG_NEW_SEX_TO_FEMALE = (
     "By the power of the $\\, I change you to a woman!"
     "Hee_hee/Rho_ho, how do_you_like_THEM_apples/Rdoes_your_armor_fit_you_NOW!"
@@ -4707,8 +4709,7 @@ def describe_feature_power_attempt(
             return render(_POWMSG_SAGE_DISC_EXHAUSTED, values, rng=rng)
         if outcome.revealed_discoveries and character_name is not None:
             discovery = outcome.revealed_discoveries[0]
-            intro = render(_POWMSG_SAGE_DISC_SUCCESS_TEMPLATE, {**values, "!": DISCOVERY_NAME[discovery]}, rng=rng)
-            return f"{intro} {discovery_effect_description(discovery)}"
+            return render(_POWMSG_SAGE_DISC_SUCCESS_TEMPLATE, {**values, "!": DISCOVERY_NAME[discovery]}, rng=rng)
         return None
 
     if outcome.power is Power.NEW_SEX and outcome.applied and outcome.new_sex is not None:
@@ -4723,7 +4724,12 @@ def describe_feature_power_attempt(
     # other "can't resolve it" case above).
     if outcome.power in _ORACLE_POWERS and (
         outcome.reason == "invalid target"
-        or (outcome.power is Power.ORAC_GOLD and state is not None and outcome.oracle_target_leader_id not in state.leaders)
+        or (
+            outcome.power is Power.ORAC_GOLD
+            and state is not None
+            and outcome.oracle_target_leader_id is not None
+            and outcome.oracle_target_leader_id not in state.leaders
+        )
     ):
         return render(_PLACE_ORACLE_KNOWS_NOTHING, values, rng=rng)  # a number that names no one and nothing
 
@@ -5036,6 +5042,9 @@ def _feature_power_description_parts(
     """``_EDesc``: what the place does -- FPDESC.X2's sentence for the power, plus SPDESC.X2's for the spell a Cast Spell
     or Answered Prayer place gives. Empty for a place with no power."""
 
+    if outcome.by_chance:
+        chance_values = _feature_power_values(outcome, character_name)
+        return [render(POWER_DESCRIPTION[Power.CHANCE], chance_values, rng=rng)]
     description = POWER_DESCRIPTION.get(outcome.power)
     if description is None or outcome.power is Power.PNONE:
         return []
@@ -5055,6 +5064,43 @@ def _feature_power_description_parts(
         if spell_text is not None and "Illegal" not in spell_text:
             parts.append(render(spell_text, values, rng=rng))
     return parts
+
+
+_GREETED_PLACE_CONDITIONS = (PowerCondition.SAME_ALIGN, PowerCondition.NEED_KING, PowerCondition.G_TURN)
+
+
+def _feature_power_runes_and_line(
+    outcome: FeaturePowerAttemptResult,
+    power_line: str | None,
+    rng: random.Random,
+    *,
+    described: bool,
+    spell_failed: bool,
+    character_name: str | None,
+) -> list[str]:
+    """What the place says to a Scout, in the order real reports print it inside one quotation: what it does and on what
+    terms (the first time the Kingdom fully discovers it), the welcome of a King/alignment/once-a-turn condition that was
+    met, then what happened."""
+
+    no_argument = outcome.reason == "no SA argument given"
+    if outcome.condition_refused is not None or (no_argument and power_line is None):
+        return [power_line] if power_line is not None else []
+    parts: list[str] = []
+    if described:
+        parts = _feature_power_description_parts(outcome, rng, character_name=character_name)
+        if parts and outcome.condition is not PowerCondition.PC_NONE:
+            parts.append(render(PCOND_TEMPLATE[outcome.condition], _feature_power_values(outcome), rng=rng))
+    if outcome.condition in _GREETED_PLACE_CONDITIONS and not no_argument:
+        values = _feature_power_values(outcome, character_name)
+        parts.append(render(MCOND_TEMPLATE[outcome.condition], values, rng=rng))
+    if power_line is not None and not spell_failed:
+        parts.append(power_line)
+    lines: list[str] = []
+    if parts and outcome.magic_feature is not None:
+        lines.append(render_feature_runes(outcome, parts, rng))
+    if power_line is not None and (spell_failed or outcome.magic_feature is None):
+        lines.append(power_line)
+    return lines
 
 
 def render_feature_runes(outcome: FeaturePowerAttemptResult, parts: list[str], rng: random.Random) -> str:
@@ -14870,7 +14916,8 @@ def render_random_encounter_failure(character_name: str, rng: random.Random) -> 
     """
 
     values = {"<": character_name, ">": f"{character_name}'s"}
-    return render(_RANDOM_ENCOUNTER_FAILURE_TEMPLATE, values, rng=rng)
+    line = render(_RANDOM_ENCOUNTER_FAILURE_TEMPLATE, values, rng=rng)
+    return line[:1].upper() + line[1:]
 
 
 # CASUALENCOUNTER.md SS16.1 -- `_LREnc`, a hardcoded prefix clause (no
@@ -16389,7 +16436,7 @@ def render_quest_visit_done(
 
     text = _resolve_ctrl_a_markers(QUEST_VISIT_FULFILLED_TEXT[quest_item], defer=True)
     rendered = render(text, {"<": character_name, "@": province_name, ">": possessive}, rng=rng).strip()
-    rendered = re.sub(r'([.!?]"?)(?=[A-Za-z(])', r"\1 ", rendered)
+    rendered = _space_after_stops(rendered)
     rendered = _tidy_sentences(rendered)
     return rendered[0].upper() + rendered[1:]
 
@@ -17111,6 +17158,7 @@ def render_guardian_quest_fulfilled(
     target_name: str | None = None,
     required_name: str | None = None,
     terrain: Terrain | None = None,
+    province_name: str = "these lands",
 ) -> list[str]:
     """The story of a fulfilled agreement: what the character did (``FULFILL.X2``, SAY.PAS ``_LSpake``) and then the
     monster's reply that hands over the reward (``MACCEPT.X2``, ``_MFulf``) -- for the old monster of ``R_SLAVE`` it
@@ -17126,6 +17174,7 @@ def render_guardian_quest_fulfilled(
         "]": "its",
         "\\": treasure_name,
         "&": feature_name,
+        "@": province_name,
     }
     lines: list[str] = []
     for source in (MONSTER_TALK_FULFILL_TEXT[reply], MONSTER_TALK_ACCEPT_TEXT[reply]):
@@ -17140,7 +17189,7 @@ def render_guardian_quest_fulfilled(
         for marker, placeholder in _TALK_OFFER_PLACEHOLDERS.items():
             text = text.replace(marker, placeholder)
         rendered = render(text, values, rng=rng).strip()
-        rendered = re.sub(r'([.!?]"?)(?=[A-Za-z(])', r"\1 ", rendered)
+        rendered = _space_after_stops(rendered)
         rendered = _tidy_sentences(rendered)
         lines.append(rendered[0].upper() + rendered[1:])
     return lines
@@ -17149,7 +17198,7 @@ def render_guardian_quest_fulfilled(
 def _guardian_speech(text: str) -> str:
     """A guardian's quoted words, spaced and capitalized like the rest of its speeches."""
 
-    text = _tidy_sentences(re.sub(r'([.!?]"?)(?=[A-Za-z(])', r"\1 ", text))
+    text = _tidy_sentences(_space_after_stops(text))
     return text[0].upper() + text[1:]
 
 
@@ -17184,7 +17233,7 @@ def render_quest_fulfill_notes(
             text = render_quest_mockery(monster_name, rng) + render(_MONSTER_THREAT_DEATH_TEMPLATES[1], {"[1": monster_name}, rng=rng)
         else:
             text = render_monster_threat_death(monster_name, rng)
-        text = re.sub(r'([.!?]"?)(?=[A-Za-z(])', r"\1 ", text)
+        text = _space_after_stops(text)
         text = _tidy_sentences(text)
         lines.append(text[0].upper() + text[1:])
     return lines
@@ -17209,6 +17258,7 @@ def render_guardian_talk_offer(
     riddle: Treasure | None = None,
     visit: Treasure | None = None,
     visit_province: str | None = None,
+    truce: bool = False,
 ) -> list[str]:
     """Two lines: the character's greeting (``LHAIL.X``), then the guardian's own reply
     (``MONSTER_TALK_OFFER_TEXT[reply]``), with the sourced pronoun/place/item markers resolved from real data.
@@ -17249,9 +17299,16 @@ def render_guardian_talk_offer(
     }
     offer = render(text, values, rng=rng, is_sea=is_sea).strip()
     # The sourced text runs sentences together ("...provinces.Explore").
-    offer = re.sub(r'([.!?]"?)(?=[A-Za-z(])', r"\1 ", offer)
+    offer = _space_after_stops(offer)
     offer = _tidy_sentences(offer)  # "...plan.he will be thrust" -> "...plan. He will be thrust"
     offer = offer[0].upper() + offer[1:]
+    if truce:
+        # RUMORS.PAS ``Check_Raid``: a guardian that is raiding also offers to stop, just before the Gods' note.
+        sentence = render_monster_offers_raid_truce(monster_name, province_name, rng)
+        sentence = sentence[0].upper() + sentence[1:]
+        gods_note = re.search(r"\((?:The|[Yy]our) ", offer)
+        cut = gods_note.start() if gods_note is not None else len(offer)
+        offer = " ".join(part for part in (offer[:cut].rstrip(), sentence, offer[cut:]) if part)
     return [render_talk_hail(character_name, monster_name, rng, is_sea=is_sea), offer]
 
 
@@ -17511,6 +17568,7 @@ def _describe_search_lines(
                 target_name=_quest_target_name(state, result.quest_target_leader_id),
                 required_name=TREASURE_NAME[result.quest_required_treasure] if result.quest_required_treasure is not None else None,
                 terrain=result.quest_terrain,
+                province_name=_search_province_name(state, result),
             )
         )
     if result.quest_notes:
@@ -17572,6 +17630,7 @@ def _describe_search_lines(
                 price=result.quest_price,
                 required_name=TREASURE_NAME[result.quest_required_treasure] if result.quest_required_treasure is not None else None,
                 terrain=result.quest_terrain,
+                truce=result.guardian_offers_truce,
                 possessive=talker_possessive,
                 monster_possessive=guardian_possessive,
                 is_sea=is_sea,
@@ -17984,42 +18043,18 @@ def _describe_search_lines(
     # every outcome this phase has no recovered POWMSG.X2 id for (see
     # `describe_feature_power_attempt()`'s own docstring) as well as "no
     # Scout discovery this Search happened at all".
+    first_power_line = len(lines)
     if result.feature_power_outcome is not None:
-        power_line = describe_feature_power_attempt(
-            result.feature_power_outcome, rng, state=state, character_name=character_name
+        outcome = result.feature_power_outcome
+        power_line = describe_feature_power_attempt(outcome, rng, state=state, character_name=character_name)
+        # A spell of the place that failed is the story's own sentence, not something the runes say.
+        spell_failed = outcome.power in (Power.CAST_SPELL, Power.ANS_PRAYER) and not outcome.applied
+        lines.extend(
+            _feature_power_runes_and_line(
+                outcome, power_line, rng, described=result.feature_described, spell_failed=spell_failed,
+                character_name=character_name,
+            )
         )
-        if power_line is not None:
-            outcome = result.feature_power_outcome
-            # A spell of the place that failed is the story's own sentence, not something the runes say.
-            spell_failed = outcome.power in (Power.CAST_SPELL, Power.ANS_PRAYER) and not outcome.applied
-            if spell_failed and result.feature_described:
-                parts = _feature_power_description_parts(outcome, rng, character_name=character_name)
-                if parts:
-                    lines.append(render_feature_runes(outcome, parts, rng))
-            if (
-                outcome.magic_feature is not None
-                and outcome.condition_refused is None
-                and outcome.condition_satisfied is None
-                and not spell_failed
-            ):
-                # What the place says is told as the runes that formed on it; the first time the Kingdom fully
-                # discovers it, what it does comes first ("The Pool changes your sex ... By the power of the Pool, ...").
-                intro_parts = (
-                    _feature_power_description_parts(outcome, rng, character_name=character_name)
-                    if result.feature_described
-                    else []
-                )
-                lines.append(render_feature_runes(outcome, [*intro_parts, power_line], rng))
-            else:
-                lines.append(power_line)
-        else:
-            outcome = result.feature_power_outcome
-            # No sentence for the attempt (an always-on place, an Oracle listing armies, a Chance that did nothing): the
-            # first discovery still tells what the place does. A missing SA argument tells it in its own way below.
-            if result.feature_described and outcome.condition_refused is None and outcome.reason != "no SA argument given":
-                parts = _feature_power_description_parts(outcome, rng, character_name=character_name)
-                if parts and outcome.magic_feature is not None:
-                    lines.append(render_feature_runes(outcome, parts, rng))
         # Phase 804: ORAC_POWER's own real "has armies" narration (one
         # `_ArmSay` line per commanded army) -- only ever non-empty when
         # `power_line` above was `None` for a real ORAC_POWER has-armies
@@ -18044,6 +18079,15 @@ def _describe_search_lines(
         lines.extend(
             describe_feature_power_condition_satisfied(result.feature_power_outcome, rng, character_name=character_name)
         )
+        outcome = result.feature_power_outcome
+        if outcome.power is Power.SAGE_DISC and outcome.revealed_discoveries and character_name is not None:
+            discovery = outcome.revealed_discoveries[0]
+            learned = render(_PLACE_SAGE_DISC_LEARNED, {"<": character_name, "!": DISCOVERY_NAME[discovery]}, rng=rng)
+            lines.append(f"{learned} {discovery_effect_description(discovery)}")
+    # The prose files write "power.NOW, begone!" with no space between sentences: space them and open each line in capital.
+    for index in range(first_power_line, len(lines)):
+        spaced = _space_after_stops(lines[index])
+        lines[index] = spaced[:1].upper() + spaced[1:]
     return lines
 
 
@@ -18499,6 +18543,23 @@ def _tidy_sentences(text: str) -> str:
 
     text = re.sub(r"([.!?])([A-Za-z])", r"\1 \2", text)
     return re.sub(r"([.!?]) ([a-z])", lambda m: f"{m.group(1)} {m.group(2).upper()}", text)
+
+
+def _space_after_stops(text: str) -> str:
+    """The prose templates run sentences and speeches together. A quote right after a stop either closes the speech
+    just ended (``said." He``) or opens the next one (``check. "Take``): an even number of quotes before it means it
+    opens one. The original capitalized each new sentence itself, so one does too, except after a closing quote that is
+    not preceded by a full stop (``"What?" said``). The full stop of an abbreviation (``e.g.``) is left alone."""
+
+    def place(match: re.Match) -> str:
+        stop, quote = match.group(1), match.group(2)
+        if quote and match.string.count('"', 0, match.start(2)) % 2 == 0:
+            return f'{stop} "'
+        return f"{stop}{quote} "
+
+    text = re.sub(r'(?<![\s(.][a-z])(?<!^[a-z])([.!?])("?)(?=[A-Za-z(])', place, text)
+    text = re.sub(r"([.!?]['\)])(?=[A-Z])", r"\1 ", text)
+    return re.sub(r'((?<!\.\.)[.!?] |\.(?: "|" )|saying ")([a-z])', lambda m: m.group(1) + m.group(2).upper(), text)
 
 
 def describe_diplomacy_order_notes(

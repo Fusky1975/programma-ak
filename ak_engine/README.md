@@ -40826,3 +40826,25 @@ Il testo "a Earthquake" / "a Illusory Terrain" resta: è quello di `SAY.PAS` e d
 **Gate Angel come nell'originale (deciso dall'utente).** Può pregare qualsiasi allineamento non ancora visitato nel periodo (tutti, se i cinque sono già stati visitati); non si estrae più un allineamento al momento del lancio. Prima il tiro di riuscita, poi il controllo sui visitati. Il primo Regno ottiene l'angelo, ogni altro lo toglie con il 50%. A fine turno conta come visitato l'allineamento di chi ha ricevuto l'eroe; l'estrazione casuale (visita ordinaria) avviene solo se nessuno ha l'angelo, e al turno con resto 4 (diviso 5) l'elenco si azzera **dopo** l'estrazione, non prima. **Divine e Non-Morti (deciso dall'utente).** Con Gate Angel pregano come nell'originale: un Divine come Good, un Non-Morto come Evil (così anche Anti-Holy, Mechanical e Special), con l'eroe preso da quella lista; la loro visita non segna nessuno dei cinque allineamenti. Le visite ordinarie di fine turno continuano a non toccare Divine e Non-Morti.
 
 Nuovi casi in `tests/test_cast_refusals.py`; aggiornati i test che lanciavano con abilità 0 e quelli di Gate Angel.
+
+### 2026-12-25 — Luoghi speciali e missioni dei mostri: collegamenti e frasi dei report
+
+**Missioni** (tutte le 19, dal Talk al Fulfill mancato e riuscito): collegate e raccontate. Corretto:
+- la missione «esplora tutto» mostrava un `@` al posto del nome della provincia;
+- discorsi e frasi attaccati fra loro («I will check."Take»), «bade Annfarewell», «with an a song»;
+- il mostro che saccheggia la provincia non diceva di voler smettere se la missione viene compiuta (`Check_Raid`);
+- il viaggio di una missione notato solo a fine turno non veniva raccontato.
+
+**Luoghi speciali** (99 combinazioni di potere, condizione e incantesimo, più rifiuti e visite successive):
+- la condizione soddisfatta ora è detta e salutata («I salute you, my Evil friend…», «Welcome, my Kingly guest…»),
+  con l'ordine dei report veri: descrizione, condizione, saluto, effetto, in un'unica citazione delle rune;
+- i luoghi a pagamento riportano anche l'effetto fra le rune (`SAY.PAS` `_PowMsg` le apre sempre);
+- i luoghi del Caso dicono prima la loro frase («The effects of the … are both good and bad!…», come nei report veri);
+- Scoperta dei Sapienti: il mostro nomina la scoperta (`^D` nell'originale) e «… then learned that …» sta fuori
+  dalle rune;
+- Oracolo dell'oro senza numero del Re: rispondeva due volte («knows nothing» e «needs more information»);
+- Damp College, Damp Magic e Warp Space con due Scout alla prima visita non dicevano nulla;
+- frasi attaccate o minuscole nei messaggi dei poteri e nella riga «in …'s travels».
+
+Restano come prima: un luogo sempre attivo si descrive solo alla prima scoperta completa; un luogo creato dal GM
+senza mostro non risponde al Search.

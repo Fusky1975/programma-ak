@@ -1259,6 +1259,8 @@ class SearchExecutionResult:
     quest_price: int | None = None  # the gold a monster that sells its treasure asks (``MonsterTalkReply.R_SELL``)
     quest_reply: MonsterTalkReply | None = None  # the quest the notes above are about
     guardian_talk_treasure: Treasure | None = None
+    # The guardian that made the offer is raiding: it also offers to stop (RUMORS.PAS ``Check_Raid``).
+    guardian_offers_truce: bool = False
     guardian_talk_coord: HexCoord | None = None
 
 
@@ -1762,8 +1764,11 @@ def _apply_scout(
             result.feature_power_outcome = replace(result.feature_power_outcome, feature_id=feature.feature_id)
         elif event.power in (Power.DAMP_COLLEGE, Power.DAMP_MAGIC, Power.WARP_SPACE):
             # Always on, nothing to attempt: the outcome only carries what the report needs to say what the place does.
+            # There is no use of it to tell of, so two Scouts must not leave a place never described in silence.
+            if outcome == SCOUT_OUTCOME_BLIND_USE and current_level < SCOUT_FULL_DISCOVERY_LEVEL:
+                result.feature_described = True
             result.feature_power_outcome = FeaturePowerAttemptResult(
-                power=event.power, applied=True, magic_feature=event.magic_feature,
+                power=event.power, applied=True, magic_feature=event.magic_feature, condition=event.condition,
                 described_ability=event.ability_parameter, feature_id=feature.feature_id,
             )
 
@@ -4978,6 +4983,7 @@ def _resolve_search_encounter_body(
             sensed_fulfill_honor=sensed_fulfill_honor,
             guardian_talk_reply=reply,
             guardian_talk_treasure=feature.treasure,
+            guardian_offers_truce=feature.guardian_state is MonsterEngagementState.BOLD,
             guardian_talk_coord=feature.coord,
             quest_target_leader_id=feature.quest_target_leader_id,
             quest_visit_coord=feature.quest_visit_coord,
