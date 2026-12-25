@@ -294,6 +294,7 @@ def maybe_repopulate_dead_feature(feature: Feature, rng: random.Random) -> bool:
     feature.looted = False
     feature.treasure = Treasure.GOLD_HOARD_SMALL  # it brings a little treasure with its belongings
     feature.guardian_talk_reply_id = None
+    feature.wish_granted = False
     feature.pending_deal_leader_id = None
     feature.pending_deal_ready_turn = None
     feature.psychic_mage_sensed_fulfill_honor = None
@@ -344,6 +345,8 @@ def resolve_monster_raid_reply(
         if frequency_roll >= MONSTER_TALK_REPLY_FREQUENCY[candidate]:
             continue
         if candidate is MonsterTalkReply.R_MATE and not profile.can_offer_mate_quest:
+            continue
+        if candidate is MonsterTalkReply.R_WISH:  # never drawn: one Genie per game has it (ensure_wish_genie)
             continue
         if candidate is MonsterTalkReply.R_SELL and not can_sell:
             continue
@@ -402,6 +405,45 @@ def quest_of_a_monster_with_nothing(monster: Monster, feature_id: int) -> Monste
         return MonsterTalkReply.R_PAIN
     generator = PascalRandom((monster.value << 8) + feature_id)
     return weighted[generator.irand(irand_range=AK_RUNTIME_IRAND_RANGE) % len(weighted)]
+
+
+# A Genie's lairs (worldgen MFEAT_RANGE: Tower to Temple), and the kinds under water, where none would move to.
+_GENIE_LAIRS = (FeatureType.TOWER, FeatureType.CASTLE, FeatureType.GREAT_HALL, FeatureType.MONASTERY, FeatureType.TEMPLE)
+_WATER_LAIRS = (FeatureType.MAG_POOL, FeatureType.LOCH, FeatureType.UND_CAVERN, FeatureType.MAELSTROM)
+
+
+def ensure_wish_genie(state: GameState, rng: random.Random) -> None:
+    """Every game has one Genie, and only one, that grants a wish (user ruling 2026-12-25). Chosen once: a Genie that
+    already granted or promised one, else a living Genie, else a Genie moves into a lair no Kingdom knows yet. A Genie
+    slain before granting it takes the wish with it: another is not chosen."""
+
+    if state.wish_genie_feature_id is not None:
+        return
+    features = sorted(state.features.values(), key=lambda feature: feature.feature_id)
+    genies = [feature for feature in features if feature.guardian_monster is Monster.GENIE]
+    wish = MonsterTalkReply.R_WISH.value
+    chosen = next((genie for genie in genies if genie.wish_granted or genie.guardian_talk_reply_id == wish), None)
+    if chosen is None:
+        candidates = [genie for genie in genies if not genie.looted and genie.pending_deal_leader_id is None]
+        # one that nobody has spoken to, and that no King finds in his own Home at the start
+        for preferred in (lambda g: g.guardian_talk_reply_id is None, lambda g: not g.discovered_by_kingdom):
+            candidates = [genie for genie in candidates if preferred(genie)] or candidates
+        if not candidates:
+            free = [
+                feature for feature in features
+                if feature.guardian_monster is not None and not feature.looted and feature.pending_deal_leader_id is None
+                and not feature.discovered_by_kingdom and feature.kind not in _WATER_LAIRS
+            ]
+            candidates = [feature for feature in free if feature.kind in _GENIE_LAIRS] or free
+        if not candidates:
+            return
+        chosen = candidates[int(rng.random() * len(candidates))]
+        if chosen.guardian_monster is not Monster.GENIE:
+            chosen.guardian_monster = Monster.GENIE
+            chosen.guardian_alignment = roll_monster_alignment(Monster.GENIE, rng)
+        if not chosen.wish_granted:
+            chosen.guardian_talk_reply_id = wish
+    state.wish_genie_feature_id = chosen.feature_id
 
 
 # Monsters do not plunder yet in the first turns of a game (GM ruling, 2026-11-27: "the first turn is really too early for

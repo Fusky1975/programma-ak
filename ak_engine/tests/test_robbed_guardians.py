@@ -37,16 +37,17 @@ def _world(*, monster=Monster.B_DRAGON, treasure=None, state_of=MonsterEngagemen
     return state
 
 
-def _search(state, reply, *tactics):
+def _search(state, reply, *tactics, hero=1):
     """One Search of the place, and the report of it (the text from the approach on, on one line)."""
 
     state.reset_turn_report_scratch()
     phase = PlanPhase(label="P0", action=ActionCode.SEARCH, obj=7, extra=[0, *tactics, -1])
     plan = ActionPlan(1, [PlanSegment(0, 0, (), {"P0": phase})])
+    name = state.leaders[hero].name
     with patch("ak_engine.turn.turn_processor.finalize_ordinary_valhalla_visit", return_value=None), patch(
         "ak_engine.turn.search_execution.resolve_monster_raid_reply", return_value=reply
     ):
-        results = run_turn([TurnLeader(Leader(1, "Ann", plan), 1)], state, board_width=8, rng=random.Random(1))
+        results = run_turn([TurnLeader(Leader(hero, name, plan), 1)], state, board_width=8, rng=random.Random(1))
     text = " ".join(" ".join(compose_letter_report(results, state, 1, random.Random(2), board_width=8)).split())
     state.turn_number += 1
     return results, text

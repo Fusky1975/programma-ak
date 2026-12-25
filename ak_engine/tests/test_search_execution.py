@@ -8572,7 +8572,7 @@ def test_the_lonely_monster_wants_another_lair_of_its_kind_known_to_the_kingdom(
 
 # -- Stage 3, batch 2: the lost artifact, the trade and the wish ---------------------------------------------------------
 
-from ak_engine.turn.search_execution import closest_world_item, select_required_treasure  # noqa: E402
+from ak_engine.turn.search_execution import wished_item, select_required_treasure  # noqa: E402
 
 
 def _regain_world(reply):
@@ -8642,19 +8642,19 @@ def test_a_monster_that_breaks_its_word_keeps_the_item_brought():
     assert feature.treasure is Treasure.WAND_FIREBALL  # nothing paid
 
 
-def test_the_wish_names_the_nearest_item_lying_in_the_world():
+def test_the_wish_names_the_nearest_item_in_the_world():
     state = _state_with_leader()
     own = _slave_feature(treasure=Treasure.WAND_FIREBALL)
     elsewhere = _slave_feature(feature_id=2, coord=HexCoord(7, 7), treasure=Treasure.LEADERSHIP_HUMAN)
     state.add_feature(own)
     state.add_feature(elsewhere)
 
-    near_fire = closest_world_item(state, own, "a wand of fireball")
-    near_lead = closest_world_item(state, own, "leadership")
+    near_fire = wished_item(state, "a wand of fireball")
+    near_lead = wished_item(state, "leadership")
 
-    assert near_fire == (Treasure.WAND_FIREBALL, None)
-    assert near_lead == (Treasure.LEADERSHIP_HUMAN, elsewhere)
-    assert closest_world_item(state, own, "   ") is None
+    assert near_fire is Treasure.WAND_FIREBALL
+    assert near_lead is Treasure.LEADERSHIP_HUMAN
+    assert wished_item(state, "   ") is None
 
 
 def _wish_request(text):
@@ -8672,7 +8672,7 @@ def test_a_wish_with_no_item_named_is_sent_away():
     assert result.quest_notes == (QuestNote.NO_PRICE,) and feature.pending_deal_leader_id == LEADER_ID
 
 
-def test_the_wish_gives_the_item_named_takes_it_from_where_it_lay_and_the_monster_leaves_the_world():
+def test_the_wish_gives_a_new_item_and_the_monster_stays():
     state, feature = _quest_state(MonsterTalkReply.R_WISH)
     elsewhere = _slave_feature(feature_id=2, coord=HexCoord(7, 7), treasure=Treasure.LEADERSHIP_HUMAN)
     state.add_feature(elsewhere)
@@ -8683,9 +8683,9 @@ def test_the_wish_gives_the_item_named_takes_it_from_where_it_lay_and_the_monste
     assert roll.call_args.kwargs["bonus"] == 1000
     assert result.quest_fulfilled is MonsterTalkReply.R_WISH and result.quest_treasure is Treasure.LEADERSHIP_HUMAN
     assert Treasure.LEADERSHIP_HUMAN in {item.treasure for item in state.items_held_by(LEADER_ID)}
-    assert elsewhere.treasure is None  # taken from where it lay
-    assert feature.looted is True  # "[the monster] was gone"
-    assert feature.treasure is None
+    assert elsewhere.treasure is Treasure.LEADERSHIP_HUMAN  # it can still be won there
+    assert feature.looted is False and feature.wish_granted is True
+    assert feature.treasure is Treasure.WAND_FIREBALL  # it keeps its own
 
 
 def test_the_wish_can_name_the_monsters_own_treasure():
@@ -8694,7 +8694,7 @@ def test_the_wish_can_name_the_monsters_own_treasure():
     with _honored():
         result = execute_search(state, LEADER_ID, _wish_request("wand of fireball"), random.Random(0))
 
-    assert result.quest_treasure is Treasure.WAND_FIREBALL and feature.looted is True
+    assert result.quest_treasure is Treasure.WAND_FIREBALL and feature.treasure is Treasure.WAND_FIREBALL
 
 
 # -- Stage 3, batch 3: the four Explorer quests and the pact of the Undead ----------------------------------------------

@@ -40875,3 +40875,49 @@ missioni dell'indovinello e del viaggio.
 - **Nuovo inquilino** di un luogo svuotato: porta con sé un piccolo mucchio d'oro, da 2 a 11 monete («Small Hoard of
   Gold»). Ha quindi un tesoro e si comporta come ogni altro mostro. I mostri già subentrati nelle partite in corso
   restano senza.
+
+### 2026-12-25 — Controllo del Wish concesso dai mostri
+
+Nell'originale il desiderio lo giudicava il Game Master (`DEF2.PAS` `Check_RWish`: «type the treasure number»); qui
+lo sceglie il programma dalle parole dette. Corretto:
+
+- **Scelta dell'oggetto**: oltre al nome contano l'incantesimo della bacchetta, l'abilità del libro, la scuola
+  dell'amuleto e il tipo (spada, arco, ascia…). Prima «fireball wand» dava un libro da Esploratore.
+- **Più SAY nel piano**: contano tutte le frasi dette, non solo la prima (un saluto prima del desiderio faceva
+  regalare un oggetto a caso).
+- Il mostro che se ne va per sempre (desiderio, compagno) non viene più raccontato mentre giura di non saccheggiare.
+
+### 2026-12-25 — Wish: si può desiderare qualsiasi oggetto; il patto di un altro eroe
+
+- **Qualsiasi oggetto magico** si può desiderare, anche se non sta in nessun luogo (decisione dell'utente: il GM lo
+  aggiungeva a mano all'eroe). Se sta in un luogo speciale viene preso da lì. I sei artefatti unici di scenario
+  (93–98) solo se il mondo li contiene.
+- Parole che non indicano nessun oggetto («a million gold»): il mostro risponde che non esiste, il patto resta e si
+  può desiderare di nuovo.
+- **Fulfill di un altro eroe dello stesso regno**: invece di «Fulfill what?» il mostro dice che il desiderio (o il
+  patto) non è per lui ma per un altro eroe del regno. Il patto resta di chi ha parlato.
+
+### 2026-12-25 — Il desiderio è del Genio
+
+Regole dell'utente, che cambiano le due note precedenti sul Wish:
+
+- **Solo il Genio** concede un desiderio, ed è la quest **più rara** (frequenza 1; nella tabella originale 10). Un
+  desiderio già assegnato a un altro mostro, senza patto in corso, viene ridato al Talk successivo; l'editor GM lo
+  rifiuta.
+- Il Genio **resta nel luogo** e tiene il suo tesoro; non dà più quest («I have already granted a wish, and the Gods
+  do not allow me to grant any others»).
+- L'oggetto ottenuto prende il **numero d'ordine più alto** (sopra oggetti e luoghi: con 230 luoghi è il #231).
+- Se l'oggetto sta in un luogo viene tolto da lì. Se è in mano a un personaggio resta a quel personaggio: è l'**unico
+  caso** con due oggetti uguali.
+
+### 2026-12-25 — Un solo Genio del desiderio per partita; l'oggetto resta dov'è
+
+Decisioni dell'utente, che correggono la nota precedente:
+
+- L'oggetto desiderato è sempre **nuovo**: quello che sta in un luogo resta lì (un altro giocatore può ancora
+  conquistarlo), come quello in mano a un personaggio. I doppioni sono accettati.
+- **Un solo Genio per partita** concede il desiderio, e **almeno uno** c'è sempre: alla creazione del mondo (se non
+  ci sono Geni uno va ad abitare un luogo che nessun Re conosce) o, per le partite già iniziate, al primo turno
+  processato. Il desiderio non esce più dal sorteggio delle quest.
+- Scelto una volta sola: se il Genio viene ucciso prima di concederlo, il desiderio è perso. L'editor GM può
+  spostarlo su un altro Genio.
