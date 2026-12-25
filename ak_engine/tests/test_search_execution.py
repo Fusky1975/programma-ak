@@ -365,12 +365,12 @@ def test_execute_search_already_looted_feature_rejected():
     assert result.reason == "feature already looted"
 
 
-def test_execute_search_no_guardian_recorded_rejected():
+def test_a_place_with_no_monster_answers_that_it_is_empty():
     state = _state_with_leader()
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=None))
     result = execute_search(state, LEADER_ID, _melee_request(1))
-    assert result.accepted is False
-    assert result.reason == "feature has no guardian recorded"
+    assert result.accepted is True
+    assert result.feature_empty is True and result.combat_resolved is False
 
 
 def test_execute_search_not_co_located_rejected():

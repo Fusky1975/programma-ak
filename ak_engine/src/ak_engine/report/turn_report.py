@@ -16325,6 +16325,7 @@ def render_guardian_poses_riddle(
     rng: random.Random | None = None,
     character_name: str = "",
     possessive: str = "their",
+    truce_province: str | None = None,
 ) -> str:
     """Surfaces ``RIDDLE.X2``'s own already-transcribed riddle text
     (``QUEST_RIDDLE_TEXT``) in the ACTION REPORT once a Talk resolves to
@@ -16345,9 +16346,9 @@ def render_guardian_poses_riddle(
     """
 
     return render_guardian_talk_offer(
-        character_name, monster_name, MonsterTalkReply.R_RIDDLE, province_name="", treasure_name=treasure_name,
+        character_name, monster_name, MonsterTalkReply.R_RIDDLE, province_name=truce_province or "", treasure_name=treasure_name,
         feature_name=feature_name, rng=rng if rng is not None else random.Random(0), riddle=riddle,
-        possessive=possessive,
+        possessive=possessive, truce=truce_province is not None,
     )[1]
 
 
@@ -16387,6 +16388,7 @@ def render_guardian_proposes_quest_location(
     rng: random.Random | None = None,
     character_name: str = "",
     possessive: str = "their",
+    truce_province: str | None = None,
 ) -> str:
     """Surfaces ``VISIT.X2``'s own already-transcribed quest-offer text
     (``QUEST_VISIT_TEXT``) in the ACTION REPORT once a Talk resolves to
@@ -16421,9 +16423,9 @@ def render_guardian_proposes_quest_location(
     """
 
     return render_guardian_talk_offer(
-        character_name, monster_name, MonsterTalkReply.R_VISIT, province_name="", treasure_name=treasure_name,
+        character_name, monster_name, MonsterTalkReply.R_VISIT, province_name=truce_province or "", treasure_name=treasure_name,
         feature_name=feature_name, rng=rng if rng is not None else random.Random(0), visit=quest_location,
-        visit_province=province_name, possessive=possessive,
+        visit_province=province_name, possessive=possessive, truce=truce_province is not None,
     )[1]
 
 
@@ -17195,6 +17197,109 @@ def render_guardian_quest_fulfilled(
     return lines
 
 
+# A guardian robbed of its treasure (user ruling 2026-12-25; no original text survives for it): it says so, offers its
+# usual quest for its gratitude alone, and gives nothing else when the quest is done.
+_ROBBED_GUARDIAN_TEMPLATE = (
+    '"Everything I owned has been stolen from me," said [1 sadly. "I have nothing left to offer you but my gratitude."'
+)
+_ROBBED_TRADE_OFFER = (
+    'Spake [1, "There is a certain magic item which I long to have. If you bring me the ⟦item⟧, you will have my undying '
+    'gratitude." (The Gods will consider this quest completed when any character who has the ⟦item⟧ returns to FU-lfill '
+    "the bargain with [ in the &)."
+)
+# What the Hero does at the Fulfill, told before the guardian's thanks. "]" is the guardian's "its".
+_ROBBED_DEEDS: dict[MonsterTalkReply, str] = {
+    MonsterTalkReply.R_RIDDLE: "< answered the riddle.",
+    MonsterTalkReply.R_VISIT: "< reported that the journey had been made.",
+    MonsterTalkReply.R_FREVENGE: "< brought [ the news that {target} is dead.",
+    MonsterTalkReply.R_PREVENGE: "< brought [ the news that {target} is dead.",
+    MonsterTalkReply.R_REGAIN: "< handed the {item} to [1.",
+    MonsterTalkReply.R_TRADE: "< handed the {item} to [1.",
+    MonsterTalkReply.R_SELL: "< paid [1 the gold that was asked.",
+    MonsterTalkReply.R_SOUL: "< signed [1's contract.",
+    MonsterTalkReply.R_JUNDEAD: "[1 touched the forehead of < with a single finger and dreamily drained <2 of the essence of > soul.",
+    MonsterTalkReply.R_DRAIN: "[1 gripped < and slowly drained away half > essence.",
+    MonsterTalkReply.R_SACH: (
+        '< dragged a "friend" into the & and threw the poor soul at [\'s feet. [1 greedily devoured ] meal.'
+    ),
+    MonsterTalkReply.R_MATE: "< showed [1 the map to another of ] own kind.",
+    MonsterTalkReply.R_CIRCNAV: "< told [1 all that had been learned about the shape of the world.",
+    MonsterTalkReply.R_2POLES: "< told [1 all about the two icecaps.",
+    MonsterTalkReply.R_1TERR: "< told [1 all that had been explored.",
+    MonsterTalkReply.R_EXPALL: "< told [1 all that had been explored.",
+}
+_ROBBED_THANKS = (
+    '"You have kept your word," said [1. "I have nothing left to give you, but you have my undying gratitude."'
+)
+_ROBBED_LAST_WORDS = (
+    '[1 fell tragically ill that season. With ] last breath [1 said, "I have nothing left to leave you but my gratitude."'
+)
+
+
+def _without_a_treasure(text: str) -> str:
+    """A guardian's sentence written for its treasure, told with "my gratitude" in the treasure's place."""
+
+    text = text.replace(", including the my gratitude", "")
+    text = re.sub(r"\b(?:the|this|your) my\b", "my", text)
+    text = re.sub(r"my gratitude, as well as my (profound|sincere) (?:thanks|gratitude)", r"my \1 gratitude", text)
+    return re.sub(
+        r"\b(the|The|my|My|this|your) my gratitude\b",
+        lambda m: "My gratitude" if m.group(1) in ("The", "My") else "my gratitude",
+        text,
+    )
+
+
+def render_robbed_guardian(monster_name: str, rng: random.Random) -> str:
+    """The robbed guardian's own words, before the deal it offers all the same."""
+
+    return _guardian_speech(render(_ROBBED_GUARDIAN_TEMPLATE, {"[1": monster_name}, rng=rng))
+
+
+def render_robbed_trade_offer(
+    character_name: str, monster_name: str, required_name: str, feature_name: str, rng: random.Random, *, is_sea: bool = False
+) -> list[str]:
+    """``R_TRADE`` with nothing to trade: the item is still wanted, for gratitude."""
+
+    text = _ROBBED_TRADE_OFFER.replace("⟦item⟧", required_name).replace("FU-lfill", "Fulfill")
+    values = {"[1": monster_name, "[": monster_name, "&": feature_name}
+    return [render_talk_hail(character_name, monster_name, rng, is_sea=is_sea), _guardian_speech(render(text, values, rng=rng))]
+
+
+def render_robbed_quest_fulfilled(
+    character_name: str,
+    monster_name: str,
+    reply: MonsterTalkReply,
+    *,
+    feature_name: str,
+    possessive: str,
+    rng: random.Random,
+    target_name: str | None = None,
+    required_name: str | None = None,
+) -> list[str]:
+    """A quest done for a guardian that has no treasure left: what the Hero did, then its thanks."""
+
+    values = {
+        "[1": monster_name, "[": monster_name, "<2": character_name, "<": character_name,
+        ">": possessive, "]": "its", "&": feature_name,
+    }
+    deed = _ROBBED_DEEDS.get(reply)
+    if deed is not None:
+        deed = deed.replace("{target}", target_name or "the victim").replace("{item}", required_name or "item")
+    elif reply is MonsterTalkReply.R_SLAVE:
+        deed = MONSTER_TALK_FULFILL_TEXT[reply]
+    else:
+        deed = MONSTER_TALK_FULFILL_TEXT.get(reply)  # the thorn, the sorcerer's chains: no treasure in the telling
+    lines: list[str] = []
+    for source in (deed, _ROBBED_LAST_WORDS if reply is MonsterTalkReply.R_SLAVE else _ROBBED_THANKS):
+        if not source:
+            continue
+        text = render(_resolve_ctrl_a_markers(source, defer=True), values, rng=rng).strip()
+        lines.append(_guardian_speech(text))
+    if reply is MonsterTalkReply.R_MATE:
+        lines.append(_guardian_speech(render("[1 wasted no time in departing on ] romantic pilgrimage.", values, rng=rng)))
+    return lines
+
+
 def _guardian_speech(text: str) -> str:
     """A guardian's quoted words, spaced and capitalized like the rest of its speeches."""
 
@@ -17362,6 +17467,10 @@ def render_character_fled(character_name: str, rng: random.Random) -> str:
     him = {"her": "her", "their": "them", "its": "it"}.get(own, "him")
     text = render(variant, {"<": character_name, "<2": him, ">": own}, rng=rng)
     return text[:1].upper() + text[1:]
+
+
+# A place with no monster at all (user ruling 2026-12-25; no original text covers it).
+_EMPTY_PLACE_TEMPLATE = "< found the & empty: there was no one there."
 
 
 def describe_search(
@@ -17536,6 +17645,8 @@ def _describe_search_lines(
     else:
         opening = render_search_attempt(character_name, feature_name, rng, is_sea=is_sea)
     lines = [opening]
+    if result.feature_empty:
+        lines.append(render(_EMPTY_PLACE_TEMPLATE, {"<": character_name, "&": feature_name}, rng=rng))
     if not result.scouted_dead_guardian_feature and result.guardian_monster is not None:
         # After the opening the real reports say what the hero drew ("I drew out my Holy Sword.") and that he met the
         # guardian (ENCO.X, "I encountered the Troll.").
@@ -17554,7 +17665,20 @@ def _describe_search_lines(
         # the spells, the loot (user ruling 2026-12-20).
         return lines
     parley_start = len(lines)
-    if result.quest_fulfilled is not None:
+    if result.quest_fulfilled not in (None, MonsterTalkReply.R_WISH) and result.quest_treasure is None:
+        lines.extend(
+            render_robbed_quest_fulfilled(
+                character_name,
+                f"the {MONSTER_NAMES.get(result.guardian_monster, 'guardian')}",
+                result.quest_fulfilled,
+                feature_name=feature_name,
+                possessive=_COMBAT_POSSESSIVES.get().get(character_name, "his"),
+                rng=rng,
+                target_name=_quest_target_name(state, result.quest_target_leader_id),
+                required_name=TREASURE_NAME[result.quest_required_treasure] if result.quest_required_treasure is not None else None,
+            )
+        )
+    elif result.quest_fulfilled is not None:
         lines.extend(
             render_guardian_quest_fulfilled(
                 character_name,
@@ -17588,13 +17712,27 @@ def _describe_search_lines(
     # opening line above, unchanged.
     talker_possessive = _COMBAT_POSSESSIVES.get().get(character_name, "their")
     guardian_possessive = _COMBAT_POSSESSIVES.get().get(foe, "its")
+    offered_name = TREASURE_NAME[result.guardian_talk_treasure] if result.guardian_talk_treasure is not None else "treasure"
+    robbed: list[str] = []
+    as_told = str
+    if result.guardian_has_nothing:
+        offered_name, as_told = "my gratitude", _without_a_treasure
+        robbed = [render_robbed_guardian(foe, rng)]
+    truce_province = (
+        _province_label(state, result.guardian_talk_coord)
+        if result.guardian_offers_truce and state is not None and result.guardian_talk_coord is not None
+        else None
+    )
     if result.guardian_riddle is not None:
         lines.append(render_talk_hail(character_name, foe, rng, is_sea=is_sea))
+        lines.extend(robbed)
         lines.append(
-            render_guardian_poses_riddle(
-                foe, result.guardian_riddle, feature_name=feature_name, rng=rng,
-                character_name=character_name, possessive=talker_possessive,
-                treasure_name=TREASURE_NAME[result.guardian_talk_treasure] if result.guardian_talk_treasure is not None else "treasure",
+            as_told(
+                render_guardian_poses_riddle(
+                    foe, result.guardian_riddle, feature_name=feature_name, rng=rng,
+                    character_name=character_name, possessive=talker_possessive,
+                    treasure_name=offered_name, truce_province=truce_province,
+                )
             )
         )
     if result.guardian_quest_location is not None:
@@ -17602,11 +17740,14 @@ def _describe_search_lines(
             _province_label(state, result.quest_visit_coord) if state is not None and result.quest_visit_coord is not None else None
         )
         lines.append(render_talk_hail(character_name, foe, rng, is_sea=is_sea))
+        lines.extend(robbed)
         lines.append(
-            render_guardian_proposes_quest_location(
-                foe, result.guardian_quest_location, visit_province, feature_name=feature_name, rng=rng,
-                character_name=character_name, possessive=talker_possessive,
-                treasure_name=TREASURE_NAME[result.guardian_talk_treasure] if result.guardian_talk_treasure is not None else "treasure",
+            as_told(
+                render_guardian_proposes_quest_location(
+                    foe, result.guardian_quest_location, visit_province, feature_name=feature_name, rng=rng,
+                    character_name=character_name, possessive=talker_possessive,
+                    treasure_name=offered_name, truce_province=truce_province,
+                )
             )
         )
     if (
@@ -17616,26 +17757,30 @@ def _describe_search_lines(
         and state is not None
         and result.guardian_talk_coord is not None
     ):
-        treasure = result.guardian_talk_treasure
-        lines.extend(
-            render_guardian_talk_offer(
+        required_name = (
+            TREASURE_NAME[result.quest_required_treasure] if result.quest_required_treasure is not None else None
+        )
+        if result.guardian_has_nothing and result.guardian_talk_reply is MonsterTalkReply.R_TRADE and required_name:
+            hail, offer = render_robbed_trade_offer(character_name, foe, required_name, feature_name, rng, is_sea=is_sea)
+        else:
+            hail, offer = render_guardian_talk_offer(
                 character_name,
                 foe,
                 result.guardian_talk_reply,
                 province_name=_province_label(state, result.guardian_talk_coord),
-                treasure_name=TREASURE_NAME[treasure] if treasure is not None else "treasure",
+                treasure_name=offered_name,
                 feature_name=feature_name,
                 rng=rng,
                 target_name=_quest_target_name(state, result.quest_target_leader_id),
                 price=result.quest_price,
-                required_name=TREASURE_NAME[result.quest_required_treasure] if result.quest_required_treasure is not None else None,
+                required_name=required_name,
                 terrain=result.quest_terrain,
                 truce=result.guardian_offers_truce,
                 possessive=talker_possessive,
                 monster_possessive=guardian_possessive,
                 is_sea=is_sea,
             )
-        )
+        lines.extend([hail, *robbed, as_told(offer)])
     elif result.guardian_talk_reply in _TALK_REPLIES_WITHOUT_AN_OFFER:
         # RPuzzled / RCharge / RWarn / RMAdvance: no deal, only what the guardian does or says (MTALK.X2).
         lines.extend(

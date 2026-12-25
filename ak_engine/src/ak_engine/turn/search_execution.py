@@ -1261,6 +1261,10 @@ class SearchExecutionResult:
     guardian_talk_treasure: Treasure | None = None
     # The guardian that made the offer is raiding: it also offers to stop (RUMORS.PAS ``Check_Raid``).
     guardian_offers_truce: bool = False
+    # A live monster with no treasure left (stolen, traded or already given): what it can offer or give is its gratitude.
+    guardian_has_nothing: bool = False
+    # A place with no monster at all.
+    feature_empty: bool = False
     guardian_talk_coord: HexCoord | None = None
 
 
@@ -1661,7 +1665,7 @@ def _apply_scout(
     if leader is None or feature is None or leader.kingdom_id is None:
         return
 
-    if feature.looted:
+    if feature.looted or feature.guardian_monster is None:
         # SS9.2: a guardian already dead (including one killed during
         # this very encounter, resolved before this function ever runs)
         # bypasses both the intent classification AND the access-denied
@@ -2483,11 +2487,12 @@ def _resolve_search_encounter_body(
             return SearchExecutionResult(accepted=False, reason=reason)
         return SearchExecutionResult(accepted=True, combat_resolved=False, feature_looted=True, scouted_dead_guardian_feature=True)
 
-    if feature.guardian_monster is None:
-        return SearchExecutionResult(accepted=False, reason="feature has no guardian recorded")
-
     if leader.location != feature.coord:
         return SearchExecutionResult(accepted=False, reason="not co-located with feature")
+
+    if feature.guardian_monster is None:
+        # A place the GM made with no monster (user ruling 2026-12-25): the Search is answered, there is nobody there.
+        return SearchExecutionResult(accepted=True, combat_resolved=False, feature_empty=True)
 
     stats = MONSTER_COMBAT_STATS.get(feature.guardian_monster)
     if stats is None:
@@ -4926,6 +4931,11 @@ def _resolve_search_encounter_body(
             return None  # combat continues via the next tactic, or the tail's default-to-Melee
         if outcome_category is TalkReplyOutcome.IGNORE:
             return None
+        if feature.treasure is None and feature.pending_deal_leader_id is None:
+            # Robbed, it asks again (user ruling 2026-12-25): the journey, the victim and the item are asked anew.
+            feature.quest_visit_done = False
+            feature.quest_target_leader_id = None
+            feature.quest_required_treasure = None
         feature.pending_deal_leader_id = leader_id
         # The old monster ("I have, perhaps, 2 years left to live") agrees to be fulfilled in the year of its death.
         if reply is MonsterTalkReply.R_SLAVE:
@@ -4984,6 +4994,7 @@ def _resolve_search_encounter_body(
             guardian_talk_reply=reply,
             guardian_talk_treasure=feature.treasure,
             guardian_offers_truce=feature.guardian_state is MonsterEngagementState.BOLD,
+            guardian_has_nothing=feature.treasure is None and reply is not MonsterTalkReply.R_WISH,
             guardian_talk_coord=feature.coord,
             quest_target_leader_id=feature.quest_target_leader_id,
             quest_visit_coord=feature.quest_visit_coord,

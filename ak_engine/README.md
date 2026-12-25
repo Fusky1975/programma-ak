@@ -40848,3 +40848,18 @@ Nuovi casi in `tests/test_cast_refusals.py`; aggiornati i test che lanciavano co
 
 Restano come prima: un luogo sempre attivo si descrive solo alla prima scoperta completa; un luogo creato dal GM
 senza mostro non risponde al Search.
+
+### 2026-12-25 — Mostri senza più tesoro e luoghi senza mostro
+
+Due scelte dell'utente (nessun testo dell'originale le copre, quindi le frasi nuove sono del progetto):
+
+- **Mostro senza tesoro** (rubato, scambiato o già consegnato): quando gli si parla di nuovo dice «Everything I owned
+  has been stolen from me… I have nothing left to offer you but my gratitude.» e propone la sua missione, con «my
+  gratitude» al posto del tesoro. Al Fulfill il personaggio fa la sua parte e riceve solo il ringraziamento. I costi
+  restano quelli della missione (oro per la vendita, anima, metà delle abilità, non-morte). Viaggio, vittima e oggetto
+  richiesto vengono chiesti da capo. Il desiderio non cambia: dona comunque un oggetto preso dal mondo.
+- **Luogo creato dal GM senza mostro**: il Search viene accettato e il report dice «… found the … empty: there was no
+  one there.». Lo Scout vi funziona come in un luogo col guardiano morto.
+
+Sistemato anche un caso della correzione precedente: l'offerta di smettere di saccheggiare mancava ancora per le
+missioni dell'indovinello e del viaggio.
