@@ -40921,3 +40921,9 @@ Decisioni dell'utente, che correggono la nota precedente:
   processato. Il desiderio non esce più dal sorteggio delle quest.
 - Scelto una volta sola: se il Genio viene ucciso prima di concederlo, il desiderio è perso. L'editor GM può
   spostarlo su un altro Genio.
+
+### 2026-12-25 — Charm di un mostro: non è il personaggio a scappare
+
+Controllando come i mostri usano la magia: quando l'incantesimo di Charm di un mostro riusciva, dopo «the Dryad
+befriended … to get away» il report aggiungeva «… fled from the combat» riferito al **personaggio**, sia nei
+luoghi speciali sia negli incontri per strada. Ora la seconda frase non compare.
