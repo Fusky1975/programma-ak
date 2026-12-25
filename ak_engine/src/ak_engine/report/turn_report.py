@@ -17202,32 +17202,22 @@ def render_guardian_quest_fulfilled(
 _ROBBED_GUARDIAN_TEMPLATE = (
     '"Everything I owned has been stolen from me," said [1 sadly. "I have nothing left to offer you but my gratitude."'
 )
-_ROBBED_TRADE_OFFER = (
-    'Spake [1, "There is a certain magic item which I long to have. If you bring me the ⟦item⟧, you will have my undying '
-    'gratitude." (The Gods will consider this quest completed when any character who has the ⟦item⟧ returns to FU-lfill '
-    "the bargain with [ in the &)."
-)
 # What the Hero does at the Fulfill, told before the guardian's thanks. "]" is the guardian's "its".
 _ROBBED_DEEDS: dict[MonsterTalkReply, str] = {
     MonsterTalkReply.R_RIDDLE: "< answered the riddle.",
     MonsterTalkReply.R_VISIT: "< reported that the journey had been made.",
     MonsterTalkReply.R_FREVENGE: "< brought [ the news that {target} is dead.",
     MonsterTalkReply.R_PREVENGE: "< brought [ the news that {target} is dead.",
-    MonsterTalkReply.R_REGAIN: "< handed the {item} to [1.",
-    MonsterTalkReply.R_TRADE: "< handed the {item} to [1.",
-    MonsterTalkReply.R_SELL: "< paid [1 the gold that was asked.",
-    MonsterTalkReply.R_SOUL: "< signed [1's contract.",
-    MonsterTalkReply.R_JUNDEAD: "[1 touched the forehead of < with a single finger and dreamily drained <2 of the essence of > soul.",
-    MonsterTalkReply.R_DRAIN: "[1 gripped < and slowly drained away half > essence.",
-    MonsterTalkReply.R_SACH: (
-        '< dragged a "friend" into the & and threw the poor soul at [\'s feet. [1 greedily devoured ] meal.'
-    ),
     MonsterTalkReply.R_MATE: "< showed [1 the map to another of ] own kind.",
     MonsterTalkReply.R_CIRCNAV: "< told [1 all that had been learned about the shape of the world.",
     MonsterTalkReply.R_2POLES: "< told [1 all about the two icecaps.",
     MonsterTalkReply.R_1TERR: "< told [1 all that had been explored.",
     MonsterTalkReply.R_EXPALL: "< told [1 all that had been explored.",
 }
+_DEAL_OFF_TEMPLATE = (
+    '"Our bargain is void," said [1. "Everything I owned has been stolen from me, and I will not ask so high a price '
+    'for what I can no longer give."'
+)
 _ROBBED_THANKS = (
     '"You have kept your word," said [1. "I have nothing left to give you, but you have my undying gratitude."'
 )
@@ -17253,16 +17243,6 @@ def render_robbed_guardian(monster_name: str, rng: random.Random) -> str:
     """The robbed guardian's own words, before the deal it offers all the same."""
 
     return _guardian_speech(render(_ROBBED_GUARDIAN_TEMPLATE, {"[1": monster_name}, rng=rng))
-
-
-def render_robbed_trade_offer(
-    character_name: str, monster_name: str, required_name: str, feature_name: str, rng: random.Random, *, is_sea: bool = False
-) -> list[str]:
-    """``R_TRADE`` with nothing to trade: the item is still wanted, for gratitude."""
-
-    text = _ROBBED_TRADE_OFFER.replace("⟦item⟧", required_name).replace("FU-lfill", "Fulfill")
-    values = {"[1": monster_name, "[": monster_name, "&": feature_name}
-    return [render_talk_hail(character_name, monster_name, rng, is_sea=is_sea), _guardian_speech(render(text, values, rng=rng))]
 
 
 def render_robbed_quest_fulfilled(
@@ -17329,6 +17309,8 @@ def render_quest_fulfill_notes(
             text = render_quest_insufficient_price(monster_name, rng)
         elif note is QuestNote.NOT_QUALIFIED:
             text = render_quest_insufficient_skill(monster_name, rng)
+        elif note is QuestNote.DEAL_OFF:
+            text = render(_DEAL_OFF_TEMPLATE, {"[1": monster_name}, rng=rng)
         elif reply in (MonsterTalkReply.R_REGAIN, MonsterTalkReply.R_TRADE, MonsterTalkReply.R_SELL):
             # _LWTake (its quote left open, as in the original) closed by _LPrDie: it takes what was offered, does not pay
             text = render_quest_item_taken_anyway(monster_name, rng) + render(
@@ -17760,26 +17742,23 @@ def _describe_search_lines(
         required_name = (
             TREASURE_NAME[result.quest_required_treasure] if result.quest_required_treasure is not None else None
         )
-        if result.guardian_has_nothing and result.guardian_talk_reply is MonsterTalkReply.R_TRADE and required_name:
-            hail, offer = render_robbed_trade_offer(character_name, foe, required_name, feature_name, rng, is_sea=is_sea)
-        else:
-            hail, offer = render_guardian_talk_offer(
-                character_name,
-                foe,
-                result.guardian_talk_reply,
-                province_name=_province_label(state, result.guardian_talk_coord),
-                treasure_name=offered_name,
-                feature_name=feature_name,
-                rng=rng,
-                target_name=_quest_target_name(state, result.quest_target_leader_id),
-                price=result.quest_price,
-                required_name=required_name,
-                terrain=result.quest_terrain,
-                truce=result.guardian_offers_truce,
-                possessive=talker_possessive,
-                monster_possessive=guardian_possessive,
-                is_sea=is_sea,
-            )
+        hail, offer = render_guardian_talk_offer(
+            character_name,
+            foe,
+            result.guardian_talk_reply,
+            province_name=_province_label(state, result.guardian_talk_coord),
+            treasure_name=offered_name,
+            feature_name=feature_name,
+            rng=rng,
+            target_name=_quest_target_name(state, result.quest_target_leader_id),
+            price=result.quest_price,
+            required_name=required_name,
+            terrain=result.quest_terrain,
+            truce=result.guardian_offers_truce,
+            possessive=talker_possessive,
+            monster_possessive=guardian_possessive,
+            is_sea=is_sea,
+        )
         lines.extend([hail, *robbed, as_told(offer)])
     elif result.guardian_talk_reply in _TALK_REPLIES_WITHOUT_AN_OFFER:
         # RPuzzled / RCharge / RWarn / RMAdvance: no deal, only what the guardian does or says (MTALK.X2).

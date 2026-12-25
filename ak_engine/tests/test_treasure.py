@@ -38,11 +38,11 @@ def test_category_group_sizes_match_the_pascal_declaration():
         TreasureCategory.ANTI_MAGIC_AMULET: 5,
         TreasureCategory.MONSTER_COMMAND_ITEM: 3,
         TreasureCategory.SKILL_BOOK: 15,
-        TreasureCategory.GOLD_HOARD: 3,
+        TreasureCategory.GOLD_HOARD: 4,
         TreasureCategory.QUEST_ITEM: 22,
         TreasureCategory.SENTINEL: 1,
         TreasureCategory.NAMED_UNIQUE: 6,
-        TreasureCategory.UNUSED_EXTENSION: 14,
+        TreasureCategory.UNUSED_EXTENSION: 13,
     }
 
 
@@ -69,12 +69,13 @@ def test_book_ability_maps_1to1_onto_ability_in_order():
     assert len(TREASURE_BOOK_ABILITY) == 15
 
 
-def test_treasure_label_covers_ordinals_0_through_92_only():
-    assert len(TREASURE_LABEL) == 93
+def test_treasure_label_covers_ordinals_0_through_92_and_the_small_hoard():
+    assert len(TREASURE_LABEL) == 94
+    assert TREASURE_LABEL[Treasure.GOLD_HOARD_SMALL] == "2-11 gold"
     assert Treasure.ABILITY_TACTICAL in TREASURE_LABEL
     assert Treasure.NO_TREASURE in TREASURE_LABEL
     assert Treasure.NAMED_UNIQUE_CROWN_ROHAN not in TREASURE_LABEL
-    assert Treasure.UNUSED_7 not in TREASURE_LABEL
+    assert Treasure.UNUSED_8 not in TREASURE_LABEL
 
 
 def test_treasure_label_verbatim_samples():
@@ -83,7 +84,7 @@ def test_treasure_label_verbatim_samples():
     assert TREASURE_LABEL[Treasure.NO_TREASURE] == "no treasure"
 
 
-def test_treasure_name_covers_all_99_real_ordinals():
+def test_treasure_name_covers_all_99_real_ordinals_and_the_small_hoard():
     # Phase 580 correction: the six ordinals (50-52, 94-96) Phase 77
     # originally believed TREASURE.X2 genuinely skipped turned out to be
     # a Phase-77-era incomplete copy of the file, not a real gap -- a
@@ -91,9 +92,9 @@ def test_treasure_name_covers_all_99_real_ordinals():
     # treasure.py's own module docstring for the full account. Only the
     # 14 unused extension slots (99-112) and NAMED_UNIQUE_CROWN_ROHAN's
     # own siblings beyond ordinal 98 are excluded, same as before.
-    covered = {t for t in Treasure if t.value <= 98}
+    covered = {t for t in Treasure if t.value <= 99}
     assert set(TREASURE_NAME.keys()) == covered
-    assert len(TREASURE_NAME) == 99
+    assert len(TREASURE_NAME) == 100
 
 
 def test_treasure_name_verbatim_samples():
@@ -125,10 +126,10 @@ def test_named_uniques_have_no_pascal_obfuscation_and_no_treasab_label():
 # -- Phase 580: TREASURE.X2 full flavor text --
 
 
-def test_treasure_description_covers_all_99_real_ordinals():
-    covered = {t for t in Treasure if t.value <= 98}
+def test_treasure_description_covers_all_99_real_ordinals_and_the_small_hoard():
+    covered = {t for t in Treasure if t.value <= 99}
     assert set(TREASURE_DESCRIPTION.keys()) == covered
-    assert len(TREASURE_DESCRIPTION) == 99
+    assert len(TREASURE_DESCRIPTION) == 100
 
 
 def test_treasure_description_verbatim_samples():

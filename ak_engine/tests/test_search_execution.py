@@ -679,6 +679,7 @@ def test_a_captured_gold_hoard_pays_its_tier_into_the_treasury_and_leaves_no_ite
     from ak_engine.turn.search_execution import GOLD_HOARD_PAYOUT
 
     assert GOLD_HOARD_PAYOUT == {
+        Treasure.GOLD_HOARD_SMALL: (2, 11),
         Treasure.GOLD_HOARD_LARGE: (10, 25),
         Treasure.GOLD_HOARD_HUGE: (15, 35),
         Treasure.GOLD_HOARD_FABULOUS: (25, 50),
@@ -5671,7 +5672,9 @@ def _talk_with_reply(state, reply):
 )
 def test_talk_hands_the_hero_the_quest_item_tagged_with_the_feature(reply, expected):
     state = _state_with_leader()
-    feature = Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.SPHINX)
+    feature = Feature(
+        feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.SPHINX, treasure=Treasure.WAND_FIREBALL
+    )
     state.add_feature(feature)
 
     _talk_with_reply(state, reply)
@@ -5686,7 +5689,9 @@ def test_talk_visit_and_riddle_hand_over_the_item_the_guardian_chose():
         (MonsterTalkReply.R_RIDDLE, _select_guardian_riddle),
     ):
         state = _state_with_leader()
-        state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.SPHINX))
+        state.add_feature(
+        Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.SPHINX, treasure=Treasure.WAND_FIREBALL)
+    )
 
         _talk_with_reply(state, reply)
 
@@ -5695,7 +5700,9 @@ def test_talk_visit_and_riddle_hand_over_the_item_the_guardian_chose():
 
 def test_a_second_talk_does_not_hand_over_a_second_quest_item():
     state = _state_with_leader()
-    state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.SPHINX))
+    state.add_feature(
+        Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.SPHINX, treasure=Treasure.WAND_FIREBALL)
+    )
 
     _talk_with_reply(state, MonsterTalkReply.R_SOUL)
     _talk_with_reply(state, MonsterTalkReply.R_SOUL)

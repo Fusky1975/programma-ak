@@ -74,9 +74,10 @@ right after the six named uniques):
   legitimate Use_MI target -- rulebook [5.9] and ``TREASAB.X2``'s own
   "... when read" phrasing, vs. ability items' passive "operates
   automatically"). 1:1 positional with ``Ability`` again.
-- ``GOLD_HOARD`` (67-69, 3 items): a gold-value tier only (``"10-25
+- ``GOLD_HOARD`` (67-69 and 99, 4 items): a gold-value tier only (``"10-25
   gold"``/``"25-50 gold"``/``"50-100 gold"``), no other mechanical
-  effect.
+  effect. 99 (``"2-11 gold"``) is this project's own: the little hoard of a
+  new tenant.
 - ``QUEST_ITEM`` (70-91, 22 items): scenario-specific quest-tracking
   items/flags -- explicitly marked by the Pascal comment
   ``{trcharges records origin:}`` right before this block, i.e. these
@@ -95,7 +96,7 @@ right after the six named uniques):
   further, independent confirmation this group is a distinct, later
   addition to the table rather than part of the original systematic
   design.
-- ``UNUSED_EXTENSION`` (99-112, 14 items): ``etr7``..``etr20``,
+- ``UNUSED_EXTENSION`` (100-112, 13 items): ``etr8``..``etr20``,
   declared, never referenced anywhere in the available source -- the
   same "reserved extension slot" convention already excluded outright
   for ``Monster``/``FeatureType``'s own ``em1``-``em10``/``ef1``-
@@ -349,8 +350,11 @@ class Treasure(Enum):
     NAMED_UNIQUE_FANG_VAMPIRE = 97
     NAMED_UNIQUE_HAMMER_POWER = 98
 
-    # -- Unused extension slots (99-112): declared, never referenced anywhere in the available source. Pascal: etr7..etr20
-    UNUSED_7 = 99
+    # -- The new tenant's little hoard (99, project's own, in the first spare slot -- user ruling 2026-12-25): what a
+    # monster moving into an emptied place brings with it.
+    GOLD_HOARD_SMALL = 99
+
+    # -- Unused extension slots (100-112): declared, never referenced anywhere in the available source. Pascal: etr7..etr20
     UNUSED_8 = 100
     UNUSED_9 = 101
     UNUSED_10 = 102
@@ -378,7 +382,8 @@ _CATEGORY_RANGES: tuple[tuple[TreasureCategory, int, int], ...] = (
     (TreasureCategory.QUEST_ITEM, 70, 91),
     (TreasureCategory.SENTINEL, 92, 92),
     (TreasureCategory.NAMED_UNIQUE, 93, 98),
-    (TreasureCategory.UNUSED_EXTENSION, 99, 112),
+    (TreasureCategory.GOLD_HOARD, 99, 99),
+    (TreasureCategory.UNUSED_EXTENSION, 100, 112),
 )
 
 TREASURE_CATEGORY: dict[Treasure, TreasureCategory] = {
@@ -530,6 +535,7 @@ WIELDABLE_WEAPONS: frozenset[Treasure] = COMBAT_WEAPON_SLOT_TREASURES | {Treasur
 # distinct from `TREASURE_NAME`'s own bare "Hoard" (TREASURE.X2's own
 # flavor-name extraction, not what the report actually prints).
 GOLD_HOARD_DISPLAY_NAME: dict[Treasure, str] = {
+    Treasure.GOLD_HOARD_SMALL: "Small Hoard of Gold",
     Treasure.GOLD_HOARD_LARGE: "Large Hoard of Gold",
     Treasure.GOLD_HOARD_HUGE: "Huge Hoard of Gold",
     Treasure.GOLD_HOARD_FABULOUS: "Fabulous Hoard of Gold",
@@ -674,6 +680,7 @@ TREASURE_LABEL: dict[Treasure, str] = _CuratedNameTable({
     Treasure.BOOK_EXPLORER: "+1 Explorer when read",
     Treasure.BOOK_SPY: "+1 Spy when read",
     Treasure.BOOK_SAGE: "+1 Sage when read",
+    Treasure.GOLD_HOARD_SMALL: "2-11 gold",
     Treasure.GOLD_HOARD_LARGE: "10-25 gold",
     Treasure.GOLD_HOARD_HUGE: "25-50 gold",
     Treasure.GOLD_HOARD_FABULOUS: "50-100 gold",
@@ -797,6 +804,7 @@ TREASURE_NAME: dict[Treasure, str] = _CuratedNameTable({
     Treasure.BOOK_EXPLORER: "Journal of Many Wanderings",
     Treasure.BOOK_SPY: "Manual of Spying",
     Treasure.BOOK_SAGE: "Library of Science",
+    Treasure.GOLD_HOARD_SMALL: "Hoard",
     Treasure.GOLD_HOARD_LARGE: "Hoard",
     Treasure.GOLD_HOARD_HUGE: "Hoard",
     Treasure.GOLD_HOARD_FABULOUS: "Hoard",
@@ -909,6 +917,7 @@ TREASURE_DESCRIPTION: dict[Treasure, str] = {
     Treasure.BOOK_EXPLORER: 'The Journal of Many Wanderings raises your Explorer ability by one level.  For example, a skill level of 0 would rise to skill level 1.  The reader of this strangely compelling work becomes completely engrossed with it, and after this book is perused, it crumbles to dust and merges with the sands of time.  Use the "Use Item" Action to invoke its powers.',
     Treasure.BOOK_SPY: 'The Manual of Spying raises your Spying ability by one level.  For example, a skill level of 0 would rise to skill level 1.  The reader of this strangely compelling work becomes completely engrossed with it, and after this book is perused, it crumbles to dust and merges with the sands of time.  Use the "Use Item" Action to invoke its powers.',
     Treasure.BOOK_SAGE: 'The Library of Science raises your Sage ability by one level.  For example, a skill level of 0 would rise to skill level 1.  The reader of this strangely compelling work becomes completely engrossed with it, and after this book is perused, it crumbles to dust and merges with the sands of time.  Use the "Use Item" Action to invoke its powers.',
+    Treasure.GOLD_HOARD_SMALL: 'the Hoard is not a magic item.',
     Treasure.GOLD_HOARD_LARGE: 'the Hoard is not a magic item.',
     Treasure.GOLD_HOARD_HUGE: 'the Hoard is not a magic item.',
     Treasure.GOLD_HOARD_FABULOUS: 'the Hoard is not a magic item.',

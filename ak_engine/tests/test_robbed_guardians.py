@@ -11,13 +11,14 @@ from ak_engine.models.feature import Feature, FeatureType, MonsterEngagementStat
 from ak_engine.models.game_state import GameState, KingdomState, LeaderState, ProvinceState
 from ak_engine.models.leader import Leader
 from ak_engine.models.map import HexCoord, Terrain
-from ak_engine.models.monster import Monster
+from ak_engine.models.monster import MONSTER_RUNTIME_PROFILE, Monster
 from ak_engine.models.plan import ActionPlan, PlanPhase, PlanSegment
 from ak_engine.models.race import Race
 from ak_engine.models.treasure import Treasure
 from ak_engine.report.turn_report import compose_letter_report
-from ak_engine.turn.encounter import MonsterTalkReply
-from ak_engine.turn.search_execution import Maneuver
+from ak_engine.turn.encounter import MONSTER_TALK_REPLY_OUTCOME, MonsterTalkReply, TalkReplyOutcome
+from ak_engine.turn.monster_raids import COSTLY_QUESTS, maybe_repopulate_dead_feature, quest_of_a_monster_with_nothing
+from ak_engine.turn.search_execution import GOLD_HOARD_PAYOUT, Maneuver
 from ak_engine.turn.turn_processor import TurnLeader, run_turn
 
 HERE = HexCoord(1, 1)
@@ -54,9 +55,8 @@ def _search(state, reply, *tactics):
 @pytest.mark.parametrize(
     "reply",
     [
-        MonsterTalkReply.R_PAIN, MonsterTalkReply.R_SELL, MonsterTalkReply.R_SOUL, MonsterTalkReply.R_SACH,
-        MonsterTalkReply.R_MATE, MonsterTalkReply.R_SLAVE, MonsterTalkReply.R_VISIT, MonsterTalkReply.R_RIDDLE,
-        MonsterTalkReply.R_JUNDEAD, MonsterTalkReply.R_CIRCNAV,
+        MonsterTalkReply.R_PAIN, MonsterTalkReply.R_MATE, MonsterTalkReply.R_SLAVE, MonsterTalkReply.R_VISIT,
+        MonsterTalkReply.R_RIDDLE, MonsterTalkReply.R_CIRCNAV, MonsterTalkReply.R_WFREE,
     ],
 )
 def test_a_monster_with_nothing_left_says_so_and_offers_its_gratitude(reply):
@@ -67,21 +67,49 @@ def test_a_monster_with_nothing_left_says_so_and_offers_its_gratitude(reply):
     assert "the my" not in text and "my my" not in text
 
 
+@pytest.mark.parametrize("reply", sorted(COSTLY_QUESTS, key=lambda reply: reply.value))
+def test_a_monster_with_nothing_left_never_asks_a_costly_price(reply):
+    state = _world()
+
+    results, text = _search(state, reply, Maneuver.TALK.value)
+
+    offered = results[0].result.guardian_talk_reply
+    assert offered not in COSTLY_QUESTS and offered is not MonsterTalkReply.R_WISH
+    assert state.features[7].guardian_talk_reply_id == offered.value
+    assert "stolen from me" in text
+    for price in ("gold for it", "YOUR SOUL", "become Undead", "life energy", "devour", "magic item"):
+        assert price not in text
+
+
+def test_every_monster_has_a_free_quest_for_every_lair():
+    for monster in MONSTER_RUNTIME_PROFILE:
+        for feature_id in range(1, 200):
+            reply = quest_of_a_monster_with_nothing(monster, feature_id)
+            assert reply not in COSTLY_QUESTS and reply is not MonsterTalkReply.R_WISH
+            assert MONSTER_TALK_REPLY_OUTCOME[reply] not in (TalkReplyOutcome.ATTACK, TalkReplyOutcome.IGNORE)
+
+
+@pytest.mark.parametrize("reply", sorted(COSTLY_QUESTS, key=lambda reply: reply.value))
+def test_a_costly_bargain_is_off_once_the_treasure_has_been_stolen(reply):
+    state = _world(treasure=Treasure.WAND_FIREBALL)
+    state.add_leader(LeaderState(2, 1, "Bea", HERE))
+    state.add_leader(LeaderState(3, 1, "Cid", HexCoord(5, 5)))
+    _search(state, reply, Maneuver.TALK.value)
+    state.features[7].treasure = None  # stolen, or given to somebody else
+
+    results, text = _search(state, reply, Maneuver.FULFILL.value)
+
+    assert "Our bargain is void" in text
+    assert state.features[7].pending_deal_leader_id is None
+    assert state.kingdoms[1].treasury >= 4900  # nothing paid beyond the year's upkeep
+    assert not state.leaders[1].soul_sold and not state.leaders[1].undead_pact
+    assert 2 in state.leaders and state.items_held_by(1) == []
+
+
 def test_a_monster_with_its_treasure_says_nothing_of_theft():
     _, text = _search(_world(treasure=Treasure.WAND_FIREBALL), MonsterTalkReply.R_PAIN, Maneuver.TALK.value)
 
     assert "stolen" not in text
-
-
-def test_a_robbed_monster_asks_for_an_item_without_trading_one():
-    state = _world()
-    state.add_feature(
-        Feature(9, HexCoord(3, 3), FeatureType.CRYPT, guardian_monster=Monster.TROLL, treasure=Treasure.BOOK_TACTICAL)
-    )
-
-    _, text = _search(state, MonsterTalkReply.R_TRADE, Maneuver.TALK.value)
-
-    assert "If you bring me the" in text and "trade my" not in text
 
 
 def test_the_wish_is_granted_from_the_world_so_nothing_is_said_of_theft():
@@ -134,3 +162,20 @@ def test_a_place_with_no_monster_is_told_as_empty(tactics):
     assert results[0].result.accepted and results[0].result.feature_empty
     assert "there was no one there." in text
     assert "guardian" not in text
+
+
+def test_a_new_tenant_brings_a_little_hoard_of_2_to_11_gold():
+    feature = Feature(7, HERE, FeatureType.DUNGEON, guardian_monster=Monster.TROLL)
+    feature.looted = True
+    with patch("ak_engine.turn.monster_raids.REPOPULATION_CHANCE", 1.0):
+        assert maybe_repopulate_dead_feature(feature, random.Random(1))
+    assert feature.treasure is Treasure.GOLD_HOARD_SMALL
+    assert GOLD_HOARD_PAYOUT[feature.treasure] == (2, 11)
+
+    state = _world(treasure=feature.treasure)
+    _search(state, MonsterTalkReply.R_PAIN, Maneuver.TALK.value)
+    _, text = _search(state, MonsterTalkReply.R_PAIN, Maneuver.FULFILL.value)
+
+    assert "stolen" not in text
+    assert state.features[7].treasure is None
+    assert 5002 - 5 <= state.kingdoms[1].treasury <= 5011

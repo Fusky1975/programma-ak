@@ -161,9 +161,11 @@ from ak_engine.turn.encounter import (
     MONSTER_TALK_REPLY_FREQUENCY,
     MONSTER_TALK_REPLY_INTELLIGENCE,
     MONSTER_TALK_REPLY_INTELLIGENCE_VARIANCE,
+    MONSTER_TALK_REPLY_OUTCOME,
     MONSTER_TALK_REPLY_VIEW,
     MONSTER_TALK_REPLY_VIEW_VARIANCE,
     MonsterTalkReply,
+    TalkReplyOutcome,
 )
 from ak_engine.worldgen.pascal_random import AK_RUNTIME_IRAND_RANGE, PascalRandom
 
@@ -263,8 +265,8 @@ def maybe_dissipate_hidden_feature(feature: Feature, rng: random.Random) -> None
 # dopo che il 'titolare' è stato eliminato." No algorithm survives (`Maybe_Repopulate_Dead_Feature`), so, by
 # the user's ruling (2026-11-25): each turn a feature whose guardian is dead has this chance of being
 # taken over by a new monster -- one of the species the world generator could have put in a feature of
-# that kind (`worldgen/feature_generation.py MFEAT_RANGE`) -- but there is no new treasure: the new
-# occupant only guards an empty place (defeating it still earns Defender points).
+# that kind (`worldgen/feature_generation.py MFEAT_RANGE`). The new tenant brings a little hoard with its
+# belongings, 2 to 11 gold (user ruling 2026-12-25; before that the place stayed empty).
 REPOPULATION_CHANCE = 0.05
 
 
@@ -290,7 +292,7 @@ def maybe_repopulate_dead_feature(feature: Feature, rng: random.Random) -> bool:
     feature.guardian_alignment = roll_monster_alignment(monster, rng)
     feature.guardian_state = MonsterEngagementState.MERCENARY
     feature.looted = False
-    feature.treasure = None  # a new tenant, an empty place
+    feature.treasure = Treasure.GOLD_HOARD_SMALL  # it brings a little treasure with its belongings
     feature.guardian_talk_reply_id = None
     feature.pending_deal_leader_id = None
     feature.pending_deal_ready_turn = None
@@ -355,6 +357,51 @@ def resolve_monster_raid_reply(
         if intel_distance > MONSTER_TALK_REPLY_INTELLIGENCE_VARIANCE[candidate]:
             continue
         return candidate
+
+
+# The quests that make the Hero pay: gold, his soul, half his abilities, his mortality, a magic item or a companion's
+# life. A monster with no treasure left never asks for any of them (user ruling 2026-12-25).
+COSTLY_QUESTS = frozenset(
+    {
+        MonsterTalkReply.R_SELL,
+        MonsterTalkReply.R_SOUL,
+        MonsterTalkReply.R_DRAIN,
+        MonsterTalkReply.R_JUNDEAD,
+        MonsterTalkReply.R_TRADE,
+        MonsterTalkReply.R_REGAIN,
+        MonsterTalkReply.R_SACH,
+    }
+)
+
+
+def quest_of_a_monster_with_nothing(monster: Monster, feature_id: int) -> MonsterTalkReply:
+    """The quest a monster with no treasure offers in place of a costly one: drawn, the same every time for the same
+    lair, among the deals of its temper and wit that cost the Hero nothing, by their frequencies; the thorn in its foot
+    if none suits it. A wish is not among them: it would hand over an item after all."""
+
+    profile = MONSTER_RUNTIME_PROFILE[monster]
+    view = monster_effective_alignment(feature_id, monster.value, profile.base_view, profile.view_variation)
+    weighted: list[MonsterTalkReply] = []
+    for reply in MonsterTalkReply:
+        if reply in COSTLY_QUESTS or reply is MonsterTalkReply.R_WISH:
+            continue
+        if MONSTER_TALK_REPLY_OUTCOME[reply] in (TalkReplyOutcome.ATTACK, TalkReplyOutcome.IGNORE):
+            continue
+        if reply is MonsterTalkReply.R_MATE and not profile.can_offer_mate_quest:
+            continue
+        if abs(ALIGNMENT_ORDINAL[view] - ALIGNMENT_ORDINAL[MONSTER_TALK_REPLY_VIEW[reply]]) > MONSTER_TALK_REPLY_VIEW_VARIANCE[reply]:
+            continue
+        intelligence_gap = abs(
+            MONSTER_INTELLIGENCE_ORDINAL[profile.intelligence]
+            - MONSTER_INTELLIGENCE_ORDINAL[MONSTER_TALK_REPLY_INTELLIGENCE[reply]]
+        )
+        if intelligence_gap > MONSTER_TALK_REPLY_INTELLIGENCE_VARIANCE[reply]:
+            continue
+        weighted.extend([reply] * MONSTER_TALK_REPLY_FREQUENCY[reply])
+    if not weighted:
+        return MonsterTalkReply.R_PAIN
+    generator = PascalRandom((monster.value << 8) + feature_id)
+    return weighted[generator.irand(irand_range=AK_RUNTIME_IRAND_RANGE) % len(weighted)]
 
 
 # Monsters do not plunder yet in the first turns of a game (GM ruling, 2026-11-27: "the first turn is really too early for

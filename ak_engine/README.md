@@ -40863,3 +40863,15 @@ Due scelte dell'utente (nessun testo dell'originale le copre, quindi le frasi nu
 
 Sistemato anche un caso della correzione precedente: l'offerta di smettere di saccheggiare mancava ancora per le
 missioni dell'indovinello e del viaggio.
+
+### 2026-12-25 — Mostri senza tesoro: niente missioni costose; il nuovo inquilino porta un piccolo tesoro
+
+- Un mostro senza tesoro non chiede mai una missione che costa al personaggio: oro, anima, metà delle abilità,
+  non-morte, un oggetto magico (scambio o recupero) o la vita di un compagno. Al suo posto propone, sempre la stessa per
+  quel luogo, una missione gratuita adatta al suo carattere e alla sua intelligenza (il desiderio è escluso, perché
+  donerebbe comunque un oggetto). Questo sostituisce quanto detto sopra sui costi che restano.
+- Se il mostro viene derubato dopo che un patto costoso è stato stretto, al Fulfill il patto è nullo («Our bargain is
+  void…»): non si paga nulla, e il contratto dell'anima non firmato sparisce.
+- **Nuovo inquilino** di un luogo svuotato: porta con sé un piccolo mucchio d'oro, da 2 a 11 monete («Small Hoard of
+  Gold»). Ha quindi un tesoro e si comporta come ogni altro mostro. I mostri già subentrati nelle partite in corso
+  restano senza.
