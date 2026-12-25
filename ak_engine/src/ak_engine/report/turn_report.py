@@ -16180,6 +16180,14 @@ QUEST_NO_AGREEMENT_TEMPLATE = (
 )
 
 
+def render_wish_already_granted(monster_name: str, rng: random.Random) -> str:
+    """A Genie that has granted its one wish, spoken to or asked to Fulfill (user ruling 2026-12-25; no original
+    text)."""
+
+    text = '"I have already granted a wish," said [1, "and the Gods do not allow me to grant any others."'
+    return render(text, {"[1": monster_name}, rng=rng)
+
+
 def render_quest_of_another_hero(monster_name: str, wish: bool, rng: random.Random) -> str:
     """A Fulfill by a hero of the same realm as the one the deal was struck with (user ruling 2026-12-25; no original
     text): the monster says it is not for him."""
@@ -18051,6 +18059,8 @@ def _describe_search_lines(
                 lines.extend(describe_treasure_examined(character_name, to_range))
             elif kind == "no_deal":
                 lines.append(_guardian_speech(render_quest_no_agreement(foe, rng)))
+            elif kind == "wish_spent":
+                lines.append(_guardian_speech(render_wish_already_granted(foe, rng)))
             elif kind in ("others_deal", "others_wish"):
                 lines.append(_guardian_speech(render_quest_of_another_hero(foe, kind == "others_wish", rng)))
             elif kind == "tricked":
@@ -23962,7 +23972,7 @@ def render_blackmail_penalty(amount: int, blackmailer_kingdom_id: int, rng: rand
 # to plug in. `@` is the province name, resolved by `_search_province_
 # name()` below since `describe_search()` otherwise only carries the
 # Feature's own name, not its province.
-_FULFILL_PACIFICATION_TEMPLATE = "in ] gratitude/Rappreciation, [1 swore off any raids/Rplundering_expeditions in @."
+_FULFILL_PACIFICATION_TEMPLATE = "In ] gratitude/Rappreciation, [1 swore off any raids/Rplundering_expeditions in @."
 _GUARDIAN_INTIMIDATED_TEMPLATE = "< was intimidated by the encounter, and surely will not be raiding @ again for some time!"
 _GUARDIAN_UNDETERRED_TEMPLATE = "In > judgement, < was undaunted by the encounter and surely intends to continue plundering @."
 

@@ -294,6 +294,7 @@ def maybe_repopulate_dead_feature(feature: Feature, rng: random.Random) -> bool:
     feature.looted = False
     feature.treasure = Treasure.GOLD_HOARD_SMALL  # it brings a little treasure with its belongings
     feature.guardian_talk_reply_id = None
+    feature.wish_granted = False
     feature.pending_deal_leader_id = None
     feature.pending_deal_ready_turn = None
     feature.psychic_mage_sensed_fulfill_honor = None
@@ -344,6 +345,8 @@ def resolve_monster_raid_reply(
         if frequency_roll >= MONSTER_TALK_REPLY_FREQUENCY[candidate]:
             continue
         if candidate is MonsterTalkReply.R_MATE and not profile.can_offer_mate_quest:
+            continue
+        if candidate is MonsterTalkReply.R_WISH and monster is not Monster.GENIE:  # only a Genie (user ruling 2026-12-25)
             continue
         if candidate is MonsterTalkReply.R_SELL and not can_sell:
             continue

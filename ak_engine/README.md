@@ -40896,3 +40896,16 @@ lo sceglie il programma dalle parole dette. Corretto:
   può desiderare di nuovo.
 - **Fulfill di un altro eroe dello stesso regno**: invece di «Fulfill what?» il mostro dice che il desiderio (o il
   patto) non è per lui ma per un altro eroe del regno. Il patto resta di chi ha parlato.
+
+### 2026-12-25 — Il desiderio è del Genio
+
+Regole dell'utente, che cambiano le due note precedenti sul Wish:
+
+- **Solo il Genio** concede un desiderio, ed è la quest **più rara** (frequenza 1; nella tabella originale 10). Un
+  desiderio già assegnato a un altro mostro, senza patto in corso, viene ridato al Talk successivo; l'editor GM lo
+  rifiuta.
+- Il Genio **resta nel luogo** e tiene il suo tesoro; non dà più quest («I have already granted a wish, and the Gods
+  do not allow me to grant any others»).
+- L'oggetto ottenuto prende il **numero d'ordine più alto** (sopra oggetti e luoghi: con 230 luoghi è il #231).
+- Se l'oggetto sta in un luogo viene tolto da lì. Se è in mano a un personaggio resta a quel personaggio: è l'**unico
+  caso** con due oggetti uguali.

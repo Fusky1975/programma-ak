@@ -3198,6 +3198,8 @@ def create_app(games_root: Path | None = None) -> Flask:
                 return _edit_error("Please choose a valid Guardian Talk Reply.")
         else:
             guardian_talk_reply_id = None
+        if guardian_talk_reply_id == MonsterTalkReply.R_WISH.value and feature.guardian_monster is not Monster.GENIE:
+            return _edit_error("Only a Genie can grant a wish.")
 
         guardian_state_raw = request.form.get("guardian_state", "").strip()
         if guardian_state_raw:
@@ -3220,6 +3222,8 @@ def create_app(games_root: Path | None = None) -> Flask:
 
         feature.pending_deal_leader_id = pending_deal_leader_id
         feature.discovered_by_kingdom = discovered_by_kingdom
+        if guardian_talk_reply_id != feature.guardian_talk_reply_id:
+            feature.wish_granted = False  # the GM gives the monster a new quest
         feature.guardian_talk_reply_id = guardian_talk_reply_id
         feature.guardian_state = guardian_state
         feature.power_used_turn = power_used_turn

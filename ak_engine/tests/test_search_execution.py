@@ -8652,7 +8652,7 @@ def test_the_wish_names_the_nearest_item_lying_in_the_world():
     near_fire = wished_item(state, own, "a wand of fireball")
     near_lead = wished_item(state, own, "leadership")
 
-    assert near_fire == (Treasure.WAND_FIREBALL, None)
+    assert near_fire == (Treasure.WAND_FIREBALL, own)
     assert near_lead == (Treasure.LEADERSHIP_HUMAN, elsewhere)
     assert wished_item(state, own, "   ") is None
 
@@ -8672,7 +8672,7 @@ def test_a_wish_with_no_item_named_is_sent_away():
     assert result.quest_notes == (QuestNote.NO_PRICE,) and feature.pending_deal_leader_id == LEADER_ID
 
 
-def test_the_wish_gives_the_item_named_takes_it_from_where_it_lay_and_the_monster_leaves_the_world():
+def test_the_wish_gives_the_item_named_takes_it_from_where_it_lay_and_the_monster_stays():
     state, feature = _quest_state(MonsterTalkReply.R_WISH)
     elsewhere = _slave_feature(feature_id=2, coord=HexCoord(7, 7), treasure=Treasure.LEADERSHIP_HUMAN)
     state.add_feature(elsewhere)
@@ -8684,8 +8684,8 @@ def test_the_wish_gives_the_item_named_takes_it_from_where_it_lay_and_the_monste
     assert result.quest_fulfilled is MonsterTalkReply.R_WISH and result.quest_treasure is Treasure.LEADERSHIP_HUMAN
     assert Treasure.LEADERSHIP_HUMAN in {item.treasure for item in state.items_held_by(LEADER_ID)}
     assert elsewhere.treasure is None  # taken from where it lay
-    assert feature.looted is True  # "[the monster] was gone"
-    assert feature.treasure is None
+    assert feature.looted is False and feature.wish_granted is True
+    assert feature.treasure is Treasure.WAND_FIREBALL  # it keeps its own
 
 
 def test_the_wish_can_name_the_monsters_own_treasure():
@@ -8694,7 +8694,7 @@ def test_the_wish_can_name_the_monsters_own_treasure():
     with _honored():
         result = execute_search(state, LEADER_ID, _wish_request("wand of fireball"), random.Random(0))
 
-    assert result.quest_treasure is Treasure.WAND_FIREBALL and feature.looted is True
+    assert result.quest_treasure is Treasure.WAND_FIREBALL and feature.treasure is None
 
 
 # -- Stage 3, batch 3: the four Explorer quests and the pact of the Undead ----------------------------------------------

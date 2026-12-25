@@ -2820,13 +2820,22 @@ class GameState:
 
         return max((*self.items.keys(), 0)) + 1
 
-    def add_item(self, treasure: Treasure, owner_leader_id: int | None, charges: int = 0) -> ItemInstance:
+    def new_wished_item_id(self) -> int:
+        """The number of an item had by a wish (user ruling 2026-12-25): above every number in use, the places'
+        included -- in the original a place's treasure carries the place's number and a wished item comes after
+        them all ("Sword Excalibur (#231)" in a world of 230 places)."""
+
+        return max((*self.items.keys(), *self.features.keys(), 0)) + 1
+
+    def add_item(
+        self, treasure: Treasure, owner_leader_id: int | None, charges: int = 0, item_id: int | None = None
+    ) -> ItemInstance:
         """Create a new item instance, auto-assigning its id -- mirrors Pascal ``Add_Tr(tr,
         tow, tch)`` (see ``models/item.py``'s own docstring). ``charges`` is
         masked to a byte, matching the Pascal source's own ``tch and 255``.
         """
 
-        item = ItemInstance(self.new_item_id(), treasure, owner_leader_id, charges & 255)
+        item = ItemInstance(item_id or self.new_item_id(), treasure, owner_leader_id, charges & 255)
         self.items[item.item_id] = item
         return item
 

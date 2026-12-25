@@ -2070,8 +2070,9 @@ def _wish_names_it(wished: str, treasure: Treasure) -> bool:
 def wished_item(state: GameState, feature: Feature, wished: str) -> tuple[Treasure, Feature | None] | None:
     """The item a wish grants (``MonsterTalkReply.R_WISH``). Any magic item of the game can be asked for, wherever it is
     or if it lies nowhere (user ruling 2026-12-25: in the original the Game Master added it to the hero by hand); the
-    one whose name and powers come nearest to what was SA-yed. Returns it with the feature it must be taken from
-    (``None``: the monster's own, or no place holds it), or ``None`` when the words name no item there is."""
+    one whose name and powers come nearest to what was SA-yed. Returns it with the place it lies in, which loses it (the
+    Genie's own only if no other place has it; ``None``: no place holds it), or ``None`` when the words name no item
+    there is. An item in a character's hands stays there: the only case in which there are two of the same."""
 
     wished = wished.strip().lower()
     if not wished:
@@ -2093,9 +2094,8 @@ def wished_item(state: GameState, feature: Feature, wished: str) -> tuple[Treasu
         return said, score, treasure in present, letters, -treasure.value
 
     granted = max(candidates, key=nearness)
-    if feature.treasure is granted:
-        return granted, None
-    return granted, next((f for f in lairs if f is not feature and f.treasure is granted), None)
+    holders = sorted((f for f in lairs if f.treasure is granted), key=lambda f: f is feature)
+    return granted, holders[0] if holders else None
 
 
 EXPLORER_QUESTS = frozenset(
@@ -2419,7 +2419,8 @@ _STEAL_NOTES: ContextVar[list[str] | None] = ContextVar("search_steal_notes", de
 
 
 def _grant_search_treasure(
-    state: GameState, leader_id: int, treasure: Treasure, rng: random.Random, gold_log: list[int]
+    state: GameState, leader_id: int, treasure: Treasure, rng: random.Random, gold_log: list[int],
+    item_id: int | None = None,
 ) -> None:
     """The captured treasure of a feature. A magic item goes to the leader's inventory (the Valhalla
     visitor's own hand-off to the King is ``turn/valhalla_execution.py``'s business). A Hoard of Gold
@@ -2452,7 +2453,7 @@ def _grant_search_treasure(
         if king is not None:
             state.add_item(treasure, king.leader_id)
             return
-    state.add_item(treasure, leader_id, initial_wand_charges(treasure, rng))
+    state.add_item(treasure, leader_id, initial_wand_charges(treasure, rng), item_id)
 
 
 def _melee_swing_from_reactive(attacker: str, result: ReactiveMeleeSwingResult) -> MeleeSwing:
@@ -4369,7 +4370,7 @@ def _resolve_search_encounter_body(
             (kind, side, to_range, len(cast_events), len(fire_arrow_shots), len(melee_swings), 0)
         )
         if exchanges is not None and kind in (
-            "say", "give", "give_refused", "give_missing", "given_for", "no_deal", "others_deal", "others_wish", "tricked",
+            "say", "give", "give_refused", "give_missing", "given_for", "no_deal", "others_deal", "others_wish", "wish_spent", "tricked",
         ):
             exchanges.append(round_markers[-1])
 
@@ -5041,6 +5042,15 @@ def _resolve_search_encounter_body(
         # reply follows.
         award_talk_experience(state, leader, feature.feature_id)
 
+        if feature.wish_granted:
+            _mark("wish_spent")  # one wish only (user ruling 2026-12-25): no more quests from it
+            return None
+        if (
+            feature.guardian_talk_reply_id == MonsterTalkReply.R_WISH.value
+            and feature.guardian_monster is not Monster.GENIE
+            and feature.pending_deal_leader_id is None
+        ):
+            feature.guardian_talk_reply_id = None  # a wish drawn before only Genies could grant one
         if feature.guardian_talk_reply_id is None:
             reply = resolve_monster_raid_reply(feature.guardian_monster, feature.feature_id, feature.treasure)
             feature.guardian_talk_reply_id = reply.value
@@ -5256,21 +5266,27 @@ def _resolve_search_encounter_body(
             combat_attempted = True  # "now, prepare to die": the plan goes on to its fight
             return None
 
-        treasure = feature.treasure
-        feature.treasure = None
+        item_id = None
         if reply is MonsterTalkReply.R_WISH:
-            # The monster gives the item wished for and leaves the earth.
+            # The item wished for appears, with the highest number yet; the Genie stays, keeps its own treasure (unless
+            # that is what was asked) and grants no other wish (user ruling 2026-12-25).
+            treasure = None
             granted = wished_item(state, feature, wished_text)
-            treasure, source = granted if granted is not None else (treasure, None)
-            if source is not None:
-                source.treasure = None  # the item is taken out of the feature where it lay
-            feature.looted = True
+            if granted is not None:
+                treasure, source = granted
+                if source is not None:
+                    source.treasure = None  # it is no longer where it lay
+                item_id = state.new_wished_item_id()
+            feature.wish_granted = True
+        else:
+            treasure = feature.treasure
+            feature.treasure = None
         if reply in (MonsterTalkReply.R_REGAIN, MonsterTalkReply.R_TRADE):
             given = _held_item_of(state, leader_id, feature.quest_required_treasure)
             if given is not None:
                 state.remove_item(given.item_id)  # the monster has what it wanted
         if treasure is not None:
-            _grant_search_treasure(state, leader_id, treasure, rng, gold_log)
+            _grant_search_treasure(state, leader_id, treasure, rng, gold_log, item_id)
         pacified = apply_fulfill_pacification(feature)
         if pacified:
             leader.merit_tally.monster_hp_neutralized += monster_starting_hit_points
@@ -5289,7 +5305,7 @@ def _resolve_search_encounter_body(
             accepted=True,
             combat_resolved=False,
             winner="leader",
-            # a monster that has left for good (the wish, the mate) is not said to swear off its raids
+            # a monster that has left for good (the mate) is not said to swear off its raids
             guardian_pacified_by_fulfill=pacified and not feature.looted,
             quest_fulfilled=reply,
             quest_treasure=treasure,
@@ -5340,6 +5356,9 @@ def _resolve_search_encounter_body(
         own half of the pipeline).
         """
 
+        if feature.wish_granted:
+            _mark("wish_spent")
+            return None
         if feature.pending_deal_leader_id != leader_id:
             talker = state.leaders.get(feature.pending_deal_leader_id) if feature.pending_deal_leader_id is not None else None
             if talker is not None and leader.kingdom_id is not None and talker.kingdom_id == leader.kingdom_id:

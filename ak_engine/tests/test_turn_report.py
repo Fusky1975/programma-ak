@@ -9721,7 +9721,7 @@ def test_describe_search_ice_suspend_immobilized_false_renders_no_extra_line():
 
 def test_render_guardian_pacified_by_fulfill():
     result = render_guardian_pacified_by_fulfill("Gargoyle", "Tebessa", ScriptedRandom([0.1, 0.1]))
-    assert result == "in Gargoyle's gratitude, Gargoyle swore off any raids in Tebessa."
+    assert result == "In Gargoyle's gratitude, Gargoyle swore off any raids in Tebessa."
 
 
 def test_render_guardian_intimidated():
@@ -9746,7 +9746,7 @@ def test_describe_search_renders_fulfill_pacification_line():
 
     assert lines == [
         "Aldric approached the Ancient Ruins, intending to root out its mysteries.",
-        "in the Gargoyle's gratitude, the Gargoyle swore off any raids in these lands.",
+        "In the Gargoyle's gratitude, the Gargoyle swore off any raids in these lands.",
     ]
 
 
@@ -9803,7 +9803,7 @@ def test_describe_search_pacification_line_falls_back_to_generic_guardian_name()
 
     lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
 
-    assert lines[-1] == "in the guardian's gratitude, the guardian swore off any raids in these lands."
+    assert lines[-1] == "In the guardian's gratitude, the guardian swore off any raids in these lands."
 
 
 def test_search_province_name_resolves_the_real_province():

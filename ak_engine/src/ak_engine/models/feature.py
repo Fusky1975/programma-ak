@@ -287,6 +287,8 @@ class Feature:
     # quest asks nothing of the journey.
     quest_visit_coord: HexCoord | None = None
     quest_visit_done: bool = False
+    # A Genie grants one wish only (user ruling 2026-12-25): it stays in its lair and offers no quest any more.
+    wish_granted: bool = False
     # The magic item a monster wants brought to it (``MonsterTalkReply.R_REGAIN``: its clan's lost artifact;
     # ``R_TRADE``: the one it would rather have than its own treasure) -- the "treasure-2" of ``MTALK.X2``.
     quest_required_treasure: Treasure | None = None

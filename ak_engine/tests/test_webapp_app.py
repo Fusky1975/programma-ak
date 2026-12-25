@@ -6031,6 +6031,29 @@ def test_feature_status_save_rejects_an_invalid_guardian_talk_reply(tmp_path):
     assert state.features[feature_id].guardian_talk_reply_id is None
 
 
+def test_feature_status_save_gives_a_wish_to_a_genie_only(tmp_path):
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+    feature_id = _first_feature_id(tmp_path, meta.slug)
+
+    def _with_guardian(monster):
+        _, state = open_game(tmp_path, meta.slug)
+        state.features[feature_id].guardian_monster = monster
+        save_game(tmp_path, meta.slug, state)
+        response = client.post(
+            f"/games/{meta.slug}/features/{feature_id}/status",
+            data={"guardian_talk_reply_id": "R_WISH"},
+            follow_redirects=True,
+        )
+        return response, open_game(tmp_path, meta.slug)[1].features[feature_id]
+
+    response, feature = _with_guardian(Monster.TROLL)
+    assert b"Only a Genie can grant a wish" in response.data and feature.guardian_talk_reply_id is None
+
+    response, feature = _with_guardian(Monster.GENIE)
+    assert feature.guardian_talk_reply_id == MonsterTalkReply.R_WISH.value
+
+
 def test_feature_status_save_rejects_an_invalid_pending_deal_leader(tmp_path):
     client = _client(tmp_path)
     meta = _game_with_world(tmp_path, client)
