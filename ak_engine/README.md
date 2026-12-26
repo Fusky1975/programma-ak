@@ -41149,3 +41149,17 @@ Search, mostri vaganti, azioni di turno e menu di Compose Moves. Le bacchette re
 Le abilità si ottengono salendo di livello (dal 5) o dall'editor: chi ha un Talento alzato a mano, o solo per oggetti
 e scoperte, deve riceverle dall'editor. Nel motore il livello massimo è 9, quindi l'abilità che capita al livello 10
 in una partita si ottiene solo dall'editor.
+
+### 2026-12-26 — Controllo degli incantesimi della Magia Elementale
+
+- **Pozzo di Lava contro i mostri vaganti**: uccideva anche i mostri immuni (volanti, di mare, non morti, anti-sacri, fantasmi) e
+  usava per la fuga la velocità di un personaggio. Ora valgono le immunità e la velocità del mostro, come nei luoghi speciali.
+- **Frase del mostro immune**: il report diceva che il mostro era stato abbastanza svelto da schivare il Pozzo di Lava. Ora dice
+  «but the spell seemed ineffective against …» (`_LSpInEff`, AK.OVR 0x17ACE-0x17B3F); «evade it» (`_LTFast`) resta per chi scappa.
+- **Palla di Fuoco e Troll**: ferma per tutto lo scontro la rigenerazione del Troll (note sui mostri dell'autore).
+- **Rigenerazione del Troll nel report**: non veniva mai raccontata. Ora, la prima volta che un Troll ferito si rigenera in mischia,
+  si legge «Horror! The Troll is regenerating its wounds.» (una volta per scontro).
+- **Limite alla rigenerazione** (decisione dell'autore): il Troll non supera mai i punti ferita con cui ha iniziato lo scontro,
+  compresi quelli in più che un Troll furioso (Berserk) riceve quando comincia la mischia.
+- **Stesso limite per il Re Necromante** (decisione dell'autore): l'Imp gli ridà 1 punto ferita ogni 2 round, mai oltre
+  quelli iniziali.

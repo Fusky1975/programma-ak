@@ -2669,6 +2669,7 @@ def _resolve_search_encounter_body(
     # hit points, not whatever's left when it dies (always <=0 by then).
     # Captured once, right after roll, before any combat mutates it.
     monster_starting_hit_points = monster_combatant.hit_points
+    monster_combatant.tells_regeneration = monster_combatant.regenerates_hp > 0
 
     # [5.6] / Temper Table: a Cautious or Cowardly character who is not a King "may even refuse your command to
     # encounter a character or monster, depending on how strong the opponent is". AK.OVR's own rule (0xEBB2..0xED05):
@@ -3494,6 +3495,8 @@ def _resolve_search_encounter_body(
                 ),
                 target,
             )
+            if target_is_monster and monster_species is Monster.TROLL:
+                target.regenerates_hp = 0  # a Fireball stops the Troll's regeneration for good
             if target.hit_points <= 0:
                 return _outcome_from(EncounterCombatResult(winner=caster_slot, rounds=0))
             return None
@@ -3849,6 +3852,7 @@ def _resolve_search_encounter_body(
 
         if spell is Spell.LAVA_POOL:
             if target_is_monster and monster_species in LAVA_POOL_IMMUNE_MONSTERS:
+                COMBAT_CAST_DETAIL.set("immune")  # _LSpInEff, not the evasion
                 return None
             if target_is_monster:
                 target_speed = MONSTER_COMBAT_STATS[monster_species].speed

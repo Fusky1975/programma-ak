@@ -163,20 +163,14 @@ FIREBALL spell completely negates the regeneration ability."
 `Combatant.regenerates_hp` (default `0`, so every existing caller is
 unaffected) models the mechanical half: both `resolve_melee_duel()` and
 `resolve_fire_arrow_duel()` add it to a surviving combatant's hit points
-at the end of each round they're still alive, uncapped (the rule gives
-no maximum, and this project doesn't model a combatant's own "starting"
-hit points as a value distinct from its current one to cap against
--- reading the literal text rather than inventing a ceiling). `turn/
-search_execution.py` sets it for a Troll's own monster combatant.
+at the end of each round they're still alive. Nobody regenerates above the
+Hit Points they started with (``regeneration_ceiling``, user ruling
+2026-12-26). `turn/search_execution.py` and `turn/random_encounter_
+execution.py` set ``regenerates_hp`` for a Troll's own monster combatant.
 
-**Deliberately not wired, a real but currently unreachable exception**:
-the FIREBALL-negates-regeneration clause. Applying it needs to know
-whether a FIREBALL was cast as part of the same Search encounter's own
-Encounter Plan -- but a Cast tactic's own spell id is, per this
-project's own confirmed gap (`turn/search_decode.py`'s own docstring),
-still just an unresolved raw int with no decoded `Spell` anywhere in a
-`SearchTactic`. Wiring the exception is blocked on that gap, not
-attempted here as a guess.
+**The Fireball exception** (2026-12-26): a successful Fireball on a Troll sets its ``regenerates_hp`` to 0 in
+both combat engines, and the first regeneration of a wounded Troll in a Melee is told
+(``take_regeneration_notes()``).
 
 **Phase 179 addendum -- the three combat ranges, and spell disruption.**
 Confirmed directly by the user (project author), quoting the rulebook
@@ -3162,6 +3156,11 @@ class Combatant:
     # is skipped and every even round regenerates, the literal reading
     # of "per 2 rounds."
     regenerates_hp_interval: int = 1
+    # Regeneration (a Troll's, or the Necro Mage's familiar) never takes a combatant above these, the Hit Points
+    # it started with; filled from ``hit_points`` when the combatant is built.
+    regeneration_ceiling: int = 0
+    # A Troll: the report tells the first time it regenerates a wound (``take_regeneration_notes()``), once.
+    tells_regeneration: bool = False
     # Phase 209 -- multiplies the chance an *opponent* lands a hit against
     # this combatant, in either Melee or Fire Arrow. Composed
     # multiplicatively when more than one Personal-Combat spell applies
@@ -3413,6 +3412,10 @@ class Combatant:
     # What Augur Combat's estimator reads besides the melee and archery terms (see ``AugurCombatProfile``); ``None``
     # means "no spells known and nothing special about this side", which leaves the estimate unchanged.
     augur_profile: "AugurCombatProfile | None" = None
+
+    def __post_init__(self) -> None:
+        if self.regenerates_hp and not self.regeneration_ceiling:
+            self.regeneration_ceiling = self.hit_points
 
 
 def effective_melee_skill(combatant: Combatant) -> int:
@@ -3886,6 +3889,7 @@ def apply_temper_melee_setup(a: "Combatant", b: "Combatant", rng: random.Random)
             combatant.melee_damage_dealt_bonus += MELEE_DUELLISTS_MEDAL_DAMAGE_BONUS
             opponent.offensive_hit_multiplier -= MELEE_DUELLISTS_MEDAL_HIT_CHANCE_BONUS
             opponent.melee_damage_dealt_bonus -= MELEE_DUELLISTS_MEDAL_DAMAGE_BONUS
+        hit_points_before_bonus = combatant.hit_points
         if combatant.has_melee_hit_points_ability:
             combatant.hit_points += roll_melee_hit_points_ability_bonus(rng)
         if combatant.temper is Temper.BERSERK:
@@ -3904,6 +3908,8 @@ def apply_temper_melee_setup(a: "Combatant", b: "Combatant", rng: random.Random)
         elif combatant.temper is Temper.CAUTIOUS:
             # Parrying: -10 points on the opponent's chance to hit.
             opponent.offensive_hit_multiplier -= CAUTIOUS_DODGE_HIT_CHANCE_REDUCTION
+        if combatant.regeneration_ceiling:  # the points a Melee begins with (fury, ability) count too
+            combatant.regeneration_ceiling += combatant.hit_points - hit_points_before_bonus
     for combatant in (a, b):
         combatant.melee_temper = combatant.temper
         combatant.temper_setup_done = True
@@ -3991,6 +3997,18 @@ def take_temper_switches(a: "Combatant", b: "Combatant") -> list["MeleeSwing"]:
         for temper in combatant.temper_switches
     ]
     a.temper_switches = b.temper_switches = ()
+    return entries
+
+
+def take_regeneration_notes(a: "Combatant", b: "Combatant") -> list["MeleeSwing"]:
+    """A wounded Troll about to regenerate, as entries of the Melee log (no blow: ``regenerating`` set)."""
+
+    entries = []
+    for side, combatant in (("a", a), ("b", b)):
+        wounded = 0 < combatant.hit_points < combatant.regeneration_ceiling
+        if combatant.tells_regeneration and combatant.regenerates_hp and wounded:
+            combatant.tells_regeneration = False
+            entries.append(MeleeSwing(attacker=side, hit=False, damage=0, regenerating=True))
     return entries
 
 
@@ -4767,6 +4785,8 @@ class MeleeSwing:
     unanswered: str = ""
     # Not a blow: Melee Control Temper changed the Temper of ``attacker`` to this one (``take_temper_switches()``).
     temper_switch: "Temper | None" = None
+    # Not a blow either: ``attacker`` (a Troll) is regenerating its wounds.
+    regenerating: bool = False
     # Not a blow either: ``attacker`` begged for mercy instead ("mercy": he is let go and the fight ends; "refused").
     plea: str | None = None
     # A summoned creature fights in the caster's place: the names to tell instead of the caster's, for its own blows
@@ -4777,7 +4797,7 @@ class MeleeSwing:
 
     @property
     def is_blow(self) -> bool:
-        return self.temper_switch is None and self.plea is None
+        return self.temper_switch is None and self.plea is None and not self.regenerating
 
 
 @dataclass(slots=True)
@@ -5096,6 +5116,7 @@ def resolve_one_melee_round(
                 outcome.result = EncounterCombatResult(winner=("a" if defender is b else "b"), rounds=round_number)
                 outcome.swings = tuple(swings)
                 return outcome
+    swings.extend(take_regeneration_notes(a, b))
     _apply_end_of_round_regeneration(a, b, round_number)
     outcome.swings = tuple(swings)
     return outcome
@@ -5232,7 +5253,8 @@ def resolve_melee_duel(
 def _apply_end_of_round_regeneration(a: Combatant, b: Combatant, round_number: int) -> None:
     """Phase 155 addendum (module docstring): a surviving combatant with
     ``regenerates_hp`` set (Troll's own rule -- 0 for everyone else)
-    heals that much at the end of each qualifying combat round, uncapped.
+    heals that much at the end of each qualifying combat round, never above its
+    ``regeneration_ceiling`` when it has one.
 
     Phase 666 -- ``regenerates_hp_interval`` (default `1`, Troll's own
     established every-round cadence) gates this to rounds where
@@ -5240,10 +5262,13 @@ def _apply_end_of_round_regeneration(a: Combatant, b: Combatant, round_number: i
     Office.NECRO_MAGE's own "1 hit point per 2 rounds" perk.
     """
 
-    if a.hit_points > 0 and round_number % a.regenerates_hp_interval == 0:
-        a.hit_points += a.regenerates_hp
-    if b.hit_points > 0 and round_number % b.regenerates_hp_interval == 0:
-        b.hit_points += b.regenerates_hp
+    for combatant in (a, b):
+        if combatant.hit_points <= 0 or round_number % combatant.regenerates_hp_interval:
+            continue
+        healed = combatant.hit_points + combatant.regenerates_hp
+        if combatant.regeneration_ceiling:
+            healed = min(healed, max(combatant.hit_points, combatant.regeneration_ceiling))
+        combatant.hit_points = healed
 
 
 @dataclass(slots=True)
