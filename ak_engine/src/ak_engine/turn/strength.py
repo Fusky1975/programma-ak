@@ -406,6 +406,12 @@ def modified_quality(
     return Quality(level)
 
 
+# The original gives an army of no Kingdom (independents, monsters) the full bonus of a province explored to 100%
+# (RUMORS.PAS Army_Str: ``IF kng >= nkings THEN expmod:= 1.25``); user ruling 2026-12-26. Its edge over a Kingdom is
+# therefore 1.25 / (1 + 0.0025 x the Kingdom's percentage): about +25% against 1%, nothing against 100%.
+NON_KINGDOM_EXPLORED_PERCENT = 100
+
+
 def exploration_advantage_multiplier(own_explored_percent: int) -> float:
     """Rulebook: "the side with the better exploration... will also have up to a 25% advantage.
 

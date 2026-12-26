@@ -204,9 +204,19 @@ class BattleUnit:
     rallied_by_item: "tuple[Treasure, Race] | None" = None
     kingdom_id: int | None = None
     commanded_by: int | None = None
+    # [7.2]: this second-line army stands on one of the two flanks and goes round the enemy (set by ``resolve_battle()``).
+    outflanking: bool = False
 
 
 Column = list[BattleUnit]
+
+
+def flank_columns(columns: list[Column]) -> set[int]:
+    """The two ends of the second line, the only armies that can go round the enemy ([7.2] "le unità ai fianchi della
+    seconda linea", user ruling 2026-12-26): the first and the last column that have a second-line army."""
+
+    with_second_line = [index for index, column in enumerate(columns) if len(column) >= 2]
+    return {with_second_line[0], with_second_line[-1]} if with_second_line else set()
 
 
 def line_length_for_battle(
@@ -404,12 +414,14 @@ def apply_nemesis_penalties(
     """
 
     rng = rng if rng is not None else random.Random()
-    for attacker_column, defender_column in zip(attacker_columns, defender_columns):
+    attacker_flanks = flank_columns(attacker_columns) if attacker_outflank_eligible else set()
+    defender_flanks = flank_columns(defender_columns) if defender_outflank_eligible else set()
+    for index, (attacker_column, defender_column) in enumerate(zip(attacker_columns, defender_columns)):
         _apply_nemesis_to_column(
-            attacker_column, defender_column, rng, opposing_outflank_eligible=defender_outflank_eligible
+            attacker_column, defender_column, rng, opposing_outflank_eligible=index in defender_flanks
         )
         _apply_nemesis_to_column(
-            defender_column, attacker_column, rng, opposing_outflank_eligible=attacker_outflank_eligible
+            defender_column, attacker_column, rng, opposing_outflank_eligible=index in attacker_flanks
         )
 
 

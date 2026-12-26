@@ -192,6 +192,7 @@ ak_engine/README.md:**
 from __future__ import annotations
 
 import random
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from ak_engine.models.advanced_ability import AdvancedAbility, advanced_ability_count
@@ -281,6 +282,7 @@ from ak_engine.turn.stay_decision import StayInputs, loser_stays, stay_threshold
 from ak_engine.turn.sep_decode import sep_accepts_challenge, sep_is_aggressive
 from ak_engine.turn.army_race import derive_army_race, freeze_army_race
 from ak_engine.turn.strength import (
+    NON_KINGDOM_EXPLORED_PERCENT,
     PHANTASMAL_ARMIES_BONUS_PER_LEVEL,
     compute_druidic_shortfall,
     compute_effective_strength,
@@ -461,6 +463,20 @@ class BattleReport:
     defender_race_fanatic_units: tuple[tuple[int, Race, int], ...] = ()
 
 
+def _army_explored_percent(
+    army: ArmyState, side_explored_percent: int, explored_by_kingdom: Mapping[int, int] | None
+) -> int:
+    """How much of the province counts as explored for ``army``: 100 for an army of no Kingdom, else its own Kingdom's
+    percentage (``explored_by_kingdom``), or the whole side's figure when there is none to read (a supreme commander who
+    is Admiral / Druid King gives it to the whole side)."""
+
+    if army.kingdom_id is None:
+        return NON_KINGDOM_EXPLORED_PERCENT
+    if explored_by_kingdom is None:
+        return side_explored_percent
+    return explored_by_kingdom.get(army.kingdom_id, 0)
+
+
 def _build_battle_units(
     armies: list[ArmyState],
     state: GameState,
@@ -473,6 +489,7 @@ def _build_battle_units(
     combat_ability_mastery_bonus: float = 0.0,
     apply_fanaticism: bool = False,
     own_explored_percent: int = 0,
+    explored_by_kingdom: Mapping[int, int] | None = None,
     opponent_kingdom_ids: frozenset[int] = frozenset(),
     is_island: bool = False,
     illusory_terrain: Terrain | None = None,
@@ -1016,6 +1033,8 @@ def _build_battle_units(
                 commanding_leader is not None
                 and AdvancedAbility.DRUIDIC_HORSE_CONTROL in commanding_leader.advanced_abilities
             )
+        army_explored_percent = _army_explored_percent(army, own_explored_percent, explored_by_kingdom)
+
         def _strength_as(fanatical: bool) -> float:
             return compute_effective_strength(
                 army.army_type,
@@ -1033,7 +1052,7 @@ def _build_battle_units(
                 combat_ability_mastery_bonus=combat_ability_mastery_bonus,
                 phantasmal_armies_level=phantasmal_armies_level,
                 phantasmal_armies_bonus_per_level=phantasmal_armies_bonus_per_level,
-                own_explored_percent=own_explored_percent,
+                own_explored_percent=army_explored_percent,
                 illusory_fog_affected=illusory_fog_affected,
                 is_island=is_island,
                 illusory_terrain=effective_illusory_terrain,
@@ -1075,7 +1094,7 @@ def _build_battle_units(
                 combat_ability_mastery_bonus=combat_ability_mastery_bonus,
                 phantasmal_armies_level=phantasmal_armies_level,
                 phantasmal_armies_bonus_per_level=phantasmal_armies_bonus_per_level,
-                own_explored_percent=own_explored_percent,
+                own_explored_percent=army_explored_percent,
                 illusory_fog_affected=illusory_fog_affected,
                 is_island=is_island,
                 illusory_terrain=effective_illusory_terrain,
@@ -2802,23 +2821,20 @@ def _formation_divisor_for_depth(index: int) -> int:
 
 
 def _idle_rear_army_ids(battle_result: BattleResult) -> set[int]:
-    """The armies standing behind the front line that took no part in the fight: neither outflanking the enemy (its side
-    had the numbers and a line shorter than the terrain allows, and it stands past the end of the enemy's column) nor a
-    flying / under-water army attacking over / under the enemy's line. They have no chance to rise in quality
+    """The armies standing behind the front line that took no part in the fight: neither outflanking the enemy (at one
+    of the two ends of the second line of the side that could, ``BattleUnit.outflanking``) nor a flying / under-water
+    army attacking over / under the enemy's line. They have no chance to rise in quality
     (``turn/aftermath.py improve_chance()``, user ruling 2026-12-17)."""
 
     idle: set[int] = set()
     for column in battle_result.columns:
-        for own, enemy, outflanked in (
-            (column.attacker_units, column.defender_units, battle_result.attacker_outflanked),
-            (column.defender_units, column.attacker_units, battle_result.defender_outflanked),
-        ):
+        for own in (column.attacker_units, column.defender_units):
             for depth, unit in enumerate(own):
                 if depth == 0 or unit.source_id is None:
                     continue
                 if overflight_group(unit.army_type) is not None and not unit.druidic_rear_targeting_blocked:
                     continue  # it attacks over / under the enemy's line (unless its commander's Druidism keeps it on the front)
-                if outflanked and depth >= len(enemy):
+                if unit.outflanking:
                     continue
                 idle.add(unit.source_id)
     return idle
@@ -3027,6 +3043,7 @@ def _apply_monster_summoning_aid(
     combat_ability_mastery_bonus: float = 0.0,
     apply_fanaticism: bool,
     own_explored_percent: int,
+    explored_by_kingdom: Mapping[int, int] | None = None,
     opponent_kingdom_ids: frozenset[int],
     is_island: bool,
     illusory_terrain: Terrain | None = None,
@@ -3132,7 +3149,7 @@ def _apply_monster_summoning_aid(
                     matching_army_type, matching_race, army.quality, terrain,
                     is_defender=is_defender, combat_ability_level=combat_ability_level,
                     combat_ability_mastery_bonus=combat_ability_mastery_bonus,
-                    own_explored_percent=own_explored_percent,
+                    own_explored_percent=NON_KINGDOM_EXPLORED_PERCENT,
                     is_island=is_island,
                     illusory_terrain=illusory_terrain,
                     illusory_terrain_enhanced=illusory_terrain_enhanced,
@@ -3173,6 +3190,7 @@ def _apply_monster_summoning_aid(
                         combat_ability_mastery_bonus=combat_ability_mastery_bonus,
                         apply_fanaticism=apply_fanaticism,
                         own_explored_percent=own_explored_percent,
+                        explored_by_kingdom=explored_by_kingdom,
                         opponent_kingdom_ids=opponent_kingdom_ids, is_island=is_island,
                         illusory_terrain=illusory_terrain,
                         illusory_terrain_enhanced=illusory_terrain_enhanced,
@@ -3692,16 +3710,19 @@ def fight_battle(
     defender_explored = (
         province.explored_percent_by_kingdom.get(defender_kingdom_id, 0) if defender_kingdom_id is not None else 0
     )
+    # Every army of a Kingdom reads that Kingdom's own percentage (an ally, or a defender outside its own land); an army
+    # of no Kingdom counts as 100 (``_army_explored_percent()``).
+    attacker_explored_by_kingdom = defender_explored_by_kingdom = province.explored_percent_by_kingdom
     # Admiral/Druid King (Phase 662) -- see _supreme_commander_
     # exploration_override()'s own docstring. Overrides this side's own
     # real accumulated percentage outright (not additive), matching the
     # real text's own unconditional "will always be treated as being 100%".
     attacker_exploration_override = _supreme_commander_exploration_override(state, attacker_commander_leader, terrain)
     if attacker_exploration_override is not None:
-        attacker_explored = attacker_exploration_override
+        attacker_explored, attacker_explored_by_kingdom = attacker_exploration_override, None
     defender_exploration_override = _supreme_commander_exploration_override(state, defender_commander_leader, terrain)
     if defender_exploration_override is not None:
-        defender_explored = defender_exploration_override
+        defender_explored, defender_explored_by_kingdom = defender_exploration_override, None
 
     attacker_kingdom_ids = frozenset(army.kingdom_id for army in attacker_armies if army.kingdom_id is not None)
     defender_kingdom_ids = frozenset(army.kingdom_id for army in defender_armies if army.kingdom_id is not None)
@@ -3728,6 +3749,7 @@ def fight_battle(
         combat_ability_level=attacker_ability_level, combat_ability_mastery_bonus=attacker_mastery_bonus,
         apply_fanaticism=apply_fanaticism,
         own_explored_percent=attacker_explored,
+        explored_by_kingdom=attacker_explored_by_kingdom,
         opponent_kingdom_ids=defender_kingdom_ids, is_island=is_island,
         illusory_terrain=illusory_terrain,
         illusory_terrain_enhanced=illusory_terrain_enhanced,
@@ -3741,6 +3763,7 @@ def fight_battle(
         combat_ability_level=defender_ability_level, combat_ability_mastery_bonus=defender_mastery_bonus,
         apply_fanaticism=apply_fanaticism,
         own_explored_percent=defender_explored,
+        explored_by_kingdom=defender_explored_by_kingdom,
         opponent_kingdom_ids=attacker_kingdom_ids, is_island=is_island,
         illusory_terrain=illusory_terrain,
         illusory_terrain_enhanced=illusory_terrain_enhanced,
@@ -3761,6 +3784,7 @@ def fight_battle(
         is_defender=False, terrain=terrain, combat_ability_level=attacker_ability_level,
         combat_ability_mastery_bonus=attacker_mastery_bonus,
         apply_fanaticism=apply_fanaticism, own_explored_percent=attacker_explored,
+        explored_by_kingdom=attacker_explored_by_kingdom,
         opponent_kingdom_ids=defender_kingdom_ids,
         is_island=is_island, illusory_terrain=illusory_terrain,
         illusory_terrain_enhanced=illusory_terrain_enhanced, rng=rng,
@@ -3779,6 +3803,7 @@ def fight_battle(
         is_defender=True, terrain=terrain, combat_ability_level=defender_ability_level,
         combat_ability_mastery_bonus=defender_mastery_bonus,
         apply_fanaticism=apply_fanaticism, own_explored_percent=defender_explored,
+        explored_by_kingdom=defender_explored_by_kingdom,
         opponent_kingdom_ids=attacker_kingdom_ids,
         is_island=is_island, illusory_terrain=illusory_terrain,
         illusory_terrain_enhanced=illusory_terrain_enhanced, rng=rng,

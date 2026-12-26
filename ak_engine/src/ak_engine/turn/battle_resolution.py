@@ -89,7 +89,7 @@ movement cost, and multiple contingents.
 from __future__ import annotations
 
 import random
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from ak_engine.turn.battle_line import (
     BattleUnit,
@@ -99,6 +99,7 @@ from ak_engine.turn.battle_line import (
     assign_battle_lines,
     column_has_overflight_unit,
     column_strength,
+    flank_columns,
     line_length_for_battle,
 )
 from ak_engine.turn.battle_luck import (
@@ -153,11 +154,6 @@ class BattleResult:
     attacker_columns_won: int = 0
     defender_columns_won: int = 0
     winner: str = "tie"  # "attacker", "defender", or "tie" -- see module docstring
-    # The side with more armies whose second-line armies outflanked the enemy at full strength ([7.2]: "if the battle line is
-    # shorter than the terrain allows, the units on the flanks of the second line of the numerically superior force may
-    # outflank"). What the report's "outflanked the undermanned enemy" sentence is written from.
-    attacker_outflanked: bool = False
-    defender_outflanked: bool = False
 
 
 def _set_fanaticism_aside(units: list[BattleUnit]) -> None:
@@ -357,6 +353,12 @@ def resolve_battle(
     defender_numerically_superior = len(defender_units) > len(attacker_units)
     attacker_outflank_eligible = attacker_numerically_superior and line_shorter_than_terrain_allows
     defender_outflank_eligible = defender_numerically_superior and line_shorter_than_terrain_allows
+    # Only the armies at the two ends of the second line go round the enemy.
+    for eligible, side_columns in (
+        (attacker_outflank_eligible, attacker_columns), (defender_outflank_eligible, defender_columns)
+    ):
+        for column_index in flank_columns(side_columns) if eligible else ():
+            side_columns[column_index][1] = replace(side_columns[column_index][1], outflanking=True)
 
     apply_nemesis_penalties(
         attacker_columns,
@@ -374,7 +376,7 @@ def resolve_battle(
         column_strength(
             a_col,
             outflank_second_line=(
-                attacker_outflank_eligible
+                (len(a_col) >= 2 and a_col[1].outflanking)
                 or column_has_overflight_unit(d_col)
                 or (attacker_combined_arms and len(a_col) >= 2 and a_col[0].army_type != a_col[1].army_type)
             ),
@@ -385,7 +387,7 @@ def resolve_battle(
         column_strength(
             d_col,
             outflank_second_line=(
-                defender_outflank_eligible
+                (len(d_col) >= 2 and d_col[1].outflanking)
                 or column_has_overflight_unit(a_col)
                 or (defender_combined_arms and len(d_col) >= 2 and d_col[0].army_type != d_col[1].army_type)
             ),
@@ -479,6 +481,4 @@ def resolve_battle(
         attacker_columns_won=attacker_wins,
         defender_columns_won=defender_wins,
         winner=winner,
-        attacker_outflanked=attacker_outflank_eligible,
-        defender_outflanked=defender_outflank_eligible,
     )

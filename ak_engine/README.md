@@ -41053,3 +41053,21 @@ Inoltre il racconto va nel rapporto del Re se ha marciato anche lui, anche quand
   terreno; il regolamento parla delle unità «ai fianchi» della seconda linea.
 - Esplorazione: l'originale dà il +25% pieno a chi non è un Regno (indipendenti); il progetto non dà nulla a chi difende una
   provincia senza Regno (formula confermata il 2026-12-12).
+
+### 2026-12-26 — Aggiramento solo dai fianchi e bonus di esplorazione per chi non è un Regno
+
+Le due scelte lasciate aperte dal controllo sulle battaglie, decise dall'utente.
+
+- **Aggiramento** ([7.2] "le unità ai fianchi della seconda linea"): quando il fronte è più corto di quanto consente il terreno,
+  della parte più numerosa aggirano il nemico (100% invece di 50%) solo le **due estremità della seconda linea**: la prima e
+  l'ultima colonna che hanno un'unità in seconda linea. Prima valeva per tutta la seconda linea. La stessa regola vale per la
+  Nemesi portata con l'aggiramento, per il diritto alla promozione delle unità arretrate (le unità di terza linea non contano
+  più) e per la frase del report "outflanked the undermanned enemy". Restano invariati gli attacchi aerei/marini e la tattica
+  delle armi combinate.
+- **Esplorazione**: la formula resta `1 + 0,0025 × percentuale esplorata` (scelta del 2026-12-12). Come nell'originale
+  (RUMORS.PAS `Army_Str`: `IF kng >= nkings THEN expmod:= 1.25`), le armate che **non appartengono a un Regno** (indipendenti,
+  mostri evocati selvaggi) hanno sempre il +25% pieno. Il loro vantaggio netto è `1,25 / (1 + 0,0025 × % dell'avversario)`:
+  contro l'1% circa +25%, contro il 26% circa +17%, contro il 100% nessuno.
+- Ogni armata di un Regno legge la percentuale del **proprio** Regno (prima il difensore usava quella del padrone della
+  provincia: un alleato, o un difensore in una provincia senza Regno, leggeva il valore sbagliato o zero). Il titolo di
+  Admiral / Druid King del comandante dà sempre il 100% a tutto lo schieramento.
