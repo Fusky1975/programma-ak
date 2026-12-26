@@ -284,7 +284,6 @@ from ak_engine.turn.strength import (
     PHANTASMAL_ARMIES_BONUS_PER_LEVEL,
     compute_druidic_shortfall,
     compute_effective_strength,
-    modified_quality,
     quality_modifier_delta,
     roll_dinosaurs_strength,
     elephants_battle_compression,
