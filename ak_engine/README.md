@@ -41071,3 +41071,9 @@ Le due scelte lasciate aperte dal controllo sulle battaglie, decise dall'utente.
 - Ogni armata di un Regno legge la percentuale del **proprio** Regno (prima il difensore usava quella del padrone della
   provincia: un alleato, o un difensore in una provincia senza Regno, leggeva il valore sbagliato o zero). Il titolo di
   Admiral / Druid King del comandante dà sempre il 100% a tutto lo schieramento.
+
+### 2026-12-26 — Pursue: l'esplorazione dell'arrivo conta nella battaglia
+
+Deciso dall'utente. Chi insegue esplora la provincia in cui entra **prima** della battaglia, come chi arriva con un Move,
+quindi quella percentuale vale nel bonus di esplorazione dello scontro (prima veniva aggiunta dopo). Quello che si legge nel
+report non cambia.
