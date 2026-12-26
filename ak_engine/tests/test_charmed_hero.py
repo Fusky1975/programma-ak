@@ -82,6 +82,9 @@ def test_each_king_reads_only_the_part_of_the_turn_the_hero_served_him():
 
     assert "Tactical" in old_king and "March" not in old_king
     assert "March" in new_king and "Tactical" not in new_king
+    # the last thing the old King hears from him, after what he did for him in that phase
+    assert old_king.index("I was magically charmed by Aldric.") > old_king.rindex("Tactical")
+    assert "I was magically charmed" not in new_king
 
 
 def test_a_charm_without_new_orders_still_ends_the_old_ones():
@@ -132,3 +135,14 @@ def test_a_hero_resurrected_by_another_kingdom_drops_his_old_orders():
 
     assert state.leaders[40].kingdom_id == 1
     assert _vex_orders(results) == [("P2", Ability.MARCH), ("P3", Ability.MARCH), ("P4", Ability.MARCH)]
+
+
+def test_a_hero_charmed_with_no_orders_of_his_own_still_tells_the_old_king():
+    state = _two_kingdoms()
+    charm = PlanPhase("P0", ActionCode.CAST, Spell.CHARM.value, [40])
+    turn_leaders = [TurnLeader(Leader(1, "Aldric", ActionPlan(1, [PlanSegment(0, 0, (), {"P0": charm})])), 1)]
+
+    results = run_turn(turn_leaders, state, board_width=BOARD_WIDTH, rng=random.Random(1))
+
+    assert "From: Vex" in _letter(results, state, 2)
+    assert "I was magically charmed by Aldric." in _letter(results, state, 2)

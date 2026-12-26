@@ -41006,3 +41006,8 @@ privata; i rifiuti amministrativi non sono notizia.
 
 Corretti anche "would not sell Borin's services" → "his/her services" e, nell'assunzione eccezionale,
 "Borin's's usual distrust".
+
+### 2026-12-26 — Charm: la riga nella lettera al vecchio Re
+
+La lettera dell'eroe stregato al Re che lascia si chiude, nella fase del Charm, con "I was magically charmed by <chi l'ha
+stregato>." (testo di `SAY.PAS _SCharm`; che il vecchio Re la leggesse è un ricordo dell'utente dalle partite originali).

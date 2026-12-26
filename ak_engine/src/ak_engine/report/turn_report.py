@@ -12692,6 +12692,13 @@ class IncomingGift:
     initiator_id: int
 
 
+@dataclass(slots=True)
+class IncomingCharm:
+    """The Charm that took the character of this entry (its ``leader_id``) away from the Kingdom reading it."""
+
+    initiator_id: int
+
+
 def _told_to_kingdom(entry: PhaseDispatchResult, kingdom_id: int, member_ids: set[int]) -> bool:
     """Whether the report of ``kingdom_id`` (whose characters are ``member_ids``) tells ``entry``."""
 
@@ -12710,6 +12717,24 @@ def _side_changes_of(results: list[PhaseDispatchResult]) -> list[tuple[int, int,
         if cast is not None and cast.applied and cast.left_kingdom_id is not None and when is not None:
             changes.append((cast.request.target, when, cast.left_kingdom_id))
     return changes
+
+
+def _incoming_charm_entries(results: list[PhaseDispatchResult], kingdom_id: int) -> list[PhaseDispatchResult]:
+    """The Charms that took a Hero away from ``kingdom_id``: the last thing his letter to the old King says ("I was
+    magically charmed by Aldric", as the user remembers it from the original games)."""
+
+    incoming: list[PhaseDispatchResult] = []
+    for entry in results:
+        cast = entry.result if isinstance(entry.result, CastExecutionResult) else getattr(entry.result, "cast_result", None)
+        if cast is None or not cast.applied or cast.left_kingdom_id != kingdom_id or cast.request.spell is not Spell.CHARM:
+            continue
+        incoming.append(
+            PhaseDispatchResult(
+                cast.request.target, entry.segment_index, entry.phase_label, entry.action, IncomingCharm(entry.leader_id),
+                None, served_kingdom_id=kingdom_id,
+            )
+        )
+    return incoming
 
 
 def _acting_kingdom_id(entry: PhaseDispatchResult, leader: "LeaderState | None") -> int | None:
@@ -13119,6 +13144,13 @@ def describe_turn_results(
 
         if isinstance(entry.result, IncomingEncounter):
             lines.extend(_describe_incoming_encounter(entry, state, rng))
+            continue
+
+        if isinstance(entry.result, IncomingCharm):
+            charmed = _leader_name(state, entry.leader_id)
+            charmer = _leader_name(state, entry.result.initiator_id)
+            if charmed is not None and charmer is not None:
+                lines.append(render(CHARM_SUCCESS_TEMPLATE, {"[1": charmed, "<2": charmer}, rng=rng))
             continue
 
         if isinstance(entry.result, IncomingGift):
@@ -26859,6 +26891,7 @@ def _compose_letter_report(
         for incoming in _incoming_encounter_entries(before, {hero_id}) + _incoming_gift_entries(before, {hero_id}):
             incoming.served_kingdom_id = kingdom_id
             kingdom_results.append(incoming)
+    kingdom_results += _incoming_charm_entries(results, kingdom_id)
 
     king_leader_id = _king_leader_id(state, kingdom_id)
     king_results = [entry for entry in kingdom_results if entry.leader_id == king_leader_id]
