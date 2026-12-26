@@ -113,7 +113,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from ak_engine.models.alignment import ALIGNMENT_ORDINAL, Alignment
+from ak_engine.models.alignment import ALIGNMENT_ORDINAL, Alignment, kingdom_alignment_distance
 from ak_engine.models.enums import Ability
 from ak_engine.models.game_state import GameState, LeaderState
 from ak_engine.models.kingdom import SkillTable, trailing_skill_value_for_alignment
@@ -321,11 +321,21 @@ _PLAYABLE_KING_ALIGNMENTS = (
 )
 
 
+def _alignment_steps(alignment_a: Alignment, alignment_b: Alignment) -> int:
+    """Steps between two alignments on the Kingdoms' scale, where Evil and Undead are one step apart (user ruling
+    2026-12-26, as for the Diplomatic Furor and the treaties); the ordinals for an alignment off that scale."""
+
+    distance = kingdom_alignment_distance(alignment_a, alignment_b)
+    if distance is None:
+        distance = abs(ALIGNMENT_ORDINAL[alignment_a] - ALIGNMENT_ORDINAL[alignment_b])
+    return distance
+
+
 def new_player_alignments(state: GameState, kingdom_id: int) -> list[Alignment]:
-    """The alignments a new player may give the King of a Kingdom he takes over: no further than two steps (on the real
-    scale, ``ALIGNMENT_ORDINAL``) from any of the Kingdom's characters -- the original's standby text: "You may choose an
-    alignment that is no further than two steps removed from any of your characters" -- and never Divine or Undead if
-    another King already is (rulebook [2.1]: one of each per game). A Kingdom with no character left goes by its own
+    """The alignments a new player may give the King of a Kingdom he takes over: no further than two steps (on the
+    Kingdoms' scale, ``_alignment_steps()``) from any of the Kingdom's characters -- the original's standby text: "You may
+    choose an alignment that is no further than two steps removed from any of your characters" -- and never Divine or Undead
+    if another King already is (rulebook [2.1]: one of each per game). A Kingdom with no character left goes by its own
     alignment."""
 
     kingdom = state.kingdoms[kingdom_id]
@@ -343,7 +353,7 @@ def new_player_alignments(state: GameState, kingdom_id: int) -> list[Alignment]:
         alignment
         for alignment in _PLAYABLE_KING_ALIGNMENTS
         if alignment not in taken
-        and any(abs(ALIGNMENT_ORDINAL[alignment] - ALIGNMENT_ORDINAL[ref]) <= NEW_PLAYER_ALIGNMENT_STEPS for ref in reference)
+        and any(_alignment_steps(alignment, ref) <= NEW_PLAYER_ALIGNMENT_STEPS for ref in reference)
     ]
 
 

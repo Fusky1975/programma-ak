@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from ak_engine.models.alignment import Alignment
 from ak_engine.models.enums import Ability
 from ak_engine.models.game_state import GameState, KingdomState, LeaderState
@@ -478,6 +480,13 @@ def test_a_kingdom_with_no_character_left_goes_by_its_own_alignment():
     offered = new_player_alignments(state, 1)  # the Kingdom is Evil (5): Neutral 3 .. Undead 7
 
     assert set(offered) == {Alignment.NEUTRAL, Alignment.PAGAN, Alignment.EVIL, Alignment.UNDEAD}
+
+
+@pytest.mark.parametrize(("hero", "king"), [(Alignment.PAGAN, Alignment.UNDEAD), (Alignment.UNDEAD, Alignment.PAGAN)])
+def test_pagan_and_undead_are_two_steps_apart(hero, king):
+    state = _out_of_game_world(hero_alignments=(hero,))
+
+    assert king in new_player_alignments(state, 1)
 
 
 def test_only_one_divine_and_one_undead_king_per_game():

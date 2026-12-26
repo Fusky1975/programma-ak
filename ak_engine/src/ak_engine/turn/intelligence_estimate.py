@@ -127,6 +127,18 @@ def _nudge(true_ordinal: int, target_parity: int, agent_parity: int, max_ordinal
     return max(0, min(max_ordinal, nudged))
 
 
+def character_alignment_estimate(true_alignment: Alignment, estimated_ordinal: int) -> Alignment:
+    """A wrong estimate of a character's alignment is still one a character can have: Anti-Holy and Mechanical belong to
+    monsters only (user ruling 2026-12-26; the original reports them). The estimate goes from Divine to Undead, and one
+    landing on Anti-Holy moves a further step the same way: Evil up to Undead, Undead down to Evil."""
+
+    ordinal = max(0, min(ALIGNMENT_ORDINAL[Alignment.UNDEAD], estimated_ordinal))
+    true_ordinal = ALIGNMENT_ORDINAL[true_alignment]
+    if ordinal == ALIGNMENT_ORDINAL[Alignment.ANTI_HOLY] and ordinal != true_ordinal:
+        ordinal += 1 if ordinal > true_ordinal else -1
+    return ALIGNMENT_BY_ORDINAL[ordinal]
+
+
 def estimate_alignment(
     true_alignment: Alignment,
     target_id: int,
@@ -141,16 +153,14 @@ def estimate_alignment(
     Talent advanced ability -- neither office-holding nor per-leader
     advanced-ability possession is tracked anywhere in this project's
     ``GameState`` yet, so the caller must determine it. See module
-    docstring for the ±1-ordinal noise formula and its real clamp
-    bound (``Alignment.SPECIAL``, the enum's own highest ordinal).
+    docstring for the ±1-ordinal noise formula; the result is always
+    an alignment a character can have (``character_alignment_estimate()``).
     """
 
     if perfect:
         return true_alignment
-    max_ordinal = len(ALIGNMENT_BY_ORDINAL) - 1
-    true_ordinal = ALIGNMENT_ORDINAL[true_alignment]
-    nudged = _nudge(true_ordinal, target_id, agent_id, max_ordinal)
-    return ALIGNMENT_BY_ORDINAL[nudged]
+    nudged = ALIGNMENT_ORDINAL[true_alignment] + (target_id & 1) - (agent_id & 1)
+    return character_alignment_estimate(true_alignment, nudged)
 
 
 def estimate_temper(
