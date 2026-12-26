@@ -15,6 +15,17 @@ from ak_engine.models.map import HexCoord, Terrain
 from ak_engine.models.leader import Leader
 from ak_engine.models.plan import ActionPlan, PlanPhase, PlanSegment
 from ak_engine.models.race import Race
+from ak_engine.models.sex import Sex
+from ak_engine.models.treasure import Treasure
+from ak_engine.models.valhalla import VALHALLA_VISITOR_LEADER_ID
+from ak_engine.report.turn_report import (
+    _to_first_person,
+    compose_letter_report,
+    describe_turn_results,
+    record_low_severity_world_events,
+)
+from ak_engine.turn.hire_fire_decode import FireRequest
+from ak_engine.turn.plan_dispatch import FireExecutionResult, PhaseDispatchResult
 from ak_engine.turn.turn_processor import TurnLeader, run_turn
 
 from test_turn_processor import BOARD_WIDTH, ORIGIN, _lmove_phase, _skills_with
@@ -143,3 +154,127 @@ def test_his_companion_of_a_joint_practice_practices_alone():
     results = run_turn(orders, state, board_width=BOARD_WIDTH, rng=random.Random(1))
 
     assert [r.leader_id for r in results if r.action is ActionCode.PRACTICE] == [40]
+
+
+# -- What the reports tell of a dismissal (audit of the Fire order) ----------------------------------------------------
+
+
+def _report(results, state, kingdom_id: int) -> str:
+    lines = compose_letter_report(results, state, kingdom_id, random.Random(3), board_width=BOARD_WIDTH, pascal_layout=True)
+    return " ".join(" ".join(lines).split())
+
+
+def _with_neighbour(state: GameState) -> None:
+    state.add_kingdom(KingdomState(2, "Otheria", Race.HUMAN, Alignment.NEUTRAL, FAR, treasury=100))
+    state.add_leader(LeaderState(40, 2, "Vex", FAR, is_king=True))
+
+
+@pytest.mark.parametrize("self_fire", (False, True))
+def test_the_letter_of_a_dismissed_hero_still_reaches_the_king_he_served(self_fire):
+    state = _state()
+    _with_neighbour(state)
+    explore = PlanPhase("P0", ActionCode.EXPLORE, 0, [0])
+    if self_fire:
+        orders = [_turn_leader(32, "Borin", explore, _fire("P1"))]
+    else:
+        orders = [_turn_leader(1, "Aldric", _fire("P1")), _turn_leader(32, "Borin", explore)]
+    with patch("ak_engine.turn.wandering_units.HERO_WANDER_ACCESS_CHANCE", 0.0):
+        results = run_turn(orders, state, board_width=BOARD_WIDTH, rng=random.Random(1))
+
+    assert [r.served_kingdom_id for r in results if r.leader_id == 32] == [1] * (2 if self_fire else 1)
+    report = _report(results, state, 1)
+    assert "From: " in report and "Borin" in report.split("From: ", 1)[1]
+    assert "explor" in report
+    assert "explor" not in _report(results, state, 2)
+
+
+@pytest.mark.parametrize("seed", range(10))
+def test_a_hero_who_dismisses_himself_writes_it_in_his_own_words(seed):
+    """Real reports (SE3__T6.K8): "I informed me that I was no longer an useful asset to the King, and relieved me of my
+    duties." """
+
+    state = _state()
+    with patch("ak_engine.turn.wandering_units.HERO_WANDER_ACCESS_CHANCE", 0.0):
+        results = run_turn([_turn_leader(32, "Borin", _fire("P0"))], state, board_width=BOARD_WIDTH, rng=random.Random(1))
+    (line,) = describe_turn_results(results, state, random.Random(seed))
+
+    mine = _to_first_person(line, "Borin")
+
+    assert "Borin" not in mine and mine.startswith("I ")
+    assert "that me" not in mine and "his " not in mine
+    if "useful" in mine:
+        assert "to the King" in mine
+
+
+def test_a_dismissed_hero_hired_by_another_king_does_not_take_his_old_actions_with_him():
+    state = _state()
+    _with_neighbour(state)
+    with patch("ak_engine.turn.wandering_units.HERO_WANDER_ACCESS_CHANCE", 0.0):
+        results = run_turn(
+            [_turn_leader(1, "Aldric", _fire("P1")), _turn_leader(32, "Borin", PlanPhase("P0", ActionCode.EXPLORE, 0, [0]))],
+            state, board_width=BOARD_WIDTH, rng=random.Random(1),
+        )
+    state.leaders[32].kingdom_id = 2
+
+    assert "exploration level" in _report(results, state, 1)
+    assert "exploration level" not in _report(results, state, 2)
+
+
+@pytest.mark.parametrize("hero_id", (32, 1))
+def test_the_dismissal_is_news_of_the_kingdom_he_served(hero_id):
+    """SAY.PAS ``_LFire`` (S_Adv): "Fingol relieved Fingol of his duties and released Fingol into private life." stands
+    under the employer's heading in other Kingdoms' GENERAL INTELLIGENCE REPORTs (SE3__T8.K1)."""
+
+    state = _state()
+    results = _run(state, _fire("P0")) if hero_id == 1 else None
+    if results is None:
+        with patch("ak_engine.turn.wandering_units.HERO_WANDER_ACCESS_CHANCE", 0.0):
+            results = run_turn([_turn_leader(32, "Borin", _fire("P0"))], state, board_width=BOARD_WIDTH, rng=random.Random(1))
+
+    record_low_severity_world_events(state, results, random.Random(2))
+
+    (event,) = [e for e in state.world_events if "Borin" in " ".join(e.lines)]
+    assert event.section_kingdom_ids == (1,)
+    assert "Borin's" not in " ".join(event.lines)
+
+
+@pytest.mark.parametrize("sex, possessive", ((Sex.MALE, "his"), (Sex.FEMALE, "her"), (Sex.NON_BINARY, "their")))
+def test_the_sentence_uses_a_pronoun_for_what_is_the_heros_own(sex, possessive):
+    state = _state()
+    state.leaders[32].sex = sex
+    results = _run(state, _fire("P0"))
+
+    for seed in range(12):
+        (line,) = describe_turn_results(results, state, random.Random(seed))
+        assert "Borin's" not in line
+        assert possessive in line.split() or "private life" in line or "elsewhere" in line
+
+
+def test_the_grandfather_of_assassins_reads_of_the_assassination_not_of_a_refused_fire():
+    state = _state()
+    _with_neighbour(state)
+    result = FireExecutionResult(FireRequest(40), fired=False, reason="not this Kingdom's Hero", guild_assassination_queued=True)
+
+    lines = describe_turn_results(
+        [PhaseDispatchResult(32, 0, "P0", ActionCode.FIRE, result, None)], state, random.Random(1)
+    )
+
+    assert lines == ["Borin ordered the assassination of Vex."]
+
+
+def test_a_dismissed_valhalla_visitor_goes_back_at_once_and_leaves_his_captures_to_the_king():
+    state = _state()
+    state.turn_number = 3
+    state.add_leader(
+        LeaderState(VALHALLA_VISITOR_LEADER_ID, 1, "Guest", ORIGIN, valhalla_active_turn=3, valhalla_allowed_phase_count=2)
+    )
+    captured = state.add_item(Treasure.ABILITY_TACTICAL, VALHALLA_VISITOR_LEADER_ID)
+
+    with patch("ak_engine.turn.wandering_units.HERO_WANDER_ACCESS_CHANCE", 0.0):
+        run_turn(
+            [_turn_leader(1, "Aldric", PlanPhase("P0", ActionCode.FIRE, VALHALLA_VISITOR_LEADER_ID, [0]))],
+            state, board_width=BOARD_WIDTH, rng=random.Random(2),
+        )
+
+    assert state.valhalla_departed.name == "Guest" and state.valhalla_departed.kingdom_id == 1
+    assert state.items[captured.item_id].owner_leader_id == 1

@@ -109,7 +109,7 @@ def test_describe_turn_results_fire_by_a_hero_names_the_real_king_not_the_hero()
 
     assert lines == [
         "Sir Roland told Borin that Borin was no longer an useful employee to King Aldric, "
-        "and relieved Borin of Borin's position."
+        "and relieved Borin of his position."
     ]
 
 

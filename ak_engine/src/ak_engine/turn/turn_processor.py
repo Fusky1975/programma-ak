@@ -708,11 +708,17 @@ def _run_turn_inner(
         def _dismiss(dispatch_results: list[PhaseDispatchResult]) -> None:
             # A dismissed Hero loses the orders still to come and stays where he is (user ruling 2026-12-23); if
             # someone hires him again he gets the new employer's orders.
-            for hero_id in _dismissed_heroes(dispatch_results):
+            for hero_id, former_kingdom_id in _dismissed_heroes(dispatch_results):
                 turn_leaders[:] = [t for t in turn_leaders if t.leader.leader_id != hero_id]
                 released.add(hero_id)
                 if hero_id in state.leaders:
                     state.leaders[hero_id].special_encounter_plan = ()
+                visitor = state.leaders.get(hero_id)
+                if hero_id == VALHALLA_VISITOR_LEADER_ID and visitor is not None and visitor.valhalla_active_turn == state.turn_number:
+                    # A dismissed Valhalla visitor goes back at once, as at the end of his visit: what he captured is left
+                    # to the King he served (it must not stay with leader id 199, which the next visitor takes).
+                    visitor.kingdom_id = former_kingdom_id
+                    depart_valhalla_visitor(state, visitor, board_width=board_width)
 
         standing = (active_defends, pending_returns, active_pursuits, active_move_chases, active_patrols)
         early_fires = _fires_ahead_of_standing_orders(state, entries, standing)
@@ -1163,7 +1169,8 @@ def _run_turn_inner(
     if serving_visitor is not None and serving_visitor.kingdom_id is not None:
         for entry in results:
             if entry.leader_id == VALHALLA_VISITOR_LEADER_ID and entry.segment_index != -1:
-                entry.valhalla_kingdom_id = serving_visitor.kingdom_id
+                entry.served_kingdom_id = serving_visitor.kingdom_id
+    _stamp_dismissed_heroes(results)
 
     visitor = finalize_gate_angel_visit(state, rng, board_width=board_width)
     if visitor is not None:
@@ -1432,12 +1439,26 @@ def _fires_ahead_of_standing_orders(
     return early
 
 
-def _dismissed_heroes(dispatch_results: list[PhaseDispatchResult]) -> list[int]:
+def _dismissed_heroes(dispatch_results: list[PhaseDispatchResult]) -> list[tuple[int, int | None]]:
+    """(Hero id, the Kingdom he served) of every successful Fire among ``dispatch_results``."""
+
     return [
-        entry.result.request.hero_id
+        (entry.result.request.hero_id, entry.result.former_kingdom_id)
         for entry in dispatch_results
         if entry.action is ActionCode.FIRE and getattr(entry.result, "fired", False)
     ]
+
+
+def _stamp_dismissed_heroes(results: list[PhaseDispatchResult]) -> None:
+    """What a Hero did before being dismissed (the dismissal too, when he dismissed himself) is told to the Kingdom he was
+    serving then, not to the one (if any) he serves at the end of the turn."""
+
+    for position, entry in enumerate(results):
+        if entry.action is not ActionCode.FIRE or not getattr(entry.result, "fired", False):
+            continue
+        for earlier in results[: position + 1]:
+            if earlier.leader_id == entry.result.request.hero_id and earlier.served_kingdom_id is None:
+                earlier.served_kingdom_id = entry.result.former_kingdom_id
 
 
 def _drop_standing_orders(state: GameState, released: set[int], registries: tuple[dict, ...]) -> None:

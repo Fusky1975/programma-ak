@@ -4465,7 +4465,7 @@ def test_valhalla_visitor_phases_are_stamped_and_told_in_the_report_of_the_kingd
     results = run_turn(turn_leaders, state, board_width=BOARD_WIDTH, rng=rng)
 
     visitor_phases = [r for r in results if r.leader_id == VALHALLA_VISITOR_LEADER_ID and r.segment_index != -1]
-    assert visitor_phases and all(r.valhalla_kingdom_id == 1 for r in visitor_phases)
+    assert visitor_phases and all(r.served_kingdom_id == 1 for r in visitor_phases)
     # The new visitor (Receiving's) took the id; Kitralus is remembered for the report only.
     assert state.leaders[VALHALLA_VISITOR_LEADER_ID].kingdom_id == 2
     assert state.valhalla_departed is not None and state.valhalla_departed.name == "Kitralus"

@@ -40957,3 +40957,22 @@ Decisioni dell'utente dopo il controllo sugli incantesimi dei mostri:
 ### 2026-12-26 — Subentro di un nuovo giocatore senza limite di Re Divini e Non-Morti
 
 Il nuovo giocatore che prende un Regno fuori dal gioco può scegliere Divino o Non-Morto anche se un altro Re lo è già (prima era vietato). Resta solo il limite dei due passi dagli eroi del Regno. Così anche in una partita tra Re Divini e Re Non-Morti si può sostituire un giocatore.
+
+### 2026-12-26 — Congedo (Fire, [3.7]): controllo del comando
+
+Confrontato con il regolamento, `FIREMAN.X`/`SAY.PAS _LFire` (S_Adv) e i report veri (SE3__T6.K2/K8/K9, SE3__T8.K1/K6).
+
+Corretti:
+
+- **Lettera dell'eroe congedato**: spariva dal report, con tutto ciò che aveva fatto nel turno. Ora arriva al Re che
+  serviva (nei report veri c'è), e non passa al Re che lo assume più tardi nello stesso turno. Il risultato del Fire porta
+  il Regno lasciato (`former_kingdom_id`); `run_turn()` marca le sue fasi (`served_kingdom_id`, che sostituisce
+  `valhalla_kingdom_id`).
+- **Rapporto informativo (GIR)**: il congedo non compariva mai; ora è tra le notizie del Regno datore di lavoro (proprietario
+  della provincia o spia sul posto), come le altre mosse fatte dall'eroe prima di lasciare.
+- **Testi**: "relieved Borin of Borin's position" → "of his/her/their position". Chi si congeda da sé scrive "no longer an
+  useful asset to the King" (prima: "to Borin") e, in prima persona, "that I was no longer worth my salt".
+- **Gran Maestro degli Assassini**: il suo Fire contro un eroe altrui veniva raccontato come "could not fire"; ora si legge
+  "ordered the assassination of".
+- **Visitatore del Valhalla congedato**: ciò che aveva catturato restava al numero 199, cioè passava al visitatore
+  successivo. Ora il visitatore torna subito nel Valhalla e gli oggetti catturati vanno al Re (lettura nostra).
