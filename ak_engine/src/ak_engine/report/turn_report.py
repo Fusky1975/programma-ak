@@ -22999,9 +22999,12 @@ def record_battle_world_events(
         present = tuple(
             dict.fromkeys([*battle_report.attacker_present_leader_ids, *battle_report.defender_present_leader_ids])
         )
+        attackers = _battle_kingdoms(battle_report, "attacker")
+        defenders = tuple(k for k in _battle_kingdoms(battle_report, "defender") if k not in attackers)
         if paragraph is not None:
             state.record_world_event(
-                coord, [paragraph], phase=phase_label, section_kingdom_ids=kingdoms, involved_kingdom_ids=kingdoms,
+                coord, [paragraph], phase=phase_label, section_kingdom_ids=kingdoms,
+                involved_kingdom_ids=tuple(dict.fromkeys([*kingdoms, *attackers, *defenders])),
                 involved_view="hide", seasonal=True, leader_id=leader_id, after_leader=True,
                 leader_ids=commanding, present_leader_ids=present,
             )
@@ -23013,7 +23016,8 @@ def record_battle_world_events(
             if narrative:
                 state.record_world_event(
                     coord, narrative, phase=phase_label, section_kingdom_ids=(opponent,),
-                    involved_kingdom_ids=(reader,), involved_view="only", seasonal=True,
+                    involved_kingdom_ids=attackers if reader == attacker_id else defenders, involved_view="only",
+                    seasonal=True,
                     leader_ids=commanding, present_leader_ids=present,
                 )
 
@@ -23025,6 +23029,7 @@ def _battle_narrative_lines(
     rng: random.Random,
     viewer_side: str = "attacker",
     author_leader_id: int | None = None,
+    viewer_kingdom_id: int | None = None,
 ) -> list[str]:
     """One battle's full narrative as ``viewer_side``'s Kingdom reads it (see ``record_battle_narratives()``); empty
     for a battle missing its province or attacking kingdom. The reader's own Kingdom is named bare ("the host of
@@ -23038,7 +23043,9 @@ def _battle_narrative_lines(
     province = state.provinces.get(coord)
     is_sea = province is not None and province.terrain_for_report() == Terrain.SEA
     phase = int(phase_label[1:]) if phase_label.startswith("P") and phase_label[1:].isdigit() else None
-    viewer = battle_report.attacker_kingdom_id if viewer_side == "attacker" else battle_report.defender_kingdom_id
+    viewer = viewer_kingdom_id
+    if viewer is None:  # the side's own Kingdom; an ally that fought with it is passed in
+        viewer = battle_report.attacker_kingdom_id if viewer_side == "attacker" else battle_report.defender_kingdom_id
     if battle_report.defender_kingdom_id is not None:
         defender_name = _kingdom_reference(state, battle_report.defender_kingdom_id, viewer)
     elif province is not None:
@@ -23091,46 +23098,80 @@ def record_battle_narratives(state: GameState, results: list[PhaseDispatchResult
     served = {
         (entry.leader_id, entry.phase_label): entry.served_kingdom_id for entry in results if entry.served_kingdom_id is not None
     }
-    for phase_label, battle_report, leader_id in _battle_reports_with_leaders(results):
+    movers: dict[int, list[int]] = {}
+    for entry in results:
+        report = _battle_report_of(entry.result)
+        if report is not None:
+            movers.setdefault(id(report), []).append(entry.leader_id)
+    for phase_label, battle_report, _leader_id in _battle_reports_with_leaders(results):
         attacker_id = battle_report.attacker_kingdom_id
         defender_id = battle_report.defender_kingdom_id
-        attacker_lines = _battle_narrative_lines(state, phase_label, battle_report, rng, "attacker")
+        attackers = _battle_kingdoms(battle_report, "attacker")
         defender_lines = (
             _battle_narrative_lines(state, phase_label, battle_report, rng, "defender") if defender_id is not None else []
         )
-        if attacker_lines:
-            state.battle_narratives_by_kingdom.setdefault(attacker_id, []).extend(attacker_lines)
         if defender_lines:
             state.battle_narratives_by_kingdom.setdefault(defender_id, []).extend(defender_lines)
-        if not attacker_lines and not defender_lines:
-            continue
-        # The attacker's account belongs to the report of the character whose Move started the battle -- his letter, in
-        # the first person -- unless that is the King, whose own report tells it in the third.
-        starter = state.leaders.get(leader_id) or state.dead_leaders.get(leader_id)
-        real_leader = (
-            leader_id
-            if _phase_index(phase_label) is not None and starter is not None and served.get((leader_id, phase_label), starter.kingdom_id) == attacker_id
-            else None
-        )
-        block_lines = attacker_lines
-        if real_leader is not None and real_leader != _king_leader_id(state, attacker_id) and attacker_lines:
-            block_lines = _battle_narrative_lines(
-                state, phase_label, battle_report, rng, "attacker", author_leader_id=real_leader
-            )
         block_phase_label = phase_label
         if phase_label == "forced-rebattle" and battle_report.rebattle_after_phase is not None:
             block_phase_label = f"P{battle_report.rebattle_after_phase}"  # told right after the phase it follows
-        state.battle_blocks.append(
-            BattleBlock(
-                id(battle_report), block_phase_label, real_leader, attacker_id, defender_id, block_lines, defender_lines,
-                attacker_lines if block_lines is not attacker_lines else None,
+
+        # One account for each attacking Kingdom (allies fight together), after the Move of its King if he marched,
+        # else of its first Hero; the defender's goes with the claiming Kingdom's block.
+        for kingdom_id in attackers or (attacker_id,):
+            attacker_lines = _battle_narrative_lines(
+                state, phase_label, battle_report, rng, "attacker", viewer_kingdom_id=kingdom_id
             )
-        )
+            own_defender_lines = defender_lines if kingdom_id == attacker_id else []
+            if attacker_lines:
+                state.battle_narratives_by_kingdom.setdefault(kingdom_id, []).extend(attacker_lines)
+            if not attacker_lines and not own_defender_lines:
+                continue
+            own_movers = []
+            for leader_id in movers.get(id(battle_report), []):
+                leader = state.leaders.get(leader_id) or state.dead_leaders.get(leader_id)
+                if leader is not None and served.get((leader_id, phase_label), leader.kingdom_id) == kingdom_id:
+                    own_movers.append(leader_id)
+            king_id = _king_leader_id(state, kingdom_id)
+            real_leader = None
+            if _phase_index(phase_label) is not None and own_movers:
+                real_leader = king_id if king_id in own_movers else own_movers[0]
+            block_lines = attacker_lines
+            if real_leader is not None and real_leader != king_id and attacker_lines:
+                block_lines = _battle_narrative_lines(
+                    state, phase_label, battle_report, rng, "attacker", author_leader_id=real_leader,
+                    viewer_kingdom_id=kingdom_id,
+                )
+            state.battle_blocks.append(
+                BattleBlock(
+                    id(battle_report), block_phase_label, real_leader, kingdom_id,
+                    defender_id if kingdom_id == attacker_id else None, block_lines, own_defender_lines,
+                    attacker_lines if block_lines is not attacker_lines else None,
+                )
+            )
+
+        # Armies of other Kingdoms that fought among the defenders ([8.1]) are told it too.
+        for kingdom_id in _battle_kingdoms(battle_report, "defender"):
+            if kingdom_id == defender_id or kingdom_id in attackers:
+                continue
+            lines = _battle_narrative_lines(
+                state, phase_label, battle_report, rng, "defender", viewer_kingdom_id=kingdom_id
+            )
+            if lines:
+                state.battle_narratives_by_kingdom.setdefault(kingdom_id, []).extend(lines)
+                state.battle_blocks.append(
+                    BattleBlock(id(battle_report), block_phase_label, None, None, kingdom_id, [], lines)
+                )
 
 
-# Project-original (no text survives for the victim's side of a theft; the user asked for one, 2026-12-03, "in cui
-# viene indicato anche quanti pezzi d'oro vengono rubati"): what a Treasury Raid or a bandit/pirate raid takes from a
-# Kingdom is told, with the gold, in the ACTION REPORT of the one robbed.
+def _battle_kingdoms(battle_report: BattleReport, side: str) -> tuple[int, ...]:
+    """Every Kingdom that fought on ``side``, the one the report is made in the name of first."""
+
+    primary = battle_report.attacker_kingdom_id if side == "attacker" else battle_report.defender_kingdom_id
+    others = battle_report.attacker_kingdom_ids if side == "attacker" else battle_report.defender_kingdom_ids
+    return tuple(dict.fromkeys(k for k in (primary, *others) if k is not None))
+
+
 THEFT_TREASURY_RAID_VICTIM_TEMPLATE = "<, a thief in the service of [3, slipped into the royal treasury and stole # gold."
 THEFT_BANDIT_VICTIM_TEMPLATE = "<, a bandit chief in the service of [3, ravaged @ and looted # gold of its taxes."
 THEFT_PIRATE_VICTIM_TEMPLATE = (

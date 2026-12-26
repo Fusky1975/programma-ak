@@ -206,7 +206,9 @@ from ak_engine.models.army_type import (
 )
 from ak_engine.models.discovery import Discovery
 from ak_engine.models.enums import Ability, Maneuver
-from ak_engine.models.game_state import ArmyState, GameState, KingdomState, LeaderState, ProvinceState, RaceTitleTally
+from ak_engine.models.game_state import (
+    ArmyState, DiplomaticRelation, GameState, KingdomState, LeaderState, ProvinceState, RaceTitleTally,
+)
 from ak_engine.models.map import HexCoord, Terrain
 from ak_engine.models.office import Office
 from ak_engine.models.race import HUMANOID_RACES, Race
@@ -380,6 +382,9 @@ class BattleReport:
     province_coord: HexCoord | None = None
     attacker_kingdom_id: int | None = None
     defender_kingdom_id: int | None = None
+    # Every Kingdom with armies on each side ([7.8]/[8.1]: allies fight together): all of them are told the battle.
+    attacker_kingdom_ids: tuple[int, ...] = ()
+    defender_kingdom_ids: tuple[int, ...] = ()
     # Phase 649 -- SAY.PAS `_BLList`'s own per-side leader roster (BATLDR.X):
     # every distinct leader who commands at least one army actually
     # fighting on that side, sorted by leader_id (the real tent-assignment
@@ -3911,6 +3916,8 @@ def fight_battle(
         province_coord=province_coord,
         attacker_kingdom_id=attacker_kingdom_id,
         defender_kingdom_id=defender_kingdom_id,
+        attacker_kingdom_ids=tuple(sorted(attacker_side_kingdom_ids)),
+        defender_kingdom_ids=tuple(sorted(defender_side_kingdom_ids)),
         attacker_tactical_ability=attacker_ability_level,
         defender_tactical_ability=defender_ability_level,
         attacker_monster_assistance=attacker_monster_assistance,
@@ -4285,6 +4292,11 @@ class MultiAttackerBattle:
     # in (so that a later, hostile group had them to fight): they may since have been driven out again, and the caller
     # must not carry them back in.
     stationed: bool = False
+    fought: bool = True
+    # The group found the province already held by its own side (an earlier group took it) and walked in.
+    walked_in: bool = False
+    # [8.1]: an earlier group of a Kingdom at Neutral relations took the province, so this one stays where it was.
+    blocked_owner_kingdom_id: int | None = None
 
 
 def fight_multi_attacker_battle(
@@ -4468,6 +4480,22 @@ def fight_multi_attacker_battle(
         # is None` army (an independent Hero's own personally-led army
         # is a real defender too). `is_attackable_at()`/`is_allied()`
         # both already handle a `None` defender_kingdom_id correctly.
+        owner = target_province.owner_kingdom_id if target_province is not None else None
+        if (
+            owner is not None
+            and owner != claiming_kingdom_id
+            and state.diplomatic_relations.get(frozenset({owner, claiming_kingdom_id})) is DiplomaticRelation.NEUTRAL
+        ):
+            reports.append(
+                MultiAttackerBattle(
+                    leader_ids=[member.leader_id for member in group],
+                    report=BattleReport(battle_result=BattleResult(winner="attacker"), conquered=False),
+                    fought=False,
+                    blocked_owner_kingdom_id=owner,
+                )
+            )
+            continue
+
         defenders_present = any(
             army.army_id not in combined_army_ids
             and not army.is_mercenary
@@ -4543,13 +4571,17 @@ def fight_multi_attacker_battle(
                     target_province.contested_by_kingdom_id = None
                     target_province.contested_from_coord = None
             report = BattleReport(battle_result=BattleResult(winner="attacker"), conquered=needs_conquest)
-        stationed = report.conquered
+        walked_in = not defenders_present and not report.conquered and target_province is not None
+        stationed = report.conquered or walked_in
         if stationed:
             # The group now holds the province: from here on a later, hostile group meets it as a defender
             # (``turn_processor._dispatch_multi_attacker_lmove`` still finds them moved and skips them).
             _station_group_in_province(state, [parties_by_leader[member.leader_id] for member in group], province_coord)
         reports.append(
-            MultiAttackerBattle(leader_ids=[member.leader_id for member in group], report=report, stationed=stationed)
+            MultiAttackerBattle(
+                leader_ids=[member.leader_id for member in group], report=report, stationed=stationed,
+                fought=defenders_present, walked_in=walked_in,
+            )
         )
 
     return reports

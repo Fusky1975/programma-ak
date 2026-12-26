@@ -272,7 +272,7 @@ from ak_engine.models.game_state import DiplomaticRelation, GameState
 from ak_engine.turn.legendary_item_rescue import deliver_squire_items
 from ak_engine.turn.combat import Quality
 from ak_engine.models.leader import Leader
-from ak_engine.models.map import HexCoord
+from ak_engine.models.map import HexCoord, Terrain
 from ak_engine.models.plan import ActionPlan, PlanPhase, PlanSegment
 from ak_engine.models.treasure import TREASURE_WAND_SPELL
 from ak_engine.models.valhalla import VALHALLA_VISITOR_LEADER_ID
@@ -4146,11 +4146,29 @@ def _dispatch_multi_attacker_lmove(
 
     for tl, segment_index, phase, army_ids, origin, _exploration_new_percent in valid:
         battle = battle_by_leader[tl.leader.leader_id]
+        if battle.blocked_owner_kingdom_id is not None:
+            # [8.1]: the same answer a lone Move gets at a Neutral Kingdom's border.
+            blocked = MoveExecutionResult(
+                moved=False, battle_report=None, exploration=None, movement_points_spent=0, new_location=None,
+                reached_target=False, stopped_chasing=True, blocked_by_neutral_relations=True, blocked_destination=target,
+                blocked_owner_kingdom_id=battle.blocked_owner_kingdom_id,
+            )
+            results.append(PhaseDispatchResult(tl.leader.leader_id, segment_index, phase.label, phase.action, blocked, None))
+            continue
         conquered = battle.report.conquered
-        cost = movement_cost_for_move(battle_occurred=True, conquered=conquered)
+        cost = movement_cost_for_move(
+            battle_occurred=battle.fought,
+            conquered=conquered and (battle.fought or target_province.effective_terrain() is not Terrain.SEA),
+        )
         # [7.6]: an invader who did not take the province but did not leave it either stays in the contested province.
         contested_by = target_province.contested_by_kingdom_id
-        moved = conquered or (contested_by is not None and (contested_by == tl.kingdom_id or state.is_allied(contested_by, tl.kingdom_id)))
+        moved = (
+            conquered
+            or battle.walked_in
+            or (contested_by is not None and (contested_by == tl.kingdom_id or state.is_allied(contested_by, tl.kingdom_id)))
+            # it held its ground and a friendly group then took the province
+            or (battle.report.stayed_side == "attacker" and state.is_allied(target_province.owner_kingdom_id, tl.kingdom_id))
+        )
 
         bonus_kwargs = _movement_bonus_kwargs(state, state.leaders.get(tl.leader.leader_id))
         for army_id in army_ids:
