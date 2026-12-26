@@ -334,9 +334,9 @@ def _alignment_steps(alignment_a: Alignment, alignment_b: Alignment) -> int:
 def new_player_alignments(state: GameState, kingdom_id: int) -> list[Alignment]:
     """The alignments a new player may give the King of a Kingdom he takes over: no further than two steps (on the
     Kingdoms' scale, ``_alignment_steps()``) from any of the Kingdom's characters -- the original's standby text: "You may
-    choose an alignment that is no further than two steps removed from any of your characters" -- and never Divine or Undead
-    if another King already is (rulebook [2.1]: one of each per game). A Kingdom with no character left goes by its own
-    alignment."""
+    choose an alignment that is no further than two steps removed from any of your characters". A Kingdom with no character
+    left goes by its own alignment. How many Divine or Undead Kings the game already has does not matter (user ruling
+    2026-12-26, against rulebook [2.1]'s one of each: a game of Divine against Undead Kings is allowed)."""
 
     kingdom = state.kingdoms[kingdom_id]
     reference = [
@@ -344,16 +344,10 @@ def new_player_alignments(state: GameState, kingdom_id: int) -> list[Alignment]:
         for leader in state.leaders.values()
         if leader.kingdom_id == kingdom_id and not leader.is_king and leader.alignment is not None
     ] or [kingdom.alignment]
-    taken = {
-        other.alignment
-        for other in state.leaders.values()
-        if other.is_king and other.kingdom_id != kingdom_id and other.alignment in (Alignment.DIVINE, Alignment.UNDEAD)
-    }
     return [
         alignment
         for alignment in _PLAYABLE_KING_ALIGNMENTS
-        if alignment not in taken
-        and any(_alignment_steps(alignment, ref) <= NEW_PLAYER_ALIGNMENT_STEPS for ref in reference)
+        if any(_alignment_steps(alignment, ref) <= NEW_PLAYER_ALIGNMENT_STEPS for ref in reference)
     ]
 
 
@@ -393,7 +387,7 @@ def assign_new_player(
         return KingCreationResult(
             applied=False,
             reason=f"{alignment.name.title()} is not allowed: no further than {NEW_PLAYER_ALIGNMENT_STEPS} steps from "
-            "the Kingdom's characters, and only one Divine and one Undead King per game",
+            "the Kingdom's characters",
         )
     total = sum(talent_allocation.values())
     if total != MAX_TALENT_POINTS:

@@ -489,12 +489,15 @@ def test_pagan_and_undead_are_two_steps_apart(hero, king):
     assert king in new_player_alignments(state, 1)
 
 
-def test_only_one_divine_and_one_undead_king_per_game():
-    state = _out_of_game_world(hero_alignments=(Alignment.GOOD, Alignment.EVIL), other_king_alignment=Alignment.DIVINE)
+@pytest.mark.parametrize("alignment", [Alignment.DIVINE, Alignment.UNDEAD])
+def test_a_new_player_may_be_divine_or_undead_even_if_another_king_already_is(alignment):
+    state = _out_of_game_world(hero_alignments=(alignment,), other_king_alignment=alignment)
 
-    offered = new_player_alignments(state, 1)
+    assert alignment in new_player_alignments(state, 1)
+    talents = {Ability.TACTICAL: 2, Ability.DRUID: 2}  # neither of the two a Divine or Undead King may not take
+    result = assign_new_player(state, 1, **_new_king_args(alignment=alignment, talent_allocation=talents))
 
-    assert Alignment.DIVINE not in offered and Alignment.UNDEAD in offered
+    assert result.applied is True and state.leaders[1].alignment is alignment
 
 
 def test_the_new_players_choices_are_checked():

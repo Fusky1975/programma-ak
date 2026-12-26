@@ -40953,3 +40953,7 @@ Decisioni dell'utente dopo il controllo sugli incantesimi dei mostri:
 - **Stime di spie, Talk e Verga**: non dicono più «Anti-Holy» o «Mechanical», allineamenti esclusivi dei mostri. La stima va da Divino a Non-Morto; se cadrebbe su Anti-Holy fa un passo in più nello stesso verso (da Malvagio a Non-Morto, da Non-Morto a Malvagio). L'originale invece li riportava.
 - **Nuovo giocatore che subentra**: tra Non-Morto e Pagano ci sono 2 passi, come per il furore diplomatico e i trattati (erano 3).
 - **Confermato**: alla creazione della partita i Re Divini e Non-Morti restano liberi (si può giocare 6 Divini contro 6 Non-Morti); le assunzioni restano come nell'originale.
+
+### 2026-12-26 — Subentro di un nuovo giocatore senza limite di Re Divini e Non-Morti
+
+Il nuovo giocatore che prende un Regno fuori dal gioco può scegliere Divino o Non-Morto anche se un altro Re lo è già (prima era vietato). Resta solo il limite dei due passi dagli eroi del Regno. Così anche in una partita tra Re Divini e Re Non-Morti si può sostituire un giocatore.
