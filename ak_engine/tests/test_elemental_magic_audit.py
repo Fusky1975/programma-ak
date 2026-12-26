@@ -107,14 +107,14 @@ def test_a_wounded_troll_is_told_to_regenerate_once_unless_a_fireball_burnt_it(m
 
 def test_a_troll_never_regenerates_above_the_hit_points_it_started_with():
     troll = Combatant(name="Troll", hit_points=20, regenerates_hp=1, regeneration_ceiling=20)
-    hero = Combatant(name="Gvidon", hit_points=10, regenerates_hp=1, regenerates_hp_interval=2)
+    hero = Combatant(name="Gvidon", hit_points=10, regenerates_hp=1, regenerates_hp_interval=2)  # Necro Mage
     _apply_end_of_round_regeneration(troll, hero, 2)
     assert troll.hit_points == 20  # unwounded: nothing to heal
-    assert hero.hit_points == 11  # the Necro Mage's familiar has no ceiling
-    troll.hit_points = 18
-    for round_number in range(3, 8):
+    assert hero.hit_points == 10  # the Necro Mage's familiar stops at the starting Hit Points too
+    troll.hit_points, hero.hit_points = 18, 7
+    for round_number in range(3, 12):
         _apply_end_of_round_regeneration(troll, hero, round_number)
-    assert troll.hit_points == 20
+    assert (troll.hit_points, hero.hit_points) == (20, 10)
 
 
 @pytest.mark.parametrize("place", ["guardian", "wandering"])
@@ -133,3 +133,20 @@ def test_a_troll_in_an_encounter_is_given_its_starting_hit_points_as_ceiling(mon
         else:
             _wandering(Monster.TROLL, [MELEE], seed)
     assert seen and not [pair for pair in seen if not 0 < pair[1] >= pair[0]]
+
+
+def test_the_points_a_melee_begins_with_raise_the_ceiling_of_the_necro_mage_too():
+    hero = Combatant(
+        name="Gvidon", hit_points=10, regenerates_hp=1, regenerates_hp_interval=2, has_melee_hit_points_ability=True
+    )
+    foe = Combatant(name="Borak", hit_points=10)
+    encounter.apply_temper_melee_setup(hero, foe, random.Random(1))
+    assert hero.hit_points > 10 and hero.regeneration_ceiling == hero.hit_points
+    assert foe.regeneration_ceiling == 0
+
+
+def test_a_regenerating_necro_mage_is_never_told_to_be_a_troll():
+    hero = Combatant(name="Gvidon", hit_points=10, regenerates_hp=1, regenerates_hp_interval=2)
+    foe = Combatant(name="Borak", hit_points=10)
+    hero.hit_points = 5
+    assert encounter.take_regeneration_notes(hero, foe) == []

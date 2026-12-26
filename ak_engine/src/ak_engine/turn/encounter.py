@@ -163,10 +163,10 @@ FIREBALL spell completely negates the regeneration ability."
 `Combatant.regenerates_hp` (default `0`, so every existing caller is
 unaffected) models the mechanical half: both `resolve_melee_duel()` and
 `resolve_fire_arrow_duel()` add it to a surviving combatant's hit points
-at the end of each round they're still alive. A Troll never goes above the
-Hit Points it started the fight with (``regeneration_ceiling``, user ruling
+at the end of each round they're still alive. Nobody regenerates above the
+Hit Points they started with (``regeneration_ceiling``, user ruling
 2026-12-26). `turn/search_execution.py` and `turn/random_encounter_
-execution.py` set both for a Troll's own monster combatant.
+execution.py` set ``regenerates_hp`` for a Troll's own monster combatant.
 
 **The Fireball exception** (2026-12-26): a successful Fireball on a Troll sets its ``regenerates_hp`` to 0 in
 both combat engines, and the first regeneration of a wounded Troll in a Melee is told
@@ -3156,11 +3156,11 @@ class Combatant:
     # is skipped and every even round regenerates, the literal reading
     # of "per 2 rounds."
     regenerates_hp_interval: int = 1
-    # Regeneration never takes a Troll above these, its Hit Points before the fight (0: no ceiling, the Necro
-    # Mage's familiar).
+    # Regeneration (a Troll's, or the Necro Mage's familiar) never takes a combatant above these, the Hit Points
+    # it started with; filled from ``hit_points`` when the combatant is built.
     regeneration_ceiling: int = 0
-    # The first regeneration of a wound is told in the report, once (``take_regeneration_notes()``).
-    regeneration_told: bool = False
+    # A Troll: the report tells the first time it regenerates a wound (``take_regeneration_notes()``), once.
+    tells_regeneration: bool = False
     # Phase 209 -- multiplies the chance an *opponent* lands a hit against
     # this combatant, in either Melee or Fire Arrow. Composed
     # multiplicatively when more than one Personal-Combat spell applies
@@ -3412,6 +3412,10 @@ class Combatant:
     # What Augur Combat's estimator reads besides the melee and archery terms (see ``AugurCombatProfile``); ``None``
     # means "no spells known and nothing special about this side", which leaves the estimate unchanged.
     augur_profile: "AugurCombatProfile | None" = None
+
+    def __post_init__(self) -> None:
+        if self.regenerates_hp and not self.regeneration_ceiling:
+            self.regeneration_ceiling = self.hit_points
 
 
 def effective_melee_skill(combatant: Combatant) -> int:
@@ -3890,8 +3894,6 @@ def apply_temper_melee_setup(a: "Combatant", b: "Combatant", rng: random.Random)
             combatant.hit_points += roll_melee_hit_points_ability_bonus(rng)
         if combatant.temper is Temper.BERSERK:
             combatant.hit_points += berserk_fury_bonus_hit_points(rng)
-            if combatant.regeneration_ceiling:  # a furious Troll starts the Melee with these too
-                combatant.regeneration_ceiling += combatant.hit_points - hit_points_before_bonus
             reduction = (
                 BERSERK_INTIMIDATION_HIT_CHANCE_REDUCTION.get(opponent.temper)
                 if opponent.temper is not None
@@ -3906,6 +3908,8 @@ def apply_temper_melee_setup(a: "Combatant", b: "Combatant", rng: random.Random)
         elif combatant.temper is Temper.CAUTIOUS:
             # Parrying: -10 points on the opponent's chance to hit.
             opponent.offensive_hit_multiplier -= CAUTIOUS_DODGE_HIT_CHANCE_REDUCTION
+        if combatant.regeneration_ceiling:  # the points a Melee begins with (fury, ability) count too
+            combatant.regeneration_ceiling += combatant.hit_points - hit_points_before_bonus
     for combatant in (a, b):
         combatant.melee_temper = combatant.temper
         combatant.temper_setup_done = True
@@ -4002,8 +4006,8 @@ def take_regeneration_notes(a: "Combatant", b: "Combatant") -> list["MeleeSwing"
     entries = []
     for side, combatant in (("a", a), ("b", b)):
         wounded = 0 < combatant.hit_points < combatant.regeneration_ceiling
-        if combatant.regenerates_hp and wounded and not combatant.regeneration_told:
-            combatant.regeneration_told = True
+        if combatant.tells_regeneration and combatant.regenerates_hp and wounded:
+            combatant.tells_regeneration = False
             entries.append(MeleeSwing(attacker=side, hit=False, damage=0, regenerating=True))
     return entries
 

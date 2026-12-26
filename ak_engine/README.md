@@ -41161,3 +41161,5 @@ in una partita si ottiene solo dall'editor.
   si legge «Horror! The Troll is regenerating its wounds.» (una volta per scontro).
 - **Limite alla rigenerazione** (decisione dell'autore): il Troll non supera mai i punti ferita con cui ha iniziato lo scontro,
   compresi quelli in più che un Troll furioso (Berserk) riceve quando comincia la mischia.
+- **Stesso limite per il Re Necromante** (decisione dell'autore): l'Imp gli ridà 1 punto ferita ogni 2 round, mai oltre
+  quelli iniziali.

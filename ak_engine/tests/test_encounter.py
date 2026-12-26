@@ -509,6 +509,7 @@ def test_resolve_one_melee_round_always_acts_first_overrides_a_real_skill_disadv
 
 def test_resolve_one_melee_round_regenerates_hp_only_when_nobody_died():
     a = Combatant("A", melee_skill=1, hit_points=5, regenerates_hp=2)
+    a.regeneration_ceiling = 7  # wounded: regeneration stops at the starting Hit Points
     b = Combatant("B", melee_skill=0, hit_points=10)
     rng = ScriptedRandom([0.99, 0.99])  # both miss -- nobody dies
 
@@ -531,6 +532,7 @@ def test_resolve_one_melee_round_regenerates_hp_interval_skips_a_non_qualifying_
 
 def test_resolve_one_melee_round_regenerates_hp_interval_fires_on_a_qualifying_round():
     a = Combatant("A", melee_skill=1, hit_points=5, regenerates_hp=1, regenerates_hp_interval=2)
+    a.regeneration_ceiling = 10  # wounded: regeneration stops at the starting Hit Points
     b = Combatant("B", melee_skill=0, hit_points=10)
     rng = ScriptedRandom([0.99, 0.99])  # both miss -- nobody dies
 
@@ -1031,6 +1033,7 @@ def test_combatant_defaults_regenerates_hp_to_zero():
 def test_resolve_melee_duel_regenerates_hp_after_a_surviving_round():
     a = Combatant("A", hit_points=10)
     b = Combatant("B", hit_points=10, regenerates_hp=1)
+    b.regeneration_ceiling = 12  # wounded: regeneration stops at the starting Hit Points
     rng = ScriptedRandom([0.99] * 10)  # both always miss
 
     result = resolve_melee_duel(a, b, rng, max_rounds=1)
@@ -1085,6 +1088,7 @@ def test_resolve_melee_duel_skip_temper_setup_true_skips_the_internal_call():
 def test_resolve_fire_arrow_duel_regenerates_hp_after_a_surviving_round():
     a = Combatant("A", archery_skill=1, hit_points=10)
     b = Combatant("B", archery_skill=1, hit_points=10, regenerates_hp=1)
+    b.regeneration_ceiling = 12  # wounded: regeneration stops at the starting Hit Points
     rng = ScriptedRandom([0.1, 0.99, 0.99])  # tie-break, then the shot misses
 
     result = resolve_fire_arrow_duel(a, b, rng, shooters="a")
