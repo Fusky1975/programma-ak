@@ -1106,6 +1106,8 @@ class CastExecutionResult:
     # cast -- this payload is the Crystal Ball's own extra benefit, not
     # something base Clairvoyance grants on its own.
     clairvoyance_target_offices: list[Office] | None = None
+    # The Kingdom a Charm or a Resurrection took the Hero away from: what he had been ordered to do for it is dropped.
+    left_kingdom_id: int | None = None
     # A Charm cast by an Undead King that bent the Hero's alignment ([4.21] "Seduzione"): (before, after). ``None`` when it
     # changed nothing (or the caster is no Undead King).
     alignment_changed: tuple[Alignment, Alignment] | None = None
@@ -1890,6 +1892,7 @@ def _execute_charm(
         and Discovery.ANALYTICAL_PSYCHOLOGY in state.kingdoms[target.kingdom_id].discoveries
     ):
         target.analytical_psychology_revert_kingdom_id = target.kingdom_id
+    left_kingdom_id = target.kingdom_id if target.kingdom_id != kingdom_id else None
     if target.kingdom_id != kingdom_id:
         # Entering the kingdom's service, exactly as a Hire does.
         target.hire_turn = state.turn_number
@@ -1913,7 +1916,7 @@ def _execute_charm(
         if eligible_items:
             stolen = max(eligible_items, key=lambda item: item.item_id)
             state.transfer_item(stolen.item_id, leader_id)
-    return CastExecutionResult(request, applied=True, alignment_changed=alignment_changed)
+    return CastExecutionResult(request, applied=True, alignment_changed=alignment_changed, left_kingdom_id=left_kingdom_id)
 
 
 # Phase 522: AKGEN_reverse_engineering_report (3).md SS90/SS94's own gate-1
@@ -2467,6 +2470,7 @@ def _execute_resurrection(
         return CastExecutionResult(request, applied=True)
 
     del state.dead_leaders[request.target]
+    left_kingdom_id = target.kingdom_id if target.kingdom_id != kingdom_id else None
     target.kingdom_id = kingdom_id
     kingdom = state.kingdoms.get(kingdom_id)
     # The compiled routine (``AK.EXE`` 0xF5D6-0xF72x, 2026-12-11) applies three alignment rules, in this order:
@@ -2495,7 +2499,7 @@ def _execute_resurrection(
         kingdom.out_of_game = False
         kingdom.final_report_sent = False
     caster.merit_tally.resurrection_bless_casts += 1
-    return CastExecutionResult(request, applied=True)
+    return CastExecutionResult(request, left_kingdom_id=left_kingdom_id, applied=True)
 
 
 def _resolve_province_cast(

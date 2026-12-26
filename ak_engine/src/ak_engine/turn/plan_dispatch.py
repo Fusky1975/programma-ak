@@ -529,6 +529,7 @@ class HireExecutionResult:
     # Hero has no recorded alignment/temper. Set only for a Hire that went through.
     judged_alignment: Alignment | None = None
     judged_temper: Temper | None = None
+    location: HexCoord | None = None  # where the offer was made (news for the other Kingdoms)
 
 
 @dataclass(slots=True)
@@ -541,6 +542,10 @@ class FireExecutionResult:
     request: FireRequest
     fired: bool
     reason: str | None = None  # set when fired is False
+    # Set when fired: the Kingdom the Hero served and where he was when he was dismissed (the report of that Kingdom still
+    # tells what he did in its service, and the news of the dismissal belongs to that province).
+    former_kingdom_id: int | None = None
+    location: HexCoord | None = None
     # Phase 614: set instead of an ordinary Fire when the order-giver
     # holds Office.ASSASSIN and `request.hero_id` is a non-King leader
     # in a different Kingdom -- see `_dispatch_fire()`'s own Phase 614
@@ -611,10 +616,10 @@ class PhaseDispatchResult:
     # Set (to the word the report puts in front of it: "So," or "Instead,") for the Practice the computer gave the character
     # instead of an order that could not be carried out ([2.2]; ``turn/alternate_order.py``).
     alternate: str | None = None
-    # The Kingdom the Valhalla visitor (leader 199) served when this phase was run. Leader id 199 is shared by every visitor in
-    # turn, and the old one has gone (and a new one, of another Kingdom, taken the id) by the time the reports are written:
-    # ``run_turn()`` stamps the visitor's phases with the Kingdom they belong to, so a letter is not told in the wrong report.
-    valhalla_kingdom_id: int | None = None
+    # The Kingdom the character served when this phase was run, set only when that is no longer the one he serves when the
+    # reports are written: a Hero dismissed during the turn, and the Valhalla visitor (leader id 199 is shared by every visitor
+    # in turn). ``run_turn()`` stamps their phases, so they are told in the report of the Kingdom they belong to.
+    served_kingdom_id: int | None = None
 
 
 def dispatch_phase(
@@ -941,6 +946,8 @@ def _dispatch_phase_inner(
 
     if action is ActionCode.HIRE:
         hire_result = _dispatch_hire(phase, state, kingdom_id, leader_id, rng)
+        hirer = state.leaders.get(leader_id)
+        hire_result.location = hirer.location if hirer is not None else None
         if hire_result.hired:
             award_recruit_hire_experience(state, leader_id, "hire", hire_result.request.hero_id)
         return hire_result
@@ -2009,9 +2016,10 @@ def _dispatch_fire(phase: PlanPhase, state: GameState, leader_id: int) -> FireEx
 
     if hero.race is None and hero.kingdom_id in state.kingdoms:
         hero.race = state.kingdoms[hero.kingdom_id].race  # a hero with no kingdom keeps the race he served under
+    former_kingdom_id = hero.kingdom_id
     hero.kingdom_id = None
     release_armies_to_garrison(state, hero.leader_id)  # the Kingdom keeps his armies, under the Garrison Commander
-    return FireExecutionResult(request, fired=True)
+    return FireExecutionResult(request, fired=True, former_kingdom_id=former_kingdom_id, location=hero.location)
 
 
 def run_leader_plan(

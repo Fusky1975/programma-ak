@@ -905,12 +905,10 @@ order), with co-location additionally required unless the acting
 leader is a King. A Hero's own entry in that same list doubles as the
 rulebook's own "can always Fire himself" case, labelled "Self (<name>)"
 -- no separate self-fire sentinel value is needed, since Fire's wire
-encoding is just the real target id either way. Deliberately NOT
-surfaced here: the separately-sourced Grandfather of Assassins
-reinterpretation of a cross-Kingdom FI order (``turn/assassin_guild.py``,
-Phase 614) -- the same "don't surface the rare Advanced-Ability/Office
-carve-out" choice already made for Trail's and Hire's own Spy Double-
-Agent cases.
+encoding is just the real target id either way. The holder of
+the Grandfather of Assassins office is also offered the Heroes of other
+Kingdoms: his Fire against them is an assassination (``turn/assassin_
+guild.py``, Phase 614; surfaced by user ruling 2026-12-26).
 
 **Cast [CA] (``ActionCode.CAST``), the eleventh Action designed**
 (2026-11-01) -- confirmed against the user's own full Italian [3.10]
@@ -2596,15 +2594,13 @@ def fire_target_options(state: GameState, leader_id: int) -> list[tuple[str, str
     sourced directly from the user, symmetric with Hire's own "can't
     Hire a King") and implicitly as a "self" option (a King Firing
     himself is meaningless and already excluded by that same refusal).
-    Also excludes a different Kingdom's Hero entirely -- a second
+    A different Kingdom's Hero is offered only to the Grandfather of
+    Assassins, whose Fire against him is an assassination (user ruling
+    2026-12-26). For everyone else it is excluded -- a second
     2026-11-01 fix, the user's own deliberate choice after being asked
     directly, even though the pasted [3.7] text itself names no such
     restriction (see ``_dispatch_fire()``'s own docstring addendum for
-    the full reasoning) -- deliberately NOT surfacing the separately-
-    sourced Grandfather of Assassins reinterpretation of a cross-
-    Kingdom FI order (``turn/assassin_guild.py``), the same choice
-    already made for Trail's own Spy Double-Agent carve-out and Hire's
-    own Spy Double-Agent carve-out. Pre-filtered to this composer's own
+    the full reasoning). Pre-filtered to this composer's own
     start-of-turn snapshot, same convention already used for every
     other co-location-dependent dropdown.
     """
@@ -2620,7 +2616,19 @@ def fire_target_options(state: GameState, leader_id: int) -> list[tuple[str, str
             continue
         label = f"Self ({other.name})" if other.leader_id == leader_id else other.name
         options.append((str(other.leader_id), label))
+    if _is_grandfather_of_assassins(state, leader_id):
+        for other in _sorted_leaders(state):
+            if other.is_king or other.kingdom_id == leader.kingdom_id or other.leader_id == VALHALLA_VISITOR_LEADER_ID:
+                continue
+            kingdom = state.kingdoms.get(other.kingdom_id)
+            kingdom_part = kingdom.name if kingdom is not None else "independent"
+            options.append((str(other.leader_id), f"Assassinate {other.name} (#{other.leader_id}, {kingdom_part})"))
     return options
+
+
+def _is_grandfather_of_assassins(state: GameState, leader_id: int) -> bool:
+    holder = resolve_office_holder(state, Office.ASSASSIN)
+    return holder is not None and holder.leader_id == leader_id
 
 
 def cast_spell_options() -> list[tuple[int, str]]:
@@ -4330,8 +4338,8 @@ def _parse_fire_target(form: dict[str, str], leader_id: int, n: int, *, phase_la
         leader is None
         or target is None
         or target.is_king
-        or target.kingdom_id != leader.kingdom_id
-        or (not leader.is_king and target.location != leader.location)
+        or (target.kingdom_id != leader.kingdom_id and not _is_grandfather_of_assassins(state, leader_id))
+        or (target.kingdom_id == leader.kingdom_id and not leader.is_king and target.location != leader.location)
     ):
         # Defense in depth: every dropdown-offered id is a real,
         # eligible Hero, but a direct, tampered POST could still name

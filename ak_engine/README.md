@@ -40957,3 +40957,57 @@ Decisioni dell'utente dopo il controllo sugli incantesimi dei mostri:
 ### 2026-12-26 — Subentro di un nuovo giocatore senza limite di Re Divini e Non-Morti
 
 Il nuovo giocatore che prende un Regno fuori dal gioco può scegliere Divino o Non-Morto anche se un altro Re lo è già (prima era vietato). Resta solo il limite dei due passi dagli eroi del Regno. Così anche in una partita tra Re Divini e Re Non-Morti si può sostituire un giocatore.
+
+### 2026-12-26 — Congedo (Fire, [3.7]): controllo del comando
+
+Confrontato con il regolamento, `FIREMAN.X`/`SAY.PAS _LFire` (S_Adv) e i report veri (SE3__T6.K2/K8/K9, SE3__T8.K1/K6).
+
+Corretti:
+
+- **Lettera dell'eroe congedato**: spariva dal report, con tutto ciò che aveva fatto nel turno. Ora arriva al Re che
+  serviva (nei report veri c'è), e non passa al Re che lo assume più tardi nello stesso turno. Il risultato del Fire porta
+  il Regno lasciato (`former_kingdom_id`); `run_turn()` marca le sue fasi (`served_kingdom_id`, che sostituisce
+  `valhalla_kingdom_id`).
+- **Rapporto informativo (GIR)**: il congedo non compariva mai; ora è tra le notizie del Regno datore di lavoro (proprietario
+  della provincia o spia sul posto), come le altre mosse fatte dall'eroe prima di lasciare.
+- **Testi**: "relieved Borin of Borin's position" → "of his/her/their position". Chi si congeda da sé scrive "no longer an
+  useful asset to the King" (prima: "to Borin") e, in prima persona, "that I was no longer worth my salt".
+- **Gran Maestro degli Assassini**: il suo Fire contro un eroe altrui veniva raccontato come "could not fire"; ora si legge
+  "ordered the assassination of".
+- **Visitatore del Valhalla congedato**: ciò che aveva catturato restava al numero 199, cioè passava al visitatore
+  successivo. Ora il visitatore torna subito nel Valhalla e gli oggetti catturati vanno al Re (lettura nostra).
+
+### 2026-12-26 — Charm: ordini e lettere dell'eroe stregato
+
+Regola confermata dall'utente: fino alla fase del Charm compresa l'eroe segue gli ordini del vecchio Re, dalla fase
+successiva solo quelli del nuovo.
+
+Prima eseguiva nelle fasi successive **sia i vecchi sia i nuovi ordini** (due azioni per fase), e la sua lettera andava per
+intero al nuovo Re. Ora:
+
+- il passaggio al nuovo Regno avviene a fine fase (anche dopo un Charm in 5ª fase); i vecchi ordini, inseguimenti, marce,
+  difese e pattuglie cadono, anche se il Charm non porta ordini nuovi;
+- ciascun Re legge nella lettera (e nel GIR) solo ciò che l'eroe ha fatto per lui;
+- lo stesso vale per un eroe resuscitato da un altro Regno (i vecchi ordini non riprendono);
+- un Re resuscitato da un estraneo tiene i propri ordini.
+
+### 2026-12-26 — Editor: il Gran Maestro degli Assassini può usare Fire sugli eroi altrui
+
+Nel menu Fire di chi detiene la carica compaiono anche i personaggi non Re degli altri Regni (e gli indipendenti),
+come "Assassinate Nome (#n, Regno)"; il motore trasforma l'ordine nel tentativo di assassinio, come già faceva con i
+file `.K*`.
+
+### 2026-12-26 — Hire: notizie agli altri Regni
+
+Come il congedo, l'offerta di assunzione (accettata, rifiutata per allineamento o per il prezzo; `SAY.PAS _LHire`,
+`_LHFail`, `_LCounter`, tutte S_Adv) compare ora nel rapporto informativo sotto il Regno di chi offre, per il
+proprietario della provincia o per chi vi ha una spia (vedi SE3__T8.K2). La stima di allineamento e temperamento resta
+privata; i rifiuti amministrativi non sono notizia.
+
+Corretti anche "would not sell Borin's services" → "his/her services" e, nell'assunzione eccezionale,
+"Borin's's usual distrust".
+
+### 2026-12-26 — Charm: la riga nella lettera al vecchio Re
+
+La lettera dell'eroe stregato al Re che lascia si chiude, nella fase del Charm, con "I was magically charmed by <chi l'ha
+stregato>." (testo di `SAY.PAS _SCharm`; che il vecchio Re la leggesse è un ricordo dell'utente dalle partite originali).

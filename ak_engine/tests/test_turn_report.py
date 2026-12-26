@@ -4190,7 +4190,7 @@ def test_describe_hire_renders_counter_offer_on_price_refusal():
 
     line = describe_hire(result, character_name="Aldric", hireling_name="Borin", king_name="King Harold the Bold", rng=rng)
 
-    assert line == "Borin informed Aldric that Borin would not sell Borin's services for less than 3 gold."
+    assert line == "Borin informed Aldric that Borin would not sell his services for less than 3 gold."
 
 
 def test_describe_fire_renders_a_successful_release():

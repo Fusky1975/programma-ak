@@ -101,7 +101,7 @@ def test_the_visitor_leaves_right_after_his_last_action_and_the_king_inherits_hi
     assert state.valhalla_departed is not None and state.valhalla_departed.name == "Guest"
     assert state.armies[102].commanded_by == 3
     assert state.armies[102].location == TARGET, "the King moved the armies the visitor had left him"
-    assert [r.valhalla_kingdom_id for r in results if r.leader_id == V and r.segment_index != -1] == [3]
+    assert [r.served_kingdom_id for r in results if r.leader_id == V and r.segment_index != -1] == [3]
 
 
 def test_a_visitor_with_only_waits_leaves_at_the_end_of_his_last_phase_with_an_order():

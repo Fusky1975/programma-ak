@@ -299,7 +299,7 @@ from ak_engine.turn.recruit_decode import decode_recruit_phase
 from ak_engine.turn.sea_transport import apply_battle_carrier_destruction
 from ak_engine.turn.aspy_defend_decode import SpyProvinceRequest
 from ak_engine.turn.aspy_execution import execute_aspy
-from ak_engine.turn.cast_execution import maybe_dissolve_illusory_terrain
+from ak_engine.turn.cast_execution import CastExecutionResult, maybe_dissolve_illusory_terrain
 from ak_engine.turn.challenge_execution import execute_challenge, is_friendly_meeting
 from ak_engine.turn.trade_decode import decode_trade_phase
 from ak_engine.turn.use_mi_decode import decode_use_mi_phase
@@ -588,6 +588,9 @@ def _run_turn_inner(
     # across phases, unlike active_defends itself.
     defeated_while_defending: set[int] = set()
     released: set[int] = set()  # Heroes dismissed in the phase just played: nothing of theirs is carried on
+    side_changes: dict[int, list[tuple[int, int, int]]] = {}  # Hero -> (phase, Kingdom left, Kingdom joined)
+    charmed_away: dict[int, int] = {}  # Hero charmed in the phase being played -> the Kingdom he joins when it ends
+    charmed_plans: dict[int, tuple] = {}  # ... and the encounter plan that goes with his new orders
 
     # 2026-11-04 -- RULES.AK [3.18]'s own "treasury at the start of the
     # gameturn" basis for the Give Gold 10% cap -- taken before anything
@@ -665,6 +668,7 @@ def _run_turn_inner(
     valhalla_leaves_after_phase = _valhalla_last_action_phase(state, turn_leaders)
     for phase_index, label in enumerate(PHASE_LABELS):
         XP_PHASE.set(label)  # the GM's experience log says in which phase each point was earned
+        _change_sides(state, charmed_away, charmed_plans, released)
         _drop_standing_orders(
             state, released, (active_defends, pending_returns, active_pursuits, active_move_chases, active_patrols)
         )
@@ -708,11 +712,32 @@ def _run_turn_inner(
         def _dismiss(dispatch_results: list[PhaseDispatchResult]) -> None:
             # A dismissed Hero loses the orders still to come and stays where he is (user ruling 2026-12-23); if
             # someone hires him again he gets the new employer's orders.
-            for hero_id in _dismissed_heroes(dispatch_results):
+            for hero_id, former_kingdom_id in _dismissed_heroes(dispatch_results):
                 turn_leaders[:] = [t for t in turn_leaders if t.leader.leader_id != hero_id]
                 released.add(hero_id)
                 if hero_id in state.leaders:
                     state.leaders[hero_id].special_encounter_plan = ()
+                visitor = state.leaders.get(hero_id)
+                if hero_id == VALHALLA_VISITOR_LEADER_ID and visitor is not None and visitor.valhalla_active_turn == state.turn_number:
+                    # A dismissed Valhalla visitor goes back at once, as at the end of his visit: what he captured is left
+                    # to the King he served (it must not stay with leader id 199, which the next visitor takes).
+                    visitor.kingdom_id = former_kingdom_id
+                    depart_valhalla_visitor(state, visitor, board_width=board_width)
+
+        def _turn_coats(dispatch_results: list[PhaseDispatchResult]) -> None:
+            # A Hero charmed away serves the old King to the end of this phase; from the next one only the new
+            # King's orders count (user ruling 2026-12-26). One resurrected by another Kingdom was dead anyway.
+            for hero_id, left_kingdom_id, spell in _heroes_changing_sides(dispatch_results):
+                hero = state.leaders.get(hero_id)
+                if hero is None:
+                    continue
+                turn_leaders[:] = [t for t in turn_leaders if t.leader.leader_id != hero_id]
+                side_changes.setdefault(hero_id, []).append((phase_index, left_kingdom_id, hero.kingdom_id))
+                if spell is Spell.CHARM:
+                    charmed_away[hero_id] = hero.kingdom_id
+                    hero.kingdom_id = left_kingdom_id
+                else:
+                    released.add(hero_id)
 
         standing = (active_defends, pending_returns, active_pursuits, active_move_chases, active_patrols)
         early_fires = _fires_ahead_of_standing_orders(state, entries, standing)
@@ -1065,15 +1090,24 @@ def _run_turn_inner(
             )
             results.extend(dispatch_results)
             _dismiss(dispatch_results)
+            _turn_coats(dispatch_results)
             # A character just Hired/Charmed gets his own orders from the *next* phase on: his
             # embedded plan joins the turn here instead of being run at once and in full.
             for joined_leader_id, joined_plan in joined_plans:
                 joined_state = state.leaders[joined_leader_id]
+                if joined_state.is_king and joined_state.kingdom_id != tl.kingdom_id:
+                    continue  # a King raised by a stranger keeps his own throne and his own orders
+                # The new orders replace any he still had.
+                turn_leaders[:] = [t for t in turn_leaders if t.leader.leader_id != joined_leader_id]
                 turn_leaders.append(
                     TurnLeader(Leader(joined_leader_id, joined_state.name, joined_plan), tl.kingdom_id)
                 )
                 if joined_plan.segments:
-                    joined_state.special_encounter_plan = tuple(decode_special_encounter_plan(joined_plan.segments[0]))
+                    plan = tuple(decode_special_encounter_plan(joined_plan.segments[0]))
+                    if joined_leader_id in charmed_away:
+                        charmed_plans[joined_leader_id] = plan
+                    else:
+                        joined_state.special_encounter_plan = plan
             if phase.action is ActionCode.TRAIL:
                 _backfill_trail_actions(dispatch_results, action_this_phase_by_leader)
             if phase.action in (ActionCode.PURSUE, ActionCode.TRAIL):
@@ -1159,11 +1193,17 @@ def _run_turn_inner(
 
     # Leader id 199 is shared by every Valhalla visitor: the one who served this turn leaves (and another, of another Kingdom,
     # takes the id) in the tail below, so his phases are stamped now with the Kingdom they belong to.
+    # A Charm cast in the last phase takes effect now, with the standing orders (a Patrol) left behind.
+    _change_sides(state, charmed_away, charmed_plans, released)
+    _drop_standing_orders(state, released, (active_defends, pending_returns, active_pursuits, active_move_chases, active_patrols))
+
     serving_visitor = state.leaders.get(VALHALLA_VISITOR_LEADER_ID) or state.valhalla_departed
     if serving_visitor is not None and serving_visitor.kingdom_id is not None:
         for entry in results:
             if entry.leader_id == VALHALLA_VISITOR_LEADER_ID and entry.segment_index != -1:
-                entry.valhalla_kingdom_id = serving_visitor.kingdom_id
+                entry.served_kingdom_id = serving_visitor.kingdom_id
+    _stamp_dismissed_heroes(results)
+    _stamp_side_changes(results, side_changes)
 
     visitor = finalize_gate_angel_visit(state, rng, board_width=board_width)
     if visitor is not None:
@@ -1432,12 +1472,63 @@ def _fires_ahead_of_standing_orders(
     return early
 
 
-def _dismissed_heroes(dispatch_results: list[PhaseDispatchResult]) -> list[int]:
+def _dismissed_heroes(dispatch_results: list[PhaseDispatchResult]) -> list[tuple[int, int | None]]:
+    """(Hero id, the Kingdom he served) of every successful Fire among ``dispatch_results``."""
+
     return [
-        entry.result.request.hero_id
+        (entry.result.request.hero_id, entry.result.former_kingdom_id)
         for entry in dispatch_results
         if entry.action is ActionCode.FIRE and getattr(entry.result, "fired", False)
     ]
+
+
+def _stamp_dismissed_heroes(results: list[PhaseDispatchResult]) -> None:
+    """What a Hero did before being dismissed (the dismissal too, when he dismissed himself) is told to the Kingdom he was
+    serving then, not to the one (if any) he serves at the end of the turn."""
+
+    for position, entry in enumerate(results):
+        if entry.action is not ActionCode.FIRE or not getattr(entry.result, "fired", False):
+            continue
+        for earlier in results[: position + 1]:
+            if earlier.leader_id == entry.result.request.hero_id and earlier.served_kingdom_id is None:
+                earlier.served_kingdom_id = entry.result.former_kingdom_id
+
+
+def _heroes_changing_sides(dispatch_results: list[PhaseDispatchResult]) -> list[tuple[int, int, Spell]]:
+    """(Hero id, the Kingdom he left, the spell) of every Charm or Resurrection -- cast or from a wand -- that took a Hero
+    from one Kingdom to another."""
+
+    changes = []
+    for entry in dispatch_results:
+        cast = entry.result if isinstance(entry.result, CastExecutionResult) else getattr(entry.result, "cast_result", None)
+        if cast is not None and cast.applied and cast.left_kingdom_id is not None:
+            changes.append((cast.request.target, cast.left_kingdom_id, cast.request.spell))
+    return changes
+
+
+def _change_sides(
+    state: GameState, charmed_away: dict[int, int], charmed_plans: dict[int, tuple], released: set[int]
+) -> None:
+    """At the end of the phase the charmed Heroes pass to their new Kingdom, leaving behind the old standing orders."""
+
+    for hero_id, kingdom_id in charmed_away.items():
+        hero = state.leaders.get(hero_id) or state.dead_leaders.get(hero_id)
+        if hero is not None:
+            hero.kingdom_id = kingdom_id
+            hero.special_encounter_plan = charmed_plans.pop(hero_id, ())
+        released.add(hero_id)
+    charmed_away.clear()
+
+
+def _stamp_side_changes(results: list[PhaseDispatchResult], side_changes: dict[int, list[tuple[int, int, int]]]) -> None:
+    """Each phase of a Hero who changed sides is told to the Kingdom he served in it."""
+
+    for entry in results:
+        changes = side_changes.get(entry.leader_id)
+        if not changes or entry.served_kingdom_id is not None or entry.phase_label not in PHASE_LABELS:
+            continue
+        phase_index = PHASE_LABELS.index(entry.phase_label)
+        entry.served_kingdom_id = next((left for when, left, _ in changes if phase_index <= when), changes[-1][2])
 
 
 def _drop_standing_orders(state: GameState, released: set[int], registries: tuple[dict, ...]) -> None:

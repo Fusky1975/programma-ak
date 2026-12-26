@@ -2923,10 +2923,11 @@ def _advanced_ability_closing_notices(
             earned.append((entry.leader_id, result.ability, result.new_skill, result.advanced_ability_granted))
     earned.extend((note[0], note[2], note[3], note[4]) for note in state.ability_grant_notes)
 
+    served = {entry.leader_id: entry.served_kingdom_id for entry in results if entry.served_kingdom_id is not None}
     lines: list[str] = []
     for leader_id, ability, level, granted in earned:
         leader = state.leaders.get(leader_id) or state.dead_leaders.get(leader_id)
-        if leader is None or leader.kingdom_id != kingdom_id:
+        if leader is None or served.get(leader_id, leader.kingdom_id) != kingdom_id:
             continue
         sentences = describe_advanced_ability_congratulations(ability, level, granted, rng)
         if pascal_layout:
@@ -9167,12 +9168,14 @@ def render_hire_accepted(
 # templates. Markers match render_hire_accepted()'s own ("<" offerer,
 # "[" hireling, "]" hireling's possessive, "^K" king).
 RARE_ALIGNMENT_EXCEPTION_ACCEPTED_TEMPLATE = (
-    "Against all/Revery expectation/Rodds, [ set_aside/Rput_aside ]'s usual distrust/Rmisgivings of ^K's "
+    "Against all/Revery expectation/Rodds, [ set_aside/Rput_aside ] usual distrust/Rmisgivings of ^K's "
     "alignment and agreed to serve ^K after all."
 )
 
 
-def render_hire_rare_alignment_exception(character_name: str, hireling_name: str, king_name: str, rng: random.Random) -> str:
+def render_hire_rare_alignment_exception(
+    character_name: str, hireling_name: str, king_name: str, rng: random.Random, *, possessive: str = "his"
+) -> str:
     """Renders the project-original sentence for a Hire that only
     succeeded via the rare alignment-exception bypass -- see this
     constant's own comment above.
@@ -9181,7 +9184,7 @@ def render_hire_rare_alignment_exception(character_name: str, hireling_name: str
     values = {
         "<": character_name,
         "[": hireling_name,
-        "]": f"{hireling_name}'s",
+        "]": possessive,
         "^K": king_name,
     }
     return render(RARE_ALIGNMENT_EXCEPTION_ACCEPTED_TEMPLATE, values, rng=rng)
@@ -9203,7 +9206,9 @@ _REFHIRE_TEMPLATES: list[str] = [
 ]
 
 
-def render_hire_refused(character_name: str, hireling_name: str, king_name: str, rng: random.Random) -> str:
+def render_hire_refused(
+    character_name: str, hireling_name: str, king_name: str, rng: random.Random, *, possessive: str | None = None
+) -> str:
     """Renders REFHIRE.X's sentence for a Hire refused over alignment
     -- distinct from ``render_hire_counter_offer()``'s own price
     -based refusal below. ``king_name`` is ``PROSE.TXT``'s own ``^K``
@@ -9214,7 +9219,7 @@ def render_hire_refused(character_name: str, hireling_name: str, king_name: str,
     values = {
         "<": character_name,
         "[1": hireling_name,
-        "]": f"{hireling_name}'s",
+        "]": possessive or f"{hireling_name}'s",
         "^K": king_name,
     }
     return render(variant, values, rng=rng)
@@ -9233,11 +9238,16 @@ _FIREMAN_TEMPLATES: list[str] = [
 ]
 
 
-def render_fire_hireling(character_name: str, hireling_name: str, king_name: str, rng: random.Random) -> str:
+def render_fire_hireling(
+    character_name: str, hireling_name: str, king_name: str, rng: random.Random, *, possessive: str | None = None
+) -> str:
     """Renders FIREMAN.X's sentence for a Fire
     (``turn/hire_fire_decode.py``'s already-modeled ``FireRequest``,
     Phase 17). ``king_name`` is ``PROSE.TXT``'s own ``^K`` marker (only
-    the first variant uses it).
+    the first variant uses it). ``possessive`` is ``]`` ("relieved Eric of
+    his duties" in the real reports); without it the name's own "'s" is
+    written, which the letters turn into "my"/"his" when the Hero
+    dismisses himself.
     """
 
     variant = pick_variant(_FIREMAN_TEMPLATES, rng)
@@ -9245,7 +9255,7 @@ def render_fire_hireling(character_name: str, hireling_name: str, king_name: str
         "<": character_name,
         "[": hireling_name,
         "[1": hireling_name,
-        "]": f"{hireling_name}'s",
+        "]": possessive or f"{hireling_name}'s",
         "^K": king_name,
     }
     return render(variant, values, rng=rng)
@@ -9258,14 +9268,14 @@ HIRE_COUNTER_OFFER_TEMPLATE = "[1 informed <2 that [1 would not sell ] services 
 
 
 def render_hire_counter_offer(
-    character_name: str, hireling_name: str, minimum_gold: int, rng: random.Random
+    character_name: str, hireling_name: str, minimum_gold: int, rng: random.Random, *, possessive: str | None = None
 ) -> str:
-    """Renders ``_LCounter``'s sentence for a Hire refused over price."""
+    """Renders ``_LCounter``'s sentence for a Hire refused over price ("Brunhilda would not sell her services", SE3__T8.K2)."""
 
     values = {
         "[1": hireling_name,
         "<2": character_name,
-        "]": f"{hireling_name}'s",
+        "]": possessive or f"{hireling_name}'s",
         "#": str(minimum_gold),
     }
     return render(HIRE_COUNTER_OFFER_TEMPLATE, values, rng=rng)
@@ -9314,16 +9324,20 @@ def describe_hire(
     """
 
     if result.hired and result.rare_alignment_exception:
-        return render_hire_rare_alignment_exception(character_name, hireling_name, king_name, rng)
+        return render_hire_rare_alignment_exception(
+            character_name, hireling_name, king_name, rng, possessive=hireling_possessive
+        )
     if result.hired:
         return render_hire_accepted(
             character_name, hireling_name, king_name, rng,
             hireling_objective=hireling_objective, hireling_possessive=hireling_possessive,
         )
     if result.reason == "alignment gap too wide":
-        return render_hire_refused(character_name, hireling_name, king_name, rng)
+        return render_hire_refused(character_name, hireling_name, king_name, rng, possessive=hireling_possessive)
     if result.reason == "offer below required pay" and result.minimum_gold is not None:
-        return render_hire_counter_offer(character_name, hireling_name, result.minimum_gold, rng)
+        return render_hire_counter_offer(
+            character_name, hireling_name, result.minimum_gold, rng, possessive=hireling_possessive
+        )
     # Project-original one-line reasons for the administrative refusals (no sourced template exists),
     # so a Hire order that did nothing no longer vanishes silently from the report (same stance as
     # the blocked-Recruit lines).
@@ -9340,6 +9354,7 @@ def describe_fire(
     hireling_name: str,
     king_name: str,
     rng: random.Random,
+    possessive: str | None = None,
 ) -> str | None:
     """Assembles the one-sentence Fire narrative from an already-computed
     ``FireExecutionResult`` (``turn/plan_dispatch.py _dispatch_fire()``,
@@ -9352,7 +9367,7 @@ def describe_fire(
     """
 
     if result.fired:
-        return render_fire_hireling(character_name, hireling_name, king_name, rng)
+        return render_fire_hireling(character_name, hireling_name, king_name, rng, possessive=possessive)
     return None
 
 
@@ -12288,6 +12303,22 @@ def _hire_fire_king_name(state: GameState, leader_id: int, fallback: str) -> str
     return _leader_name(state, _king_leader_id(state, leader.kingdom_id)) or fallback
 
 
+def _describe_dismissal(
+    entry: PhaseDispatchResult, state: GameState, caster_name: str, hireling_name: str, rng: random.Random
+) -> str | None:
+    """``FIREMAN.X`` for one Fire order. A Hero who dismisses himself has no King left to name: "no longer an useful asset
+    to the King" (real reports, SE3__T6.K8)."""
+
+    hero_id = entry.result.request.hero_id
+    if hero_id == entry.leader_id:
+        return describe_fire(entry.result, character_name=caster_name, hireling_name=hireling_name, king_name="the King", rng=rng)
+    return describe_fire(
+        entry.result, character_name=caster_name, hireling_name=hireling_name,
+        king_name=_hire_fire_king_name(state, entry.leader_id, caster_name), rng=rng,
+        possessive=_possessive_for(state, hero_id),
+    )
+
+
 def _describe_neutral_block(result: MoveExecutionResult, state: GameState, who: str, rng: random.Random) -> list[str]:
     """ILLMOVE.X choice 6, after SAY.PAS 32501's prefix: a Move into the province of a Neutral player-King ([8.1])."""
 
@@ -12380,6 +12411,8 @@ def _illegal_order_lines(entry: PhaseDispatchResult, state: GameState, who: str)
             return [f"{who} could not hire {hero} because {subject(hero_id)} rules a Kingdom of {own(hero_id)} own."]
         return []
     if isinstance(result, FireExecutionResult) and not result.fired:
+        if result.guild_assassination_queued:
+            return []  # the Grandfather of Assassins: told as the assassination he ordered
         hero_id = result.request.hero_id
         hero = _leader_name(state, hero_id)
         if reason == "hero not found":
@@ -12657,6 +12690,59 @@ class IncomingGift:
 
     result: TradeExecutionResult
     initiator_id: int
+
+
+@dataclass(slots=True)
+class IncomingCharm:
+    """The Charm that took the character of this entry (its ``leader_id``) away from the Kingdom reading it."""
+
+    initiator_id: int
+
+
+def _told_to_kingdom(entry: PhaseDispatchResult, kingdom_id: int, member_ids: set[int]) -> bool:
+    """Whether the report of ``kingdom_id`` (whose characters are ``member_ids``) tells ``entry``."""
+
+    if entry.served_kingdom_id is not None:
+        return entry.served_kingdom_id == kingdom_id
+    return entry.leader_id in member_ids
+
+
+def _side_changes_of(results: list[PhaseDispatchResult]) -> list[tuple[int, int, int]]:
+    """(Hero id, phase, Kingdom he left) of every Charm or Resurrection that took a Hero from one Kingdom to another."""
+
+    changes = []
+    for entry in results:
+        cast = entry.result if isinstance(entry.result, CastExecutionResult) else getattr(entry.result, "cast_result", None)
+        when = _phase_index(entry.phase_label)
+        if cast is not None and cast.applied and cast.left_kingdom_id is not None and when is not None:
+            changes.append((cast.request.target, when, cast.left_kingdom_id))
+    return changes
+
+
+def _incoming_charm_entries(results: list[PhaseDispatchResult], kingdom_id: int) -> list[PhaseDispatchResult]:
+    """The Charms that took a Hero away from ``kingdom_id``: the last thing his letter to the old King says ("I was
+    magically charmed by Aldric", as the user remembers it from the original games)."""
+
+    incoming: list[PhaseDispatchResult] = []
+    for entry in results:
+        cast = entry.result if isinstance(entry.result, CastExecutionResult) else getattr(entry.result, "cast_result", None)
+        if cast is None or not cast.applied or cast.left_kingdom_id != kingdom_id or cast.request.spell is not Spell.CHARM:
+            continue
+        incoming.append(
+            PhaseDispatchResult(
+                cast.request.target, entry.segment_index, entry.phase_label, entry.action, IncomingCharm(entry.leader_id),
+                None, served_kingdom_id=kingdom_id,
+            )
+        )
+    return incoming
+
+
+def _acting_kingdom_id(entry: PhaseDispatchResult, leader: "LeaderState | None") -> int | None:
+    """The Kingdom ``entry``'s character served when he did it (he may have been dismissed since)."""
+
+    if entry.served_kingdom_id is not None:
+        return entry.served_kingdom_id
+    return leader.kingdom_id if leader is not None else None
 
 
 def _incoming_gift_entries(results: list[PhaseDispatchResult], target_ids: set[int]) -> list[PhaseDispatchResult]:
@@ -13060,6 +13146,13 @@ def describe_turn_results(
             lines.extend(_describe_incoming_encounter(entry, state, rng))
             continue
 
+        if isinstance(entry.result, IncomingCharm):
+            charmed = _leader_name(state, entry.leader_id)
+            charmer = _leader_name(state, entry.result.initiator_id)
+            if charmed is not None and charmer is not None:
+                lines.append(render(CHARM_SUCCESS_TEMPLATE, {"[1": charmed, "<2": charmer}, rng=rng))
+            continue
+
         if isinstance(entry.result, IncomingGift):
             lines.extend(_describe_incoming_gift(entry, state, rng))
             continue
@@ -13112,10 +13205,7 @@ def describe_turn_results(
                 # notice that this FIRE became a Guild attempt instead.
                 line = render_assassination_ordered(caster_name, hireling_name, rng)
             else:
-                king_name = _hire_fire_king_name(state, entry.leader_id, caster_name)
-                line = describe_fire(
-                    entry.result, character_name=caster_name, hireling_name=hireling_name, king_name=king_name, rng=rng
-                )
+                line = _describe_dismissal(entry, state, caster_name, hireling_name, rng)
         elif entry.action is ActionCode.PRACTICE and isinstance(entry.result, PracticeExecutionResult):
             ability = entry.result.ability
             ability_name = None
@@ -21965,13 +22055,14 @@ def describe_letter_reports(
     # 614 fix, a distinct, separately-computed leader set this function
     # never shared with that one. remove_leader() never touches
     # .kingdom_id on the archived LeaderState.
-    other_leader_ids = sorted(
-        {
-            leader.leader_id
-            for leader in (*state.leaders.values(), *state.dead_leaders.values())
-            if leader.kingdom_id == kingdom_id and leader.leader_id != king_leader_id
-        }
-    )
+    member_ids = {
+        leader.leader_id
+        for leader in (*state.leaders.values(), *state.dead_leaders.values())
+        if leader.kingdom_id == kingdom_id
+    }
+    results = [entry for entry in results if _told_to_kingdom(entry, kingdom_id, member_ids)]
+    # A Hero dismissed during the turn still sends his letter to the King who dismissed him.
+    other_leader_ids = sorted((member_ids | {entry.leader_id for entry in results}) - {king_leader_id})
 
     if pascal_layout:
         return _pascal_letter_reports(
@@ -21988,12 +22079,7 @@ def describe_letter_reports(
     lines = ["LETTER REPORTS"]
     letter_lines: list[str] = []
     for leader_id in other_leader_ids:
-        leader_results = [
-            entry
-            for entry in results
-            if entry.leader_id == leader_id
-            and (entry.valhalla_kingdom_id is None or entry.valhalla_kingdom_id == kingdom_id)
-        ]
+        leader_results = [entry for entry in results if entry.leader_id == leader_id]
         story_lines = describe_turn_results(
             leader_results, state, rng, ability_names=ability_names, board_width=board_width
         )
@@ -23001,6 +23087,7 @@ def record_battle_narratives(state: GameState, results: list[PhaseDispatchResult
     defender (and a battle no character started), in the King's report in the phase it was fought in.
     """
 
+    served = {entry.leader_id: entry.served_kingdom_id for entry in results if entry.served_kingdom_id is not None}
     for phase_label, battle_report, leader_id in _battle_reports_with_leaders(results):
         attacker_id = battle_report.attacker_kingdom_id
         defender_id = battle_report.defender_kingdom_id
@@ -23019,7 +23106,7 @@ def record_battle_narratives(state: GameState, results: list[PhaseDispatchResult
         starter = state.leaders.get(leader_id) or state.dead_leaders.get(leader_id)
         real_leader = (
             leader_id
-            if _phase_index(phase_label) is not None and starter is not None and starter.kingdom_id == attacker_id
+            if _phase_index(phase_label) is not None and starter is not None and served.get(leader_id, starter.kingdom_id) == attacker_id
             else None
         )
         block_lines = attacker_lines
@@ -23053,12 +23140,15 @@ def record_theft_victim_notices(state: GameState, results: list[PhaseDispatchRes
     with ``gold_raided``) the Kingdom of the King robbed, for every bandit/pirate raid that looted gold the owner of
     the province, each told with the amount. Called once per turn, before any ``compose_letter_report()``."""
 
-    def thief_label(leader_id: int) -> tuple[str, str] | None:
+    def thief_label(entry: PhaseDispatchResult) -> tuple[str, str] | None:
+        leader_id = entry.leader_id
         thief = state.leaders.get(leader_id) or state.dead_leaders.get(leader_id)
         if thief is None:
             return None
         kingdom = (
-            _kingdom_display_name(state, thief.kingdom_id) if thief.kingdom_id in state.kingdoms else "no Kingdom"
+            _kingdom_display_name(state, _acting_kingdom_id(entry, thief))
+            if _acting_kingdom_id(entry, thief) in state.kingdoms
+            else "no Kingdom"
         )
         return f"{thief.name} (#{thief.leader_id})", kingdom
 
@@ -23070,7 +23160,7 @@ def record_theft_victim_notices(state: GameState, results: list[PhaseDispatchRes
         if getattr(result, "steal_outcome", None) == "success" and gold > 0:
             request = getattr(result, "request", None)
             target = state.leaders.get(request.target_character_id) or state.dead_leaders.get(request.target_character_id) if request else None
-            label = thief_label(entry.leader_id)
+            label = thief_label(entry)
             if target is None or target.kingdom_id is None or label is None:
                 continue
             line = render(
@@ -23080,7 +23170,7 @@ def record_theft_victim_notices(state: GameState, results: list[PhaseDispatchRes
             )
             state.theft_victim_notices_by_kingdom.setdefault(target.kingdom_id, []).append(line)
         elif isinstance(result, PracticeExecutionResult) and result.acted_as_bandit and result.gold_looted_as_bandit > 0:
-            label = thief_label(entry.leader_id)
+            label = thief_label(entry)
             if label is None or result.raided_kingdom_id is None or result.raided_province is None:
                 continue
             province = state.provinces.get(result.raided_province)
@@ -23112,7 +23202,7 @@ def record_kill_enemy_victim_notices(state: GameState, results: list[PhaseDispat
         if not isinstance(cast, CastExecutionResult) or not (cast.kill_enemy_coma or cast.kill_enemy_victim_killed):
             continue
         caster, victim = leader_of(entry.leader_id), leader_of(cast.request.target)
-        if victim is None or victim.kingdom_id is None or (caster is not None and caster.kingdom_id == victim.kingdom_id):
+        if victim is None or victim.kingdom_id is None or _acting_kingdom_id(entry, caster) == victim.kingdom_id:
             continue
         sex = cast.kill_enemy_victim_sex
         if cast.kill_enemy_coma:
@@ -23512,7 +23602,7 @@ def record_spell_world_events(
                 # victim-kingdom treatment as a destroyed one, destroy
                 # lines first, matching the one confirmed real ordering.
                 caster_leader = state.leaders.get(entry.leader_id)
-                caster_kingdom_id = caster_leader.kingdom_id if caster_leader is not None else None
+                caster_kingdom_id = _acting_kingdom_id(entry, caster_leader)
                 destroyed_by_kingdom: dict[int, list[ArmyState]] = {}
                 for army in result.plague_destroyed:
                     if army.kingdom_id is None or army.kingdom_id == caster_kingdom_id:
@@ -23553,7 +23643,7 @@ def record_spell_world_events(
             # unconditionally, regardless of distance/adjacency, unlike
             # the ordinary world_event reveal above.
             caster_leader = state.leaders.get(entry.leader_id)
-            caster_kingdom_id = caster_leader.kingdom_id if caster_leader is not None else None
+            caster_kingdom_id = _acting_kingdom_id(entry, caster_leader)
             for privileged_kingdom_id in state.kingdoms:
                 if privileged_kingdom_id == caster_kingdom_id:
                     continue
@@ -23586,7 +23676,7 @@ def record_spell_world_events(
             # `QUALITY_DOWNGRADE_TEMPLATE` `render_tornado_outcome()` now
             # renders for the caster's own view) gets the same treatment.
             caster_leader = state.leaders.get(entry.leader_id)
-            caster_kingdom_id = caster_leader.kingdom_id if caster_leader is not None else None
+            caster_kingdom_id = _acting_kingdom_id(entry, caster_leader)
             for army in result.tornado_destroyed:
                 if army.kingdom_id is None or army.kingdom_id == caster_kingdom_id:
                     continue
@@ -23611,7 +23701,7 @@ def record_spell_world_events(
             )
             state.record_world_event(coord, [hit_line], phase=entry.phase_label)
             _tell_province_owner(state, entry, province, hit_line)
-            caster_kingdom_id = caster_leader.kingdom_id if caster_leader is not None else None
+            caster_kingdom_id = _acting_kingdom_id(entry, caster_leader)
             for step in result.tidal_wave_steps:
                 step_name = _province_label(state, step.coord)
                 for army in step.destroyed:
@@ -23666,14 +23756,11 @@ def record_spell_world_events(
             for scar_line in lines:
                 _tell_province_owner(state, entry, province, scar_line)
             caster_leader = state.leaders.get(entry.leader_id) or state.dead_leaders.get(entry.leader_id)
-            if (
-                caster_leader is not None
-                and caster_leader.kingdom_id is not None
-                and province.owner_kingdom_id == caster_leader.kingdom_id
-            ):
+            caster_kingdom_id = _acting_kingdom_id(entry, caster_leader)
+            if caster_kingdom_id is not None and province.owner_kingdom_id == caster_kingdom_id:
                 # On his own province the caster reads no general intelligence report of it: what the spell made of the
                 # province (`_STZero`, `_STFite`) is told to him here; the cast line already carries the first note.
-                state.own_province_spell_notices_by_kingdom.setdefault(caster_leader.kingdom_id, []).extend(lines[1:])
+                state.own_province_spell_notices_by_kingdom.setdefault(caster_kingdom_id, []).extend(lines[1:])
 
 
 def _tell_mystic_winds_target_kingdom(
@@ -23685,7 +23772,7 @@ def _tell_mystic_winds_target_kingdom(
 
     target = state.leaders.get(result.request.target)
     caster = state.leaders.get(entry.leader_id)
-    if target is None or caster is None or target.kingdom_id is None or target.kingdom_id == caster.kingdom_id:
+    if target is None or caster is None or target.kingdom_id is None or target.kingdom_id == _acting_kingdom_id(entry, caster):
         return
     line = render_secret_spell_cast(
         Spell.MYSTIC_WINDS,
@@ -23709,7 +23796,7 @@ def _tell_province_owner(state: GameState, entry: PhaseDispatchResult, province:
     if owner_id is None:
         return
     caster = state.leaders.get(entry.leader_id)
-    if caster is not None and caster.kingdom_id == owner_id:
+    if _acting_kingdom_id(entry, caster) == owner_id:
         return
     state.own_province_spell_notices_by_kingdom.setdefault(owner_id, []).append(line)
 
@@ -24091,7 +24178,7 @@ def record_move_world_events(state: GameState, results: list[PhaseDispatchResult
         # her flying armies into Moongard."); an independent hero has none, so his flight stays under the province's owner
         state.record_world_event(
             new_location, [prefix + line], phase=entry.phase_label, leader_id=entry.leader_id,
-            section_kingdom_ids=(leader.kingdom_id,) if leader.kingdom_id is not None else (),
+            section_kingdom_ids=(_acting_kingdom_id(entry, leader),) if _acting_kingdom_id(entry, leader) is not None else (),
         )
 
 
@@ -24132,7 +24219,7 @@ def record_ordinary_move_world_events(
             continue
         new_location = getattr(result, "new_location", None)
         leader = state.leaders.get(entry.leader_id)
-        if new_location is None or leader is None or leader.kingdom_id is None:
+        if new_location is None or leader is None or _acting_kingdom_id(entry, leader) is None:
             continue  # (an independent hero has no Kingdom to file the news under)
         armies = [army for army in state.armies_commanded_by(entry.leader_id) if army.location == new_location]
         if armies and all(overflight_group(army.army_type) == "air" for army in armies):
@@ -24150,7 +24237,7 @@ def record_ordinary_move_world_events(
         # of the one who moves ("Kingdom of Babba Sissoko (#0): In spring, Hope (#94) journeyed to Kerry.").
         state.record_world_event(
             new_location, [_season_phrase_for_phase_label(entry.phase_label) + sentence], phase=entry.phase_label,
-            leader_id=entry.leader_id, section_kingdom_ids=(leader.kingdom_id,),
+            leader_id=entry.leader_id, section_kingdom_ids=(_acting_kingdom_id(entry, leader),),
             severity=_SEVERITY_ADMIN if armies else _SEVERITY_ADV, under_cover=hidden,
         )
         # A Special Place the Move turned up is news too.
@@ -24159,7 +24246,7 @@ def record_ordinary_move_world_events(
                 feature.coord,
                 [_feature_discovery_news(feature, leader.name, _province_label(state, feature.coord), rng)],
                 phase=entry.phase_label, seasonal=True, leader_id=entry.leader_id,
-                section_kingdom_ids=(leader.kingdom_id,) if leader.kingdom_id is not None else (),
+                section_kingdom_ids=(_acting_kingdom_id(entry, leader),) if _acting_kingdom_id(entry, leader) is not None else (),
                 under_cover=hidden,
             )
 
@@ -24195,7 +24282,7 @@ def _record_feature_news(state: GameState, entry: PhaseDispatchResult, features:
             feature.coord,
             [_feature_discovery_news(feature, leader.name, _province_label(state, feature.coord), rng)],
             phase=entry.phase_label, seasonal=True, leader_id=entry.leader_id,
-            section_kingdom_ids=(leader.kingdom_id,) if leader.kingdom_id is not None else (),
+            section_kingdom_ids=(_acting_kingdom_id(entry, leader),) if _acting_kingdom_id(entry, leader) is not None else (),
             under_cover=hidden,
         )
 
@@ -24239,7 +24326,7 @@ def record_exploration_world_events(
                 feature.coord,
                 [_feature_discovery_news(feature, leader.name, _province_label(state, feature.coord), rng)],
                 phase=entry.phase_label, seasonal=True, leader_id=entry.leader_id,
-                section_kingdom_ids=(leader.kingdom_id,) if leader.kingdom_id is not None else (),
+                section_kingdom_ids=(_acting_kingdom_id(entry, leader),) if _acting_kingdom_id(entry, leader) is not None else (),
                 under_cover=hidden,
             )
 
@@ -24311,12 +24398,12 @@ def record_recruit_world_events(
             continue
         lines = describe_recruit(entry.result, state, recruiter_name=name, province=province, rng=rng, include_refusals=False)
         recruiter = state.leaders.get(entry.leader_id)
-        if lines and recruiter is not None and recruiter.kingdom_id is not None:
+        if lines and recruiter is not None and _acting_kingdom_id(entry, recruiter) is not None:
             # SAY.PAS ``_ARecr: FD('recruit', S_AA, 3)``: below S_Army, so the owner of the province and the spies hear
             # it (not a mere neighbour), filed under the Kingdom that recruited.
             state.record_world_event(
                 coord, [_season_phrase_for_phase_label(entry.phase_label) + lines[0], *lines[1:]], phase=entry.phase_label,
-                section_kingdom_ids=(recruiter.kingdom_id,), severity=_SEVERITY_AA,
+                section_kingdom_ids=(_acting_kingdom_id(entry, recruiter),), severity=_SEVERITY_AA,
             )
 
 
@@ -24340,11 +24427,11 @@ def record_practice_drill_world_events(
         leader = state.leaders.get(entry.leader_id)
         coord = _leader_location(state, entry.leader_id)
         name = _gir_name(state, entry.leader_id, announced)
-        if not names or leader is None or leader.kingdom_id is None or coord is None or name is None:
+        if not names or leader is None or _acting_kingdom_id(entry, leader) is None or coord is None or name is None:
             continue
         line = render_practice_army_trained(name, names, rng, possessive=_possessive_for(state, entry.leader_id))
         state.record_world_event(
-            coord, [line], phase=entry.phase_label, seasonal=True, section_kingdom_ids=(leader.kingdom_id,),
+            coord, [line], phase=entry.phase_label, seasonal=True, section_kingdom_ids=(_acting_kingdom_id(entry, leader),),
             leader_id=entry.leader_id, severity=_SEVERITY_AA,
         )
 
@@ -24356,14 +24443,17 @@ def record_low_severity_world_events(
     province or has a spy there (see ``GameState.intel_threshold()``), each filed under the Kingdom that did it: a
     Disband (``_ADisb``, S_AA: "Circe (#8) disbanded the 26th Were-Beasts."), a Leave (``_ALeave``, S_AA), a Pick Up
     (``_APickup``, S_AA), the Illusory Armies cast (``_SIllAr``, S_AA: "illusory armies were formed for Guerin (#18).")
-    and the catching up of a Trail (``_LCatch``, S_Adv: "Charious caught up with Kahn (#6) in Quantara Roo.")."""
+    the catching up of a Trail (``_LCatch``, S_Adv: "Charious caught up with Kahn (#6) in Quantara Roo."), a Fire
+    (``_LFire``, S_Adv: "Fingol relieved Fingol of his duties and released Fingol into private life.") and a Hire,
+    taken or turned down (``_LHire``/``_LHFail``/``_LCounter``, S_Adv: "Brunhilda (#86) informed Hume (#77) that
+    Brunhilda (#86) would not sell her services for less than 4 gold.")."""
 
     announced = announced if announced is not None else set()
     for entry in results:
         action = entry.action
         leader = state.leaders.get(entry.leader_id)
         coord = _leader_location(state, entry.leader_id)
-        if leader is None or leader.kingdom_id is None or coord is None:
+        if leader is None or _acting_kingdom_id(entry, leader) is None or coord is None:
             continue
         severity = _SEVERITY_AA
         hidden = False
@@ -24404,11 +24494,47 @@ def record_low_severity_world_events(
             severity = _SEVERITY_ADV
             lines = [render_caught_up(name, _gir_name(state, target.leader_id, told_to) or target.name,
                                       _province_label(state, coord), rng)]
+        elif action is ActionCode.FIRE and isinstance(entry.result, FireExecutionResult) and entry.result.fired:
+            hero_id = entry.result.request.hero_id
+            hero_name = _leader_name(state, hero_id)
+            hidden = acted_unnoticed(state, entry.leader_id, entry.phase_label)
+            name = _gir_name(state, entry.leader_id, set(announced) if hidden else announced)
+            if hero_name is None or name is None:
+                continue
+            line = _describe_dismissal(entry, state, name, hero_name, rng)
+            if line is None:
+                continue
+            coord = entry.result.location or coord
+            severity = _SEVERITY_ADV
+            lines = [_reflexive_possessive(line, leader.name, _possessive_for(state, entry.leader_id))]
+        elif action is ActionCode.HIRE and isinstance(entry.result, HireExecutionResult):
+            result = entry.result
+            # an order that could not even be put to the Hero is no news
+            if not result.hired and result.reason not in ("alignment gap too wide", "offer below required pay"):
+                continue
+            hero_id = result.request.hero_id
+            hidden = acted_unnoticed(state, entry.leader_id, entry.phase_label)
+            told_to = set(announced) if hidden else announced
+            name = _gir_name(state, entry.leader_id, told_to)
+            hero_name = _gir_name(state, hero_id, told_to)
+            if name is None or hero_name is None:
+                continue
+            _subject, objective, possessive = _king_pronouns(state, hero_id)
+            line = describe_hire(
+                result, character_name=name, hireling_name=hero_name,
+                king_name=_hire_fire_king_name(state, entry.leader_id, leader.name), rng=rng,
+                hireling_objective=objective, hireling_possessive=possessive,
+            )
+            if line is None:
+                continue
+            coord = result.location or coord
+            severity = _SEVERITY_ADV
+            lines = [_reflexive_possessive(line, leader.name, _possessive_for(state, entry.leader_id))]
         if not lines:
             continue
         state.record_world_event(
             coord, lines[:1] + lines[1:], phase=entry.phase_label, seasonal=True,
-            section_kingdom_ids=(leader.kingdom_id,), leader_id=entry.leader_id, severity=severity,
+            section_kingdom_ids=(_acting_kingdom_id(entry, leader),), leader_id=entry.leader_id, severity=severity,
             under_cover=hidden,
         )
 
@@ -25358,7 +25484,8 @@ def _to_first_person(sentence: str, name: str, units: Iterable[str] = ()) -> str
         sentence,
     )
     sentence = re.sub(
-        rf"(^|[.!?] {{0,2}}|, |; | and | but | or | while | as | when | if | that | then | because | after | before | for | so | did | does |Then |And |But |Finally ){standalone}(?= (?!(?:{_FIRST_PERSON_OBJECT_WORDS})\b)[a-z])",
+        # FIREMAN.X quotes what follows the subject: 'telling me that I "was no longer worth my salt"'.
+        rf"(^|[.!?] {{0,2}}|, |; | and | but | or | while | as | when | if | that | then | because | after | before | for | so | did | does |Then |And |But |Finally ){standalone}(?= (?!(?:{_FIRST_PERSON_OBJECT_WORDS})\b)[a-z]| \"was no longer)",
         lambda m: m.group(1) + "I",
         sentence,
     )
@@ -25624,12 +25751,7 @@ def _pascal_letter_reports(
     first_letter = True
     for leader_id in other_leader_ids:
         leader = state.leaders.get(leader_id) or state.dead_leaders.get(leader_id)
-        leader_results = [
-            entry
-            for entry in results
-            if entry.leader_id == leader_id
-            and (entry.valhalla_kingdom_id is None or entry.valhalla_kingdom_id == kingdom_id)
-        ]
+        leader_results = [entry for entry in results if entry.leader_id == leader_id]
         if leader is None or not leader_results:
             continue
         layout_rng = _layout_rng(state, kingdom_id, leader_id)
@@ -26740,16 +26862,36 @@ def _compose_letter_report(
         for leader in (*state.leaders.values(), *state.dead_leaders.values())
         if leader.kingdom_id == kingdom_id
     }
-    # A phase of the Valhalla visitor is told only in the report of the Kingdom he served when he ran it.
-    kingdom_results = [
-        entry
-        for entry in results
-        if entry.leader_id in kingdom_leader_ids
-        and (entry.valhalla_kingdom_id is None or entry.valhalla_kingdom_id == kingdom_id)
+    # A phase of the Valhalla visitor, or of a Hero since dismissed or charmed away, is told only in the report of the
+    # Kingdom he served when he ran it.
+    kingdom_results = [entry for entry in results if _told_to_kingdom(entry, kingdom_id, kingdom_leader_ids)]
+    # The encounters other characters started on this Kingdom's characters are told in their letters too; not what befell a
+    # charmed Hero before he came over.
+    arrived = {hero_id: when for hero_id, when, left in _side_changes_of(results) if hero_id in kingdom_leader_ids and left != kingdom_id}
+    kingdom_results = kingdom_results + [
+        incoming
+        for incoming in _incoming_encounter_entries(results, kingdom_leader_ids) + _incoming_gift_entries(results, kingdom_leader_ids)
+        if incoming.leader_id not in arrived or _phase_index(incoming.phase_label) is None
+        or _phase_index(incoming.phase_label) > arrived[incoming.leader_id]
     ]
-    # The encounters other characters started on this Kingdom's characters are told in their letters too.
-    kingdom_results = kingdom_results + _incoming_encounter_entries(results, kingdom_leader_ids)
-    kingdom_results = kingdom_results + _incoming_gift_entries(results, kingdom_leader_ids)
+    # The same for what befell a dismissed or charmed Hero before he left.
+    departures = [
+        (results[:position], entry.result.request.hero_id)
+        for position, entry in enumerate(results)
+        if isinstance(entry.result, FireExecutionResult) and entry.result.former_kingdom_id == kingdom_id
+    ]
+    departures += [
+        ([e for e in results if _phase_index(e.phase_label) is not None and _phase_index(e.phase_label) <= when], hero_id)
+        for hero_id, when, left in _side_changes_of(results)
+        if left == kingdom_id
+    ]
+    for before, hero_id in departures:
+        if hero_id in kingdom_leader_ids:
+            continue
+        for incoming in _incoming_encounter_entries(before, {hero_id}) + _incoming_gift_entries(before, {hero_id}):
+            incoming.served_kingdom_id = kingdom_id
+            kingdom_results.append(incoming)
+    kingdom_results += _incoming_charm_entries(results, kingdom_id)
 
     king_leader_id = _king_leader_id(state, kingdom_id)
     king_results = [entry for entry in kingdom_results if entry.leader_id == king_leader_id]
