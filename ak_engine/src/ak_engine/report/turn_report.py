@@ -1426,7 +1426,7 @@ from ak_engine.report.layout import (
 from ak_engine.report.prose import render
 from ak_engine.turn.army_race import derive_army_race
 from ak_engine.turn.assassin_guild import GuildAssassinationOutcome
-from ak_engine.turn.army_quality import compute_army_modified_quality
+from ak_engine.turn.army_quality import army_modified_quality_name
 from ak_engine.turn.aspy_defend_decode import DefendRequest
 from ak_engine.turn.aspy_execution import SpyReport
 from ak_engine.turn.battle_line import BattleUnit
@@ -3531,14 +3531,12 @@ def _unit_fanatic_clause(
 
 
 def _column_support_sentences(
-    column: BattleColumnResult, side: str, names: dict[int, str], rng: random.Random, *, is_sea: bool,
-    outflanks: bool = False,
+    column: BattleColumnResult, side: str, names: dict[int, str], rng: random.Random, *, is_sea: bool
 ) -> list[str]:
     """What the rest of a side's column does besides the front unit: an overflying army (Dragons, Eagles) "soared over"
     the enemy's second-line army and attacked it (``_AFly``), a sea one "swam underwater and attacked" (``_AUWater``),
-    and the rearward land armies, when the enemy column is shorter, of a side that really outflanked ([7.2]: more armies
-    than the enemy and a battle line shorter than the terrain allows -- ``outflanks``) "outflanked the undermanned enemy"
-    (``_AFlank``); on a terrain whose limit the line already reaches nobody outflanks."""
+    and the land army at a flank of the second line of a side that could outflank ([7.2], ``BattleUnit.outflanking``)
+    "outflanked the undermanned enemy" (``_AFlank``)."""
 
     own = column.attacker_units if side == "attacker" else column.defender_units
     enemy = column.defender_units if side == "attacker" else column.attacker_units
@@ -3565,7 +3563,7 @@ def _column_support_sentences(
             )
         elif group == "sea":
             sentences.append(render(_UNDERWATER_ATTACK_TEMPLATE, {"=": names[unit.source_id]}, rng=rng))
-        elif outflanks and depth >= 1 and depth >= len(enemy):
+        elif unit.outflanking:
             flankers.append(names[unit.source_id])
     if flankers:
         sentences.append(render(_FLANK_TEMPLATE, {}, rng=rng, lists={"=": flankers}))
@@ -3768,16 +3766,8 @@ def _battle_column_paragraph(
     text += _narrative_army_name(army_names[front_defender.source_id], front_defender, quality=True)
     text += f", who{defender_clause}" if defender_clause else "."
     sentences.append(text[0].upper() + text[1:])
-    sentences.extend(
-        _column_support_sentences(
-            column, "attacker", names, rng, is_sea=is_sea, outflanks=getattr(result, "attacker_outflanked", False)
-        )
-    )
-    sentences.extend(
-        _column_support_sentences(
-            column, "defender", names, rng, is_sea=is_sea, outflanks=getattr(result, "defender_outflanked", False)
-        )
-    )
+    sentences.extend(_column_support_sentences(column, "attacker", names, rng, is_sea=is_sea))
+    sentences.extend(_column_support_sentences(column, "defender", names, rng, is_sea=is_sea))
     sentences.extend(_column_nemesis_sentences(column, names, rng))
     connector = ""
     if luck_leader_ids is not None:
@@ -20855,7 +20845,7 @@ def _render_army_row(
     quality_name = QUALITY_NAME[army.quality]
     row = f"{province_field}{leader_label[:15]:<15}{designation[:20]:<20}{race_name:>7}{quality_name:>9}"
     if include_modified_quality:
-        modified_quality_name = QUALITY_NAME[compute_army_modified_quality(state, army)]
+        modified_quality_name = army_modified_quality_name(state, army)
         row += f"{modified_quality_name:>9}"
     return row
 

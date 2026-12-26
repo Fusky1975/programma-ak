@@ -75,13 +75,31 @@ from ak_engine.turn.battle_orchestrator import (
     race_item_bonus_for,
     side_has_present_leader_with_ability,
 )
-from ak_engine.turn.combat import Quality
+from ak_engine.turn.combat import QUALITY_NAME, Quality
 from ak_engine.turn.discovery_effects import effective_skill_level
-from ak_engine.turn.strength import compute_effective_strength, modified_quality
+from ak_engine.turn.strength import compute_effective_strength, modified_quality_level
 
 
 def compute_army_modified_quality(state: GameState, army: ArmyState) -> Quality:
-    """The ARMIES report's own "Modified Quality" for one owned army.
+    """One owned army's modified rank, held within the six ranks."""
+
+    level = army_modified_quality_level(state, army)
+    return Quality(max(int(Quality.DEPLETED), min(int(Quality.ELITE), level)))
+
+
+def army_modified_quality_name(state: GameState, army: ArmyState) -> str:
+    """The ARMIES report's "Modified Quality" column (``REPORTS.PAS:1008-1013``)."""
+
+    level = army_modified_quality_level(state, army)
+    if level < int(Quality.DEPLETED):
+        return "Sub-Depl"
+    if level > int(Quality.ELITE):
+        return "Super-El"
+    return QUALITY_NAME[Quality(level)]
+
+
+def army_modified_quality_level(state: GameState, army: ArmyState) -> int:
+    """The modified rank of one owned army, not clamped.
 
     Assumes ``army.kingdom_id`` is a real, owned kingdom (the report only
     ever calls this for a kingdom's own armies) -- ``state.kingdoms[...]``
@@ -112,7 +130,7 @@ def compute_army_modified_quality(state: GameState, army: ArmyState) -> Quality:
 
     race_item_bonus = race_item_bonus_for(state, army_race, army.commanded_by)
 
-    return modified_quality(
+    return modified_quality_level(
         army.quality,
         desert_without_camels=desert_without_camels,
         is_home_province=is_home,

@@ -1082,6 +1082,45 @@ def test_fight_battle_reads_real_per_kingdom_exploration_from_the_province():
     )
 
 
+@pytest.mark.parametrize("attacker_explored", [1, 40, 100])
+def test_independent_defenders_get_the_full_exploration_bonus_against_any_invader(attacker_explored):
+    # Original RUMORS.PAS Army_Str: ``IF kng >= nkings THEN expmod:= 1.25`` (user ruling 2026-12-26). Their edge shrinks
+    # as the invader's own Kingdom knows the province better: 1.25 / (1 + 0.0025 x percent).
+    def strengths(owner_is_kingdom: bool):
+        state = GameState()
+        state.add_kingdom(KingdomState(1, "Attackia", Race.HUMAN, Alignment.GOOD, home_province=HexCoord(9, 9)))
+        province = ProvinceState(FIELD, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=None)
+        province.explored_percent_by_kingdom[1] = attacker_explored
+        state.add_province(province)
+        state.add_army(ArmyState(101, 1, ArmyType.HVY_CAVALRY, Quality.ELITE, location=FIELD))
+        state.add_army(ArmyState(201, None, ArmyType.GARRISON, Quality.GREEN, location=FIELD))
+        column = fight_battle(state, 1, FIELD, [101], rng=random.Random(3)).battle_result.columns[0]
+        return column.attacker_strength, column.defender_strength
+
+    attacker, defender = strengths(False)
+    bare_attacker = compute_effective_strength(ArmyType.HVY_CAVALRY, Race.HUMAN, Quality.ELITE, Terrain.PLAINS)
+    bare_defender = compute_effective_strength(
+        ArmyType.GARRISON, Race.HUMAN, Quality.GREEN, Terrain.PLAINS, is_defender=True
+    )
+
+    assert attacker == pytest.approx(bare_attacker * (1 + 0.0025 * attacker_explored))
+    assert defender == pytest.approx(bare_defender * 1.25)
+
+
+def test_a_kingdoms_army_reads_its_own_kingdoms_exploration_even_outside_its_land():
+    state = _exploration_battle_state(attacker_explored=0)
+    province = state.provinces[FIELD]
+    without = fight_battle(state, 1, FIELD, [101], rng=random.Random(3)).battle_result.columns[0].defender_strength
+
+    state = _exploration_battle_state(attacker_explored=0)
+    province = state.provinces[FIELD]
+    province.owner_kingdom_id = None
+    province.explored_percent_by_kingdom[2] = 60
+    with_own = fight_battle(state, 1, FIELD, [101], rng=random.Random(3)).battle_result.columns[0].defender_strength
+
+    assert with_own == pytest.approx(without * 1.15)
+
+
 def test_fight_battle_reads_province_is_island_into_strength():
     # Integration: fight_battle wires ProvinceState.is_island (Phase 282)
     # into _build_battle_units for both sides -- same rng seed, only the
@@ -2284,35 +2323,10 @@ def test_build_battle_units_druidic_shortfall_penalizes_a_foreign_race_led_army(
         ArmyType.DRAGON_WING, Race.DRAGONS, Quality.ELITE, Terrain.PLAINS, druidic_shortfall=4
     )
     assert units[0].effective_strength == pytest.approx(expected)
-    # Phase 298: the same shortfall also flags this unit for aftermath.py's
-    # own led_by_insufficient_druid quality-improve-chance penalty.
-    assert units[0].led_by_insufficient_druid is True
-    assert units[0].druid_fought_as == Quality.GREEN  # ELITE(5) - 4
     # NODRU.X: the shortfall, the army's race and its commander are what the report sentence is written from.
     assert units[0].druidic_shortfall == 4
     assert units[0].army_race is Race.DRAGONS
     assert units[0].commander_leader_id == 1
-
-
-def test_build_battle_units_records_the_rank_a_druid_led_army_fought_as():
-    # An Average Human army led by a Dwarf companion with no Druidism fights as
-    # Green (shortfall 1); a unit without a shortfall records nothing.
-    state = GameState()
-    state.add_kingdom(KingdomState(1, "Humania", Race.HUMAN, Alignment.NEUTRAL, home_province=HexCoord(9, 9)))
-    state.add_leader(LeaderState(1, kingdom_id=1, name="Companion", location=FIELD, race=Race.DWARVEN))
-    state.add_leader(LeaderState(2, kingdom_id=1, name="Native", location=FIELD))
-    led = ArmyState(101, 1, ArmyType.BOWMEN, Quality.AVERAGE, location=FIELD, commanded_by=1)
-    native = ArmyState(102, 1, ArmyType.BOWMEN, Quality.AVERAGE, location=FIELD, commanded_by=2)
-    state.add_army(led)
-    state.add_army(native)
-
-    units = _build_battle_units(
-        [led, native], state, is_defender=False, terrain=Terrain.PLAINS, province_coord=FIELD, rng=random.Random(0)
-    )
-
-    by_id = {unit.source_id: unit for unit in units}
-    assert by_id[101].druid_fought_as == Quality.GREEN
-    assert by_id[102].druid_fought_as is None
 
 
 def test_build_battle_units_race_item_bonus_boosts_a_matching_led_army():
@@ -5286,19 +5300,11 @@ def test_fight_battle_numeric_superiority_outflanking_now_applies_end_to_end():
     assert column.attacker_strength == pytest.approx(2 * single_unit_strength)
 
 
-# -- Phase 298: Druidic insufficient-ability quality-improve penalty now
-# reaches real post-battle roll_quality_change() calls --
+# -- The Druidic shortfall reaches the post-battle quality roll through `score` --
 
 
-def test_fight_battle_winning_army_led_by_insufficient_druid_passes_the_penalty_flag():
-    # Bug fix: turn/aftermath.py roll_quality_change()'s own led_by_
-    # insufficient_druid parameter (rulebook [7.5]) was fully implemented
-    # but never actually passed by any real call site in this module,
-    # even though the same druidic_shortfall value is already computed
-    # per-army in _build_battle_units() for the strength-side penalty.
-    # Same fixture shape as test_build_battle_units_druidic_shortfall_
-    # penalizes_a_foreign_race_led_army: a Human leader (Druid skill 0)
-    # commands a Dragon army -- DRUID_TABLE[Dragons] == 4, full shortfall.
+def test_fight_battle_winning_army_led_by_insufficient_druid_passes_the_penalty_score():
+    # A Human leader (Druid skill 0) commands a Dragon army: DRUID_TABLE[Dragons] == 4, full shortfall.
     state = GameState()
     state.add_kingdom(KingdomState(1, "Humania", Race.HUMAN, Alignment.NEUTRAL, home_province=HexCoord(9, 9)))
     state.add_kingdom(KingdomState(2, "Dragonia", Race.DRAGONS, Alignment.NEUTRAL, home_province=HexCoord(8, 8)))
@@ -5326,8 +5332,7 @@ def test_fight_battle_winning_army_led_by_insufficient_druid_passes_the_penalty_
     # from Dragonia's own home province, no race-matching item), so
     # score = -4, threaded alongside formation_divisor as before.
     mock_roll.assert_called_once_with(
-        Quality.ELITE, rng, is_winner=True, led_by_insufficient_druid=True, druid_fought_as=Quality.GREEN,
-        formation_divisor=1, score=-4, engaged=True,
+        Quality.ELITE, rng, is_winner=True, formation_divisor=1, score=-4, engaged=True,
     )
 
 
@@ -5970,7 +5975,10 @@ def test_apply_monster_summoning_aid_adds_an_adjacent_unled_matching_army():
     assert len(units) == 1
     assert units[0].army_type is ArmyType.DRAGON_WING
     assert units[0].source_id == 301
-    expected = compute_effective_strength(ArmyType.DRAGON_WING, Race.DRAGONS, Quality.AVERAGE, Terrain.PLAINS)
+    # an army of no Kingdom: the full exploration bonus
+    expected = compute_effective_strength(
+        ArmyType.DRAGON_WING, Race.DRAGONS, Quality.AVERAGE, Terrain.PLAINS, own_explored_percent=100
+    )
     assert units[0].effective_strength == pytest.approx(expected)
 
 
@@ -6271,7 +6279,8 @@ def test_build_battle_units_gives_a_kingdomless_mercenary_no_race_bonus():
 
 def test_an_independent_provinces_native_axemen_fight_with_the_dwarf_bonuses_of_their_population():
     # Real case (debug of a battle at 0905): an independent province's Axemen came out at 7.5 = (2 + 1 mountains) x 2 x 1.25,
-    # without the two Dwarf +1s. With the race of the province's people: (2 + 1 + 1 + 1) x 2 x 1.25 = 12.5.
+    # without the two Dwarf +1s. With the race of the province's people: (2 + 1 + 1 + 1) x 2 x 1.25 = 12.5, then x 1.25
+    # because an army of no Kingdom gets the full exploration bonus (user ruling 2026-12-26).
     state = GameState()
     state.add_kingdom(KingdomState(1, "Attackia", Race.HUMAN, Alignment.GOOD, HexCoord(0, 0)))
     state.add_province(ProvinceState(FIELD, Terrain.MTNS, Race.DWARVEN, owner_kingdom_id=None))
@@ -6281,7 +6290,7 @@ def test_an_independent_provinces_native_axemen_fight_with_the_dwarf_bonuses_of_
         [native], state, is_defender=True, terrain=Terrain.MTNS, province_coord=FIELD, rng=random.Random(0),
     )
 
-    assert units[0].effective_strength == 12.5
+    assert units[0].effective_strength == 15.625
 
 
 def test_build_battle_units_gives_a_kingdomless_monstrous_mercenary_its_intrinsic_race():
@@ -6859,22 +6868,21 @@ def test_idle_rear_armies_are_those_behind_the_front_that_neither_outflanked_nor
     def unit(army_type, source_id, **kwargs):
         return BattleUnit(army_type, 5.0, source_id=source_id, **kwargs)
 
-    column = BattleColumnResult(
-        attacker_strength=1.0, defender_strength=1.0, bres=1, attacker_won=True, cluck_index=0,
-        attacker_units=[
-            unit(ArmyType.LEGION, 1),            # front line: never idle
-            unit(ArmyType.LEGION, 2),            # second line, depth 1 < len(enemy)=2: it did not outflank -> idle
-            unit(ArmyType.LEGION, 3),            # third line, depth 2 >= len(enemy): outflanks when its side may
-            unit(ArmyType.EAGLE_WING, 4),        # flying: attacks over the line
-            unit(ArmyType.EAGLE_WING, 5, druidic_rear_targeting_blocked=True),  # held on the front: idle
-        ],
-        defender_units=[unit(ArmyType.LEGION, 11), unit(ArmyType.LEGION, 12)],
-    )
+    def column(*, flank: bool):
+        return BattleColumnResult(
+            attacker_strength=1.0, defender_strength=1.0, bres=1, attacker_won=True, cluck_index=0,
+            attacker_units=[
+                unit(ArmyType.LEGION, 1),                     # front line: never idle
+                unit(ArmyType.LEGION, 2, outflanking=flank),  # second line: took part only on a flank
+                unit(ArmyType.LEGION, 3),                     # third line: idle
+                unit(ArmyType.EAGLE_WING, 4),                 # flying: attacks over the line
+                unit(ArmyType.EAGLE_WING, 5, druidic_rear_targeting_blocked=True),  # held on the front: idle
+            ],
+            defender_units=[unit(ArmyType.LEGION, 11), unit(ArmyType.LEGION, 12)],
+        )
 
-    without_outflank = _idle_rear_army_ids(BattleResult(columns=[column], winner="attacker", total_bres=1))
-    assert without_outflank == {2, 3, 5, 12}
+    middle = _idle_rear_army_ids(BattleResult(columns=[column(flank=False)], winner="attacker", total_bres=1))
+    assert middle == {2, 3, 5, 12}
 
-    with_outflank = _idle_rear_army_ids(
-        BattleResult(columns=[column], winner="attacker", total_bres=1, attacker_outflanked=True)
-    )
-    assert with_outflank == {2, 12}  # (the held-back flyer is past the end of the enemy column too)
+    flank = _idle_rear_army_ids(BattleResult(columns=[column(flank=True)], winner="attacker", total_bres=1))
+    assert flank == {3, 5, 12}

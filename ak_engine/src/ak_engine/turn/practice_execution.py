@@ -348,6 +348,7 @@ from ak_engine.models.game_state import ArmyState, GameState, KingdomState, Lead
 from ak_engine.models.kingdom import SkillTable
 from ak_engine.models.office import Office
 from ak_engine.models.map import HexCoord, Terrain
+from ak_engine.turn.aftermath import real_quality, set_real_quality
 from ak_engine.turn.combat import Quality
 from ak_engine.turn.experience_ledger import note_check, note_experience, note_practice_result
 from ak_engine.turn.exploration import SOCIETY_MAPS_PRACTICE_COUNT_RANGE, receive_society_maps
@@ -1311,22 +1312,22 @@ def execute_practice_tactical(state: GameState, leader_id: int, rng: random.Rand
     rng = rng if rng is not None else random.Random()
 
     armies = state.armies_commanded_by(leader_id)
-    original_qualities = {army.army_id: army.quality for army in armies}
+    original_qualities = {army.army_id: real_quality(army) for army in armies}
     wargames_mastery_multiplier = _wargames_mastery_multiplier(state, leader_id)
 
     trained_army_ids: list[int] = []
     for army in armies:
-        chance = TACTICAL_TRAINING_CHANCE.get(army.quality)
+        chance = TACTICAL_TRAINING_CHANCE.get(original_qualities[army.army_id])
         if chance is None:
             continue
         has_higher_quality_army = any(
-            original_qualities[other.army_id] > army.quality for other in armies if other.army_id != army.army_id
+            original_qualities[other.army_id] > original_qualities[army.army_id] for other in armies if other.army_id != army.army_id
         )
         if not has_higher_quality_army:
             continue
         chance = min(1.0, chance * _improved_training_multiplier(state, army, armies) * wargames_mastery_multiplier)
         if rng.random() < chance:
-            army.quality = Quality(army.quality + 1)
+            set_real_quality(army, Quality(original_qualities[army.army_id] + 1))
             trained_army_ids.append(army.army_id)
 
     return tuple(trained_army_ids)
@@ -1364,7 +1365,7 @@ def execute_practice_tactical_group(
 
     armies_by_leader = {leader_id: state.armies_commanded_by(leader_id) for leader_id in leader_ids}
     pooled_armies = [army for armies in armies_by_leader.values() for army in armies]
-    original_qualities = {army.army_id: army.quality for army in pooled_armies}
+    original_qualities = {army.army_id: real_quality(army) for army in pooled_armies}
     practicing_leader_id_by_army_id = {
         army.army_id: leader_id for leader_id, armies in armies_by_leader.items() for army in armies
     }
@@ -1374,18 +1375,18 @@ def execute_practice_tactical_group(
 
     trained_army_ids: set[int] = set()
     for army in pooled_armies:
-        chance = TACTICAL_TRAINING_CHANCE.get(army.quality)
+        chance = TACTICAL_TRAINING_CHANCE.get(original_qualities[army.army_id])
         if chance is None:
             continue
         has_higher_quality_army = any(
-            original_qualities[other.army_id] > army.quality for other in pooled_armies if other.army_id != army.army_id
+            original_qualities[other.army_id] > original_qualities[army.army_id] for other in pooled_armies if other.army_id != army.army_id
         )
         if not has_higher_quality_army:
             continue
         wargames_mastery_multiplier = wargames_mastery_multiplier_by_leader_id[practicing_leader_id_by_army_id[army.army_id]]
         chance = min(1.0, chance * _improved_training_multiplier(state, army, pooled_armies) * wargames_mastery_multiplier)
         if rng.random() < chance:
-            army.quality = Quality(army.quality + 1)
+            set_real_quality(army, Quality(original_qualities[army.army_id] + 1))
             trained_army_ids.add(army.army_id)
 
     return {

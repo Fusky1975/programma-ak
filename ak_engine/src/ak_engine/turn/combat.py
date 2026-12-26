@@ -45,11 +45,9 @@ NEMESIS_PENALTY = 2 / 3
 class Quality(IntEnum):
     """Rulebook [6.3] quality-level strength multipliers.
 
-    ``Sub-Depleted`` and ``Super-Elite`` are mentioned in the rulebook as
-    existing beyond this range ("units still have a small intrinsic
-    strength" even at multiplier zero, and "Super-Elite signifies a
-    strength multiplier of 6+"), but neither is given a precise numeric
-    rule, so only the 6 core levels are modeled.
+    These are the six ranks a unit can hold. Modifiers (home province, fanaticism, race item) can lift the
+    rank it fights at above Elite -- the rulebook's Super-Elite, multiplier 6 or more -- or push it below
+    Depleted (Sub-Depleted, multiplier 0): see ``turn/strength.py modified_quality_level``.
     """
 
     DEPLETED = 0

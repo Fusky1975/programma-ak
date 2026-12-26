@@ -117,8 +117,12 @@ _build_battle_units`'s own exploration-advantage default).
 from __future__ import annotations
 
 import random
+from typing import TYPE_CHECKING
 
 from ak_engine.turn.combat import Quality
+
+if TYPE_CHECKING:
+    from ak_engine.models.game_state import ArmyState
 
 # -- Phase 350: the confirmed AK.EXE/AK.OVR quality-change formula --------
 
@@ -166,10 +170,25 @@ FRONT_LINE_GAIN_BONUS: dict[Quality, float] = {
     Quality.VETERAN: VETERAN_TO_CRACK_BONUS,
 }
 
-DRUID_LED_IMPROVE_MULTIPLIER: dict[Quality, float] = {
-    Quality.GREEN: 0.60,
-    Quality.DEPLETED: 0.20,
-}
+
+
+def real_quality(army: "ArmyState") -> Quality:
+    """The army's own rank, without the one Oratory lends it until the end of the turn."""
+
+    boost = army.oratory_boost_levels
+    return Quality(max(int(Quality.DEPLETED), int(army.quality) - boost)) if boost else army.quality
+
+
+def set_real_quality(army: "ArmyState", quality: Quality) -> None:
+    """Gives the army a new rank of its own, keeping the Oratory rank on top of it where there is room. At the top of
+    the scale there is none: the borrowed rank gives way, so the end of the turn does not take back the promotion."""
+
+    boost = army.oratory_boost_levels
+    if not boost:
+        army.quality = quality
+        return
+    army.quality = Quality(min(int(quality) + boost, int(Quality.ELITE)))
+    army.oratory_boost_levels = int(army.quality) - int(quality)
 
 
 def improve_chance(
@@ -215,16 +234,14 @@ def roll_quality_change(
     *,
     is_winner: bool,
     retreated: bool = False,
-    led_by_insufficient_druid: bool = False,
-    druid_fought_as: Quality | None = None,
     formation_divisor: int = FORMATION_DIVISOR["front"],
     score: int = 0,
     engaged: bool = True,
 ) -> Quality:
     """Roll this unit's post-battle quality change.
 
-    - Winners: may improve (chance reduced if ``led_by_insufficient_druid``
-      and the unit fought as Green/Depleted).
+    - Winners: may improve. A commander short of Druidism lowers ``score``, which is the rulebook's own 60% /
+      20% of the normal chance (the original has no second multiplier: ``threshold = 100 + 40*P``).
     - Losers that retreated: may decline.
     - Losers that didn't retreat ("can either improve or decrease"): rolls
       both directions, decline checked first.
@@ -258,10 +275,6 @@ def roll_quality_change(
 
     if is_winner:
         chance = improve_chance(quality, formation_divisor, score=score, engaged=engaged)
-        if led_by_insufficient_druid:
-            # The rule is about the rank the unit *fought as*, not its base rank.
-            fought_as = druid_fought_as if druid_fought_as is not None else quality
-            chance *= DRUID_LED_IMPROVE_MULTIPLIER.get(fought_as, 1.0)
         return _step(quality, 1) if rng.random() < chance else quality
 
     if retreated:

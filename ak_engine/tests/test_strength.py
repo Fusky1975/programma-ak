@@ -548,3 +548,19 @@ def test_fanaticism_chance_matches_the_confirmed_special_events_table():
     assert FANATICISM_CHANCE[Alignment.DIVINE] == 0.50
     assert FANATICISM_CHANCE[Alignment.GOOD] == 0.40
     assert FANATICISM_CHANCE[Alignment.EVIL] == 0.25
+
+
+def test_ranks_above_elite_add_to_the_strength():
+    # Rulebook: "Il rango di Super-Elite comporta un moltiplicatore di 6 o piu". An Elite Legion of Humans at home and
+    # fanatic fights at rank 7: (3 + 1) * 7.
+    strength = compute_effective_strength(
+        ArmyType.LEGION, Race.HUMAN, Quality.ELITE, Terrain.PLAINS, is_home_province=True, is_fanatical=True
+    )
+
+    assert strength == pytest.approx((3 + 1) * 7)
+
+
+def test_a_rank_below_depleted_fights_with_multiplier_zero():
+    assert compute_effective_strength(
+        ArmyType.LEGION, Race.HUMAN, Quality.DEPLETED, Terrain.DESERT, desert_without_camels=True
+    ) == 0.0

@@ -11175,7 +11175,7 @@ def test_describe_armies_report_monstrous_army_uses_its_own_fixed_race():
         _ARMIES_CAPTION_LINE_1,
         _ARMIES_COLUMN_HEADER,
         "",
-        "Capital City      Garrison       1st Dragons          Dragon    Elite    Elite",
+        "Capital City      Garrison       1st Dragons          Dragon    Elite Super-El",
     ]
 
 
@@ -17976,11 +17976,7 @@ def _battle_with(attacker_units, defender_units, *, winner="attacker", state_and
         defender_switched=report_fields.pop("defender_switched", False),
     )
     fields = dict(
-        battle_result=BattleResult(
-            winner=winner, columns=[column],
-            attacker_outflanked=report_fields.pop("attacker_outflanked", True),
-            defender_outflanked=report_fields.pop("defender_outflanked", False),
-        ),
+        battle_result=BattleResult(winner=winner, columns=[column]),
         conquered=winner == "attacker",
         province_coord=coord, attacker_kingdom_id=1, defender_kingdom_id=2,
         attacker_commander_leader_id=11, defender_commander_leader_id=12,
@@ -18141,19 +18137,19 @@ def test_flying_armies_attack_the_second_line_even_when_the_enemy_column_is_deep
     assert "24th Light Cavalry and attacked" not in text
 
 
-def test_a_rearward_land_army_outflanks_an_enemy_column_that_is_shorter():
+def test_the_second_line_army_on_a_flank_outflanks_the_enemy():
     state, report = _battle_with(
         [
             BattleUnit(ArmyType.GARRISON, 10.0, source_id=10),
-            BattleUnit(ArmyType.BOWMEN, 5.0, source_id=14),
-            BattleUnit(ArmyType.AXEMEN, 5.0, source_id=15),
+            BattleUnit(ArmyType.BOWMEN, 5.0, source_id=14, outflanking=True),
+            BattleUnit(ArmyType.AXEMEN, 5.0, source_id=15),  # third line: it does not go round
         ],
         [BattleUnit(ArmyType.LEGION, 10.0, source_id=20)],
     )
 
     text = " ".join(_narrate(state, report))
 
-    assert re.search(r"The 14th Bowmen and the 15th Axemen (out)?flanked the (undermanned )?enemy (lines )?and ", text)
+    assert re.search(r"The 14th Bowmen (out)?flanked the (undermanned )?enemy (lines )?and ", text)
 
 
 def test_the_armies_in_reserve_take_no_part_in_the_column_narrative():
@@ -21334,7 +21330,6 @@ def test_nobody_outflanks_when_the_battle_line_already_fills_the_terrain():
             BattleUnit(ArmyType.AXEMEN, 5.0, source_id=15),
         ],
         [BattleUnit(ArmyType.LEGION, 10.0, source_id=20)],
-        attacker_outflanked=False,
     )
 
     text = " ".join(_narrate(state, report))

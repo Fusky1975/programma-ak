@@ -2696,3 +2696,24 @@ def test_two_equal_top_practicers_with_a_student_below_both_earn_the_teacher_cre
     top_a, top_b, student = resolve_practice_group([(4, 9, 0), (4, 9, 0), (1, 9, 0)], rng=ScriptedRandom([0.01] * 3))
     assert top_a.new_credit == top_b.new_credit == PRACTICE_CREDIT_TEACHER_GAIN
     assert student.skill_rose
+
+
+@pytest.mark.parametrize("own,boosted,expected", [(Quality.CRACK, Quality.ELITE, Quality.ELITE), (Quality.GREEN, Quality.AVERAGE, Quality.AVERAGE)])
+def test_practice_trains_the_units_own_rank_not_the_one_oratory_lends(own, boosted, expected):
+    # A unit under Oratory rolls with the chance of its own rank and keeps the rank it earns when Oratory ends.
+    from ak_engine.turn.turn_processor import _revert_oratory_boosts
+
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Humania", Race.HUMAN, Alignment.NEUTRAL, home_province=HexCoord(9, 9)))
+    state.add_leader(LeaderState(1, kingdom_id=1, name="Captain", location=HexCoord(1, 1)))
+    army = ArmyState(101, 1, ArmyType.LEGION, boosted, location=HexCoord(1, 1), commanded_by=1)
+    army.oratory_boost_levels = 1
+    state.add_army(army)
+    state.add_army(ArmyState(102, 1, ArmyType.LEGION, Quality.ELITE, location=HexCoord(1, 1), commanded_by=1))
+    roll = TACTICAL_TRAINING_CHANCE[own] * 0.99  # succeeds with the unit's own chance only
+
+    trained = execute_practice_tactical(state, 1, rng=ScriptedRandom([roll]))
+    _revert_oratory_boosts(state)
+
+    assert 101 in trained
+    assert army.quality is (Quality.ELITE if own is Quality.CRACK else expected)

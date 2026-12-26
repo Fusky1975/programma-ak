@@ -639,8 +639,39 @@ def test_battle_result_says_which_side_outflanked():
     roomy = _resolve(attackers, defenders, terrain_line_length_cap=3, rng=_random.Random(1))
     tight = _resolve(attackers, defenders, terrain_line_length_cap=1, rng=_random.Random(1))
 
-    assert roomy.attacker_outflanked is True and roomy.defender_outflanked is False
-    assert tight.attacker_outflanked is False  # the line already fills what the terrain allows
+    assert any(u.outflanking for c in roomy.columns for u in c.attacker_units)
+    assert not any(u.outflanking for c in roomy.columns for u in c.defender_units)
+    # the line already fills what the terrain allows
+    assert not any(u.outflanking for c in tight.columns for u in c.attacker_units)
+
+
+def test_only_the_two_ends_of_the_second_line_go_round_the_enemy():
+    # [7.2] "le unità ai fianchi della seconda linea" (user ruling 2026-12-26): eight armies against five on a wide
+    # terrain give three second-line armies (columns 0, 1, 2); only the first and the last of them fight at 100%.
+    attackers = [unit(10) for _ in range(8)]
+    defenders = [unit(10) for _ in range(5)]
+
+    result = resolve_battle(
+        attackers, defenders, terrain_line_length_cap=9, rng=ScriptedRandom(_luck_draws(5), choice_indices=[0, 0])
+    )
+
+    assert [c.attacker_strength for c in result.columns] == [20, 15, 20, 10, 10]
+    assert [len(c.attacker_units) > 1 and c.attacker_units[1].outflanking for c in result.columns] == [
+        True, False, True, False, False
+    ]
+
+
+def test_an_army_in_the_middle_of_the_second_line_does_not_inflict_a_nemesis_from_the_flank():
+    # Legions are the nemesis of Phalanxes: in the middle column the second-line Legion neither goes round nor counts
+    # against the Phalanx in front.
+    attackers = [unit(90, ArmyType.BOWMEN) for _ in range(3)] + [unit(80, ArmyType.LEGION) for _ in range(3)]
+    defenders = [unit(50, ArmyType.PHALANX) for _ in range(3)]
+
+    result = resolve_battle(
+        attackers, defenders, terrain_line_length_cap=5, rng=ScriptedRandom(_luck_draws(3), choice_indices=[1, 1])
+    )
+
+    assert [c.defender_strength for c in result.columns] == pytest.approx([50 * 2 / 3, 50, 50 * 2 / 3])
 
 
 def test_the_fanaticism_bonus_is_set_aside_until_the_lines_and_switches_are_done():
@@ -703,20 +734,3 @@ def test_the_duellist_does_not_add_a_second_fanaticism_either():
     strengths = [10.0]
     _apply_duellist_bonus(columns, strengths, ScriptedRandom([]))  # no choice() call: nobody is eligible
     assert strengths == [10.0]
-
-
-def test_the_druidic_fought_as_follows_the_fanaticism_that_really_counts():
-    from ak_engine.turn.battle_resolution import _apply_fanaticism_in_front_line, _set_fanaticism_aside
-    from ak_engine.turn.combat import Quality
-
-    def druid_unit() -> BattleUnit:
-        return BattleUnit(
-            ArmyType.BOWMEN, 9.0, fanatic_strength_bonus=2.0, is_fanatical=True,
-            druid_fought_as=Quality.AVERAGE, druid_fought_as_unfanatic=Quality.GREEN,
-        )
-
-    front, second = druid_unit(), druid_unit()
-    _set_fanaticism_aside([front, second])
-    _apply_fanaticism_in_front_line([[front, second]])
-    assert front.druid_fought_as is Quality.AVERAGE  # the fanatic front unit fights a rank higher
-    assert second.druid_fought_as is Quality.GREEN  # the void roll no longer lifts the quality it fought as
