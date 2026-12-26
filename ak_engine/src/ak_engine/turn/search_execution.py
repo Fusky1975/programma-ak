@@ -625,7 +625,6 @@ from ak_engine.turn.encounter import (
     wield_weapon,
     archery_free_attack_bonus,
     blocks_cast_and_archery,
-    hand_of_death_cast_and_archery_block,
     bow_of_elven_kings_archery_damage_bonus,
     bow_of_elven_kings_archery_hit_bonus,
     melee_mastery_damage_bonus,
@@ -3239,9 +3238,11 @@ def _resolve_search_encounter_body(
                 if control_undead_target_is_anti_holy_only and rng.random() < control_undead_anti_holy_resist_chance(
                     target.hit_points
                 ):
+                    COMBAT_CAST_DETAIL.set("resisted")  # AK.OVR 0x17643: the victim holds out, told as `_LSpIneff`
                     return None
                 return _outcome_from(EncounterCombatResult(winner=caster_slot, rounds=0))
             target.hit_points = control_undead_failure_new_hit_points(target.hit_points, rng)
+            COMBAT_CAST_DETAIL.set("enraged")  # told with `_LBers`
             fizzled_spells.append(("leader" if caster_is_leader else "monster", spell))  # it failed: told as bungled
             return None
 
@@ -3600,27 +3601,14 @@ def _resolve_search_encounter_body(
                     target_is_immune = monster_species in HAND_OF_DEATH_IMMUNE_MONSTERS
             else:
                 target_is_immune = leader.alignment in (Alignment.UNDEAD, Alignment.ANTI_HOLY, Alignment.MECHANICAL)
-            # Phase 884: Discovery.ARTIFICIAL_ORGANS -- zeroes the
-            # caster's own squeeze damage for a leader target whose own
-            # Kingdom holds it (a monster target never has one). Also
-            # (Phase 889) relaxes the archery half of the baseline block
-            # right below, per the Discovery's own real second clause.
+            # Discovery.ARTIFICIAL_ORGANS: the squeeze does nothing and the caster lets go. Spells and bow of the
+            # victim are not marked as blocked: the channel is played here to its end, and the original lifts the block
+            # the moment the caster is hit or gives up (AK.OVR 0x160DE).
             target_has_artificial_organs = target_kingdom is not None and Discovery.ARTIFICIAL_ORGANS in target_kingdom.discoveries
-            # Phase 887/889: Hand of Death's own baseline "victim cannot
-            # cast spells nor shoot with a bow" restriction -- confirmed
-            # word-for-word identical to Spiritwrack's own victim effect
-            # (the Spiritwrack branch right above this one already sets
-            # both fields the same way) -- narrowed by Discovery.
-            # ARTIFICIAL_ORGANS's own real "archery can be used (but not
-            # spells)" clause via hand_of_death_cast_and_archery_block().
-            # Reuses the exact same target_is_immune value just computed
-            # above for both the target_is_monster and leader-target
-            # branches.
-            target.blocked_from_cast, target.blocked_from_archery = hand_of_death_cast_and_archery_block(
-                target_is_immune, target_has_artificial_organs
-            )
+            squeeze_wand_outcome.clear()
             channel_result = resolve_hand_of_death_channel(
-                caster, target, level, rng, target_is_immune=target_is_immune, target_has_artificial_organs=target_has_artificial_organs
+                caster, target, level, rng, target_is_immune=target_is_immune, target_has_artificial_organs=target_has_artificial_organs,
+                victim_turn=_squeezed_monster_turn if target_is_monster else _squeezed_leader_turn,
             )
             if channel_result.winner is None or channel_result.winner == "b":
                 # A channel the victim broke off with a counter-blow -- the caster survived it (``None``) or died of it
@@ -3630,11 +3618,20 @@ def _resolve_search_encounter_body(
                         "leader" if caster_is_leader else "monster",
                         channel_result.squeeze_hits,
                         None if target_is_immune else channel_result.interrupt_damage,
-                        "interrupted" if channel_result.winner is None else "caster_killed",
+                        "immune" if target_is_immune
+                        else "no_damage" if target_has_artificial_organs
+                        else "fled" if channel_result.fled_side == "b"
+                        else "interrupted" if channel_result.winner is None else "caster_killed",
                         channel_result.counter_misses,
                     )
                 )
                 _mark("channel")  # the report tells it here, among the swings, not after all of them
+            if squeeze_wand_outcome:  # the wand of the one squeezed ended the encounter
+                outcome = squeeze_wand_outcome[0]
+                outcome.hand_of_death_aborts = tuple(hand_of_death_aborts)
+                return outcome
+            if channel_result.fled_side == "b":
+                return _flee_outcome()  # the character got away while squeezed (the guardians do not run)
             if channel_result.winner is not None:
                 # "a" in resolve_hand_of_death_channel's own convention means
                 # the caster won; "b" (Phase 1050 bug fix) means the
@@ -4020,7 +4017,7 @@ def _resolve_search_encounter_body(
                 cast_outcome = "lost" if leader_died == caster_is_leader else "won"
             cast_events.append(
                 CombatCastEvent(
-                    side, other, cast_success_spells[-1], True,
+                    side, other, cast_success_spells[successes_before], True,
                     max(0, target_hit_points - target.hit_points), max(0, caster_hit_points - caster.hit_points),
                     outcome=cast_outcome, healed=max(0, caster.hit_points - caster_hit_points),
                     detail=COMBAT_CAST_DETAIL.get(),
@@ -4029,7 +4026,7 @@ def _resolve_search_encounter_body(
                 )
             )
         elif len(fizzled_spells) > fizzles_before:
-            cast_events.append(CombatCastEvent(side, other, fizzled_spells[-1][1], False))
+            cast_events.append(CombatCastEvent(side, other, fizzled_spells[-1][1], False, detail=COMBAT_CAST_DETAIL.get()))
         elif COMBAT_CAST_DETAIL.get() in ("warded", "antimagic"):
             try:
                 cast_events.append(
@@ -4252,6 +4249,116 @@ def _resolve_search_encounter_body(
             return Spell(tactic.sub_object) in SUMMON_SPELLS
         except ValueError:
             return False
+
+    # -- the turns of a combatant squeezed by a Hand of Death: its own plan goes on, spells and bow left out ------
+
+    leader_next = 0  # the first of the character's tactics not yet played
+    squeeze_wand_outcome: list[SearchExecutionResult] = []
+    monster_turns_squeezed = 0  # entries of the guardian's plan played (or lost) while squeezed
+
+    def _tell_squeeze_so_far(victim_side: str, hits: list[int], misses: list[int]) -> None:
+        """Before the victim does something that is told: the squeezes already made go first."""
+        if hits or misses:
+            caster_side = "leader" if victim_side == "monster" else "monster"
+            hand_of_death_aborts.append((caster_side, tuple(hits), None, "ongoing", tuple(misses)))
+            hits.clear()
+            misses.clear()
+            _mark("channel")
+
+    def _squeezed_blocked_cast(tactic, *, by_leader: bool) -> None:
+        try:
+            spell = Spell(tactic.sub_object)
+        except (ValueError, TypeError):
+            return
+        side, other = ("leader", "monster") if by_leader else ("monster", "leader")
+        cast_events.append(CombatCastEvent(side, other, spell, False, blocked=True))
+
+    def _squeezed_monster_turn(hits: list[int], misses: list[int]) -> str:
+        nonlocal monster_tactic_index, monster_turns_squeezed
+        plan = monster_plan or ()
+        while monster_tactic_index < len(plan):
+            current = plan[monster_tactic_index]
+            monster_tactic_index += 1
+            monster_turns_squeezed += 1
+            if current.maneuver is Maneuver.MELEE:
+                return "melee"
+            if current.maneuver is Maneuver.CAST:
+                _tell_squeeze_so_far("monster", hits, misses)
+                _squeezed_blocked_cast(current, by_leader=False)
+        return "melee"
+
+    def _squeezed_leader_turn(hits: list[int], misses: list[int]) -> str:
+        nonlocal cast_attempt_applied, combat_attempted
+
+        combat_attempted = True  # squeezed, he is in the fight whatever he does next
+
+        def tell() -> None:
+            _tell_squeeze_so_far("leader", hits, misses)
+
+        for index in range(leader_next, len(walk)):
+            if index in consumed_leader_tactics:
+                continue
+            current = walk[index]
+            weapon = weapon_of_tactic(state, leader_id, current)
+            if weapon is not None:
+                if weapon is not leader_combatant.equipped_weapon:
+                    tell()
+                    wield_weapon(leader_combatant, weapon, opponent=monster_combatant, setup_done=melee_setup_done)
+                    _mark("wield", "a", weapon)
+                consumed_leader_tactics.add(index)
+                continue
+            maneuver = current.maneuver
+            if maneuver is Maneuver.SCOUT:
+                continue  # it comes after the encounter
+            played = (
+                Maneuver.MELEE, Maneuver.SAY, Maneuver.CAST, Maneuver.SHOOT, Maneuver.FLEE, Maneuver.BEG, Maneuver.USE_MI
+            )
+            if maneuver not in played:
+                return "melee"  # talking, giving or stealing waits until the spell is broken
+            consumed_leader_tactics.add(index)
+            if maneuver is Maneuver.MELEE:
+                return "melee"
+            if maneuver is Maneuver.SAY:
+                if current.say_text:
+                    tell()
+                    _mark("say", "a", current.say_text)
+                continue
+            if maneuver is Maneuver.CAST:
+                tell()
+                _squeezed_blocked_cast(current, by_leader=True)
+                continue
+            if maneuver is Maneuver.SHOOT:
+                tell()
+                _mark("blocked_shot", "a")
+                continue
+            tell()
+            if maneuver is Maneuver.FLEE:
+                chance = effective_flee_chance(
+                    FLEE_CHANCE[stats.speed], temper=leader.temper, is_invisible=leader_combatant.is_invisible,
+                    has_melee_evasion=AdvancedAbility.MELEE_EVASION in leader.advanced_abilities,
+                    has_air_elemental_familiar=_has_air_elemental_familiar(state, leader_id),
+                )
+                if rng.random() < chance:
+                    return "fled"
+                _mark("flee_failed")
+                return "busy"
+            if maneuver is Maneuver.BEG:
+                if resolve_beg_for_mercy(feature.guardian_alignment, leader.alignment, rng):
+                    _mark("beg_mercy")
+                    return "fled"
+                _mark("beg_refused")
+                return "busy"
+            saved = (COMBAT_CAST_DETAIL.get(), COMBAT_CAST_ILLUSION_LOG.get(), COMBAT_CAST_ITEMS.get(), cast_attempt_applied)
+            outcome = _resolve_use_mi_tactic(current)
+            COMBAT_CAST_DETAIL.set(saved[0])
+            COMBAT_CAST_ILLUSION_LOG.set(saved[1])
+            COMBAT_CAST_ITEMS.set(saved[2])
+            cast_attempt_applied = saved[3]
+            if outcome is None:
+                return "busy"
+            squeeze_wand_outcome.append(outcome)
+            return "fled" if monster_combatant.hit_points > 0 else "busy"
+        return "melee"
 
     def _opponent_counters_summon(caster_is_leader: bool) -> Spell | None:
         """One side is summoning: if the other side's next queued tactic is a summon that also
@@ -4634,6 +4741,9 @@ def _resolve_search_encounter_body(
             melee_setup_done = True
 
         monster_tactic = _peek_monster_action()
+        nonlocal leader_next
+        if leader_tactic.maneuver is Maneuver.MELEE:
+            leader_next = leader_tactic_index + 1  # this Melee of his is the one being played
 
         if leader_tactic.maneuver is Maneuver.MELEE and monster_tactic is None:
             round_outcome = resolve_one_melee_round(leader_combatant, monster_combatant, rng, may_plead=True)
@@ -4696,6 +4806,7 @@ def _resolve_search_encounter_body(
                     _note_disrupted(leader_tactic, caster_is_leader=True)
             else:
                 disrupted = False
+            leader_next = leader_tactic_index + 1
             _advance_monster_tactic(None)  # this Melee entry has now been "used" too -- see the Melee-vs-Melee branch above
             if disrupted:
                 return None
@@ -4710,13 +4821,19 @@ def _resolve_search_encounter_body(
             outcome = _resolve_cast(monster_tactic, caster_is_leader=False, is_first_tactic=is_first_tactic)
             if outcome is not None:
                 return outcome
+            if leader_tactic_index in consumed_leader_tactics:
+                return None  # squeezed: this turn of his has been played
             if _spell_damage_disrupts(events_before, leader_tactic, pending_is_leader=True):
                 return None
             return _resolve_cast(leader_tactic, caster_is_leader=True, is_first_tactic=(leader_tactic_index == 0))
         events_before = len(cast_events)
+        leader_next = leader_tactic_index + 1
+        channels_before, turns_before = len(hand_of_death_aborts), monster_turns_squeezed
         outcome = _resolve_cast(leader_tactic, caster_is_leader=True, is_first_tactic=(leader_tactic_index == 0))
         if outcome is not None:
             return outcome
+        if len(hand_of_death_aborts) > channels_before and monster_turns_squeezed > turns_before:
+            return None  # the guardian's turn was squeezed out of it
         is_first_tactic = monster_tactic_index == 0
         _advance_monster_tactic(monster_tactic)
         if _spell_damage_disrupts(events_before, monster_tactic, pending_is_leader=False):
@@ -4736,6 +4853,11 @@ def _resolve_search_encounter_body(
         outcome = _resolve_monster_casts()
         if outcome is not None:
             return outcome
+        if "a" in shooters and leader_next in consumed_leader_tactics:
+            shooters = shooters.replace("a", "")  # squeezed: his shot is lost
+            long_range_archer = short_range_archer = closing_side = None
+            if not shooters:
+                return None
         # long_range_archer/short_range_archer are only ever passed when
         # a real ability applies (both `None` otherwise) -- matches
         # turn/challenge_execution.py's own Phase 700/701 convention of
@@ -5546,8 +5668,9 @@ def _resolve_search_encounter_body(
     walk = [*request.tactics, SearchTactic(Maneuver.MELEE)] if spells_only else list(request.tactics)
     leader_has_shot = False  # one Fire Arrow order per plan: the arrows are gone after it
     for tactic_index, tactic in enumerate(walk):
+        leader_next = tactic_index
         if tactic_index in consumed_leader_tactics:
-            continue  # dissolved together with the guardian's own summon
+            continue  # dissolved together with the guardian's own summon, or played while squeezed
         if steal_ended_unnoticed and tactic.maneuver is not Maneuver.SCOUT:
             continue  # the thief has already walked away: only the Scout is still done
         weapon = weapon_of_tactic(state, leader_id, tactic)
@@ -5609,12 +5732,18 @@ def _resolve_search_encounter_body(
                 outcome = _resolve_cast(guardian_cast, caster_is_leader=False, is_first_tactic=is_first_guardian_tactic)
                 if outcome is not None:
                     return outcome
-                leader_cast_lost = _spell_damage_disrupts(events_before, tactic, pending_is_leader=True)
+                leader_cast_lost = tactic_index in consumed_leader_tactics or _spell_damage_disrupts(
+                    events_before, tactic, pending_is_leader=True
+                )
+            channels_before, turns_before = len(hand_of_death_aborts), monster_turns_squeezed
             if not leader_cast_lost:
                 events_before = len(cast_events)
+                leader_next = tactic_index + 1
                 outcome = _resolve_cast(tactic, caster_is_leader=True, is_first_tactic=(tactic_index == 0))
                 if outcome is not None:
                     return outcome
+            if len(hand_of_death_aborts) > channels_before and monster_turns_squeezed > turns_before:
+                guardian_cast = None  # squeezed out of it
             if guardian_cast is not None and not guardian_cast_first:
                 is_first_guardian_tactic = monster_tactic_index == 0
                 _advance_monster_tactic(guardian_cast)
@@ -5640,6 +5769,8 @@ def _resolve_search_encounter_body(
                 outcome = _guardian_volley()
                 if outcome is not None:
                     return outcome
+                if tactic_index in consumed_leader_tactics:
+                    continue  # squeezed by a spell that came with the volley
             outcome = None
             if not fire_arrow_shot_count(leader_combatant):
                 _mark("no_bow", "a")  # ILLEG.X2: no skill in Archery, so no closing in and no shot
@@ -5740,6 +5871,7 @@ def _resolve_search_encounter_body(
                     break
             continue
         if tactic.maneuver is Maneuver.STEAL:
+            leader_next = tactic_index + 1
             outcome = _resolve_steal()
             if outcome is not None:
                 return outcome
@@ -5827,6 +5959,7 @@ def _resolve_search_encounter_body(
         # side), still letting the guardian's own remaining plan (if any
         # CAST tactics are left past its own first Melee) interleave.
         _mark("round")
+        leader_next = len(walk)
         outcome = _guardian_volley()  # an order of the guardian's not yet carried out
         if outcome is not None:
             return outcome

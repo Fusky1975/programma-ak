@@ -3116,7 +3116,7 @@ def test_execute_search_cast_hand_of_death_records_an_immune_target_as_no_effect
         mock_melee.return_value = EncounterCombatResult(winner="a", rounds=1)
         result = execute_search(state, LEADER_ID, request, random.Random(0))
 
-    assert result.hand_of_death_aborts == (("leader", (), None, "interrupted", ()),)
+    assert result.hand_of_death_aborts == (("leader", (), None, "immune", ()),)
 
 
 def test_execute_search_cast_hand_of_death_win_records_no_abort():
@@ -3231,11 +3231,8 @@ def test_execute_search_cast_hand_of_death_target_is_monster_never_has_artificia
     assert mock_channel.call_args.kwargs["target_has_artificial_organs"] is False
 
 
-def test_execute_search_cast_hand_of_death_blocks_a_non_immune_monster_target_from_cast_and_archery():
-    # Phase 887: Hand of Death's own baseline "victim cannot cast spells
-    # nor shoot with a bow" restriction -- word for word identical to
-    # Spiritwrack's own already-wired victim effect -- was never threaded
-    # into this call site (flagged at Phase 884).
+def test_execute_search_cast_hand_of_death_leaves_a_monster_target_unblocked_afterwards():
+    # AK.OVR 0x160DE: the victim casts and shoots again as soon as the channel is over.
     state = _state_with_leader()
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
     request = _cast_request(1, Spell.HAND_OF_DEATH)
@@ -3247,8 +3244,8 @@ def test_execute_search_cast_hand_of_death_blocks_a_non_immune_monster_target_fr
         execute_search(state, LEADER_ID, request, random.Random(0))
 
     target_combatant = mock_channel.call_args.args[1]
-    assert target_combatant.blocked_from_cast is True
-    assert target_combatant.blocked_from_archery is True
+    assert target_combatant.blocked_from_cast is False
+    assert target_combatant.blocked_from_archery is False
 
 
 def test_execute_search_cast_hand_of_death_does_not_block_an_immune_monster_target():
@@ -3271,8 +3268,8 @@ def test_execute_search_cast_hand_of_death_does_not_block_an_immune_monster_targ
     assert target_combatant.blocked_from_archery is False
 
 
-def test_execute_search_monster_cast_hand_of_death_blocks_a_non_immune_leader_target():
-    # Mirror of the above for the monster-casts-on-leader direction.
+def test_execute_search_monster_cast_hand_of_death_leaves_a_leader_target_unblocked_afterwards():
+    # AK.OVR 0x160DE: the victim casts and shoots again as soon as the channel is over.
     state = _state_with_leader()
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
 
@@ -3290,15 +3287,12 @@ def test_execute_search_monster_cast_hand_of_death_blocks_a_non_immune_leader_ta
         execute_search(state, LEADER_ID, _melee_request(1), random.Random(0))
 
     target_combatant = mock_channel.call_args.args[1]
-    assert target_combatant.blocked_from_cast is True
-    assert target_combatant.blocked_from_archery is True
+    assert target_combatant.blocked_from_cast is False
+    assert target_combatant.blocked_from_archery is False
 
 
-def test_execute_search_cast_hand_of_death_artificial_organs_blocks_cast_only():
-    # Phase 889: Discovery.ARTIFICIAL_ORGANS's own second real clause --
-    # "No damage is caused to the target, and archery can be used (but
-    # not spells.)" -- relaxes only the archery half of the baseline
-    # block for a leader target whose own Kingdom holds it.
+def test_execute_search_cast_hand_of_death_artificial_organs_leaves_no_block():
+    # AK.OVR 0x160DE: the victim casts and shoots again as soon as the channel is over.
     state = _state_with_leader()
     state.add_kingdom(KingdomState(1, "Searchia", Race.HUMAN, Alignment.GOOD, LOCATION))
     state.kingdoms[1].discoveries.add(Discovery.ARTIFICIAL_ORGANS)
@@ -3318,16 +3312,11 @@ def test_execute_search_cast_hand_of_death_artificial_organs_blocks_cast_only():
         execute_search(state, LEADER_ID, _melee_request(1), random.Random(0))
 
     target_combatant = mock_channel.call_args.args[1]
-    assert target_combatant.blocked_from_cast is True
+    assert target_combatant.blocked_from_cast is False
     assert target_combatant.blocked_from_archery is False
 
 
-def test_execute_search_monster_wanting_shoot_is_refused_once_blocked_from_archery():
-    # A monster the leader's own earlier Hand of Death cast has blocked
-    # from cast and archery no longer gets its own canned Fire Arrow
-    # preemption either -- the identical rule this phase already wires
-    # for the leader's own SHOOT tactic (Phase 719's own gate a few
-    # lines above `monster_wants_shoot` in the source, unaffected here).
+def test_execute_search_monster_may_shoot_again_once_the_hand_of_death_is_broken():
     state = _state_with_leader()
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
     request = _cast_request(1, Spell.HAND_OF_DEATH, Maneuver.MELEE)
@@ -3337,13 +3326,13 @@ def test_execute_search_monster_wanting_shoot_is_refused_once_blocked_from_arche
     ), patch("ak_engine.turn.search_execution.resolve_hand_of_death_channel") as mock_channel, patch(
         "ak_engine.turn.search_execution.resolve_fire_arrow_duel"
     ) as mock_shoot, patch("ak_engine.turn.search_execution.resolve_melee_duel") as mock_melee:
-        mock_roll.return_value = (SearchTactic(maneuver=Maneuver.SHOOT),)
-        mock_channel.return_value = EncounterCombatResult(winner=None, rounds=0)
+        mock_roll.return_value = (SearchTactic(maneuver=Maneuver.CAST, sub_object=0), SearchTactic(maneuver=Maneuver.SHOOT))
+        mock_channel.return_value = EncounterCombatResult(winner=None, rounds=1)
+        mock_shoot.return_value = EncounterCombatResult(winner="a", rounds=1)
         mock_melee.return_value = EncounterCombatResult(winner="a", rounds=1)
         execute_search(state, LEADER_ID, request, random.Random(0))
 
-    assert not mock_shoot.called
-    assert mock_melee.called
+    assert mock_channel.call_args.args[1].blocked_from_archery is False
 
 
 def test_execute_search_cast_hand_of_death_rolls_the_necromancy_skill_level():

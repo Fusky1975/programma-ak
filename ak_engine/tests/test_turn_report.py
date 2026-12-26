@@ -19545,15 +19545,21 @@ def test_render_hand_of_death_abort_interrupted_narrates_the_squeezes_the_hit_an
     assert lines[3] == "Bagmore's Hand Of Death spell faded away."
 
 
-def test_render_hand_of_death_abort_with_no_interrupt_damage_is_the_originals_squeeze_then_no_damage_sentence():
-    # AK.OVR 0xD246: the _LSquee sentence, then _LSquit ("but did no damage, so < deactivated the spell.").
+def test_render_hand_of_death_abort_on_an_immune_target_has_no_squeeze():
+    # AK.OVR 0x17300: _LCHOD then _LSpIneff, nothing else.
     lines = render_hand_of_death_abort("Bagmore", "Vampire", (), None, ScriptedRandom([0.1] * 60, [0] * 20))
 
     assert len(lines) == 1
-    assert lines[0].endswith(" but did no damage, so Bagmore deactivated the spell.")
-    assert lines[0].startswith("Bagmore ")
-    assert "Vampire" in lines[0]
-    assert "in vain" not in lines[0]
+    assert lines[0].endswith(", but the spell seemed ineffective against Vampire.")
+    assert "Hand Of Death" in lines[0] or "Hand of Death" in lines[0]
+
+
+def test_render_hand_of_death_on_artificial_organs_tells_the_discovery_and_the_letting_go():
+    lines = render_hand_of_death_channel("Bagmore", "Teleko", (0,), 0, "no_damage", ScriptedRandom([0.1] * 60, [0] * 20))
+
+    assert lines[0].startswith("The impact of the ")
+    assert lines[0].endswith("reduced by the Artificial Organs, an anti-spell Sage Discovery.")
+    assert lines[1].endswith(" but did no damage, so Bagmore deactivated the spell.")
 
 
 def test_a_challenge_refused_by_a_cautious_target_is_told_with_the_declined_to_encounter_sentence():

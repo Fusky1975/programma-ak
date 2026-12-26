@@ -2019,27 +2019,6 @@ def blocks_cast_and_archery(*, target_is_immune: bool = False) -> bool:
     return not target_is_immune
 
 
-def hand_of_death_cast_and_archery_block(target_is_immune: bool, target_has_artificial_organs: bool) -> tuple[bool, bool]:
-    """Hand of Death's own real baseline block (see ``blocks_cast_and_
-    archery()`` above -- "confirmed to share this exact same victim
-    effect, word for word" with Spiritwrack), narrowed by ``Discovery.
-    ARTIFICIAL_ORGANS``'s own second, real clause: "No damage is caused
-    to the target, and archery can be used (but not spells.)"
-
-    Returns ``(blocked_from_cast, blocked_from_archery)``. For a target
-    without the Discovery, both reduce to the identical base value
-    (spells and archery blocked or not, together, exactly like
-    Spiritwrack). For a target whose own Kingdom holds it, archery is
-    additionally exempted -- but only when the base block would have
-    applied at all: an immune target (``target_is_immune``, already
-    excluded from the squeeze itself) has nothing to exempt, so both
-    values are ``False`` regardless of ``target_has_artificial_organs``.
-    """
-
-    blocked = blocks_cast_and_archery(target_is_immune=target_is_immune)
-    return blocked, blocked and not target_has_artificial_organs
-
-
 def _round_randomly(exact: float, rng: random.Random) -> int:
     """Phase 1051: the "random rounding when fractional" convention
     Spiritwrack's own Melee damage reduction established (Phase 182) and
@@ -3197,9 +3176,9 @@ class Combatant:
     # ORGANS's own real Hand of Death exemption: "No damage is caused to
     # the target, and archery can be used (but not spells.)" -- spells
     # stay blocked, archery specifically doesn't. Every write site sets
-    # both to the same value except Hand of Death's own Artificial-
-    # Organs-aware composition (`hand_of_death_cast_and_archery_block()`
-    # below); every CAST-tactic dispatch checks `blocked_from_cast`,
+    # both to the same value (a Hand of Death needs neither: its channel
+    # is played to the end inside `resolve_hand_of_death_channel()`, and
+    # the block lifts with it); every CAST-tactic dispatch checks `blocked_from_cast`,
     # every SHOOT-tactic dispatch checks `blocked_from_archery`.
     blocked_from_cast: bool = False
     blocked_from_archery: bool = False
@@ -4841,7 +4820,7 @@ class EncounterCombatResult:
     # ``winner=None`` interruption), so the report can narrate the spell
     # fading instead of leaving the whole cast invisible. 0 for every other
     # result.
-    interrupt_damage: int = 0
+    interrupt_damage: int | None = 0  # ``None``: a Hand of Death broken by no blow (a wand, a flight)
     # Two archers trading shots: the sides whose tries all went by without a single arrow ("a" / "b").
     dry_archers: tuple[str, ...] = ()
     # Phase 415: every Melee swing across every round, in order, for
@@ -5518,6 +5497,7 @@ def resolve_hand_of_death_channel(
     target_is_immune: bool = False,
     target_has_artificial_organs: bool = False,
     max_rounds: int = 1000,
+    victim_turn: "Callable[[list[int], list[int]], str] | None" = None,
 ) -> EncounterCombatResult:
     """Rulebook (module docstring's Phase 190 addendum), the channeled
     Necromancy duel: the caster's own attack always lands (``roll_hand_
@@ -5635,6 +5615,9 @@ def resolve_hand_of_death_channel(
 
     if target_is_immune:
         return EncounterCombatResult(winner=None, rounds=0)
+    if target_has_artificial_organs:
+        # AK.OVR 0x1CDC5-0x1CDE8: one squeeze, " but did no damage, so < deactivated the spell.", and the caster goes on.
+        return EncounterCombatResult(winner=None, rounds=1, squeeze_hits=(0,))
 
     caster_skill = hand_of_death_caster_melee_defense_skill(skill_level)
     victim_skill = effective_melee_skill(victim)
@@ -5663,6 +5646,26 @@ def resolve_hand_of_death_channel(
                 if victim.hit_points <= 0:
                     return EncounterCombatResult(winner="a", rounds=round_number, squeeze_hits=tuple(squeeze_hits), counter_misses=tuple(counter_misses))
             else:
+                if victim_turn is not None:
+                    # AK.OVR: the victim goes on with its own plan while squeezed (spells and bow left out). The engine
+                    # plays that turn: "melee" (the counter-blow below), "busy" (something else) or "fled". It may
+                    # empty the two lists once it has told them, to keep what it does in order.
+                    before = caster.hit_points
+                    move = victim_turn(squeeze_hits, counter_misses)
+                    if move == "fled":
+                        return EncounterCombatResult(
+                            winner=None, rounds=round_number, squeeze_hits=tuple(squeeze_hits),
+                            counter_misses=tuple(counter_misses), interrupt_damage=None, fled_side="b",
+                        )
+                    if caster.hit_points < before or caster.hit_points <= 0 or victim.hit_points <= 0:
+                        # a wand: it caught the caster (the concentration is broken) or ended the fight
+                        winner = "b" if caster.hit_points <= 0 else "a" if victim.hit_points <= 0 else None
+                        return EncounterCombatResult(
+                            winner=winner, rounds=round_number, squeeze_hits=tuple(squeeze_hits),
+                            counter_misses=tuple(counter_misses), interrupt_damage=None,
+                        )
+                    if move != "melee":
+                        continue
                 raw_damage = roll_melee_attack(
                     rng,
                     damage_range=victim.melee_damage_range,
@@ -5693,7 +5696,10 @@ def resolve_hand_of_death_channel(
                     damage = _melee_landed_damage(raw_damage, victim, caster)
                     caster.hit_points -= damage
                     if caster.hit_points <= 0:
-                        return EncounterCombatResult(winner="b", rounds=round_number, squeeze_hits=tuple(squeeze_hits), counter_misses=tuple(counter_misses))
+                        return EncounterCombatResult(
+                            winner="b", rounds=round_number, squeeze_hits=tuple(squeeze_hits),
+                            counter_misses=tuple(counter_misses), interrupt_damage=damage,
+                        )
                     return EncounterCombatResult(
                         winner=None, rounds=round_number, squeeze_hits=tuple(squeeze_hits),
                         counter_misses=tuple(counter_misses), interrupt_damage=damage,

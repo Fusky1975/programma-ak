@@ -1954,13 +1954,9 @@ def test_execute_challenge_cast_hand_of_death_target_kingdom_without_artificial_
     assert mock_channel.call_args.kwargs["target_has_artificial_organs"] is False
 
 
-def test_execute_challenge_cast_hand_of_death_blocks_a_non_immune_target_from_cast_and_archery():
-    # Phase 887: Hand of Death's own baseline "victim cannot cast spells
-    # nor shoot with a bow" restriction -- word for word identical to
-    # Spiritwrack's own already-wired victim effect -- was never threaded
-    # into either real call site (flagged at Phase 884). The target
-    # Combatant passed to the (mocked) channel is the same object the
-    # real function already mutated one line earlier.
+def test_execute_challenge_cast_hand_of_death_block_does_not_outlive_the_channel():
+    # AK.OVR 0x160DE: the moment the caster is hit (or gives up) the victim casts and shoots again. The channel is
+    # played to its end in one go, so nothing is left blocked on the victim.
     state = _base_state()
     state.add_leader(LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.NECROMANCY, 4, 9)))
     state.add_leader(LeaderState(2, kingdom_id=2, name="B", location=FIELD))
@@ -1969,12 +1965,12 @@ def test_execute_challenge_cast_hand_of_death_blocks_a_non_immune_target_from_ca
     with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
         "ak_engine.turn.challenge_execution.resolve_hand_of_death_channel"
     ) as mock_channel:
-        mock_channel.return_value = EncounterCombatResult(winner="a", rounds=1)
-        execute_challenge(state, 1, request, rng=ScriptedRandom([0.5, 0.5]))
+        mock_channel.return_value = EncounterCombatResult(winner=None, rounds=1)
+        execute_challenge(state, 1, request, rng=random.Random(0))
 
     target_combatant = mock_channel.call_args.args[1]
-    assert target_combatant.blocked_from_cast is True
-    assert target_combatant.blocked_from_archery is True
+    assert target_combatant.blocked_from_cast is False
+    assert target_combatant.blocked_from_archery is False
 
 
 def test_execute_challenge_cast_hand_of_death_does_not_block_an_immune_target():
@@ -1997,9 +1993,7 @@ def test_execute_challenge_cast_hand_of_death_does_not_block_an_immune_target():
     assert target_combatant.blocked_from_archery is False
 
 
-def test_execute_challenge_cast_hand_of_death_enhanced_ability_still_blocks_an_undead_target():
-    # AdvancedAbility.ENHANCED_COMBAT_NE_SPELLS overrides target_is_immune
-    # to False for an Undead target -- the baseline block follows suit.
+def test_execute_challenge_cast_hand_of_death_enhanced_ability_reaches_an_undead_target():
     state = _base_state()
     caster = LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.NECROMANCY, 4, 9))
     caster.advanced_abilities.add(AdvancedAbility.ENHANCED_COMBAT_NE_SPELLS)
@@ -2011,33 +2005,21 @@ def test_execute_challenge_cast_hand_of_death_enhanced_ability_still_blocks_an_u
         "ak_engine.turn.challenge_execution.resolve_hand_of_death_channel"
     ) as mock_channel:
         mock_channel.return_value = EncounterCombatResult(winner="a", rounds=1)
-        execute_challenge(state, 1, request, rng=ScriptedRandom([0.5, 0.5]))
+        execute_challenge(state, 1, request, rng=random.Random(0))
 
-    target_combatant = mock_channel.call_args.args[1]
-    assert target_combatant.blocked_from_cast is True
-    assert target_combatant.blocked_from_archery is True
+    assert mock_channel.call_args.kwargs["target_is_immune"] is False
 
 
-def test_execute_challenge_cast_hand_of_death_artificial_organs_blocks_cast_only():
-    # Phase 889: Discovery.ARTIFICIAL_ORGANS's own second real clause --
-    # "No damage is caused to the target, and archery can be used (but
-    # not spells.)" -- relaxes only the archery half of the baseline
-    # block for a target whose own Kingdom holds it.
+def test_execute_challenge_cast_hand_of_death_artificial_organs_ends_after_one_squeeze():
     state = _base_state()
     state.add_leader(LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.NECROMANCY, 4, 9)))
     state.add_leader(LeaderState(2, kingdom_id=2, name="B", location=FIELD))
     state.kingdoms[2].discoveries.add(Discovery.ARTIFICIAL_ORGANS)
-    request = _cast_request(2, Spell.HAND_OF_DEATH)
 
-    with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
-        "ak_engine.turn.challenge_execution.resolve_hand_of_death_channel"
-    ) as mock_channel:
-        mock_channel.return_value = EncounterCombatResult(winner="a", rounds=1)
-        execute_challenge(state, 1, request, rng=ScriptedRandom([0.5, 0.5]))
+    with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True):
+        result = execute_challenge(state, 1, _cast_request(2, Spell.HAND_OF_DEATH), rng=random.Random(0))
 
-    target_combatant = mock_channel.call_args.args[1]
-    assert target_combatant.blocked_from_cast is True
-    assert target_combatant.blocked_from_archery is False
+    assert result.hand_of_death_channels[0][2:5] == ((0,), 0, "no_damage")
 
 
 def test_execute_challenge_cast_mirror_image_caster_wins():
@@ -6014,7 +5996,7 @@ def test_hand_of_death_is_ineffective_against_mechanical_monsters_too():
         (Monster.GENIE, True), (Monster.GI_AMOEBA, True), (Monster.GARGOYLE, False), (Monster.TROLL, False),
     ):
         with patch("ak_engine.turn.challenge_execution.resolve_hand_of_death_channel") as channel:
-            channel.return_value = type("R", (), {"winner": None, "squeeze_hits": (), "interrupt_damage": 0})()
+            channel.return_value = type("R", (), {"winner": None, "squeeze_hits": (), "interrupt_damage": 0, "fled_side": None})()
             _cast_at_a_monster(Spell.HAND_OF_DEATH, monster, skills=skills)
             assert channel.call_args.kwargs["target_is_immune"] is immune, monster
 

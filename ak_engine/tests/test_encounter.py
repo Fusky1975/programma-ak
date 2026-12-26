@@ -2448,22 +2448,15 @@ def test_resolve_hand_of_death_channel_victim_counter_attack_that_kills_the_cast
     assert victim.hit_points == 10 - 2  # the caster's own round-1 squeeze still landed first
 
 
-def test_resolve_hand_of_death_channel_artificial_organs_zeroes_squeeze_damage_but_channel_still_runs():
-    # Phase 884: Discovery.ARTIFICIAL_ORGANS -- unlike full immunity,
-    # the channel is NOT skipped: the caster's own squeeze keeps
-    # landing every round, just for zero damage, so the victim stays
-    # exposed to being hit back and can still end the channel.
+def test_resolve_hand_of_death_channel_artificial_organs_gets_one_harmless_squeeze_and_the_caster_lets_go():
+    # AK.OVR 0x1CDC5: " but did no damage, so < deactivated the spell."
     caster = Combatant("Caster", hit_points=10)
     victim = Combatant("Victim", hit_points=5, melee_skill=0)
-    rng = ScriptedRandom([0.9, 0.9, 0.1, 0.5])  # victim misses twice, then lands a hit
 
-    result = resolve_hand_of_death_channel(caster, victim, 2, rng, target_has_artificial_organs=True)
+    result = resolve_hand_of_death_channel(caster, victim, 2, ScriptedRandom([]), target_has_artificial_organs=True)
 
-    assert result.winner is None
-    assert result.rounds == 3
-    assert victim.hit_points == 5  # every squeeze dealt 0 damage
-    assert result.squeeze_hits == (0, 0, 0)
-    assert caster.hit_points < 10  # the victim's own counter-attack still landed
+    assert (result.winner, result.rounds, result.squeeze_hits) == (None, 1, (0,))
+    assert (caster.hit_points, victim.hit_points) == (10, 5)
 
 
 def test_resolve_hand_of_death_channel_artificial_organs_is_a_no_op_by_default():
@@ -4751,3 +4744,47 @@ def test_a_melee_round_ends_with_the_character_gone_when_his_flight_succeeds():
     hero.flight_base_chance = 1.0
     outcome = resolve_one_melee_round(hero, gryphon, ScriptedRandom([0.5] * 12))
     assert outcome.result is not None and outcome.result.fled_side == "a"
+
+
+# -- the victim's turns while squeezed ----------------------------------------------------------------
+
+
+def test_hand_of_death_victim_that_flees_ends_the_channel():
+    caster, victim = Combatant("Caster", hit_points=10), Combatant("Victim", hit_points=20)
+
+    result = resolve_hand_of_death_channel(caster, victim, 2, random.Random(0), victim_turn=lambda hits, misses: "fled")
+
+    assert (result.winner, result.fled_side, caster.hit_points) == (None, "b", 10)
+
+
+def test_hand_of_death_victim_busy_with_something_else_does_not_strike():
+    caster, victim = Combatant("Caster", hit_points=10), Combatant("Victim", hit_points=3, melee_skill=4)
+
+    result = resolve_hand_of_death_channel(caster, victim, 2, random.Random(0), victim_turn=lambda hits, misses: "busy")
+
+    assert (result.winner, caster.hit_points, result.counter_misses) == ("a", 10, ())
+
+
+def test_hand_of_death_is_broken_when_the_victims_turn_hurts_the_caster():
+    caster, victim = Combatant("Caster", hit_points=10), Combatant("Victim", hit_points=20)
+
+    def wand(hits, misses) -> str:
+        caster.hit_points -= 4
+        return "busy"
+
+    result = resolve_hand_of_death_channel(caster, victim, 2, random.Random(0), victim_turn=wand)
+
+    assert (result.winner, result.interrupt_damage, caster.hit_points) == (None, None, 6)
+
+
+def test_hand_of_death_counter_blow_that_kills_the_caster_is_told_with_its_damage():
+    caster = Combatant("Caster", hit_points=1)
+    victim = Combatant("Victim", hit_points=50, melee_skill=4)
+
+    for seed in range(50):
+        caster.hit_points = 1
+        result = resolve_hand_of_death_channel(caster, victim, 1, random.Random(seed))
+        if result.winner == "b":
+            assert result.interrupt_damage > 0
+            return
+    raise AssertionError("the victim never killed the caster")
