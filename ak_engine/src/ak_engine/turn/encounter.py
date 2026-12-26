@@ -4820,7 +4820,7 @@ class EncounterCombatResult:
     # ``winner=None`` interruption), so the report can narrate the spell
     # fading instead of leaving the whole cast invisible. 0 for every other
     # result.
-    interrupt_damage: int = 0
+    interrupt_damage: int | None = 0  # ``None``: a Hand of Death broken by no blow (a wand, a flight)
     # Two archers trading shots: the sides whose tries all went by without a single arrow ("a" / "b").
     dry_archers: tuple[str, ...] = ()
     # Phase 415: every Melee swing across every round, in order, for
@@ -5497,6 +5497,7 @@ def resolve_hand_of_death_channel(
     target_is_immune: bool = False,
     target_has_artificial_organs: bool = False,
     max_rounds: int = 1000,
+    victim_turn: "Callable[[list[int], list[int]], str] | None" = None,
 ) -> EncounterCombatResult:
     """Rulebook (module docstring's Phase 190 addendum), the channeled
     Necromancy duel: the caster's own attack always lands (``roll_hand_
@@ -5645,6 +5646,26 @@ def resolve_hand_of_death_channel(
                 if victim.hit_points <= 0:
                     return EncounterCombatResult(winner="a", rounds=round_number, squeeze_hits=tuple(squeeze_hits), counter_misses=tuple(counter_misses))
             else:
+                if victim_turn is not None:
+                    # AK.OVR: the victim goes on with its own plan while squeezed (spells and bow left out). The engine
+                    # plays that turn: "melee" (the counter-blow below), "busy" (something else) or "fled". It may
+                    # empty the two lists once it has told them, to keep what it does in order.
+                    before = caster.hit_points
+                    move = victim_turn(squeeze_hits, counter_misses)
+                    if move == "fled":
+                        return EncounterCombatResult(
+                            winner=None, rounds=round_number, squeeze_hits=tuple(squeeze_hits),
+                            counter_misses=tuple(counter_misses), interrupt_damage=None, fled_side="b",
+                        )
+                    if caster.hit_points < before or caster.hit_points <= 0 or victim.hit_points <= 0:
+                        # a wand: it caught the caster (the concentration is broken) or ended the fight
+                        winner = "b" if caster.hit_points <= 0 else "a" if victim.hit_points <= 0 else None
+                        return EncounterCombatResult(
+                            winner=winner, rounds=round_number, squeeze_hits=tuple(squeeze_hits),
+                            counter_misses=tuple(counter_misses), interrupt_damage=None,
+                        )
+                    if move != "melee":
+                        continue
                 raw_damage = roll_melee_attack(
                     rng,
                     damage_range=victim.melee_damage_range,
@@ -5675,7 +5696,10 @@ def resolve_hand_of_death_channel(
                     damage = _melee_landed_damage(raw_damage, victim, caster)
                     caster.hit_points -= damage
                     if caster.hit_points <= 0:
-                        return EncounterCombatResult(winner="b", rounds=round_number, squeeze_hits=tuple(squeeze_hits), counter_misses=tuple(counter_misses))
+                        return EncounterCombatResult(
+                            winner="b", rounds=round_number, squeeze_hits=tuple(squeeze_hits),
+                            counter_misses=tuple(counter_misses), interrupt_damage=damage,
+                        )
                     return EncounterCombatResult(
                         winner=None, rounds=round_number, squeeze_hits=tuple(squeeze_hits),
                         counter_misses=tuple(counter_misses), interrupt_damage=damage,

@@ -1241,6 +1241,7 @@ def _resolve_personal_combat_cast_inner(
     fizzled_spells: list[tuple[str, Spell]] | None = None,
     cast_successes: list[tuple[int, Ability]] | None = None,
     hand_of_death_channels: list[tuple[str, str, tuple[int, ...], int | None, str, tuple[int, ...]]] | None = None,
+    victim_turn=None,
     is_defensive: bool = False,
     melee_setup_done: list[bool] | None = None,
     melee_swings: list[MeleeSwing] | None = None,
@@ -1837,7 +1838,8 @@ def _resolve_personal_combat_cast_inner(
         target_kingdom = state.kingdoms.get(target_leader.kingdom_id) if target_leader is not None else None
         target_has_artificial_organs = target_kingdom is not None and Discovery.ARTIFICIAL_ORGANS in target_kingdom.discoveries
         channel_result = resolve_hand_of_death_channel(
-            caster, target, level, rng, target_is_immune=target_is_immune, target_has_artificial_organs=target_has_artificial_organs
+            caster, target, level, rng, target_is_immune=target_is_immune, target_has_artificial_organs=target_has_artificial_organs,
+            victim_turn=victim_turn,
         )
         if hand_of_death_channels is not None:
             if target_is_immune:
@@ -1848,6 +1850,8 @@ def _resolve_personal_combat_cast_inner(
                 channel_ending = "won"
             elif channel_result.winner == "b":
                 channel_ending = "caster_killed"
+            elif channel_result.fled_side == "b":
+                channel_ending = "fled"
             else:
                 channel_ending = "interrupted"
             hand_of_death_channels.append(
@@ -1863,6 +1867,8 @@ def _resolve_personal_combat_cast_inner(
         if channel_result.winner == "a":
             # "a" in resolve_hand_of_death_channel's own convention always means the caster.
             return "a"
+        if channel_result.fled_side == "b":
+            return "victim_fled"  # the one squeezed got away
         if channel_result.winner == "b":
             # Phase 1050 bug fix -- "b" means the victim's own disrupting
             # counter-attack was itself lethal to the caster; this used to
@@ -2886,7 +2892,17 @@ def resolve_challenge_combat(
         target_busy = False
         if target_round not in flight_rounds or target.hit_points <= 0:
             return False
-        chance = effective_flee_chance(
+        if rng.random() < (1.0 if flight_always else _target_flee_chance()):
+            _mark("fled", "b")
+            return True
+        _mark("flee_failed", "b")
+        target_busy = True
+        if target_tactic_index < len(target_tactics) and target_tactics[target_tactic_index].maneuver is Maneuver.FLEE:
+            target_tactic_index += 1
+        return False
+
+    def _target_flee_chance() -> float:
+        return effective_flee_chance(
             _flee_base_chance(None),
             temper=target.temper,
             is_invisible=target.is_invisible,
@@ -2895,14 +2911,17 @@ def resolve_challenge_combat(
             allied_with_opponent=_leaders_are_allied(state, target_leader, caster_leader),
             opponent_has_melee_evasion=_chaser_has_melee_evasion(caster_leader, None),
         )
-        if rng.random() < (1.0 if flight_always else chance):
-            _mark("fled", "b")
-            return True
-        _mark("flee_failed", "b")
-        target_busy = True
-        if target_tactic_index < len(target_tactics) and target_tactics[target_tactic_index].maneuver is Maneuver.FLEE:
-            target_tactic_index += 1
-        return False
+
+    def _caster_flee_chance() -> float:
+        return effective_flee_chance(
+            _flee_base_chance(target_monster),
+            temper=caster_leader.temper if caster_leader is not None else None,
+            is_invisible=caster.is_invisible,
+            has_melee_evasion=caster_leader is not None and AdvancedAbility.MELEE_EVASION in caster_leader.advanced_abilities,
+            has_air_elemental_familiar=caster_leader is not None and _has_air_elemental_familiar(state, caster_leader.leader_id),
+            allied_with_opponent=_leaders_are_allied(state, caster_leader, target_leader),
+            opponent_has_melee_evasion=_chaser_has_melee_evasion(target_leader, target_monster),
+        )
 
     def _switch_weapon(side: str, weapon: Treasure) -> None:
         """A later Use Item: the weapon changes where the plan says, at no cost in rounds."""
@@ -3195,6 +3214,161 @@ def resolve_challenge_combat(
         )
         return Spell(tactics[cursor].sub_object) if probe == SUMMON_READY else None
 
+    # -- the turns of a character squeezed by a Hand of Death: its own plan goes on, spells and bow left out ----
+
+    caster_next = 0  # the first of the challenger's tactics not yet played
+    squeeze_escape: dict[str, object] = {}  # how the encounter ends when the one squeezed runs
+
+    def _tell_squeeze_so_far(caster_name: str, victim_name: str, hits: list[int], misses: list[int]) -> None:
+        """Before the victim does something that is told: the squeezes already made go first."""
+        if hits or misses:
+            hand_of_death_channels.append((caster_name, victim_name, tuple(hits), None, "ongoing", tuple(misses)))
+            hits.clear()
+            misses.clear()
+        _mark("channel")
+
+    def _squeezed_wand(tactic: SearchTactic, *, by_target: bool) -> str:
+        nonlocal melee_setup_done
+        setup_box = [melee_setup_done]
+        saved = (COMBAT_CAST_DETAIL.get(), COMBAT_CAST_ILLUSION_LOG.get(), COMBAT_CAST_ITEMS.get())
+        user, user_leader, other, other_leader = (
+            (target, target_leader, caster, caster_leader) if by_target else (caster, caster_leader, target, target_leader)
+        )
+        outcome = _resolve_personal_combat_cast(
+            user, user_leader, other, other_leader, tactic, state, rng,
+            is_first_tactic=False,
+            cast_slots_used=target_cast_slots_used if by_target else caster_cast_slots_used,
+            cast_spells_attempted=target_cast_spells_attempted if by_target else caster_cast_spells_attempted,
+            opponent_cast_slots_used=caster_cast_slots_used if by_target else target_cast_slots_used,
+            opponent_cast_spells_attempted=caster_cast_spells_attempted if by_target else target_cast_spells_attempted,
+            fizzled_spells=fizzled_spells, cast_successes=cast_successes, cast_events=cast_events,
+            hand_of_death_channels=hand_of_death_channels, is_defensive=by_target, melee_setup_done=setup_box,
+            melee_swings=melee_swings, combat_range=current_range,
+            target_monster=None if by_target else target_monster,
+        )
+        melee_setup_done = setup_box[0]
+        COMBAT_CAST_DETAIL.set(saved[0])
+        COMBAT_CAST_ILLUSION_LOG.set(saved[1])
+        COMBAT_CAST_ITEMS.set(saved[2])
+        if outcome == "fled":
+            squeeze_escape.update(fled=True)
+            return "fled"
+        return "busy"
+
+    def _squeezed_blocked_cast(tactic: SearchTactic, *, by_target: bool) -> None:
+        try:
+            spell = Spell(tactic.sub_object)
+        except (ValueError, TypeError):
+            return
+        user, other = (target, caster) if by_target else (caster, target)
+        cast_events.append(CombatCastEvent(user.name, other.name, spell, False, by_target=by_target, blocked=True))
+
+    def _squeezed_target_turn(hits: list[int], misses: list[int]) -> str:
+        nonlocal target_tactic_index, target_round, target_step
+        plan = target_tactics or ()
+
+        def tell() -> None:
+            _tell_squeeze_so_far(caster.name, target.name, hits, misses)
+
+        while target_tactic_index < len(plan):
+            current = plan[target_tactic_index]
+            weapon = weapon_of_tactic(state, target_id, current)
+            if weapon is not None:
+                if weapon is not target.equipped_weapon:
+                    tell()
+                    _switch_weapon("b", weapon)
+                target_tactic_index += 1
+                continue
+            if current.maneuver is Maneuver.SAY:
+                if current.say_text:
+                    tell()
+                    _mark("say", "b", current.say_text)
+                target_tactic_index += 1
+                continue
+            if current.maneuver is Maneuver.FLEE and target_retreats_when_wounded:
+                if target.hit_points * 2 > target_starting_hit_points:
+                    return "melee"  # a retreat still waiting for its wounds
+                tell()
+                squeeze_escape.update(winner="a", target_fled=True)
+                return "fled"
+            number = sum(
+                t.maneuver is not Maneuver.SAY and weapon_of_tactic(state, target_id, t) is None
+                for t in plan[: target_tactic_index + 1]
+            )
+            target_tactic_index += 1
+            target_round = max(target_round, number)  # a later flight of his keeps its turn
+            if current.maneuver is Maneuver.MELEE:
+                return "melee"
+            if current.maneuver is Maneuver.CAST:
+                if current.wand_item_id is None:
+                    tell()
+                    _squeezed_blocked_cast(current, by_target=True)
+                elif wand_is_charged(state, target_id, current):
+                    tell()
+                    return _squeezed_wand(current, by_target=True)
+                continue
+            if current.maneuver is Maneuver.SHOOT:
+                tell()
+                _mark("blocked_shot", "b")
+                target_step = None
+                continue
+            if current.maneuver is Maneuver.FLEE and number in flight_rounds:
+                flight_rounds.discard(number)
+                tell()
+                if rng.random() < (1.0 if flight_always else _target_flee_chance()):
+                    _mark("fled", "b")
+                    squeeze_escape.update(fled=True)
+                    return "fled"
+                _mark("flee_failed", "b")
+                return "busy"
+        return "melee"
+
+    def _squeezed_caster_turn(hits: list[int], misses: list[int]) -> str:
+        def tell() -> None:
+            _tell_squeeze_so_far(target.name, caster.name, hits, misses)
+
+        for index in range(caster_next, len(tactics)):
+            if index in consumed_caster_tactics:
+                continue
+            current = tactics[index]
+            weapon = weapon_of_tactic(state, caster_id, current)
+            if weapon is not None:
+                if weapon is not caster.equipped_weapon:
+                    tell()
+                    _switch_weapon("a", weapon)
+                consumed_caster_tactics.add(index)
+                continue
+            if current.maneuver not in (Maneuver.MELEE, Maneuver.SAY, Maneuver.CAST, Maneuver.SHOOT, Maneuver.FLEE):
+                return "melee"  # a theft or a gift waits until the spell is broken
+            consumed_caster_tactics.add(index)
+            if current.maneuver is Maneuver.MELEE:
+                return "melee"
+            if current.maneuver is Maneuver.SAY:
+                if current.say_text:
+                    tell()
+                    _mark("say", "a", current.say_text)
+                continue
+            if current.maneuver is Maneuver.CAST:
+                if current.wand_item_id is None:
+                    tell()
+                    _squeezed_blocked_cast(current, by_target=False)
+                elif wand_is_charged(state, caster_id, current):
+                    tell()
+                    return _squeezed_wand(current, by_target=False)
+                continue
+            if current.maneuver is Maneuver.SHOOT:
+                tell()
+                _mark("blocked_shot", "a")
+                continue
+            tell()
+            if rng.random() < (1.0 if flight_always else _caster_flee_chance()):
+                _mark("fled", "a")
+                squeeze_escape.update(fled=True)
+                return "fled"
+            _mark("flee_failed", "a")
+            return "busy"
+        return "melee"
+
     def _resolve_target_cast(tactic: SearchTactic, *, is_first: bool) -> str | None:
         """Resolves the target's own queued `CAST`, roles swapped (the
         target plays `_resolve_personal_combat_cast()`'s own `caster`
@@ -3214,6 +3388,7 @@ def resolve_challenge_combat(
         # to come later in the same plan. See `_resolve_personal_combat_
         # cast()`'s own Phase 1042 docstring addendum for the full reasoning.
         setup_box = [melee_setup_done]
+        channels_before = len(hand_of_death_channels)
         outcome = _resolve_personal_combat_cast(
             target,
             target_leader,
@@ -3222,6 +3397,7 @@ def resolve_challenge_combat(
             tactic,
             state,
             rng,
+            victim_turn=_squeezed_caster_turn,
             is_first_tactic=is_first,
             cast_slots_used=target_cast_slots_used,
             cast_spells_attempted=target_cast_spells_attempted,
@@ -3238,7 +3414,9 @@ def resolve_challenge_combat(
             combat_range=current_range,
         )
         melee_setup_done = setup_box[0]
-        if outcome == "fled":
+        if len(hand_of_death_channels) > channels_before:
+            _mark("channel")
+        if outcome in ("fled", "victim_fled"):
             return "fled"
         if outcome == "a":
             return "b"
@@ -3373,6 +3551,8 @@ def resolve_challenge_combat(
             tactic = _peek_target_cast()
             if tactic is None:
                 return None
+            if tactic.maneuver is Maneuver.FLEE:  # a wounded retreat: it only runs once the fight is on
+                return "target_fled" if current_range is CombatRange.MELEE_RANGE else None
             is_first = target_tactic_index == 0
             _advance_target_tactic(tactic)
             outcome = _resolve_target_cast(tactic, is_first=is_first)
@@ -3408,11 +3588,7 @@ def resolve_challenge_combat(
 
     def _drain_target_casts() -> ChallengeCombatOutcome | None:
         drained = _resolve_target_casts()
-        if drained == "fled":
-            return _outcome(fled=True)
-        if drained in ("a", "b"):
-            return _outcome(winner=drained)
-        return None
+        return _round_outcome(drained) if drained is not None else None
 
     if not casts_side_by_side:
         drained_outcome = _drain_target_casts()
@@ -3529,8 +3705,9 @@ def resolve_challenge_combat(
             return ended
 
     for index, tactic in enumerate(tactics):
+        caster_next = index
         if index in consumed_caster_tactics:
-            continue  # dissolved together with the target's own summon
+            continue  # dissolved together with the target's own summon, or played while squeezed
         weapon = weapon_of_tactic(state, caster_id, tactic)
         if weapon is not None:
             _switch_weapon("a", weapon)
@@ -3550,19 +3727,14 @@ def resolve_challenge_combat(
             drained_outcome = _drain_target_casts()  # not a casting round of his: the opponent's spells come first
             if drained_outcome is not None:
                 return drained_outcome
+            if index in consumed_caster_tactics:
+                continue  # played while squeezed
+
         if tactic.maneuver is Maneuver.FLEE:
             # Phase 743: rulebook [5.6], "from ... other characters
             # [50%]" -- MonsterSpeed.MEDIUM needs no per-unit lookup
             # here, see this function's own module-docstring addendum.
-            flee_chance = effective_flee_chance(
-                _flee_base_chance(target_monster),
-                temper=caster_leader.temper if caster_leader is not None else None,
-                is_invisible=caster.is_invisible,
-                has_melee_evasion=caster_leader is not None and AdvancedAbility.MELEE_EVASION in caster_leader.advanced_abilities,
-                has_air_elemental_familiar=caster_leader is not None and _has_air_elemental_familiar(state, caster_leader.leader_id),
-                allied_with_opponent=_leaders_are_allied(state, caster_leader, target_leader),
-                opponent_has_melee_evasion=_chaser_has_melee_evasion(target_leader, target_monster),
-            )
+            flee_chance = _caster_flee_chance()
             if rng.random() < (1.0 if flight_always else flee_chance):
                 _mark("fled", "a")  # the report tells it where it happened in the plan
                 return _outcome(fled=True)
@@ -3605,6 +3777,7 @@ def resolve_challenge_combat(
             # gap to special-case.
             while current_range is not CombatRange.MELEE_RANGE:
                 _close("a", CombatRange.MELEE_RANGE)
+            caster_next = index + 1  # this Melee of his is the one being played
             encounter_over, round_result = _resolve_melee_round(is_last_tactic=(index == len(tactics) - 1))
             if encounter_over:
                 return _round_outcome(round_result)
@@ -3647,6 +3820,10 @@ def resolve_challenge_combat(
                     return _outcome(winner=target_outcome)
                 target_cast_first = True
                 target_cast_at_melee = None
+                if index in consumed_caster_tactics:  # squeezed: this spell of his is already lost
+                    if closing_goal is not None and not moves_first:
+                        _close("b", closing_goal)
+                    continue
                 if _spell_damage_disrupts(events_before, tactic, pending_by_target=False):
                     # His spell hurt the caster and dissolved the one he was about to cast.
                     if closing_goal is not None and not moves_first:
@@ -3698,6 +3875,9 @@ def resolve_challenge_combat(
                     continue
             setup_box = [melee_setup_done]
             caster_events_before = len(cast_events)
+            channels_before = len(hand_of_death_channels)
+            target_index_before = target_tactic_index
+            caster_next = index + 1
             outcome = _resolve_personal_combat_cast(
                 caster,
                 caster_leader,
@@ -3720,6 +3900,7 @@ def resolve_challenge_combat(
                 opponent_summon_counter=None if target_busy else _target_counters_summon,
                 combat_range=current_range,
                 target_monster=target_monster,
+                victim_turn=_squeezed_target_turn,
             )
             # Phase 1042 bug fix -- see _resolve_personal_combat_cast()'s
             # own Phase 1042 docstring addendum and _resolve_target_cast()'s
@@ -3729,6 +3910,12 @@ def resolve_challenge_combat(
             # silently skip the real Temper/Ability bonus for a genuine
             # melee round still to come later in the same plan.
             melee_setup_done = setup_box[0]
+            if len(hand_of_death_channels) > channels_before:
+                _mark("channel")
+            if len(hand_of_death_channels) > channels_before and target_tactic_index != target_index_before:
+                target_cast_at_melee = None  # squeezed out of him: that turn of his has been played
+            if outcome == "victim_fled":
+                return _outcome(**squeeze_escape)
             if outcome == "fled":
                 return _outcome(fled=True)
             if outcome in ("a", "b"):
@@ -3871,6 +4058,7 @@ def resolve_challenge_combat(
     # agency -- mirrors search_execution.py's own "combat_attempted"
     # tail loop, round-stepping instead of jumping straight to the
     # atomic duel.
+    caster_next = len(tactics)
     while True:
         encounter_over, round_result = _resolve_melee_round(is_last_tactic=True)
         if encounter_over:

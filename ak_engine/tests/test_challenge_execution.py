@@ -5996,7 +5996,7 @@ def test_hand_of_death_is_ineffective_against_mechanical_monsters_too():
         (Monster.GENIE, True), (Monster.GI_AMOEBA, True), (Monster.GARGOYLE, False), (Monster.TROLL, False),
     ):
         with patch("ak_engine.turn.challenge_execution.resolve_hand_of_death_channel") as channel:
-            channel.return_value = type("R", (), {"winner": None, "squeeze_hits": (), "interrupt_damage": 0})()
+            channel.return_value = type("R", (), {"winner": None, "squeeze_hits": (), "interrupt_damage": 0, "fled_side": None})()
             _cast_at_a_monster(Spell.HAND_OF_DEATH, monster, skills=skills)
             assert channel.call_args.kwargs["target_is_immune"] is immune, monster
 

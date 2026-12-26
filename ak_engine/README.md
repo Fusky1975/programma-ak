@@ -41114,3 +41114,10 @@ Confronto con il regolamento [4.2.5] e con AK.OVR.
   l'incantesimo è risultato inefficace.
 - **Controllare Non-Morti fallito:** oltre all'aumento dei Punti Ferita ora si racconta la furia ("[ flew into a berserk
   rage and fought with increased strength.", _LBers).
+- **La vittima stretta segue il suo piano** (come nell'originale): incantesimi e arco vengono saltati (e il report lo
+  dice), mentre fuga, supplica, parole, cambio d'arma e bacchette valgono; altrimenti combatte in mischia. Furti, doni e
+  trattative aspettano che l'incantesimo si spezzi. Vale anche per il mostro stretto, che perde il suo incantesimo. Una
+  bacchetta che ferisce chi lancia interrompe la Mano della Morte. Corretto anche il contrattacco mortale, che il report
+  dava da 0 danni.
+  Corretto anche un blocco già presente: un mostro vagante ferito, con la fuga nel piano, poteva far girare il motore
+  senza fine (bastava un Fireball seguito da Melee). Ora scappa se si è già in mischia, altrimenti la fuga aspetta.

@@ -36,7 +36,7 @@ from ak_engine.report.turn_report import (
     describe_search,
     describe_trail,
 )
-from ak_engine.turn.challenge_execution import execute_challenge, resolve_challenge_combat
+from ak_engine.turn.challenge_execution import _leader_combatant, execute_challenge, resolve_challenge_combat
 from ak_engine.turn.challenge_pursue_decode import ChallengeRequest
 from ak_engine.turn.encounter import Combatant
 from ak_engine.turn.feature_power_execution import FeaturePowerAttemptResult, FeaturePowerEvent
@@ -528,3 +528,119 @@ def test_a_failed_control_undead_tells_the_berserk_rage(play):
             assert "flew into a berserk rage and fought with increased strength." in text
             return
     raise AssertionError("no failed cast in 200 seeds")
+
+
+# -- squeezed by a Hand of Death, the victim goes on with its plan (no spells, no bow) ----------------
+
+SHOOT = SearchTactic(Maneuver.SHOOT)
+
+
+def _duel_squeezed(victim_plan, wanted, *, challenger_is_victim=False):
+    """The first seed in which a Hand of Death duel, with the victim on ``victim_plan``, does what ``wanted`` asks."""
+
+    for seed in range(600):
+        state, wand, _book = _state()
+        caster_id, victim_id = (2, 1) if challenger_is_victim else (1, 2)
+        state.leaders[caster_id].skills = _necromancer(state, NECROMANCY=1, MELEE=1)
+        state.leaders[victim_id].skills = _necromancer(state, ELEMENTAL=4, ARCHERY=2, MELEE=1)
+        victim_wand = state.add_item(Treasure.WAND_FIREBALL, owner_leader_id=victim_id, charges=3).item_id
+        squeeze = [_cast(Spell.HAND_OF_DEATH), MELEE]
+        mine, theirs = (victim_plan(victim_wand), squeeze) if challenger_is_victim else (squeeze, victim_plan(victim_wand))
+        state.leaders[2].special_encounter_plan = list(theirs)
+        result, lines = _duel(state, list(mine), seed=seed)
+        if result.hand_of_death_channels and wanted(result):
+            return result, " ".join(lines)
+    raise AssertionError("no seed showed it")
+
+
+@pytest.mark.parametrize("challenger_is_victim", [False, True])
+def test_a_squeezed_character_loses_spell_and_bow_but_goes_on_with_the_plan(challenger_is_victim):
+    result, text = _duel_squeezed(
+        lambda wand: [MELEE, _cast(Spell.FIREBALL), SHOOT, MELEE],
+        lambda r: any(e.blocked for e in r.cast_events) and any(m[0] == "blocked_shot" for m in r.round_markers),
+        challenger_is_victim=challenger_is_victim,
+    )
+
+    assert "too weakened in body and spirit" in text or "Fireball" in text
+    assert "made it impossible to shoot" in text
+
+
+@pytest.mark.parametrize("challenger_is_victim", [False, True])
+def test_a_squeezed_character_may_run_away(challenger_is_victim):
+    result, text = _duel_squeezed(
+        lambda wand: [MELEE, FLEE],
+        lambda r: any(m[0] == "fled" for m in r.round_markers) and r.hand_of_death_channels[0][2],
+        challenger_is_victim=challenger_is_victim,
+    )
+
+    assert "fled" in text
+    assert "Hand Of Death spell faded" not in text
+
+
+def test_a_squeezed_character_may_use_a_wand():
+    result, text = _duel_squeezed(
+        lambda wand: [MELEE, _use(wand), MELEE],
+        lambda r: any(e.wand is Treasure.WAND_FIREBALL for e in r.cast_events)
+        and len(r.hand_of_death_channels) > 1 and r.hand_of_death_channels[0][2],
+    )
+
+    assert text.index("squeez") < text.index("Wand of Fire")
+
+
+def _guardian_squeezes(plan, wanted):
+    for seed in range(2000):
+        state, wand, _book = _state()
+        state.leaders[1].skills = _necromancer(state, ELEMENTAL=1, ARCHERY=2, MELEE=1)
+        state.features[7].guardian_monster = Monster.VAMPIRE
+        monster_plan = (_cast(Spell.HAND_OF_DEATH), MELEE)
+        with patch("ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=monster_plan):
+            result, lines = _search(state, plan(wand), seed=seed)
+        if result.hand_of_death_aborts and wanted(result):
+            return result, " ".join(lines)
+    raise AssertionError("no seed showed it")
+
+
+def test_a_character_squeezed_by_a_guardian_may_run_away():
+    result, text = _guardian_squeezes(
+        lambda wand: [MELEE, FLEE], lambda r: r.fled and r.hand_of_death_aborts[0][1]
+    )
+
+    assert "squeez" in text and "fled" in text
+
+
+def test_a_character_squeezed_by_a_guardian_loses_spell_and_bow():
+    result, text = _guardian_squeezes(
+        lambda wand: [MELEE, _cast(Spell.FIREBALL), SHOOT, MELEE],
+        lambda r: any(e.blocked for e in r.cast_events) and len(r.hand_of_death_aborts) > 1,
+    )
+
+    assert "made it impossible to shoot" in text
+
+
+def test_a_guardian_squeezed_by_the_character_loses_its_spell():
+    monster_plan = (MELEE, _cast(Spell.FIREBALL), MELEE)
+    for seed in range(2000):
+        state, _wand, _book = _state()
+        state.leaders[1].skills = _necromancer(state, NECROMANCY=1, MELEE=1)
+        with patch("ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=monster_plan):
+            result, _lines = _search(state, [_cast(Spell.HAND_OF_DEATH), MELEE], seed=seed)
+        if result.hand_of_death_aborts and any(e.blocked for e in result.cast_events):
+            assert not any(e.spell is Spell.FIREBALL and e.succeeded for e in result.cast_events)
+            return
+    raise AssertionError("no seed showed it")
+
+
+@pytest.mark.parametrize("plan", [[_cast(Spell.FIREBALL), MELEE], [_cast(Spell.FIREBALL)]])
+def test_a_wounded_wandering_monster_with_flee_next_in_its_plan_does_not_hang_the_fight(plan):
+    fled = 0
+    for seed in range(60):
+        state, _wand, _book = _state()
+        state.leaders[1].skills = _necromancer(state, ELEMENTAL=4, MELEE=2)
+        caster = _leader_combatant(state.leaders[1], state)
+        troll = Combatant("Troll", hit_points=8, melee_skill=1)
+        outcome = resolve_challenge_combat(
+            plan, state.leaders[1], caster, None, troll, state, random.Random(seed),
+            target_tactics=[FLEE], target_retreats_when_wounded=True, target_monster=Monster.TROLL,
+        )
+        fled += outcome.target_fled
+    assert fled
