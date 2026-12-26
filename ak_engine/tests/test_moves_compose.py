@@ -4004,6 +4004,24 @@ def test_fire_target_options_a_non_king_requires_colocation_and_own_kingdom():
     assert values == {"50"}  # only himself -- Faraway Hero isn't co-located
 
 
+def test_the_grandfather_of_assassins_may_fire_another_kingdoms_hero():
+    state = _state()
+    state.add_leader(LeaderState(leader_id=50, kingdom_id=1, name="Grandfather", location=HOME))
+    state.leaders[50].merit_tally.successful_assassinations = 2  # holds Office.ASSASSIN
+    state.add_kingdom(KingdomState(2, "Allia", Race.HUMAN, Alignment.GOOD, HexCoord(9, 9)))
+    state.add_leader(LeaderState(leader_id=4, kingdom_id=2, name="Foreign Hero", location=HexCoord(9, 9)))
+    state.add_leader(LeaderState(leader_id=5, kingdom_id=2, name="Foreign King", location=HOME, is_king=True))
+
+    options = dict(fire_target_options(state, 50))
+    form = _all_defend_form(50)
+    form["action_50_0"] = str(int(ActionCode.FIRE))
+    form["fire_target_50_0"] = "4"
+
+    assert options == {"50": "Self (Grandfather)", "4": "Assassinate Foreign Hero (#4, Allia)"}
+    assert parse_phase_inputs(form, 50, board_width=BOARD_WIDTH, state=state)[0].obj == 4
+    assert "4" not in dict(fire_target_options(state, KING_ID))
+
+
 def test_fire_phase_reads_its_own_target():
     state = _state()
     state.add_leader(LeaderState(leader_id=2, kingdom_id=1, name="Bram", location=HOME))

@@ -40990,3 +40990,9 @@ intero al nuovo Re. Ora:
 - ciascun Re legge nella lettera (e nel GIR) solo ciò che l'eroe ha fatto per lui;
 - lo stesso vale per un eroe resuscitato da un altro Regno (i vecchi ordini non riprendono);
 - un Re resuscitato da un estraneo tiene i propri ordini.
+
+### 2026-12-26 — Editor: il Gran Maestro degli Assassini può usare Fire sugli eroi altrui
+
+Nel menu Fire di chi detiene la carica compaiono anche i personaggi non Re degli altri Regni (e gli indipendenti),
+come "Assassinate Nome (#n, Regno)"; il motore trasforma l'ordine nel tentativo di assassinio, come già faceva con i
+file `.K*`.
