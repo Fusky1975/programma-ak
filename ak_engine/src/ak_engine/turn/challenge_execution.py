@@ -288,7 +288,7 @@ import copy
 import random
 from dataclasses import dataclass, field, replace
 
-from ak_engine.models.advanced_ability import AdvancedAbility, knows_spell
+from ak_engine.models.advanced_ability import LAVA_POOL_IMMUNE_MONSTERS, AdvancedAbility, knows_spell
 from ak_engine.models.alignment import ALIGNMENT_BY_ORDINAL, ALIGNMENT_ORDINAL, Alignment
 from ak_engine.models.discovery import Discovery
 from ak_engine.models.treasure import Treasure
@@ -1762,6 +1762,8 @@ def _resolve_personal_combat_cast_inner(
             ),
             target,
         )
+        if target_monster is Monster.TROLL:
+            target.regenerates_hp = 0  # a Fireball stops the Troll's regeneration for good
         if target.hit_points <= 0:
             return "a"
         return None
@@ -1971,7 +1973,13 @@ def _resolve_personal_combat_cast_inner(
         return None
 
     if spell is Spell.LAVA_POOL:
-        target_speed = lava_pool_leader_speed(AdvancedAbility.MELEE_EVASION in target_leader.advanced_abilities)
+        if target_monster is not None:  # a wandering monster: its own immunities and speed
+            if target_monster in LAVA_POOL_IMMUNE_MONSTERS:
+                COMBAT_CAST_DETAIL.set("immune")  # _LSpInEff
+                return None
+            target_speed = MONSTER_COMBAT_STATS[target_monster].speed
+        else:
+            target_speed = lava_pool_leader_speed(AdvancedAbility.MELEE_EVASION in target_leader.advanced_abilities)
         if resolve_lava_pool_escape(target_speed, rng):
             return None
         return "a"

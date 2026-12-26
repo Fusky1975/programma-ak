@@ -7512,6 +7512,8 @@ def _secret_combat_spell_outcome(
             return f", and all of {caster_name}'s wounds were healed."
         return f", but {caster_name} had no wounds to heal."
     if spell is Spell.LAVA_POOL:
+        if detail == "immune":
+            return f", but the spell seemed ineffective against {target_name}."
         if outcome == "won":
             return f", and a pool of molten lava opened beneath {target_name}, swallowing {target_name}."
         return _LAVA_POOL_EVADED_TEMPLATE.replace("[1", target_name)
@@ -11303,6 +11305,9 @@ def _describe_encounter_combat_lines(
         if swing.temper_switch is not None:
             lines.append(render_control_temper(attacker_name, swing.temper_switch, rng))
             return
+        if swing.regenerating:
+            lines.append(render_troll_regeneration(MONSTER_NAMES[Monster.TROLL], rng))
+            return
         if swing.plea is not None:
             lines.extend(render_begging(attacker_name, defender_name, swing.plea == "mercy", rng))
             return
@@ -11514,6 +11519,9 @@ def describe_random_encounter_combat(
         attacker_name, defender_name = _stand_in_names(swing, attacker_name, defender_name)
         if swing.temper_switch is not None:
             lines.append(render_control_temper(attacker_name, swing.temper_switch, rng))
+            return
+        if swing.regenerating:
+            lines.append(render_troll_regeneration(MONSTER_NAMES[Monster.TROLL], rng))
             return
         if swing.plea is not None:
             lines.extend(render_begging(attacker_name, defender_name, swing.plea == "mercy", rng))
@@ -18093,6 +18101,9 @@ def _describe_search_lines(
         melee_attacker, melee_defender = _stand_in_names(swing, melee_attacker, melee_defender)
         if swing.temper_switch is not None:
             lines.append(render_control_temper(melee_attacker, swing.temper_switch, rng))
+            return
+        if swing.regenerating:
+            lines.append(render_troll_regeneration(MONSTER_NAMES[Monster.TROLL], rng))
             return
         if swing.plea is not None:
             lines.extend(render_begging(melee_attacker, melee_defender, swing.plea == "mercy", rng))

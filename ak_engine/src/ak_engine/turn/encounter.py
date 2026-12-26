@@ -169,14 +169,9 @@ hit points as a value distinct from its current one to cap against
 -- reading the literal text rather than inventing a ceiling). `turn/
 search_execution.py` sets it for a Troll's own monster combatant.
 
-**Deliberately not wired, a real but currently unreachable exception**:
-the FIREBALL-negates-regeneration clause. Applying it needs to know
-whether a FIREBALL was cast as part of the same Search encounter's own
-Encounter Plan -- but a Cast tactic's own spell id is, per this
-project's own confirmed gap (`turn/search_decode.py`'s own docstring),
-still just an unresolved raw int with no decoded `Spell` anywhere in a
-`SearchTactic`. Wiring the exception is blocked on that gap, not
-attempted here as a guess.
+**The Fireball exception** (2026-12-26): a successful Fireball on a Troll sets its ``regenerates_hp`` to 0 in
+both combat engines, and the first regeneration of a wounded Troll in a Melee is told
+(``take_regeneration_notes()``).
 
 **Phase 179 addendum -- the three combat ranges, and spell disruption.**
 Confirmed directly by the user (project author), quoting the rulebook
@@ -3162,6 +3157,9 @@ class Combatant:
     # is skipped and every even round regenerates, the literal reading
     # of "per 2 rounds."
     regenerates_hp_interval: int = 1
+    # A Troll's Hit Points before the fight: the first time it regenerates a wound the report says so
+    # (``take_regeneration_notes()``, which then puts this back to 0: told once).
+    unwounded_hit_points: int = 0
     # Phase 209 -- multiplies the chance an *opponent* lands a hit against
     # this combatant, in either Melee or Fire Arrow. Composed
     # multiplicatively when more than one Personal-Combat spell applies
@@ -3994,6 +3992,17 @@ def take_temper_switches(a: "Combatant", b: "Combatant") -> list["MeleeSwing"]:
     return entries
 
 
+def take_regeneration_notes(a: "Combatant", b: "Combatant") -> list["MeleeSwing"]:
+    """A wounded Troll about to regenerate, as entries of the Melee log (no blow: ``regenerating`` set)."""
+
+    entries = []
+    for side, combatant in (("a", a), ("b", b)):
+        if combatant.regenerates_hp and 0 < combatant.hit_points < combatant.unwounded_hit_points:
+            combatant.unwounded_hit_points = 0
+            entries.append(MeleeSwing(attacker=side, hit=False, damage=0, regenerating=True))
+    return entries
+
+
 def monsters_alive_in_world(state: "GameState") -> frozenset[Monster]:
     """The monster species that still have a guardian alive in a place of the world (a place not yet sacked): the
     project's reading of AK.OVR's per-species world state (``DS:0x9BD0 + species``), which is 0 for a species slain or
@@ -4767,6 +4776,8 @@ class MeleeSwing:
     unanswered: str = ""
     # Not a blow: Melee Control Temper changed the Temper of ``attacker`` to this one (``take_temper_switches()``).
     temper_switch: "Temper | None" = None
+    # Not a blow either: ``attacker`` (a Troll) is regenerating its wounds.
+    regenerating: bool = False
     # Not a blow either: ``attacker`` begged for mercy instead ("mercy": he is let go and the fight ends; "refused").
     plea: str | None = None
     # A summoned creature fights in the caster's place: the names to tell instead of the caster's, for its own blows
@@ -4777,7 +4788,7 @@ class MeleeSwing:
 
     @property
     def is_blow(self) -> bool:
-        return self.temper_switch is None and self.plea is None
+        return self.temper_switch is None and self.plea is None and not self.regenerating
 
 
 @dataclass(slots=True)
@@ -5096,6 +5107,7 @@ def resolve_one_melee_round(
                 outcome.result = EncounterCombatResult(winner=("a" if defender is b else "b"), rounds=round_number)
                 outcome.swings = tuple(swings)
                 return outcome
+    swings.extend(take_regeneration_notes(a, b))
     _apply_end_of_round_regeneration(a, b, round_number)
     outcome.swings = tuple(swings)
     return outcome
