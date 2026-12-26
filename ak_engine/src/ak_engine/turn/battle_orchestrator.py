@@ -462,6 +462,13 @@ class BattleReport:
     defender_race_fanatic_units: tuple[tuple[int, Race, int], ...] = ()
 
 
+def _summoned_wild_explored_percent(side_explored_percent: int, explored_by_kingdom: Mapping[int, int] | None) -> int:
+    """A wild army called to a battle by a summoning item gets no exploration bonus, unlike the other armies of no
+    Kingdom (user ruling 2026-12-26); only an Admiral / Druid King commander's 100% for the whole side reaches it."""
+
+    return side_explored_percent if explored_by_kingdom is None else 0
+
+
 def _army_explored_percent(
     army: ArmyState, side_explored_percent: int, explored_by_kingdom: Mapping[int, int] | None
 ) -> int:
@@ -499,6 +506,7 @@ def _build_battle_units(
     race_fanatic_units: list[tuple[int, Race, int]] | None = None,
     camel_corps_armies: list[ArmyState] | None = None,
     skeletal_fervour: bool = False,
+    summoned_wild: bool = False,
 ) -> list[BattleUnit]:
     """Build BattleUnits for one side of a battle at ``province_coord``.
 
@@ -1035,7 +1043,11 @@ def _build_battle_units(
                 commanding_leader is not None
                 and AdvancedAbility.DRUIDIC_HORSE_CONTROL in commanding_leader.advanced_abilities
             )
-        army_explored_percent = _army_explored_percent(army, own_explored_percent, explored_by_kingdom)
+        army_explored_percent = (
+            _summoned_wild_explored_percent(own_explored_percent, explored_by_kingdom)
+            if summoned_wild
+            else _army_explored_percent(army, own_explored_percent, explored_by_kingdom)
+        )
 
         def _strength_as(fanatical: bool) -> float:
             return compute_effective_strength(
@@ -2592,6 +2604,8 @@ def _apply_pursuit(
             illusory_terrain=illusory_terrain, illusory_terrain_enhanced=illusory_terrain_enhanced,
             explorer_find_water=side.explorer_find_water, camel_corps_armies=side.armies or [army],
             skeletal_fervour=skeletal_fervour,
+            # A wild army that is not one of the side's own was called in by a summoning item.
+            summoned_wild=army.kingdom_id is None and army.army_id not in {own.army_id for own in side.armies},
         )[0]
         if army.army_type is ArmyType.ELEPHANTS and unit.elephant_roll is not None:
             unit = replace(
@@ -3162,7 +3176,7 @@ def _apply_monster_summoning_aid(
                     matching_army_type, matching_race, army.quality, terrain,
                     is_defender=is_defender, combat_ability_level=combat_ability_level,
                     combat_ability_mastery_bonus=combat_ability_mastery_bonus,
-                    own_explored_percent=NON_KINGDOM_EXPLORED_PERCENT,
+                    own_explored_percent=_summoned_wild_explored_percent(own_explored_percent, explored_by_kingdom),
                     is_island=is_island,
                     illusory_terrain=illusory_terrain,
                     illusory_terrain_enhanced=illusory_terrain_enhanced,

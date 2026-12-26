@@ -5975,10 +5975,8 @@ def test_apply_monster_summoning_aid_adds_an_adjacent_unled_matching_army():
     assert len(units) == 1
     assert units[0].army_type is ArmyType.DRAGON_WING
     assert units[0].source_id == 301
-    # an army of no Kingdom: the full exploration bonus
-    expected = compute_effective_strength(
-        ArmyType.DRAGON_WING, Race.DRAGONS, Quality.AVERAGE, Terrain.PLAINS, own_explored_percent=100
-    )
+    # no exploration bonus for a called-in wild army (user ruling 2026-12-26)
+    expected = compute_effective_strength(ArmyType.DRAGON_WING, Race.DRAGONS, Quality.AVERAGE, Terrain.PLAINS)
     assert units[0].effective_strength == pytest.approx(expected)
 
 
@@ -6925,4 +6923,34 @@ def test_both_sides_of_a_pursuit_are_worked_out_as_in_a_battle():
     ))
     assert seen["chaser"] == pytest.approx(compute_effective_strength(
         ArmyType.LEGION, Race.HUMAN, Quality.VETERAN, Terrain.PLAINS, own_explored_percent=80,
+    ))
+
+
+@pytest.mark.parametrize("own_army,expected_percent", [(False, 0), (True, 100)])
+def test_a_called_in_wild_army_chases_without_the_bonus_of_the_other_armies_of_no_kingdom(own_army, expected_percent):
+    from ak_engine.turn.battle_orchestrator import BattleReport, _apply_pursuit, _PursuitSide
+
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Attackia", Race.HUMAN, Alignment.GOOD, home_province=HexCoord(9, 9)))
+    state.add_province(ProvinceState(FIELD, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=1))
+    fleeing = ArmyState(101, 1, ArmyType.LEGION, Quality.VETERAN, location=FIELD)
+    wild = ArmyState(301, None, ArmyType.DRAGON_WING, Quality.AVERAGE, location=DEFENDER_HOME)
+    state.add_army(fleeing)
+    state.add_army(wild)
+    seen = {}
+
+    def chase(winner_columns, retreating_units, terrain, rng, pursuer_strength):
+        seen["chaser"] = pursuer_strength(winner_columns[0][0])
+        return []
+
+    with patch("ak_engine.turn.battle_orchestrator.resolve_pursuit", side_effect=chase):
+        _apply_pursuit(
+            [fleeing], [[BattleUnit(ArmyType.DRAGON_WING, 999.0, source_id=301)]], state, Terrain.PLAINS,
+            BattleReport(battle_result=None, conquered=False), random.Random(1), province_coord=FIELD,
+            loser_side=_PursuitSide([fleeing], explored_by_kingdom={}),
+            winner_side=_PursuitSide([wild] if own_army else [], explored_by_kingdom={}),
+        )
+
+    assert seen["chaser"] == pytest.approx(compute_effective_strength(
+        ArmyType.DRAGON_WING, Race.DRAGONS, Quality.AVERAGE, Terrain.PLAINS, own_explored_percent=expected_percent,
     ))

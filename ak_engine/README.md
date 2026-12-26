@@ -41090,3 +41090,11 @@ routine di forza della battaglia (`Army_Str`, AK.EXE) viene richiamata per **ent
   fuggitivo raggiunto. Prima si riusava la forza della battaglia.
 - Restano fuori, come prima: fortuna, fanatismo (salvo gli scheletri sotto un Non-Morto, sempre fanatici), schieramento in
   colonna e compressione degli Elefanti.
+
+### 2026-12-26 — Mostri selvaggi chiamati da un oggetto: niente bonus di esplorazione
+
+Deciso dall'utente, per questo caso limite. Le armate di draghi, aquile o balene senza Regno che accorrono da una provincia
+adiacente per chi ha la Crown of Dragon Command, la Feather of the Great Eagle o l'Horn of Neptune **non** hanno il bonus di
+esplorazione (né in battaglia né quando inseguono). Le altre armate senza Regno lo hanno sempre pieno. Resta il 100% che un
+comandante Admiral / Druid King dà a tutto il suo schieramento. Gli aiuti dei mostri al Re Druido sono un'altra cosa (punti
+fissi su una colonna) e non cambiano.
