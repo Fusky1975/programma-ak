@@ -6738,6 +6738,17 @@ def render_spell_stopped(
     return render(template, {"<": caster_name, "~": spell_name, "&": place_name}, rng=rng)
 
 
+# SAY.PAS _LBers, AK.OVR 0x1D499: after a failed Control Undead the victim has more hit points.
+_BERSERK_RAGE_TEMPLATE = "[ flew into a berserk rage and fought with increased strength."
+
+
+def _failed_combat_cast_lines(event, caster_name: str, target_name: str, rng: random.Random) -> list[str]:
+    lines = [render_spell_fizzled_in_combat(caster_name, SPELL_NAME[event.spell], rng)]
+    if getattr(event, "detail", "") == "enraged":
+        lines.append(_capitalized(render(_BERSERK_RAGE_TEMPLATE, {"[": target_name}, rng=rng)))
+    return lines
+
+
 def render_spell_cast_failed(character_name: str, spell_name: str, rng: random.Random) -> str:
     """Renders SFAIL.X's sentence for an ordinary Cast Spell action that
     just fizzles, no validity reason involved (Phase 603) -- the
@@ -7633,6 +7644,8 @@ def render_combat_spell_cast(
                     caster_name, damage_taken, rng
                 )
             return told
+        return opening + f", but the spell seemed ineffective against {target_name}."
+    if spell is Spell.CONTROL_UNDEAD and detail == "resisted":
         return opening + f", but the spell seemed ineffective against {target_name}."
     if spell is Spell.KILL_ENEMY and detail == "backfired":
         # _LSIBers (AK.OVR 0x7DD3): the coin toss went against the caster, or the victim cannot be killed.
@@ -11245,7 +11258,7 @@ def _describe_encounter_combat_lines(
                     if _cast_starts_blows(event):
                         _tell_demon_swings()
                 else:
-                    lines.append(render_spell_fizzled_in_combat(caster_label, SPELL_NAME[event.spell], rng))
+                    lines.extend(_failed_combat_cast_lines(event, caster_label, target_label, rng))
                 if getattr(event, "wand_exhausted", False):
                     lines.append(render_wand_exhausted(event.wand))  # `_TrDust`
         elif done["cast"] == 0:
@@ -11468,7 +11481,7 @@ def describe_random_encounter_combat(
                 if _cast_starts_blows(event):
                     _tell_demon_swings()
             else:
-                lines.append(render_spell_fizzled_in_combat(caster, SPELL_NAME[event.spell], rng))
+                lines.extend(_failed_combat_cast_lines(event, caster, target, rng))
             if getattr(event, "wand_exhausted", False):
                 lines.append(render_wand_exhausted(event.wand))  # `_TrDust`
         done["cast"] = max(done["cast"], upto)
@@ -17132,10 +17145,15 @@ def render_search_feature_already_sacked(character_name: str, feature_name: str,
 # order had never been carried out. `<` = caster, `[` = target.
 HAND_OF_DEATH_INTERRUPTED_TEMPLATE = "[ broke <'s concentration with a counter-blow"
 HAND_OF_DEATH_FADED_TEMPLATE = "<'s Hand Of Death spell faded away."
-# 2026-12-07: ``_LSquit`` (SAY.PAS), told by AK.OVR 0xD246 right after the ``_LSquee`` squeeze sentence when the victim is out of
-# the spell's reach (the Hand of Death is cast with the victim's counter set to 1 instead of 2): "...squeezed it but did no
-# damage, so < deactivated the spell." Replaces the project-original "squeezed his fist in vain" sentence.
+# ``_LSquit`` (SAY.PAS), told by AK.OVR 0x1CDCD right after the ``_LSquee`` squeeze sentence when the victim's Kingdom has
+# Artificial Organs (the victim's counter is 1 instead of 2). A victim out of the spell's reach is never squeezed.
 HAND_OF_DEATH_NO_EFFECT_TEMPLATE = " but did no damage, so < deactivated the spell."
+
+
+# SAY.PAS _SComRed, told by AK.OVR 0x17456 as the Hand of Death comes off against a Kingdom with Artificial Organs.
+_SPELL_REDUCED_BY_DISCOVERY_TEMPLATE = (
+    "The impact of the ~ spell seemed to have been reduced by the !, an anti-spell Sage Discovery."
+)
 
 
 def _squeeze_lines(
@@ -17180,12 +17198,23 @@ def render_hand_of_death_channel(
     channel ended: ``"won"`` (squeezes only -- the kill follows from the
     caller's own death narration), ``"interrupted"`` (the victim's
     counter-blow, then the spell fading), ``"caster_killed"`` (the
-    counter-blow was lethal) or ``"immune"`` (the spell never engaged).
+    counter-blow was lethal), ``"immune"`` (the spell never engaged) or ``"no_damage"`` (Artificial Organs: one
+    squeeze, then the caster lets go).
     """
 
     values = {"<": caster_name, "[": target_name}
     if ending == "immune":
-        return [render_squeeze_attack(caster_name, target_name, rng) + render(HAND_OF_DEATH_NO_EFFECT_TEMPLATE, values, rng=rng)]
+        # AK.OVR 0x17300: out of the spell's reach there is no squeeze at all, only `_LCHOD` and `_LSpIneff`.
+        opening = render_cast_no_treasure(caster_name, SPELL_NAME[Spell.HAND_OF_DEATH], rng, is_sea=is_sea)
+        return [opening + f", but the spell seemed ineffective against {target_name}."]
+    if ending == "no_damage":
+        reduced = render(
+            _SPELL_REDUCED_BY_DISCOVERY_TEMPLATE,
+            {"~": SPELL_NAME[Spell.HAND_OF_DEATH], "!": DISCOVERY_NAME[Discovery.ARTIFICIAL_ORGANS]},
+            rng=rng,
+        )
+        squeeze = render_squeeze_attack(caster_name, target_name, rng)
+        return [reduced, squeeze + render(HAND_OF_DEATH_NO_EFFECT_TEMPLATE, values, rng=rng)]
     lines = _squeeze_lines(caster_name, target_name, squeeze_hits, counter_misses, rng, victim_monster=victim_monster, is_sea=is_sea)
     if ending in ("interrupted", "caster_killed") and interrupt_damage is not None:
         lines.append(render(HAND_OF_DEATH_INTERRUPTED_TEMPLATE, values, rng=rng) + render_attack_hit(caster_name, interrupt_damage, rng))
@@ -17204,12 +17233,13 @@ def render_hand_of_death_abort(
     counter_misses: tuple[int, ...] = (),
     victim_monster: "Monster | None" = None,
     is_sea: bool = False,
+    ending: str = "",
 ) -> list[str]:
     """``render_hand_of_death_channel()`` for a Search channel that did not
-    end the fight: ``interrupt_damage`` ``None`` means an immune target.
+    end the fight; without an ``ending``, ``interrupt_damage`` ``None`` means an immune target.
     """
 
-    ending = "immune" if interrupt_damage is None else "interrupted"
+    ending = ending or ("immune" if interrupt_damage is None else "interrupted")
     return render_hand_of_death_channel(
         caster_name, target_name, squeeze_hits, interrupt_damage, ending, rng,
         counter_misses=counter_misses, victim_monster=victim_monster, is_sea=is_sea,
@@ -17977,7 +18007,7 @@ def _describe_search_lines(
                     if _cast_starts_blows(event):
                         _tell_demon_swings()
                 else:
-                    lines.append(render_spell_fizzled_in_combat(caster_name, SPELL_NAME[event.spell], rng))
+                    lines.extend(_failed_combat_cast_lines(event, caster_name, target_name, rng))
                 if getattr(event, "wand_exhausted", False):
                     lines.append(render_wand_exhausted(event.wand))  # `_TrDust`
         elif done['cast'] == 0:
@@ -18004,7 +18034,12 @@ def _describe_search_lines(
                     render_hand_of_death_channel(caster_name, target_name, hits, interrupt_damage, "caster_killed", rng, **missed)
                 )
             else:
-                lines.extend(render_hand_of_death_abort(caster_name, target_name, hits, interrupt_damage, rng, **missed))
+                lines.extend(
+                    render_hand_of_death_abort(
+                        caster_name, target_name, hits, interrupt_damage, rng,
+                        ending=entry[3] if len(entry) > 3 else "", **missed,
+                    )
+                )
         done['abort'] = max(done['abort'], stop)
 
 

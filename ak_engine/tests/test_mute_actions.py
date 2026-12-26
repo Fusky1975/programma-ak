@@ -464,3 +464,67 @@ def test_an_undead_king_who_leaves_at_years_end_is_told():
 
     line = "at year's end, Gvidon became fully undead and wandered off into the darkness."
     assert line in mine and line not in theirs
+
+
+# -- necromancy in personal combat -------------------------------------------------------------------
+
+
+def _necromancer(state, **levels):
+    raw = [0] * 31
+    for name, value in levels.items():
+        raw[Ability[name].value * 2] = value
+    return SkillTable(raw_values=raw)
+
+
+def _cast(spell: Spell) -> SearchTactic:
+    return SearchTactic(Maneuver.CAST, spell.value)
+
+
+@pytest.mark.parametrize("play", [_duel, _search])
+def test_control_undead_on_a_living_foe_is_told_and_does_nothing(play):
+    state, _wand, _book = _state()
+    state.leaders[1].skills = _necromancer(state, NECROMANCY=4)
+
+    _result, lines = play(state, [_cast(Spell.CONTROL_UNDEAD), MELEE])
+
+    assert any("Control Undead spell" in line and "no effect" in line for line in lines)
+
+
+@pytest.mark.parametrize("play", [_duel, _search])
+def test_a_resisted_control_undead_is_not_told_as_a_success(play):
+    state, _wand, _book = _state()
+    state.leaders[1].skills = _necromancer(state, NECROMANCY=4)
+    state.leaders[1].advanced_abilities.add(AdvancedAbility.ENHANCED_COMBAT_NE_SPELLS)
+    state.leaders[2].alignment = Alignment.ANTI_HOLY
+    state.features[7].guardian_monster = Monster.BAL_DEMON
+
+    resisted = 0
+    for seed in range(200):
+        fresh, _w, _b = _state()
+        fresh.leaders[1].skills = state.leaders[1].skills
+        fresh.leaders[1].advanced_abilities.add(AdvancedAbility.ENHANCED_COMBAT_NE_SPELLS)
+        fresh.leaders[2].alignment = Alignment.ANTI_HOLY
+        fresh.features[7].guardian_monster = Monster.BAL_DEMON
+        result, lines = play(fresh, [_cast(Spell.CONTROL_UNDEAD), MELEE], seed=seed)
+        if any(e.detail == "resisted" for e in result.cast_events):
+            resisted += 1
+            text = " ".join(lines)
+            assert "under his control" not in text and "under her control" not in text
+            assert "seemed ineffective against" in text
+            break
+    assert resisted
+
+
+@pytest.mark.parametrize("play", [_duel, _search])
+def test_a_failed_control_undead_tells_the_berserk_rage(play):
+    for seed in range(200):
+        state, _wand, _book = _state()
+        state.leaders[1].skills = _necromancer(state, NECROMANCY=1)
+        state.leaders[2].alignment = Alignment.UNDEAD
+        state.features[7].guardian_monster = Monster.VAMPIRE
+        result, lines = play(state, [_cast(Spell.CONTROL_UNDEAD), MELEE], seed=seed)
+        if any(e.detail == "enraged" for e in result.cast_events):
+            text = " ".join(lines)
+            assert "flew into a berserk rage and fought with increased strength." in text
+            return
+    raise AssertionError("no failed cast in 200 seeds")

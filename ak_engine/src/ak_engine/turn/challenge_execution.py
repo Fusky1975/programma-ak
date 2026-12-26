@@ -360,7 +360,6 @@ from ak_engine.turn.encounter import (
     wield_weapon,
     archery_free_attack_bonus,
     blocks_cast_and_archery,
-    hand_of_death_cast_and_archery_block,
     bow_of_elven_kings_archery_damage_bonus,
     bow_of_elven_kings_archery_hit_bonus,
     control_undead_anti_holy_resist_chance,
@@ -1100,7 +1099,12 @@ def _resolve_personal_combat_cast(
             )
         )
     elif fizzles is not None and len(fizzles) > fizzles_before:
-        cast_events.append(CombatCastEvent(caster.name, target.name, spell, False, by_target=bool(kwargs.get("is_defensive"))))
+        cast_events.append(
+            CombatCastEvent(
+                caster.name, target.name, spell, False, by_target=bool(kwargs.get("is_defensive")),
+                detail=COMBAT_CAST_DETAIL.get(),
+            )
+        )
     elif COMBAT_CAST_DETAIL.get() == "warded":
         cast_events.append(
             CombatCastEvent(
@@ -1476,9 +1480,11 @@ def _resolve_personal_combat_cast_inner(
             if control_undead_target_is_anti_holy_only and rng.random() < control_undead_anti_holy_resist_chance(
                 target.hit_points
             ):
+                COMBAT_CAST_DETAIL.set("resisted")  # AK.OVR 0x17643: the victim holds out, told as `_LSpIneff`
                 return None
             return "a"
         target.hit_points = control_undead_failure_new_hit_points(target.hit_points, rng)
+        COMBAT_CAST_DETAIL.set("enraged")  # told with `_LBers`
         if fizzled_spells is not None:
             fizzled_spells.append((caster.name, spell))  # it failed (and the victim grew stronger): told as bungled
         return None
@@ -1825,33 +1831,19 @@ def _resolve_personal_combat_cast_inner(
                 Alignment.ANTI_HOLY,
                 Alignment.MECHANICAL,
             )
-        # Phase 884: Discovery.ARTIFICIAL_ORGANS -- zeroes the caster's
-        # own squeeze damage for a target whose own Kingdom holds it
-        # (the channel itself still runs; see turn/encounter.py
-        # roll_hand_of_death_damage()'s own Phase 884 addendum). Also
-        # (Phase 889) relaxes the archery half of the baseline block
-        # right below, per the Discovery's own real second clause.
+        # Discovery.ARTIFICIAL_ORGANS: the squeeze does nothing and the caster lets go. Spells and bow of the victim
+        # are not marked as blocked: the channel is played here to its end, and the original lifts the block the moment
+        # the caster is hit or gives up (AK.OVR 0x160DE).
         target_kingdom = state.kingdoms.get(target_leader.kingdom_id) if target_leader is not None else None
         target_has_artificial_organs = target_kingdom is not None and Discovery.ARTIFICIAL_ORGANS in target_kingdom.discoveries
-        # Phase 887/889: Hand of Death's own baseline "victim cannot cast
-        # spells nor shoot with a bow" restriction -- confirmed word-
-        # for-word identical to Spiritwrack's own victim effect (turn/
-        # encounter.py blocks_cast_and_archery()'s own Phase 190 rename/
-        # citation) -- narrowed by Discovery.ARTIFICIAL_ORGANS's own
-        # real "archery can be used (but not spells)" clause via
-        # hand_of_death_cast_and_archery_block(). Reuses the exact same
-        # target_is_immune value the channel's own damage effect uses
-        # just above: a target ENHANCED_COMBAT_NE_SPELLS makes non-
-        # immune to the squeeze is equally non-immune to this block.
-        target.blocked_from_cast, target.blocked_from_archery = hand_of_death_cast_and_archery_block(
-            target_is_immune, target_has_artificial_organs
-        )
         channel_result = resolve_hand_of_death_channel(
             caster, target, level, rng, target_is_immune=target_is_immune, target_has_artificial_organs=target_has_artificial_organs
         )
         if hand_of_death_channels is not None:
             if target_is_immune:
                 channel_ending = "immune"
+            elif target_has_artificial_organs:
+                channel_ending = "no_damage"
             elif channel_result.winner == "a":
                 channel_ending = "won"
             elif channel_result.winner == "b":

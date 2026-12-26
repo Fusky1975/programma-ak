@@ -2019,27 +2019,6 @@ def blocks_cast_and_archery(*, target_is_immune: bool = False) -> bool:
     return not target_is_immune
 
 
-def hand_of_death_cast_and_archery_block(target_is_immune: bool, target_has_artificial_organs: bool) -> tuple[bool, bool]:
-    """Hand of Death's own real baseline block (see ``blocks_cast_and_
-    archery()`` above -- "confirmed to share this exact same victim
-    effect, word for word" with Spiritwrack), narrowed by ``Discovery.
-    ARTIFICIAL_ORGANS``'s own second, real clause: "No damage is caused
-    to the target, and archery can be used (but not spells.)"
-
-    Returns ``(blocked_from_cast, blocked_from_archery)``. For a target
-    without the Discovery, both reduce to the identical base value
-    (spells and archery blocked or not, together, exactly like
-    Spiritwrack). For a target whose own Kingdom holds it, archery is
-    additionally exempted -- but only when the base block would have
-    applied at all: an immune target (``target_is_immune``, already
-    excluded from the squeeze itself) has nothing to exempt, so both
-    values are ``False`` regardless of ``target_has_artificial_organs``.
-    """
-
-    blocked = blocks_cast_and_archery(target_is_immune=target_is_immune)
-    return blocked, blocked and not target_has_artificial_organs
-
-
 def _round_randomly(exact: float, rng: random.Random) -> int:
     """Phase 1051: the "random rounding when fractional" convention
     Spiritwrack's own Melee damage reduction established (Phase 182) and
@@ -3197,9 +3176,9 @@ class Combatant:
     # ORGANS's own real Hand of Death exemption: "No damage is caused to
     # the target, and archery can be used (but not spells.)" -- spells
     # stay blocked, archery specifically doesn't. Every write site sets
-    # both to the same value except Hand of Death's own Artificial-
-    # Organs-aware composition (`hand_of_death_cast_and_archery_block()`
-    # below); every CAST-tactic dispatch checks `blocked_from_cast`,
+    # both to the same value (a Hand of Death needs neither: its channel
+    # is played to the end inside `resolve_hand_of_death_channel()`, and
+    # the block lifts with it); every CAST-tactic dispatch checks `blocked_from_cast`,
     # every SHOOT-tactic dispatch checks `blocked_from_archery`.
     blocked_from_cast: bool = False
     blocked_from_archery: bool = False
@@ -5635,6 +5614,9 @@ def resolve_hand_of_death_channel(
 
     if target_is_immune:
         return EncounterCombatResult(winner=None, rounds=0)
+    if target_has_artificial_organs:
+        # AK.OVR 0x1CDC5-0x1CDE8: one squeeze, " but did no damage, so < deactivated the spell.", and the caster goes on.
+        return EncounterCombatResult(winner=None, rounds=1, squeeze_hits=(0,))
 
     caster_skill = hand_of_death_caster_melee_defense_skill(skill_level)
     victim_skill = effective_melee_skill(victim)

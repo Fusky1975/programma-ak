@@ -625,7 +625,6 @@ from ak_engine.turn.encounter import (
     wield_weapon,
     archery_free_attack_bonus,
     blocks_cast_and_archery,
-    hand_of_death_cast_and_archery_block,
     bow_of_elven_kings_archery_damage_bonus,
     bow_of_elven_kings_archery_hit_bonus,
     melee_mastery_damage_bonus,
@@ -3239,9 +3238,11 @@ def _resolve_search_encounter_body(
                 if control_undead_target_is_anti_holy_only and rng.random() < control_undead_anti_holy_resist_chance(
                     target.hit_points
                 ):
+                    COMBAT_CAST_DETAIL.set("resisted")  # AK.OVR 0x17643: the victim holds out, told as `_LSpIneff`
                     return None
                 return _outcome_from(EncounterCombatResult(winner=caster_slot, rounds=0))
             target.hit_points = control_undead_failure_new_hit_points(target.hit_points, rng)
+            COMBAT_CAST_DETAIL.set("enraged")  # told with `_LBers`
             fizzled_spells.append(("leader" if caster_is_leader else "monster", spell))  # it failed: told as bungled
             return None
 
@@ -3600,25 +3601,10 @@ def _resolve_search_encounter_body(
                     target_is_immune = monster_species in HAND_OF_DEATH_IMMUNE_MONSTERS
             else:
                 target_is_immune = leader.alignment in (Alignment.UNDEAD, Alignment.ANTI_HOLY, Alignment.MECHANICAL)
-            # Phase 884: Discovery.ARTIFICIAL_ORGANS -- zeroes the
-            # caster's own squeeze damage for a leader target whose own
-            # Kingdom holds it (a monster target never has one). Also
-            # (Phase 889) relaxes the archery half of the baseline block
-            # right below, per the Discovery's own real second clause.
+            # Discovery.ARTIFICIAL_ORGANS: the squeeze does nothing and the caster lets go. Spells and bow of the
+            # victim are not marked as blocked: the channel is played here to its end, and the original lifts the block
+            # the moment the caster is hit or gives up (AK.OVR 0x160DE).
             target_has_artificial_organs = target_kingdom is not None and Discovery.ARTIFICIAL_ORGANS in target_kingdom.discoveries
-            # Phase 887/889: Hand of Death's own baseline "victim cannot
-            # cast spells nor shoot with a bow" restriction -- confirmed
-            # word-for-word identical to Spiritwrack's own victim effect
-            # (the Spiritwrack branch right above this one already sets
-            # both fields the same way) -- narrowed by Discovery.
-            # ARTIFICIAL_ORGANS's own real "archery can be used (but not
-            # spells)" clause via hand_of_death_cast_and_archery_block().
-            # Reuses the exact same target_is_immune value just computed
-            # above for both the target_is_monster and leader-target
-            # branches.
-            target.blocked_from_cast, target.blocked_from_archery = hand_of_death_cast_and_archery_block(
-                target_is_immune, target_has_artificial_organs
-            )
             channel_result = resolve_hand_of_death_channel(
                 caster, target, level, rng, target_is_immune=target_is_immune, target_has_artificial_organs=target_has_artificial_organs
             )
@@ -3630,7 +3616,9 @@ def _resolve_search_encounter_body(
                         "leader" if caster_is_leader else "monster",
                         channel_result.squeeze_hits,
                         None if target_is_immune else channel_result.interrupt_damage,
-                        "interrupted" if channel_result.winner is None else "caster_killed",
+                        "immune" if target_is_immune
+                        else "no_damage" if target_has_artificial_organs
+                        else "interrupted" if channel_result.winner is None else "caster_killed",
                         channel_result.counter_misses,
                     )
                 )
@@ -4029,7 +4017,7 @@ def _resolve_search_encounter_body(
                 )
             )
         elif len(fizzled_spells) > fizzles_before:
-            cast_events.append(CombatCastEvent(side, other, fizzled_spells[-1][1], False))
+            cast_events.append(CombatCastEvent(side, other, fizzled_spells[-1][1], False, detail=COMBAT_CAST_DETAIL.get()))
         elif COMBAT_CAST_DETAIL.get() in ("warded", "antimagic"):
             try:
                 cast_events.append(

@@ -41098,3 +41098,19 @@ adiacente per chi ha la Crown of Dragon Command, la Feather of the Great Eagle o
 esplorazione (né in battaglia né quando inseguono). Le altre armate senza Regno lo hanno sempre pieno. Resta il 100% che un
 comandante Admiral / Druid King dà a tutto il suo schieramento. Gli aiuti dei mostri al Re Druido sono un'altra cosa (punti
 fissi su una colonna) e non cambiano.
+
+### 2026-12-26 — Controllo degli incantesimi di Necromanzia
+
+Confronto con il regolamento [4.2.5] e con AK.OVR.
+
+- **Mano della Morte interrotta:** il blocco di incantesimi e arco sulla vittima non resta più dopo che chi lancia è stato
+  colpito (regolamento e AK.OVR 0x160DE). Un eventuale blocco da Spiritwrack non viene toccato.
+- **Organi Artificiali:** una sola stretta senza danno, poi "< deactivated the spell." e il piano prosegue (prima il
+  canale andava avanti a oltranza con 0 danni). È tornata anche la frase originale "The impact of the Hand Of Death spell
+  seemed to have been reduced by the Artificial Organs, an anti-spell Sage Discovery." (_SComRed).
+- **Vittima immune** (Non-Morto, meccanico, anti-holy): nessuna stretta, solo "… but the spell seemed ineffective"
+  (AK.OVR 0x17300). Corregge la lettura del 2026-12-07.
+- **Controllare Non-Morti resistito** da un anti-holy: il report diceva "brought [ under control"; ora dice che
+  l'incantesimo è risultato inefficace.
+- **Controllare Non-Morti fallito:** oltre all'aumento dei Punti Ferita ora si racconta la furia ("[ flew into a berserk
+  rage and fought with increased strength.", _LBers).
