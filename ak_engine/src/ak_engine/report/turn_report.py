@@ -9168,12 +9168,14 @@ def render_hire_accepted(
 # templates. Markers match render_hire_accepted()'s own ("<" offerer,
 # "[" hireling, "]" hireling's possessive, "^K" king).
 RARE_ALIGNMENT_EXCEPTION_ACCEPTED_TEMPLATE = (
-    "Against all/Revery expectation/Rodds, [ set_aside/Rput_aside ]'s usual distrust/Rmisgivings of ^K's "
+    "Against all/Revery expectation/Rodds, [ set_aside/Rput_aside ] usual distrust/Rmisgivings of ^K's "
     "alignment and agreed to serve ^K after all."
 )
 
 
-def render_hire_rare_alignment_exception(character_name: str, hireling_name: str, king_name: str, rng: random.Random) -> str:
+def render_hire_rare_alignment_exception(
+    character_name: str, hireling_name: str, king_name: str, rng: random.Random, *, possessive: str = "his"
+) -> str:
     """Renders the project-original sentence for a Hire that only
     succeeded via the rare alignment-exception bypass -- see this
     constant's own comment above.
@@ -9182,7 +9184,7 @@ def render_hire_rare_alignment_exception(character_name: str, hireling_name: str
     values = {
         "<": character_name,
         "[": hireling_name,
-        "]": f"{hireling_name}'s",
+        "]": possessive,
         "^K": king_name,
     }
     return render(RARE_ALIGNMENT_EXCEPTION_ACCEPTED_TEMPLATE, values, rng=rng)
@@ -9204,7 +9206,9 @@ _REFHIRE_TEMPLATES: list[str] = [
 ]
 
 
-def render_hire_refused(character_name: str, hireling_name: str, king_name: str, rng: random.Random) -> str:
+def render_hire_refused(
+    character_name: str, hireling_name: str, king_name: str, rng: random.Random, *, possessive: str | None = None
+) -> str:
     """Renders REFHIRE.X's sentence for a Hire refused over alignment
     -- distinct from ``render_hire_counter_offer()``'s own price
     -based refusal below. ``king_name`` is ``PROSE.TXT``'s own ``^K``
@@ -9215,7 +9219,7 @@ def render_hire_refused(character_name: str, hireling_name: str, king_name: str,
     values = {
         "<": character_name,
         "[1": hireling_name,
-        "]": f"{hireling_name}'s",
+        "]": possessive or f"{hireling_name}'s",
         "^K": king_name,
     }
     return render(variant, values, rng=rng)
@@ -9264,14 +9268,14 @@ HIRE_COUNTER_OFFER_TEMPLATE = "[1 informed <2 that [1 would not sell ] services 
 
 
 def render_hire_counter_offer(
-    character_name: str, hireling_name: str, minimum_gold: int, rng: random.Random
+    character_name: str, hireling_name: str, minimum_gold: int, rng: random.Random, *, possessive: str | None = None
 ) -> str:
-    """Renders ``_LCounter``'s sentence for a Hire refused over price."""
+    """Renders ``_LCounter``'s sentence for a Hire refused over price ("Brunhilda would not sell her services", SE3__T8.K2)."""
 
     values = {
         "[1": hireling_name,
         "<2": character_name,
-        "]": f"{hireling_name}'s",
+        "]": possessive or f"{hireling_name}'s",
         "#": str(minimum_gold),
     }
     return render(HIRE_COUNTER_OFFER_TEMPLATE, values, rng=rng)
@@ -9320,16 +9324,20 @@ def describe_hire(
     """
 
     if result.hired and result.rare_alignment_exception:
-        return render_hire_rare_alignment_exception(character_name, hireling_name, king_name, rng)
+        return render_hire_rare_alignment_exception(
+            character_name, hireling_name, king_name, rng, possessive=hireling_possessive
+        )
     if result.hired:
         return render_hire_accepted(
             character_name, hireling_name, king_name, rng,
             hireling_objective=hireling_objective, hireling_possessive=hireling_possessive,
         )
     if result.reason == "alignment gap too wide":
-        return render_hire_refused(character_name, hireling_name, king_name, rng)
+        return render_hire_refused(character_name, hireling_name, king_name, rng, possessive=hireling_possessive)
     if result.reason == "offer below required pay" and result.minimum_gold is not None:
-        return render_hire_counter_offer(character_name, hireling_name, result.minimum_gold, rng)
+        return render_hire_counter_offer(
+            character_name, hireling_name, result.minimum_gold, rng, possessive=hireling_possessive
+        )
     # Project-original one-line reasons for the administrative refusals (no sourced template exists),
     # so a Hire order that did nothing no longer vanishes silently from the report (same stance as
     # the blocked-Recruit lines).
@@ -24403,8 +24411,10 @@ def record_low_severity_world_events(
     province or has a spy there (see ``GameState.intel_threshold()``), each filed under the Kingdom that did it: a
     Disband (``_ADisb``, S_AA: "Circe (#8) disbanded the 26th Were-Beasts."), a Leave (``_ALeave``, S_AA), a Pick Up
     (``_APickup``, S_AA), the Illusory Armies cast (``_SIllAr``, S_AA: "illusory armies were formed for Guerin (#18).")
-    the catching up of a Trail (``_LCatch``, S_Adv: "Charious caught up with Kahn (#6) in Quantara Roo.") and a Fire
-    (``_LFire``, S_Adv: "Fingol relieved Fingol of his duties and released Fingol into private life.")."""
+    the catching up of a Trail (``_LCatch``, S_Adv: "Charious caught up with Kahn (#6) in Quantara Roo."), a Fire
+    (``_LFire``, S_Adv: "Fingol relieved Fingol of his duties and released Fingol into private life.") and a Hire,
+    taken or turned down (``_LHire``/``_LHFail``/``_LCounter``, S_Adv: "Brunhilda (#86) informed Hume (#77) that
+    Brunhilda (#86) would not sell her services for less than 4 gold.")."""
 
     announced = announced if announced is not None else set()
     for entry in results:
@@ -24463,6 +24473,29 @@ def record_low_severity_world_events(
             if line is None:
                 continue
             coord = entry.result.location or coord
+            severity = _SEVERITY_ADV
+            lines = [_reflexive_possessive(line, leader.name, _possessive_for(state, entry.leader_id))]
+        elif action is ActionCode.HIRE and isinstance(entry.result, HireExecutionResult):
+            result = entry.result
+            # an order that could not even be put to the Hero is no news
+            if not result.hired and result.reason not in ("alignment gap too wide", "offer below required pay"):
+                continue
+            hero_id = result.request.hero_id
+            hidden = acted_unnoticed(state, entry.leader_id, entry.phase_label)
+            told_to = set(announced) if hidden else announced
+            name = _gir_name(state, entry.leader_id, told_to)
+            hero_name = _gir_name(state, hero_id, told_to)
+            if name is None or hero_name is None:
+                continue
+            _subject, objective, possessive = _king_pronouns(state, hero_id)
+            line = describe_hire(
+                result, character_name=name, hireling_name=hero_name,
+                king_name=_hire_fire_king_name(state, entry.leader_id, leader.name), rng=rng,
+                hireling_objective=objective, hireling_possessive=possessive,
+            )
+            if line is None:
+                continue
+            coord = result.location or coord
             severity = _SEVERITY_ADV
             lines = [_reflexive_possessive(line, leader.name, _possessive_for(state, entry.leader_id))]
         if not lines:

@@ -278,3 +278,18 @@ def test_a_dismissed_valhalla_visitor_goes_back_at_once_and_leaves_his_captures_
 
     assert state.valhalla_departed.name == "Guest" and state.valhalla_departed.kingdom_id == 1
     assert state.items[captured.item_id].owner_leader_id == 1
+
+
+@pytest.mark.parametrize("gold, words", [(0, "would not sell her services for less than"), (50, "")])
+def test_a_hire_offer_is_news_for_the_other_kingdoms(gold, words):
+    state = _state()
+    state.add_leader(LeaderState(60, None, "Brunhilda", ORIGIN, race=Race.HUMAN, sex=Sex.FEMALE))
+    hire = PlanPhase("P1", ActionCode.HIRE, 60, [gold])
+
+    results = _run(state, hire)
+    record_low_severity_world_events(state, results, random.Random(2))
+
+    news = [e for e in state.world_events if "Brunhilda (#60)" in " ".join(e.lines)]
+    assert [e.section_kingdom_ids for e in news] == [(1,)]
+    text = " ".join(news[0].lines)
+    assert "Aldric (#1)" in text and words in text and "Brunhilda's" not in text

@@ -529,6 +529,7 @@ class HireExecutionResult:
     # Hero has no recorded alignment/temper. Set only for a Hire that went through.
     judged_alignment: Alignment | None = None
     judged_temper: Temper | None = None
+    location: HexCoord | None = None  # where the offer was made (news for the other Kingdoms)
 
 
 @dataclass(slots=True)
@@ -945,6 +946,8 @@ def _dispatch_phase_inner(
 
     if action is ActionCode.HIRE:
         hire_result = _dispatch_hire(phase, state, kingdom_id, leader_id, rng)
+        hirer = state.leaders.get(leader_id)
+        hire_result.location = hirer.location if hirer is not None else None
         if hire_result.hired:
             award_recruit_hire_experience(state, leader_id, "hire", hire_result.request.hero_id)
         return hire_result

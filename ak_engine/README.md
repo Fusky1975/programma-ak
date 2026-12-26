@@ -40996,3 +40996,13 @@ intero al nuovo Re. Ora:
 Nel menu Fire di chi detiene la carica compaiono anche i personaggi non Re degli altri Regni (e gli indipendenti),
 come "Assassinate Nome (#n, Regno)"; il motore trasforma l'ordine nel tentativo di assassinio, come già faceva con i
 file `.K*`.
+
+### 2026-12-26 — Hire: notizie agli altri Regni
+
+Come il congedo, l'offerta di assunzione (accettata, rifiutata per allineamento o per il prezzo; `SAY.PAS _LHire`,
+`_LHFail`, `_LCounter`, tutte S_Adv) compare ora nel rapporto informativo sotto il Regno di chi offre, per il
+proprietario della provincia o per chi vi ha una spia (vedi SE3__T8.K2). La stima di allineamento e temperamento resta
+privata; i rifiuti amministrativi non sono notizia.
+
+Corretti anche "would not sell Borin's services" → "his/her services" e, nell'assunzione eccezionale,
+"Borin's's usual distrust".
