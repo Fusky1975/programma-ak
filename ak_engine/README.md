@@ -41120,4 +41120,6 @@ Confronto con il regolamento [4.2.5] e con AK.OVR.
   bacchetta che ferisce chi lancia interrompe la Mano della Morte. Corretto anche il contrattacco mortale, che il report
   dava da 0 danni.
   Corretto anche un blocco già presente: un mostro vagante ferito, con la fuga nel piano, poteva far girare il motore
-  senza fine (bastava un Fireball seguito da Melee). Ora scappa se si è già in mischia, altrimenti la fuga aspetta.
+  senza fine (per esempio Melee, Melee, Fireball contro certi piani di maghi o spiriti). Ora scappa se si è già in mischia, altrimenti la fuga aspetta.
+- **Regola confermata dall'utente:** sui vivi il Controllare Non-Morti non ha effetto, nemmeno quando il tiro fallisce
+  (l'originale fa infuriare anche loro). Il motore si comportava già così.
