@@ -104,12 +104,10 @@ simply removing a target from the pool once it's actually destroyed).
 **Post-catch combat: a real strength comparison, not a probability
 curve.** ``PURSUIT.md`` section 7 traces the block right after a
 successful catch (raw ``0x692F-0x6B61``): each side's strength is
-computed via the game's own core ``Army_Str`` (the target with the
-defender flag and one quality level down, the pursuer with neither --
-exactly what this module's own caller, ``turn/battle_orchestrator.py
-_apply_pursuit()``, already arranges via ``compute_effective_strength
-(..., is_defender=True, base_quality=<one down>)`` for the retreating
-side), each then scaled by its own **independent** ``1 + Random``
+computed again with the game's own core ``Army_Str`` (the target with the defender flag and one quality level down,
+the pursuer with neither; both with terrain, home province, exploration, the side commander's Tactics and the Nemesis
+of the other army -- user ruling 2026-12-26, ``turn/battle_orchestrator.py _apply_pursuit()``), each then scaled by
+its own **independent** ``1 + Random``
 draw -- not just the pursuer's, correcting this module's own pre-906
 assumption that only the pursuer's strength was randomized. The decisive
 comparison (raw ``0x6B58/0x6B5D``, ``ja`` on the compare result) is a
@@ -143,30 +141,18 @@ documented gap:
   every battle here is implicitly the ordinary (mode != 2) case, the
   same "structurally inapplicable" status this project already gives
   Swamp terrain or the Rohan race elsewhere.
-- ``Army_Str``'s own internal nemesis check (``models/army_type.py
-  NEMESIS``/``is_nemesis_of``, called from inside the real ``Army_Str.
-  Str`` per ``NEMESIS.md``'s own citation of the identical function) is
-  not reapplied a second time during this module's own post-catch
-  combat step -- the pursuer/target strengths reused here are each
-  side's already-computed real battle ``effective_strength`` (nemesis
-  already resolved once, during the main battle line-up, for whichever
-  unit these values came from), not a fresh, pursuit-specific
-  pursuer-vs-target ``Army_Str`` recomputation. Reproducing that exactly
-  would mean a second, narrower reimplementation of ``turn/strength.py
-  compute_effective_strength`` wired specifically to this one-on-one
-  pairing; left as a documented simplification rather than expanding
-  this phase's own scope further.
 """
 
 from __future__ import annotations
 
 import random
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
-from ak_engine.models.army_type import ArmyType
+from ak_engine.models.army_type import BEASTS, ArmyType
 from ak_engine.models.map import Terrain
 from ak_engine.turn.battle_line import BattleUnit, Column
+from ak_engine.turn.combat import apply_nemesis_penalty
 
 # PURSUIT.md Appendix H (AK.EXE raw 0x4EDFE-0x4EE26, DS:397E, 41 bytes) --
 # the real `atspeed` table, matching CTBOTH.PAS. Deliberately its own
@@ -282,19 +268,26 @@ class PursuitOutcome:
     target_destroyed: bool
 
 
-def _resolve_pursuit_combat(pursuer: BattleUnit, target: BattleUnit, rng: random.Random) -> bool:
-    """The real post-catch destroy-or-resist decision (``PURSUIT.md``
-    section 7, raw ``0x6B58/0x6B5D``): each side's own already-computed
-    real battle strength, independently scaled by ``draw_pursuit_random_
-    multiplier``, then a strict greater-than -- see module docstring for
-    why this replaces Phase 349's own ``pursuit_destruction_probability``
-    curve entirely, and for the one real detail (a fresh, pursuit-
-    specific nemesis check inside the real ``Army_Str``) this doesn't
-    reproduce.
+def _against(unit: BattleUnit, strength: float, opponent: BattleUnit) -> float:
+    """``strength`` of ``unit`` when it faces ``opponent`` alone: the Nemesis penalty applies (the original works both
+    strengths out again with ``Army_Str``, naming the other army's type), Druidic Horse Control spares it from Beasts."""
+
+    if unit.has_druidic_horse_control and opponent.army_type in BEASTS:
+        return strength
+    return apply_nemesis_penalty(strength, unit.army_type, opponent.army_type)
+
+
+def _resolve_pursuit_combat(
+    pursuer: BattleUnit, target: BattleUnit, rng: random.Random, pursuer_base_strength: float | None = None
+) -> bool:
+    """The real post-catch destroy-or-resist decision (``PURSUIT.md`` section 7, raw ``0x6B58/0x6B5D``): each side's
+    strength for the pair (``pursuer_base_strength``, else the unit's own; then the Nemesis of the other army), each
+    scaled by its own ``draw_pursuit_random_multiplier``, then a strict greater-than -- see the module docstring.
     """
 
-    pursuer_strength = pursuer.effective_strength * draw_pursuit_random_multiplier(rng)
-    target_strength = target.effective_strength * draw_pursuit_random_multiplier(rng)
+    base = pursuer.effective_strength if pursuer_base_strength is None else pursuer_base_strength
+    pursuer_strength = _against(pursuer, base, target) * draw_pursuit_random_multiplier(rng)
+    target_strength = _against(target, target.effective_strength, pursuer) * draw_pursuit_random_multiplier(rng)
     return pursuer_strength > target_strength
 
 
@@ -315,7 +308,11 @@ def _iter_winner_units_in_position_order(winner_columns: list[Column]) -> Iterat
 
 
 def resolve_pursuit(
-    winner_columns: list[Column], retreating_units: list[BattleUnit], terrain: Terrain, rng: random.Random
+    winner_columns: list[Column],
+    retreating_units: list[BattleUnit],
+    terrain: Terrain,
+    rng: random.Random,
+    pursuer_strength: Callable[[BattleUnit], float] | None = None,
 ) -> list[PursuitOutcome]:
     """Chase down some of the losing side's retreating units -- see module
     docstring for the full, byte-confirmed mechanism (``PURSUIT.md``,
@@ -346,7 +343,8 @@ def resolve_pursuit(
             if pursuit_catch_succeeds(
                 pursuer.army_type, attempt_index, target.army_type, rng, is_front_line=is_front_line
             ):
-                destroyed = _resolve_pursuit_combat(pursuer, target, rng)
+                base = pursuer_strength(pursuer) if pursuer_strength is not None else None
+                destroyed = _resolve_pursuit_combat(pursuer, target, rng, base)
                 outcomes.append(PursuitOutcome(pursuer=pursuer, target=target, target_destroyed=destroyed))
                 if destroyed:
                     # Phase 1041 bug fix -- `BattleUnit` is a plain

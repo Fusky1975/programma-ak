@@ -44,9 +44,8 @@ side's own real post-battle formation (``BattleResult.columns``, per
 column, front line first) gets a chance to catch and destroy some of the
 retreaters (``turn/pursuit.py resolve_pursuit()``, fully replaced Phase
 906 by a byte-confirmed speed-driven mechanism -- see that module's own
-docstring) -- each retreating army's strength for this check is
-recomputed one quality level down, with the defender bonus, via
-``turn/strength.py compute_effective_strength()``. Caught armies are
+docstring) -- both strengths of a caught pair are worked out again as for a battle (``_apply_pursuit()``: the
+fleeing army as a defender one quality level down, the pursuer not as a defender). Caught armies are
 removed outright (``BattleReport.pursuit_destroyed_army_ids``) instead of
 reaching ``_retreat_or_disband`` at all.
 
@@ -193,7 +192,7 @@ from __future__ import annotations
 
 import random
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from ak_engine.models.advanced_ability import AdvancedAbility, advanced_ability_count
 from ak_engine.models.alignment import Alignment
@@ -499,6 +498,7 @@ def _build_battle_units(
     explorer_find_water: bool = False,
     race_fanatic_units: list[tuple[int, Race, int]] | None = None,
     camel_corps_armies: list[ArmyState] | None = None,
+    skeletal_fervour: bool = False,
 ) -> list[BattleUnit]:
     """Build BattleUnits for one side of a battle at ``province_coord``.
 
@@ -977,7 +977,9 @@ def _build_battle_units(
         # skeletal army of an Undead-aligned Kingdom led by an Undead-aligned character (both). No dice are rolled for
         # it; the report tells it with the `_BFun` line, not with the alignment hymn (`fanatic_alignment` stays None).
         skeletal_always_fanatical = (
-            apply_fanaticism and army.is_skeletal and _skeletal_army_under_undead(state, army, kingdom)
+            (apply_fanaticism or skeletal_fervour)
+            and army.is_skeletal
+            and _skeletal_army_under_undead(state, army, kingdom)
         )
         if skeletal_always_fanatical:
             is_fanatical = roll_fanaticism(Alignment.UNDEAD, rng, always_fanatical=True)
@@ -2544,6 +2546,19 @@ def _resolve_duel_death(
                 state.armies[army_id].commanded_by = successor.leader_id
 
 
+@dataclass(slots=True, frozen=True)
+class _PursuitSide:
+    """What one side's strength is worked out from when its armies are chased, or give chase ([7.3])."""
+
+    armies: list[ArmyState]
+    combat_ability_level: int = 0
+    combat_ability_mastery_bonus: float = 0.0
+    own_explored_percent: int = 0
+    explored_by_kingdom: Mapping[int, int] | None = None
+    opponent_kingdom_ids: frozenset[int] = frozenset()
+    explorer_find_water: bool = False
+
+
 def _apply_pursuit(
     losing_armies: list[ArmyState],
     winner_columns: list[Column],
@@ -2552,59 +2567,57 @@ def _apply_pursuit(
     report: BattleReport,
     rng: random.Random,
     *,
+    province_coord: HexCoord,
+    loser_side: _PursuitSide,
+    winner_side: _PursuitSide,
     is_island: bool = False,
     illusory_terrain: Terrain | None = None,
     illusory_terrain_enhanced: bool = False,
+    skeletal_fervour: bool = False,
 ) -> set[int]:
-    """Rulebook [7.3]: chase down some of a clean-swept, retreating loser's armies before they escape.
+    """[7.3]: the winners chase the retreating armies (``turn/pursuit.py resolve_pursuit()``). As in the original
+    (``Army_Str`` called again for each catch, AK.OVR 0x692F-0x6B61; user ruling 2026-12-26) both strengths are the
+    ones of a battle: the fleeing army as a defender one quality level down, the pursuer not as a defender, each with
+    terrain, home province, exploration and its side commander's Tactics. Fanaticism, luck, the column's formation
+    and the Elephants' compression do not enter; the Nemesis is the other army of the pair (``resolve_pursuit()``).
+    Returns the ids of the armies destroyed."""
 
-    Returns the set of army ids caught and destroyed (already removed
-    from ``state`` and recorded on ``report``) -- callers should skip
-    ``_retreat_or_disband`` for those.
-
-    ``winner_columns`` (Phase 906) is the winning side's own real,
-    post-battle per-column formation (``BattleResult.columns``'s own
-    ``attacker_units``/``defender_units``, front line at index 0) -- see
-    ``turn/pursuit.py resolve_pursuit()``'s own docstring for why this
-    project's own byte-confirmed pursuit mechanism needs real front-line/
-    position data, not just a flat unit list.
-
-    ``is_island`` (Phase 282)/``illusory_terrain``+``illusory_terrain_
-    enhanced`` (Phase 724/757): the same province-level facts
-    `fight_battle()` already resolved for the main battle itself, passed
-    through unchanged so a retreating army's own strength during the
-    chase honors them too -- see `turn/strength.py compute_effective_
-    strength()`'s own docstring.
-    """
-
-    retreating_units = []
-    for army in losing_armies:
-        # Bug fix (crash): same root cause as _build_battle_units()'s own
-        # fix -- an unowned mercenary (`army.kingdom_id is None`) has no
-        # Kingdom to read a race from. Same fallback: MONSTROUS_ARMY_RACE
-        # for an army type with a fixed, intrinsic race, else `None` (no
-        # sourced race, no race-based strength bonus -- not a guess).
-        kingdom = state.kingdoms.get(army.kingdom_id) if army.kingdom_id is not None else None
-        army_race = derive_army_race(state, army)
-        pursued_quality = Quality(max(int(Quality.DEPLETED), int(army.quality) - 1))
-        # 2026-11-21 bug fix (crash): Elephants/Dinosaurs have no fixed base
-        # strength, so a fleeing one reaching this step used to raise
-        # ValueError and abort the whole move (the battle's own
-        # _build_battle_units() already rolls the same override).
-        if army.army_type is ArmyType.ELEPHANTS:
-            strength_override: float | None = roll_elephants_strength(rng)
-        elif army.army_type is ArmyType.DINOSAURS:
-            strength_override = roll_dinosaurs_strength(rng)
-        else:
-            strength_override = None
-        strength = compute_effective_strength(
-            army.army_type, army_race, pursued_quality, terrain, is_defender=True, is_island=is_island,
+    def unit_of(army: ArmyState, side: _PursuitSide, *, is_defender: bool) -> BattleUnit:
+        unit = _build_battle_units(
+            [army], state, is_defender=is_defender, terrain=terrain, province_coord=province_coord, rng=rng,
+            combat_ability_level=side.combat_ability_level,
+            combat_ability_mastery_bonus=side.combat_ability_mastery_bonus,
+            own_explored_percent=side.own_explored_percent, explored_by_kingdom=side.explored_by_kingdom,
+            opponent_kingdom_ids=side.opponent_kingdom_ids, is_island=is_island,
             illusory_terrain=illusory_terrain, illusory_terrain_enhanced=illusory_terrain_enhanced,
-            base_strength_override=strength_override,
-        )
-        retreating_units.append(BattleUnit(army.army_type, strength, source_id=army.army_id))
+            explorer_find_water=side.explorer_find_water, camel_corps_armies=side.armies or [army],
+            skeletal_fervour=skeletal_fervour,
+        )[0]
+        if army.army_type is ArmyType.ELEPHANTS and unit.elephant_roll is not None:
+            unit = replace(
+                unit, effective_strength=unit.effective_strength / elephants_battle_compression(unit.elephant_roll)
+            )
+        return unit
 
-    outcomes = resolve_pursuit(winner_columns, retreating_units, terrain, rng)
+    retreating_units = [
+        unit_of(
+            replace(army, quality=Quality(max(int(Quality.DEPLETED), int(army.quality) - 1))), loser_side,
+            is_defender=True,
+        )
+        for army in losing_armies
+    ]
+
+    chasing: dict[int, float] = {}
+
+    def pursuer_strength(unit: BattleUnit) -> float:
+        army = state.armies.get(unit.source_id) if unit.source_id is not None else None
+        if army is None:
+            return unit.effective_strength
+        if unit.source_id not in chasing:
+            chasing[unit.source_id] = unit_of(army, winner_side, is_defender=False).effective_strength
+        return chasing[unit.source_id]
+
+    outcomes = resolve_pursuit(winner_columns, retreating_units, terrain, rng, pursuer_strength)
 
     destroyed_ids = {o.target.source_id for o in outcomes if o.target_destroyed}
     for outcome in outcomes:
@@ -4010,12 +4023,22 @@ def fight_battle(
             defender_direct_destroyed = direct_destroyed
     attacker_survivors = [a for a in attacker_armies if a.army_id not in attacker_direct_destroyed]
     defender_survivors = [a for a in defender_armies if a.army_id not in defender_direct_destroyed]
+    attacker_pursuit_side = _PursuitSide(
+        attacker_armies, attacker_ability_level, attacker_mastery_bonus, attacker_explored, attacker_explored_by_kingdom,
+        defender_kingdom_ids, attacker_find_water,
+    )
+    defender_pursuit_side = _PursuitSide(
+        defender_armies, defender_ability_level, defender_mastery_bonus, defender_explored, defender_explored_by_kingdom,
+        attacker_kingdom_ids, defender_find_water,
+    )
     attacker_pursuit_destroyed: set[int] = set()
     if loser_retreats and attacker_loses:
         attacker_pursuit_destroyed = _apply_pursuit(
             attacker_survivors, [c.defender_units for c in battle_result.columns], state, terrain, report, rng,
             is_island=is_island, illusory_terrain=illusory_terrain,
             illusory_terrain_enhanced=illusory_terrain_enhanced,
+            province_coord=province_coord, loser_side=attacker_pursuit_side, winner_side=defender_pursuit_side,
+            skeletal_fervour=apply_fanaticism,
         )
     defender_pursuit_destroyed: set[int] = set()
     if loser_retreats and defender_loses:
@@ -4023,6 +4046,8 @@ def fight_battle(
             defender_survivors, [c.attacker_units for c in battle_result.columns], state, terrain, report, rng,
             is_island=is_island, illusory_terrain=illusory_terrain,
             illusory_terrain_enhanced=illusory_terrain_enhanced,
+            province_coord=province_coord, loser_side=defender_pursuit_side, winner_side=attacker_pursuit_side,
+            skeletal_fervour=apply_fanaticism,
         )
 
     retreat_bounds = MapBounds(state.board_width, state.board_height)
