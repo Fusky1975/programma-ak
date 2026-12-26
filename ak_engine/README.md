@@ -41159,3 +41159,5 @@ in una partita si ottiene solo dall'editor.
 - **Palla di Fuoco e Troll**: ferma per tutto lo scontro la rigenerazione del Troll (note sui mostri dell'autore).
 - **Rigenerazione del Troll nel report**: non veniva mai raccontata. Ora, la prima volta che un Troll ferito si rigenera in mischia,
   si legge «Horror! The Troll is regenerating its wounds.» (una volta per scontro).
+- **Limite alla rigenerazione** (decisione dell'autore): il Troll non supera mai i punti ferita con cui ha iniziato lo scontro,
+  compresi quelli in più che un Troll furioso (Berserk) riceve quando comincia la mischia.

@@ -2670,7 +2670,7 @@ def _resolve_search_encounter_body(
     # Captured once, right after roll, before any combat mutates it.
     monster_starting_hit_points = monster_combatant.hit_points
     if monster_combatant.regenerates_hp:
-        monster_combatant.unwounded_hit_points = monster_starting_hit_points
+        monster_combatant.regeneration_ceiling = monster_starting_hit_points
 
     # [5.6] / Temper Table: a Cautious or Cowardly character who is not a King "may even refuse your command to
     # encounter a character or monster, depending on how strong the opponent is". AK.OVR's own rule (0xEBB2..0xED05):

@@ -10,7 +10,8 @@ from ak_engine.models.map import Terrain
 from ak_engine.models.monster import Monster
 from ak_engine.models.plan import ActionPlan, PlanPhase, PlanSegment
 from ak_engine.report.turn_report import describe_random_encounter_combat
-from ak_engine.turn import search_execution
+from ak_engine.turn import encounter, search_execution
+from ak_engine.turn.encounter import Combatant, _apply_end_of_round_regeneration
 from ak_engine.turn.random_encounter_execution import resolve_random_encounter
 
 from secret_spells import learn_secret_spells
@@ -102,3 +103,33 @@ def test_a_wounded_troll_is_told_to_regenerate_once_unless_a_fireball_burnt_it(m
             burnt += 1
             assert _REGENERATING not in lines
     assert told and burnt
+
+
+def test_a_troll_never_regenerates_above_the_hit_points_it_started_with():
+    troll = Combatant(name="Troll", hit_points=20, regenerates_hp=1, regeneration_ceiling=20)
+    hero = Combatant(name="Gvidon", hit_points=10, regenerates_hp=1, regenerates_hp_interval=2)
+    _apply_end_of_round_regeneration(troll, hero, 2)
+    assert troll.hit_points == 20  # unwounded: nothing to heal
+    assert hero.hit_points == 11  # the Necro Mage's familiar has no ceiling
+    troll.hit_points = 18
+    for round_number in range(3, 8):
+        _apply_end_of_round_regeneration(troll, hero, round_number)
+    assert troll.hit_points == 20
+
+
+@pytest.mark.parametrize("place", ["guardian", "wandering"])
+def test_a_troll_in_an_encounter_is_given_its_starting_hit_points_as_ceiling(monkeypatch, place):
+    seen = []
+    original = encounter._apply_end_of_round_regeneration
+
+    def watch(a, b, round_number):
+        original(a, b, round_number)
+        seen.extend((c.hit_points, c.regeneration_ceiling) for c in (a, b) if c.name == "Troll")
+
+    monkeypatch.setattr(encounter, "_apply_end_of_round_regeneration", watch)
+    for seed in range(1, 30):
+        if place == "guardian":
+            _guardian(monkeypatch, Monster.TROLL, [MELEE], seed)
+        else:
+            _wandering(Monster.TROLL, [MELEE], seed)
+    assert seen and not [pair for pair in seen if not 0 < pair[1] >= pair[0]]

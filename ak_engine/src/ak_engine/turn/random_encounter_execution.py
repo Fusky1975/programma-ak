@@ -408,7 +408,7 @@ def resolve_random_encounter(
         )
     monster_starting_hit_points = opponent.hit_points
     if opponent.regenerates_hp:
-        opponent.unwounded_hit_points = opponent.hit_points
+        opponent.regeneration_ceiling = opponent.hit_points
     # A wild monster runs by itself when its Temper says so; a patrol (the King's own men) does not.
     opponent.flees_by_temper = not is_patrol and opponent.temper in MONSTER_TEMPERS_THAT_FLEE_BY_THEMSELVES
     # ...and a hero with Melee Evasion is harder to run from (his speed is 2 + his Melee Evasion slots, AK.OVR 0x4CAC).
