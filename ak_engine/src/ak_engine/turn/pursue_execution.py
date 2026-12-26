@@ -173,6 +173,7 @@ the identical single choke point.
 from __future__ import annotations
 
 import random
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from ak_engine.models.advanced_ability import AdvancedAbility
@@ -424,7 +425,11 @@ class PursueExecutionResult:
 
 
 def _fight_army_pursuit_battle(
-    state: GameState, pursuer: LeaderState, target: LeaderState, rng: random.Random
+    state: GameState,
+    pursuer: LeaderState,
+    target: LeaderState,
+    rng: random.Random,
+    before_battle: Callable[[HexCoord], None] | None = None,
 ) -> PursueExecutionResult:
     """Relocates the pursuer's whole force to the target's province and fights a real
     battle there. See module docstring for why relocation-on-catch-up is a
@@ -454,6 +459,10 @@ def _fight_army_pursuit_battle(
     pursuer.location = target.location
     for army in pursuer_armies:
         army.location = target.location
+
+    # Arriving explores the province, and that counts in the battle that follows, as for a Move.
+    if before_battle is not None:
+        before_battle(target.location)
 
     army_types_before_battle = snapshot_army_types(state)
     battle_report = fight_battle(
@@ -503,8 +512,14 @@ def execute_pursue(
     start_location = pursuer.location if pursuer is not None else None
     quarry = state.leaders.get(request.target_character_id)
     quarry_location = quarry.location if quarry is not None else None
+    explored_before_battle: list[PassingExploration | None] = []
+
+    def explore_before_battle(entered: HexCoord) -> None:
+        explored_before_battle.append(explore_in_passing(state, pursuer, explore_from or start_location, entered, rng))
+
     result = _execute_pursue(
-        state, pursuer_leader_id, request, rng, mutual_encounter=mutual_encounter, has_spy_super_sleuth=has_spy_super_sleuth
+        state, pursuer_leader_id, request, rng, mutual_encounter=mutual_encounter, has_spy_super_sleuth=has_spy_super_sleuth,
+        before_battle=explore_before_battle,
     )
     result.pursuer_start_location = start_location
     target = state.leaders.get(request.target_character_id)
@@ -523,9 +538,11 @@ def execute_pursue(
                 army.location = new_location
     if pursuer is not None:
         result.pursuer_location = pursuer.location
-        # The province he entered is explored in passing (before any battle that may send him back out of it).
-        entered = quarry_location if result.battle_report is not None else pursuer.location
-        result.passing = explore_in_passing(state, pursuer, explore_from or start_location, entered, rng)
+        # The province he entered is explored in passing; before a battle that was done on arrival.
+        if explored_before_battle:
+            result.passing = explored_before_battle[0]
+        else:
+            result.passing = explore_in_passing(state, pursuer, explore_from or start_location, pursuer.location, rng)
     return result
 
 
@@ -537,6 +554,7 @@ def _execute_pursue(
     *,
     mutual_encounter: bool = False,
     has_spy_super_sleuth: bool = False,
+    before_battle: Callable[[HexCoord], None] | None = None,
 ) -> PursueExecutionResult:
     """Resolve one phase of a Pursue order: [3.16]'s army-leading-match check, a Spy
     Table catch-up roll, and either a real army battle or (armyless case
@@ -599,7 +617,7 @@ def _execute_pursue(
     add_experience(pursuer, Ability.SPY, 10, rng)
 
     if target_leads_army and pursuer_leads_army:  # two army leaders: the battle
-        result = _fight_army_pursuit_battle(state, pursuer, target, rng)
+        result = _fight_army_pursuit_battle(state, pursuer, target, rng, before_battle)
         result.guessed_distance = guessed_distance
         return result
 

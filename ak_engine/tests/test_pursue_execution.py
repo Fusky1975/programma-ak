@@ -1394,3 +1394,25 @@ def test_execute_pursue_opening_talk_never_fights_and_still_plays_the_gifts():
     assert result.caught_up is True and result.combat_occurred is False and result.talked is True
     assert (result.talk_revealed_alignment, result.talk_revealed_temper) == (Alignment.PAGAN, Temper.BERSERK)
     assert state.items[item.item_id].owner_leader_id == 2
+
+
+def test_the_province_the_pursuer_enters_is_explored_before_the_battle_as_for_a_move():
+    # User ruling 2026-12-26: the arrival counts in the battle that follows ("1 + 0.0025 x percent explored").
+    state = _base_state()
+    state.add_province(ProvinceState(FIELD, Terrain.PLAINS, Race.HUMAN, name="Field"))
+    state.add_leader(LeaderState(1, kingdom_id=1, name="A", location=DEFENDER_HOME))
+    state.add_leader(LeaderState(2, kingdom_id=2, name="B", location=FIELD))
+    state.add_army(ArmyState(101, 1, ArmyType.AXEMEN, Quality.AVERAGE, DEFENDER_HOME, commanded_by=1))
+    state.add_army(ArmyState(201, 2, ArmyType.AXEMEN, Quality.AVERAGE, FIELD, commanded_by=2))
+    known_at_battle_time: list[int] = []
+
+    def fight(*args, **kwargs):
+        known_at_battle_time.append(state.provinces[FIELD].explored_percent_by_kingdom.get(1, 0))
+
+    with patch("ak_engine.turn.pursue_execution.fight_battle", side_effect=fight):
+        result = execute_pursue(state, 1, _melee_request(2), rng=ScriptedRandom([0.0, 0.5, 0.5]))
+
+    assert result.combat_occurred is True
+    assert known_at_battle_time == [state.provinces[FIELD].explored_percent_by_kingdom[1]]
+    assert known_at_battle_time[0] > 0
+    assert result.passing is not None and result.passing.new_location == FIELD  # explored once, and told
