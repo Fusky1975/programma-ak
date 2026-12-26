@@ -55,6 +55,7 @@ from __future__ import annotations
 from ak_engine.models.alignment import Alignment
 from ak_engine.models.enums import Ability
 from ak_engine.models.kingdom import SkillTable, trailing_skill_value_for_alignment
+from ak_engine.worldgen.hero_talent_generation import FAVORED_ALIGNMENT
 
 MAX_TALENT_POINTS = 4
 MAX_POINTS_PER_ABILITY = 2
@@ -62,6 +63,27 @@ MAX_POINTS_PER_ABILITY = 2
 # "un modificatore +1 alla loro abilita' di Mischia, Tiro con l'Arco e
 # Conoscenza" -- every King, unconditionally.
 AUTOMATIC_BONUS_ABILITIES: tuple[Ability, ...] = (Ability.MELEE, Ability.ARCHERY, Ability.SAGE)
+
+
+def king_aptitude(ability: Ability, skill: int, alignment: Alignment) -> int:
+    """The starting potential of a King in ``ability``: his level plus 2, doubled for the two talents of his alignment
+    (rulebook, Alignment Table: "La loro potenzialita' e' raddoppiata per questi Talenti fino al livello 5"), at most 5.
+    The original's ``King_Chars`` (``DEF2.PAS``): ``Min(5, (lskill + 2) * Apt_Mod)``; a real Good King reads White Magic
+    (0, 4) and Sageness (1, 5)."""
+
+    factor = 2 if FAVORED_ALIGNMENT[ability] is alignment else 1
+    return min(5, (skill + 2) * factor)
+
+
+def forbidden_king_ability(alignment: Alignment) -> Ability | None:
+    """The talent a King of this alignment has no potential for: Necromancy for a Divine King, White Magic for an Undead
+    one. No starting point may go there."""
+
+    if alignment is Alignment.DIVINE:
+        return Ability.NECROMANCY
+    if alignment is Alignment.UNDEAD:
+        return Ability.WHITE
+    return None
 
 
 def build_king_skill_table(talent_allocation: dict[Ability, int], alignment: Alignment) -> SkillTable:
@@ -93,11 +115,7 @@ def build_king_skill_table(talent_allocation: dict[Ability, int], alignment: Ali
     raw_values = [0] * 31
     for ability in Ability:
         level = skill[ability]
-        aptitude = min(5, level + 2)
-        if alignment is Alignment.DIVINE and ability is Ability.NECROMANCY:
-            aptitude = 0
-        elif alignment is Alignment.UNDEAD and ability is Ability.WHITE:
-            aptitude = 0
+        aptitude = 0 if ability is forbidden_king_ability(alignment) else king_aptitude(ability, level, alignment)
         raw_values[ability.value * 2] = level
         raw_values[ability.value * 2 + 1] = aptitude
 

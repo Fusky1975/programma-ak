@@ -367,12 +367,8 @@ def test_create_king_special_ability_aptitude_matches_the_doubling_formula():
     assert heir.skills.pair_for_ability(Ability.THIEF) == (2, _special_aptitude(2))
 
 
-def test_special_and_ordinary_aptitude_coincide_across_every_reachable_skill_value():
-    # Documented mathematical coincidence (see _special_aptitude's own
-    # docstring) -- given the 0-2 player cap plus at most one +1 bonus,
-    # skill never exceeds 3, and the two formulas never diverge there.
-    for skill in range(0, 4):
-        assert _special_aptitude(skill) == _ordinary_aptitude(skill)
+def test_special_aptitude_is_the_ordinary_one_doubled_up_to_five():
+    assert [_special_aptitude(skill) for skill in range(4)] == [4, 5, 5, 5]
 
 
 def test_ordinary_aptitude_caps_at_the_maximum():
@@ -442,7 +438,8 @@ def test_the_new_king_is_made_like_a_starting_king_with_the_automatic_bonuses():
     assert skills.pair_for_ability(Ability.DRUID)[0] == 1 and skills.pair_for_ability(Ability.EXPLORER)[0] == 1
     for bonus in KING_TRAINING_BONUS_ABILITIES:
         assert skills.pair_for_ability(bonus)[0] == 1  # +1 Melee, Archery, Sage
-    assert skills.pair_for_ability(Ability.WHITE)[1] == 4  # aptitude: skill + 2
+    assert skills.pair_for_ability(Ability.WHITE)[1] == 5  # a Good King's potential in White Magic is doubled
+    assert skills.pair_for_ability(Ability.DRUID)[1] == 3  # elsewhere: skill + 2
 
 
 def test_the_dead_kings_skills_do_not_limit_the_new_player():

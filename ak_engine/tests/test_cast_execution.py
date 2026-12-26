@@ -4517,6 +4517,16 @@ def test_a_divine_king_can_resurrect_his_own_living_character_to_make_it_good():
     assert state.leaders[5].kingdom_id == 1
 
 
+def test_a_divine_king_cannot_turn_himself_good():
+    state = _divine_king_state()
+    state.leaders[CASTER_ID].alignment = Alignment.DIVINE
+
+    result = execute_cast(state, 1, CASTER_ID, CastRequest(spell=Spell.RESURRECTION, target=CASTER_ID))
+
+    assert result.applied is False
+    assert state.leaders[CASTER_ID].alignment is Alignment.DIVINE
+
+
 def test_a_divine_king_cannot_resurrect_a_living_character_he_does_not_control():
     state = _divine_king_state()
     state.add_leader(LeaderState(5, 2, "Foreign Hero", LOCATION, alignment=Alignment.EVIL))

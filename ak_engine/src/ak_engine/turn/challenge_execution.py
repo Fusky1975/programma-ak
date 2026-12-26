@@ -4046,7 +4046,10 @@ def _apply_spy_brainwash_alignment_shift(challenger: LeaderState, target: Leader
     if target_ordinal == challenger_ordinal:
         return
     step = 1 if challenger_ordinal > target_ordinal else -1
-    target.alignment = ALIGNMENT_BY_ORDINAL[target_ordinal + step]
+    ordinal = target_ordinal + step
+    if ordinal == ALIGNMENT_ORDINAL[Alignment.ANTI_HOLY]:  # no character is Anti-Holy: Evil and Undead are one step apart
+        ordinal += step
+    target.alignment = ALIGNMENT_BY_ORDINAL[ordinal]
 
 
 def _brainwash_outcome(state: GameState, challenger_leader_id: int, request: ChallengeRequest) -> "Alignment | None":

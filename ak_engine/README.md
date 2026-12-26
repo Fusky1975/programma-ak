@@ -40939,3 +40939,11 @@ Decisioni dell'utente dopo il controllo sugli incantesimi dei mostri:
   per strada; i piani dei personaggi non cambiano.
 - I **guardiani non si ritirano più** nemmeno quando sono feriti (la fuga per temperamento era già tolta dal 15
   dicembre). La ritirata dei mostri incontrati per strada resta.
+
+### 2026-12-26 — Allineamenti: controllo generale
+
+- **Potenzialità del Re nei talenti del suo allineamento**: non era raddoppiata. La Tabella degli Allineamenti dice «la loro potenzialità è raddoppiata per questi Talenti fino al livello 5»; l'originale calcola `Min(5, (abilità + 2) × 2)` e il Re Buono di un salvataggio vero legge Magia Bianca (0, 4) e Conoscenza (1, 5). Ora vale sia per i Re creati all'inizio sia per gli eredi (Buono: M. Bianca e Conoscenza; Druidico: M. Psichica e Druidismo; Neutrale: Illusionismo e Spionaggio; Pagano: M. Elementale ed Esplorazione; Malvagio: Negromanzia e Furto). I Re già esistenti nelle partite in corso non cambiano: il GM può alzarli dall'editor del personaggio.
+- **Lavaggio del cervello**: non produce più personaggi Anti-Holy (tra Malvagio e Non-Morto il passo è diretto).
+- **Creazione del Re**: un Re Divino non può mettere punti in Negromanzia, un Re Non-Morto in Magia Bianca.
+- **Editor GM**: modificando l'allineamento del Regno cambia anche quello del Re (e dell'eventuale erede), e viceversa.
+- **Resurrezione**: un Re Divino non può usarla su se stesso per diventare Buono.

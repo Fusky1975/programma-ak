@@ -165,26 +165,10 @@ class KingCreationResult:
 
 
 def _special_aptitude(skill: int) -> int:
-    """The Alignment Table's own "doubled... up to level 5" rule for a King's two
-    Special/Magic-Aptitude abilities. **Project-original, confirmed with
-    the user**: RULES.AK [2.1]'s own "always 2 higher... to a maximum
-    of 5" and [2.3]'s "doubled... up to level 5" read as two competing
-    formulas for the same two abilities with no stated tie-break --
-    resolved as "whichever is higher, still capped at 5," so this rule
-    is never worse than the ordinary +2 one it overlaps with.
+    """The potential in one of the two talents of the King's alignment: the ordinary one (level plus 2) doubled, at most
+    5 -- the original's ``Min(5, (lskill + 2) * Apt_Mod)``, as ``worldgen/king_talent.py king_aptitude()``."""
 
-    **Numerically identical to ``_ordinary_aptitude()`` for every skill
-    value this module can ever actually produce (0-3, given the 0-2
-    player cap plus at most one +1 bonus).** ``skill + 2 >= skill * 2``
-    whenever ``skill <= 2``, and both formulas already hit the ``5``
-    cap once ``skill >= 3`` -- so the two never diverge in practice.
-    Kept as its own function anyway, not merged with the ordinary one,
-    so the distinct [2.1]/[2.3] sourcing for these two abilities stays
-    traceable rather than silently folded away -- not a bug, a
-    mathematical coincidence of the bounded point scale.
-    """
-
-    return min(max(skill + KING_CREATION_APTITUDE_BONUS, skill * 2), KING_CREATION_MAX_APTITUDE)
+    return min((skill + KING_CREATION_APTITUDE_BONUS) * 2, KING_CREATION_MAX_APTITUDE)
 
 
 def _ordinary_aptitude(skill: int) -> int:
