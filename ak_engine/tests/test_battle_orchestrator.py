@@ -6886,3 +6886,43 @@ def test_idle_rear_armies_are_those_behind_the_front_that_neither_outflanked_nor
 
     flank = _idle_rear_army_ids(BattleResult(columns=[column(flank=True)], winner="attacker", total_bres=1))
     assert flank == {3, 5, 12}
+
+
+def test_both_sides_of_a_pursuit_are_worked_out_as_in_a_battle():
+    # Original: Army_Str again for both (AK.OVR 0x692F-0x6B61, user ruling 2026-12-26). The fleeing army is a defender
+    # one quality level down, the pursuer is not a defender even if it won the battle defending; each has its home
+    # province, its Kingdom's exploration and its side commander's Tactics.
+    from ak_engine.turn.battle_orchestrator import BattleReport, _apply_pursuit, _PursuitSide
+
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Attackia", Race.HUMAN, Alignment.GOOD, home_province=FIELD))
+    state.add_kingdom(KingdomState(2, "Defendia", Race.HUMAN, Alignment.GOOD, home_province=HexCoord(9, 9)))
+    province = ProvinceState(FIELD, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=2)
+    province.explored_percent_by_kingdom.update({1: 40, 2: 80})
+    state.add_province(province)
+    fleeing = ArmyState(101, 1, ArmyType.LEGION, Quality.VETERAN, location=FIELD)
+    chaser = ArmyState(201, 2, ArmyType.LEGION, Quality.VETERAN, location=FIELD)
+    state.add_army(fleeing)
+    state.add_army(chaser)
+    seen = {}
+
+    def chase(winner_columns, retreating_units, terrain, rng, pursuer_strength):
+        seen["fleeing"] = retreating_units[0].effective_strength
+        seen["chaser"] = pursuer_strength(winner_columns[0][0])
+        return []
+
+    with patch("ak_engine.turn.battle_orchestrator.resolve_pursuit", side_effect=chase):
+        _apply_pursuit(
+            [fleeing], [[BattleUnit(ArmyType.LEGION, 999.0, source_id=201)]], state, Terrain.PLAINS,
+            BattleReport(battle_result=None, conquered=False), random.Random(1), province_coord=FIELD,
+            loser_side=_PursuitSide([fleeing], combat_ability_level=2, explored_by_kingdom=province.explored_percent_by_kingdom),
+            winner_side=_PursuitSide([chaser], explored_by_kingdom=province.explored_percent_by_kingdom),
+        )
+
+    assert seen["fleeing"] == pytest.approx(compute_effective_strength(
+        ArmyType.LEGION, Race.HUMAN, Quality.AVERAGE, Terrain.PLAINS, is_defender=True, is_home_province=True,
+        combat_ability_level=2, own_explored_percent=40,
+    ))
+    assert seen["chaser"] == pytest.approx(compute_effective_strength(
+        ArmyType.LEGION, Race.HUMAN, Quality.VETERAN, Terrain.PLAINS, own_explored_percent=80,
+    ))

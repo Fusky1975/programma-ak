@@ -381,3 +381,21 @@ def test_resolve_pursuit_no_targets_at_all_returns_no_outcomes():
 def test_resolve_pursuit_empty_winner_side_returns_no_outcomes():
     outcomes = resolve_pursuit([], [unit(ArmyType.ENTS)], Terrain.PLAINS, random.Random(0))
     assert outcomes == []
+
+
+@pytest.mark.parametrize(
+    "pursuer_type,target_type,pursuer_base,expected",
+    [
+        (ArmyType.LEGION, ArmyType.PHALANX, 10.0, True),   # Legions are the Phalanx's Nemesis: 10 beats 12 x 2/3 = 8
+        (ArmyType.PHALANX, ArmyType.LEGION, 10.0, False),  # and the Phalanx chasing them has 10 x 2/3 against 12
+        (ArmyType.AXEMEN, ArmyType.AXEMEN, 20.0, True),    # the strength worked out for the chase replaces the unit's own
+    ],
+)
+def test_the_two_strengths_of_a_caught_pair_count_the_nemesis_of_the_other(pursuer_type, target_type, pursuer_base, expected):
+    from ak_engine.turn.pursuit import _resolve_pursuit_combat
+
+    class SameDraw(random.Random):
+        def uniform(self, a, b):
+            return 1.5
+
+    assert _resolve_pursuit_combat(unit(pursuer_type, 1.0), unit(target_type, 12.0), SameDraw(), pursuer_base) is expected

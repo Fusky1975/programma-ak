@@ -41077,3 +41077,16 @@ Le due scelte lasciate aperte dal controllo sulle battaglie, decise dall'utente.
 Deciso dall'utente. Chi insegue esplora la provincia in cui entra **prima** della battaglia, come chi arriva con un Move,
 quindi quella percentuale vale nel bonus di esplorazione dello scontro (prima veniva aggiunta dopo). Quello che si legge nel
 report non cambia.
+
+### 2026-12-26 — Inseguimento: le due forze come in battaglia
+
+Controllo chiesto dall'utente, poi deciso di allineare. Nell'originale (AK.OVR 0x692F-0x6B61), per ogni fuggitivo raggiunto, la
+routine di forza della battaglia (`Army_Str`, AK.EXE) viene richiamata per **entrambi**.
+
+- **Chi fugge**: difensore (×1,25), un rango in meno, e ora anche l'esplorazione del proprio Regno (+25% pieno se non ha
+  Regno), la Tattica del comandante del suo schieramento, il +1 nella provincia d'origine, la Nemesi contro chi lo insegue, e gli
+  altri bonus di battaglia (razza, Druidismo, oggetti, illusioni). Prima contavano solo difesa, rango, razza e terreno.
+- **Chi insegue**: forza ricalcolata **senza** il bonus di difesa (anche se ha vinto difendendo), con la Nemesi contro il
+  fuggitivo raggiunto. Prima si riusava la forza della battaglia.
+- Restano fuori, come prima: fortuna, fanatismo (salvo gli scheletri sotto un Non-Morto, sempre fanatici), schieramento in
+  colonna e compressione degli Elefanti.
