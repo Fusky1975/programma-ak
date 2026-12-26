@@ -293,3 +293,43 @@ def test_a_hire_offer_is_news_for_the_other_kingdoms(gold, words):
     assert [e.section_kingdom_ids for e in news] == [(1,)]
     text = " ".join(news[0].lines)
     assert "Aldric (#1)" in text and words in text and "Brunhilda's" not in text
+
+
+def test_a_hero_dismissed_and_hired_by_another_king_in_the_next_phase():
+    state = _state()
+    state.add_kingdom(KingdomState(2, "Other", Race.HUMAN, Alignment.NEUTRAL, ORIGIN, treasury=100))
+    state.add_leader(LeaderState(2, 2, "Borka", ORIGIN, race=Race.HUMAN, is_king=True))
+    state.add_kingdom(KingdomState(3, "Third", Race.HUMAN, Alignment.NEUTRAL, ORIGIN, treasury=100))
+    state.add_leader(LeaderState(3, 3, "Cedric", ORIGIN, race=Race.HUMAN, is_king=True))
+
+    def practice(ability):
+        return ActionPlan(32, [PlanSegment(0, 0, (), {f"P{i}": PlanPhase(f"P{i}", ActionCode.PRACTICE, ability.value, [0]) for i in range(5)})])
+
+    gift = PlanPhase("P0", ActionCode.TRADE, 5, [0, 32])
+    hire = PlanPhase("P2", ActionCode.HIRE, 32, [20], nested_plan=practice(Ability.MARCH))
+    orders = [
+        _turn_leader(1, "Aldric", _fire("P1")),
+        TurnLeader(Leader(2, "Borka", ActionPlan(2, [PlanSegment(0, 1, (), {"P2": hire})])), 2),
+        TurnLeader(Leader(3, "Cedric", ActionPlan(3, [PlanSegment(0, 1, (), {"P0": gift})])), 3),
+        TurnLeader(Leader(32, "Borin", practice(Ability.TACTICAL)), 1),
+    ]
+    with patch("ak_engine.turn.wandering_units.HERO_WANDER_ACCESS_CHANCE", 0.0):
+        results = run_turn(orders, state, board_width=BOARD_WIDTH, rng=random.Random(5))
+
+    practised = [(r.phase_label, r.result.ability) for r in results if r.leader_id == 32 and r.action is ActionCode.PRACTICE]
+    assert practised == [("P0", Ability.TACTICAL), ("P3", Ability.MARCH), ("P4", Ability.MARCH)]
+    assert state.leaders[32].kingdom_id == 2
+
+    def letters(kingdom_id):
+        lines = compose_letter_report(
+            results, state, kingdom_id, random.Random(3), board_width=BOARD_WIDTH, pascal_layout=True,
+            ability_names={a: a.name.title() for a in Ability},
+        )
+        text = " ".join(" ".join(lines).split())
+        return text[text.index("LETTER REPORTS"):].split("STATE OF THE NATION")[0]
+
+    assert "Tactical" in letters(1) and "Cedric" in letters(1) and "March" not in letters(1)
+    assert "March" in letters(2) and "Cedric" not in letters(2) and "Tactical" not in letters(2)
+    record_low_severity_world_events(state, results, random.Random(2))
+    news = {e.section_kingdom_ids: " ".join(e.lines) for e in state.world_events}
+    assert "Borin (#32)" in news[(1,)] and "Borin" in news[(2,)]
