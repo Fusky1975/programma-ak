@@ -29,7 +29,6 @@ def unit(
     *,
     druidic_rear_targeting_blocked: bool = False,
     has_druidic_horse_control: bool = False,
-    led_by_insufficient_druid: bool = False,
     is_humanoid_race: bool = False,
     duellist_bonus_if_selected: float | None = None,
     alignment_king_bonus_if_selected: float | None = None,
@@ -39,7 +38,6 @@ def unit(
         effective_strength=strength,
         druidic_rear_targeting_blocked=druidic_rear_targeting_blocked,
         has_druidic_horse_control=has_druidic_horse_control,
-        led_by_insufficient_druid=led_by_insufficient_druid,
         is_humanoid_race=is_humanoid_race,
         duellist_bonus_if_selected=duellist_bonus_if_selected,
         alignment_king_bonus_if_selected=alignment_king_bonus_if_selected,
@@ -332,21 +330,6 @@ def test_apply_nemesis_penalties_preserves_is_humanoid_race():
     penalized = attacker_columns[0][0]
     assert penalized.effective_strength == pytest.approx(10 * 2 / 3)
     assert penalized.is_humanoid_race is True
-
-
-def test_apply_nemesis_penalties_preserves_led_by_insufficient_druid():
-    # Regression: turn/aftermath.py roll_quality_change()'s own
-    # insufficient-Druidic-ability improve-chance penalty ([7.5]) reads
-    # this flag; it must not reset to False just because the same unit
-    # was also nemesis-penalized.
-    attacker_columns = [[unit(ArmyType.PHALANX, 10, led_by_insufficient_druid=True)]]
-    defender_columns = [[unit(ArmyType.LEGION, 10)]]
-
-    apply_nemesis_penalties(attacker_columns, defender_columns)
-
-    penalized = attacker_columns[0][0]
-    assert penalized.effective_strength == pytest.approx(10 * 2 / 3)
-    assert penalized.led_by_insufficient_druid is True
 
 
 def test_apply_nemesis_penalties_preserves_duellist_bonus_if_selected():

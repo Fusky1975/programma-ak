@@ -86,21 +86,6 @@ class BattleUnit:
     # rear-targeting -- see column_strength's docstring. False for every
     # non-overflight unit regardless of this field (irrelevant to them).
     druidic_rear_targeting_blocked: bool = False
-    # Phase 298, rulebook [7.5]: "If it fought as a Green or Depleted
-    # unit because of insufficient Druidic ability, it has 60%/20% of
-    # the normal chance to improve" -- turn/aftermath.py roll_quality_
-    # change()'s own led_by_insufficient_druid parameter. True whenever
-    # this unit's own strength was actually computed with a nonzero
-    # druidic_shortfall (turn/battle_orchestrator.py's own
-    # druidic_shortfall_for()), independent of army_type -- unlike
-    # druidic_rear_targeting_blocked above, this isn't limited to
-    # overflight units.
-    led_by_insufficient_druid: bool = False
-    # The quality the unit actually fought as when led with a Druidic
-    # shortfall (all modifiers applied); None when there was no shortfall.
-    druid_fought_as: Quality | None = None
-    # The same, had the random fanaticism roll not counted (it is void outside the front line).
-    druid_fought_as_unfanatic: Quality | None = None
     # The size of that shortfall (rulebook [4.32] Druid Table level minus the commander's Druidic skill), the race
     # the army belongs to and the leader who commanded it -- what NODRU.X's report sentence ("The Elves commanded by X
     # were not impressed by his lack of leadership ability") is written from: the variant is the shortfall itself.
@@ -465,7 +450,7 @@ def _apply_nemesis_to_column(
             # Bug fix (this phase): a bare `BattleUnit(army_type, strength,
             # source_id=..., druidic_rear_targeting_blocked=...)` here used
             # to silently drop every field added to BattleUnit since Phase
-            # 43 (led_by_insufficient_druid/Phase 298, is_humanoid_race/
+            # 43 (is_humanoid_race/
             # Phase 392, duellist_bonus_if_selected/Phase 471, alignment_
             # king_bonus_if_selected/Phase 661, has_druidic_horse_control/
             # Phase 696) back to their own defaults -- the exact same

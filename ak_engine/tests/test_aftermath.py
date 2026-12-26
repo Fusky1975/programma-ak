@@ -43,62 +43,6 @@ def test_winner_cannot_exceed_elite():
     assert roll_quality_change(Quality.ELITE, rng, is_winner=True) == Quality.ELITE
 
 
-def test_druid_led_green_unit_has_reduced_improve_chance():
-    # Phase 372: improve_chance(GREEN, front) = base_quality_change_percent
-    # (GREEN=1, divisor=1) = 60 >> max(0,1+1-2) = 60 >> 0 = 0.60; druid-led
-    # multiplier for GREEN is 0.60 -> 0.36. A roll of 0.5 clears the
-    # unmodified chance but not the druid-led one.
-    rng = random.Random()
-    rng.random = lambda: 0.5
-
-    unmodified = roll_quality_change(Quality.GREEN, rng, is_winner=True)
-    druid_led = roll_quality_change(Quality.GREEN, rng, is_winner=True, led_by_insufficient_druid=True)
-
-    assert unmodified == Quality.AVERAGE
-    assert druid_led == Quality.GREEN
-
-
-def test_druid_penalty_follows_the_rank_fought_as_not_the_base_rank():
-    # Rulebook [7.5]: "If it fought as a Green or Depleted unit because of
-    # insufficient Druidic ability, it has 60% and 20% of the normal chance".
-    # An Average unit that fought as Green gets the Green 60%: its normal
-    # chance is 60 >> 1 = 0.30, so 0.18. A roll of 0.25 clears the plain 0.30
-    # but not 0.18.
-    rng = random.Random()
-    rng.random = lambda: 0.25
-
-    plain = roll_quality_change(Quality.AVERAGE, rng, is_winner=True)
-    penalized = roll_quality_change(
-        Quality.AVERAGE, rng, is_winner=True, led_by_insufficient_druid=True, druid_fought_as=Quality.GREEN
-    )
-
-    assert plain == Quality.VETERAN
-    assert penalized == Quality.AVERAGE
-
-
-def test_druid_penalty_for_a_unit_that_fought_as_depleted_is_twenty_percent():
-    # A Green unit (normal chance 0.60) that fought as Depleted: 0.60 * 0.20 = 0.12.
-    rng = random.Random()
-    rng.random = lambda: 0.2
-
-    assert roll_quality_change(Quality.GREEN, rng, is_winner=True) == Quality.AVERAGE
-    assert (
-        roll_quality_change(Quality.GREEN, rng, is_winner=True, led_by_insufficient_druid=True, druid_fought_as=Quality.DEPLETED)
-        == Quality.GREEN
-    )
-
-
-def test_druid_penalty_does_not_apply_when_the_unit_still_fought_above_green():
-    # An Elite unit with a shortfall of 1 still fought as Crack: no 60%/20% rule.
-    rng = random.Random()
-    rng.random = lambda: 0.0
-
-    assert (
-        roll_quality_change(Quality.AVERAGE, rng, is_winner=True, led_by_insufficient_druid=True, druid_fought_as=Quality.AVERAGE)
-        == Quality.VETERAN
-    )
-
-
 def test_loser_that_retreated_may_decline():
     rng = random.Random()
     rng.random = lambda: 0.0
@@ -238,3 +182,14 @@ def test_the_veteran_bonus_is_for_the_front_line_only_and_a_rear_unit_needs_to_h
     assert improve_chance(Quality.GREEN, third, engaged=False) == 0.0
     # the front line never depends on it
     assert improve_chance(Quality.AVERAGE, FORMATION_DIVISOR["front"], engaged=False) == pytest.approx(0.375)
+
+
+@pytest.mark.parametrize("score,share", [(0, 1.0), (-1, 0.6), (-2, 0.2), (-3, 0.0)])
+def test_a_commander_short_of_druidism_is_penalised_once(score, share):
+    # [7.5] "60% e 20% della normale possibilita": the shortfall is already in `score` (the original's
+    # threshold = 100 + 40*P), so the chance is that share of the normal one, not that share of it squared.
+    n = 200_000
+    rng = random.Random(1)
+    risen = sum(roll_quality_change(Quality.AVERAGE, rng, is_winner=True, score=score) > Quality.AVERAGE for _ in range(n))
+
+    assert risen / n == pytest.approx(share * improve_chance(Quality.AVERAGE), abs=0.005)

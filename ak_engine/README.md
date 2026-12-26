@@ -41034,3 +41034,22 @@ Controllo dell'attacco congiunto. Corretti tre difetti (riprodotti):
 - un Re neutrale verso chi aveva appena preso la provincia la attaccava: ora resta dov'è, come per un Move isolato.
 
 Inoltre il racconto va nel rapporto del Re se ha marciato anche lui, anche quando non è il primo a muovere.
+
+### 2026-12-26 — Controllo di battaglie, bonus, promozioni e inseguimenti
+
+**Corretto (certo):**
+- **Ranghi oltre Elite (Super-Elite).** Casa, fanatismo e oggetto di comando si fermavano a Elite (forza ×5), quindi un'unità Elite
+  non ne traeva nulla. Il regolamento dice «moltiplicatore di 6 o più» e l'originale limita il rango solo verso il basso
+  (`RUMORS.PAS Army_Str`: `Max(0, …)`). Il rango che un'unità *possiede* resta al massimo Elite; il rapporto ARMIES scrive
+  «Super-El» e «Sub-Depl» come `REPORTS.PAS:1011-1012`.
+- **Malus Druidico sulle promozioni contato due volte.** Entrava nel punteggio (`100 + 40·P` dell'originale) e di nuovo come
+  moltiplicatore 60%/20%: un'unità Media guidata male di un livello saliva al 13,5% invece che al 22,5%. Resta solo il punteggio,
+  che dà appunto il 60% e il 20% del regolamento.
+- **Oratory e promozioni.** L'addestramento usa il rango proprio dell'unità, non quello prestato dall'Oratory; una Crack
+  (mostrata Elite) che sale di rango in battaglia o in addestramento non perde la promozione a fine turno.
+
+**Differenze viste e non cambiate (da decidere):**
+- Aggiramento: il progetto dà il 100% a tutta la seconda linea di chi è in superiorità numerica quando la linea è più corta del
+  terreno; il regolamento parla delle unità «ai fianchi» della seconda linea.
+- Esplorazione: l'originale dà il +25% pieno a chi non è un Regno (indipendenti); il progetto non dà nulla a chi difende una
+  provincia senza Regno (formula confermata il 2026-12-12).

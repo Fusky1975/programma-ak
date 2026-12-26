@@ -214,7 +214,12 @@ from ak_engine.models.office import Office
 from ak_engine.models.race import HUMANOID_RACES, Race
 from ak_engine.models.temper import Temper
 from ak_engine.models.treasure import MONSTER_SUMMONING_TREASURE, RACE_LEADERSHIP_TREASURE, Treasure
-from ak_engine.turn.aftermath import FORMATION_DIVISOR, roll_quality_change
+from ak_engine.turn.aftermath import (
+    FORMATION_DIVISOR,
+    real_quality,
+    roll_quality_change,
+    set_real_quality,
+)
 from ak_engine.turn.battle_line import BattleUnit, Column, estimate_win_probability, line_length_for_battle, roll_terrain_line_length_cap
 from ak_engine.turn.battle_resolution import BattleResult, resolve_battle
 from ak_engine.turn.cast_execution import (
@@ -1084,30 +1089,12 @@ def _build_battle_units(
             if alignment_king_eligible:
                 alignment_king_bonus_if_selected = bonus
         rear_targeting_blocked = is_overflight_unit(army.army_type) and druidic_shortfall > 0
-        def _druid_fought_as(fanatical: bool) -> Quality | None:
-            if druidic_shortfall <= 0:
-                return None
-            return modified_quality(
-                battle_quality,
-                desert_without_camels=desert_without_camels,
-                is_home_province=is_home,
-                is_fanatical=fanatical,
-                druidic_shortfall=druidic_shortfall,
-                race_item_bonus=race_item_bonus,
-            )
-
-        druid_fought_as = _druid_fought_as(is_fanatical)
-        # What it would have fought as had the fanaticism roll come to nothing (the roll is void outside the front line).
-        druid_fought_as_unfanatic = _druid_fought_as(False) if fanatic_strength_bonus else druid_fought_as
         units.append(
             BattleUnit(
                 army.army_type,
                 strength,
                 source_id=army.army_id,
                 druidic_rear_targeting_blocked=rear_targeting_blocked,
-                led_by_insufficient_druid=druidic_shortfall > 0,
-                druid_fought_as=druid_fought_as,
-                druid_fought_as_unfanatic=druid_fought_as_unfanatic,
                 druidic_shortfall=druidic_shortfall,
                 army_race=army_race,
                 commander_leader_id=army.commanded_by,
@@ -1321,10 +1308,9 @@ def _roll_army_quality(army: ArmyState, report: BattleReport, rng: random.Random
     (``ArmyState.oratory_boost_levels``) counts in the fight but not in the chance to improve or decline, and is
     still on top of the result when the turn ends and takes it back. ``report.quality_changes`` records the real ranks."""
 
-    boost = army.oratory_boost_levels
-    old_real = Quality(int(army.quality) - boost) if boost else army.quality
+    old_real = real_quality(army)
     new_real = roll_quality_change(old_real, rng, **kwargs)
-    army.quality = Quality(min(int(new_real) + boost, int(Quality.ELITE))) if boost else new_real
+    set_real_quality(army, new_real)
     report.quality_changes[army.army_id] = QualityChange(old=old_real, new=new_real)
 
 
@@ -1341,8 +1327,6 @@ def _retreat_or_disband(
     *,
     destination: HexCoord | None,
     avoid_elimination: bool = False,
-    led_by_insufficient_druid: bool = False,
-    druid_fought_as: Quality | None = None,
     formation_divisor: int = FORMATION_DIVISOR["front"],
 ) -> None:
     """``avoid_elimination`` (Phase 38): the caller's way of saying this army must not be
@@ -1351,13 +1335,6 @@ def _retreat_or_disband(
     "no retreat destination" branch, since that's the only branch here
     that actually removes the army; the mercenary branch already leaves
     it in ``state.armies``.
-
-    ``led_by_insufficient_druid`` (Phase 298): forwarded to ``roll_
-    quality_change()`` for completeness -- see that function's own
-    docstring for why it's currently a no-op on this particular
-    ``retreated=True`` call (the penalty only ever gates the "winner
-    improves" branch), kept here so this call stays correct if that
-    scope is ever widened.
 
     ``formation_divisor`` (Phase 372): the real quality-change formula's
     own real input, forwarded straight through.
@@ -1373,7 +1350,7 @@ def _retreat_or_disband(
                 disembark_army(state, army.army_id)
         _roll_army_quality(
             army, report, rng, is_winner=False, retreated=True,
-            led_by_insufficient_druid=led_by_insufficient_druid, formation_divisor=formation_divisor,
+            formation_divisor=formation_divisor,
         )
         report.retreated_army_ids.append(army.army_id)
         report.retreat_destination_coord[army.army_id] = destination
@@ -3946,21 +3923,6 @@ def fight_battle(
 
     _apply_wingman_merit(state, battle_result)
 
-    # Phase 298: rulebook [7.5]'s own Druidic insufficient-ability quality-
-    # improve-chance penalty (turn/aftermath.py roll_quality_change()'s
-    # own led_by_insufficient_druid parameter) was fully implemented but
-    # never actually threaded from here, even though druidic_shortfall is
-    # already computed per-army above (BattleUnit.led_by_insufficient_
-    # druid, set alongside the analogous druidic_rear_targeting_blocked
-    # flag). One lookup, built once, covers every quality-change call
-    # site below regardless of which side/branch an army falls into.
-    led_by_insufficient_druid_by_army_id = {
-        unit.source_id: unit.led_by_insufficient_druid for unit in (*attacker_units, *defender_units)
-    }
-    druid_fought_as_by_army_id = {
-        unit.source_id: unit.druid_fought_as for unit in (*attacker_units, *defender_units)
-    }
-
     # Phase 770: `wargames_mastery_by_army_id` (Phase 513) removed from
     # here -- AdvancedAbility.TACTICAL_WARGAMES_MASTERY was mis-wired to
     # this post-battle quality-change roll; the ability's own real text
@@ -4115,13 +4077,11 @@ def fight_battle(
     for army in attacker_armies:
         if army.army_id in attacker_pursuit_destroyed or army.army_id in attacker_direct_destroyed:
             continue
-        led_by_insufficient_druid = led_by_insufficient_druid_by_army_id.get(army.army_id, False)
-        druid_fought_as = druid_fought_as_by_army_id.get(army.army_id)
         formation_divisor = formation_divisor_by_army_id.get(army.army_id, FORMATION_DIVISOR["front"])
         score = score_by_army_id.get(army.army_id, 0)
         if battle_result.winner == "attacker":
             _roll_army_quality(
-                army, report, rng, is_winner=True, led_by_insufficient_druid=led_by_insufficient_druid, druid_fought_as=druid_fought_as,
+                army, report, rng, is_winner=True,
                 formation_divisor=formation_divisor, score=score,
                 engaged=army.army_id not in idle_rear_army_ids,
             )
@@ -4137,7 +4097,7 @@ def fight_battle(
             destination = _whale_sea_retreat_destination(army, state, bounds)
             _retreat_or_disband(
                 army, state, report, rng, destination=destination,
-                led_by_insufficient_druid=led_by_insufficient_druid, druid_fought_as=druid_fought_as, formation_divisor=formation_divisor,
+                formation_divisor=formation_divisor,
             )
         elif attacker_clean_swept and loser_retreats:
             # Bug fix: this used attacker_kingdom_id (the coalition's
@@ -4152,7 +4112,7 @@ def fight_battle(
             destination = attacker_retreat_plan.destinations.get(army.army_id)
             _retreat_or_disband(
                 army, state, report, rng, destination=destination,
-                led_by_insufficient_druid=led_by_insufficient_druid, druid_fought_as=druid_fought_as, formation_divisor=formation_divisor,
+                formation_divisor=formation_divisor,
             )
             _settle_retreated_command(army, destination, attacker_retreat_plan)
         elif attacker_clean_swept and _fleet_avoids_elimination(army, terrain):
@@ -4168,20 +4128,18 @@ def fight_battle(
         else:
             _roll_army_quality(
                 army, report, rng, is_winner=False, retreated=False,
-                led_by_insufficient_druid=led_by_insufficient_druid, druid_fought_as=druid_fought_as, formation_divisor=formation_divisor,
+                formation_divisor=formation_divisor,
                 score=score, engaged=army.army_id not in idle_rear_army_ids,
             )
 
     for army in defender_armies:
         if army.army_id in defender_pursuit_destroyed or army.army_id in defender_direct_destroyed:
             continue
-        led_by_insufficient_druid = led_by_insufficient_druid_by_army_id.get(army.army_id, False)
-        druid_fought_as = druid_fought_as_by_army_id.get(army.army_id)
         formation_divisor = formation_divisor_by_army_id.get(army.army_id, FORMATION_DIVISOR["front"])
         score = score_by_army_id.get(army.army_id, 0)
         if battle_result.winner == "defender":
             _roll_army_quality(
-                army, report, rng, is_winner=True, led_by_insufficient_druid=led_by_insufficient_druid, druid_fought_as=druid_fought_as,
+                army, report, rng, is_winner=True,
                 formation_divisor=formation_divisor, score=score,
                 engaged=army.army_id not in idle_rear_army_ids,
             )
@@ -4190,13 +4148,13 @@ def fight_battle(
             destination = _whale_sea_retreat_destination(army, state, bounds)
             _retreat_or_disband(
                 army, state, report, rng, destination=destination,
-                led_by_insufficient_druid=led_by_insufficient_druid, druid_fought_as=druid_fought_as, formation_divisor=formation_divisor,
+                formation_divisor=formation_divisor,
             )
         elif defender_clean_swept and loser_retreats:
             destination = defender_retreat_plan.destinations.get(army.army_id)
             _retreat_or_disband(
                 army, state, report, rng, destination=destination,
-                led_by_insufficient_druid=led_by_insufficient_druid, druid_fought_as=druid_fought_as, formation_divisor=formation_divisor,
+                formation_divisor=formation_divisor,
             )
             _settle_retreated_command(army, destination, defender_retreat_plan)
         elif defender_clean_swept and _fleet_avoids_elimination(army, terrain):
@@ -4212,7 +4170,7 @@ def fight_battle(
         else:
             _roll_army_quality(
                 army, report, rng, is_winner=False, retreated=False,
-                led_by_insufficient_druid=led_by_insufficient_druid, druid_fought_as=druid_fought_as, formation_divisor=formation_divisor,
+                formation_divisor=formation_divisor,
                 score=score, engaged=army.army_id not in idle_rear_army_ids,
             )
 

@@ -1426,7 +1426,7 @@ from ak_engine.report.layout import (
 from ak_engine.report.prose import render
 from ak_engine.turn.army_race import derive_army_race
 from ak_engine.turn.assassin_guild import GuildAssassinationOutcome
-from ak_engine.turn.army_quality import compute_army_modified_quality
+from ak_engine.turn.army_quality import army_modified_quality_name
 from ak_engine.turn.aspy_defend_decode import DefendRequest
 from ak_engine.turn.aspy_execution import SpyReport
 from ak_engine.turn.battle_line import BattleUnit
@@ -20855,7 +20855,7 @@ def _render_army_row(
     quality_name = QUALITY_NAME[army.quality]
     row = f"{province_field}{leader_label[:15]:<15}{designation[:20]:<20}{race_name:>7}{quality_name:>9}"
     if include_modified_quality:
-        modified_quality_name = QUALITY_NAME[compute_army_modified_quality(state, army)]
+        modified_quality_name = army_modified_quality_name(state, army)
         row += f"{modified_quality_name:>9}"
     return row
 

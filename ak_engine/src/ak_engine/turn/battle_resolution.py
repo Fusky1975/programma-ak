@@ -185,7 +185,6 @@ def _apply_fanaticism_in_front_line(columns: list[Column]) -> None:
                 unit.fanatic_strength_bonus = 0.0
                 unit.fanatic_alignment = None
                 unit.is_fanatical = False
-                unit.druid_fought_as = unit.druid_fought_as_unfanatic
 
 
 def _apply_duellist_bonus(columns: list[Column], strengths: list[float], rng: random.Random) -> None:

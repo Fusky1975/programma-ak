@@ -703,20 +703,3 @@ def test_the_duellist_does_not_add_a_second_fanaticism_either():
     strengths = [10.0]
     _apply_duellist_bonus(columns, strengths, ScriptedRandom([]))  # no choice() call: nobody is eligible
     assert strengths == [10.0]
-
-
-def test_the_druidic_fought_as_follows_the_fanaticism_that_really_counts():
-    from ak_engine.turn.battle_resolution import _apply_fanaticism_in_front_line, _set_fanaticism_aside
-    from ak_engine.turn.combat import Quality
-
-    def druid_unit() -> BattleUnit:
-        return BattleUnit(
-            ArmyType.BOWMEN, 9.0, fanatic_strength_bonus=2.0, is_fanatical=True,
-            druid_fought_as=Quality.AVERAGE, druid_fought_as_unfanatic=Quality.GREEN,
-        )
-
-    front, second = druid_unit(), druid_unit()
-    _set_fanaticism_aside([front, second])
-    _apply_fanaticism_in_front_line([[front, second]])
-    assert front.druid_fought_as is Quality.AVERAGE  # the fanatic front unit fights a rank higher
-    assert second.druid_fought_as is Quality.GREEN  # the void roll no longer lifts the quality it fought as

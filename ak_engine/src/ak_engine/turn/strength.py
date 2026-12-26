@@ -347,6 +347,28 @@ def quality_modifier_delta(
     return delta
 
 
+def modified_quality_level(
+    base_quality: Quality,
+    *,
+    desert_without_camels: bool = False,
+    is_home_province: bool = False,
+    is_fanatical: bool = False,
+    druidic_shortfall: int = 0,
+    race_item_bonus: int = 0,
+) -> int:
+    """The rank after every modifier, not clamped: above ``Quality.ELITE`` (5) it is the rulebook's Super-Elite
+    ("a multiplier of 6 or more"), below 0 its Sub-Depleted. The original only floors it at 0 for the strength
+    (``RUMORS.PAS Army_Str``: ``Max(0, ord(aqual) + Qual_Modfr + ...)``, no upper bound)."""
+
+    return int(base_quality) + quality_modifier_delta(
+        desert_without_camels=desert_without_camels,
+        is_home_province=is_home_province,
+        is_fanatical=is_fanatical,
+        druidic_shortfall=druidic_shortfall,
+        race_item_bonus=race_item_bonus,
+    )
+
+
 def modified_quality(
     base_quality: Quality,
     *,
@@ -372,7 +394,8 @@ def modified_quality(
     0 so every pre-Phase-279 call site is unaffected.
     """
 
-    level = int(base_quality) + quality_modifier_delta(
+    level = modified_quality_level(
+        base_quality,
         desert_without_camels=desert_without_camels,
         is_home_province=is_home_province,
         is_fanatical=is_fanatical,
@@ -640,7 +663,7 @@ def compute_effective_strength(
     else:
         strength = real_strength
 
-    quality = modified_quality(
+    level = modified_quality_level(
         base_quality,
         desert_without_camels=desert_without_camels,
         is_home_province=is_home_province,
@@ -648,7 +671,7 @@ def compute_effective_strength(
         druidic_shortfall=druidic_shortfall,
         race_item_bonus=race_item_bonus,
     )
-    strength *= int(quality)
+    strength *= max(0, level)
 
     if is_defender:
         strength *= DEFENDER_BONUS

@@ -11175,7 +11175,7 @@ def test_describe_armies_report_monstrous_army_uses_its_own_fixed_race():
         _ARMIES_CAPTION_LINE_1,
         _ARMIES_COLUMN_HEADER,
         "",
-        "Capital City      Garrison       1st Dragons          Dragon    Elite    Elite",
+        "Capital City      Garrison       1st Dragons          Dragon    Elite Super-El",
     ]
 
 

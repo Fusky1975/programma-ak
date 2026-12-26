@@ -2284,35 +2284,10 @@ def test_build_battle_units_druidic_shortfall_penalizes_a_foreign_race_led_army(
         ArmyType.DRAGON_WING, Race.DRAGONS, Quality.ELITE, Terrain.PLAINS, druidic_shortfall=4
     )
     assert units[0].effective_strength == pytest.approx(expected)
-    # Phase 298: the same shortfall also flags this unit for aftermath.py's
-    # own led_by_insufficient_druid quality-improve-chance penalty.
-    assert units[0].led_by_insufficient_druid is True
-    assert units[0].druid_fought_as == Quality.GREEN  # ELITE(5) - 4
     # NODRU.X: the shortfall, the army's race and its commander are what the report sentence is written from.
     assert units[0].druidic_shortfall == 4
     assert units[0].army_race is Race.DRAGONS
     assert units[0].commander_leader_id == 1
-
-
-def test_build_battle_units_records_the_rank_a_druid_led_army_fought_as():
-    # An Average Human army led by a Dwarf companion with no Druidism fights as
-    # Green (shortfall 1); a unit without a shortfall records nothing.
-    state = GameState()
-    state.add_kingdom(KingdomState(1, "Humania", Race.HUMAN, Alignment.NEUTRAL, home_province=HexCoord(9, 9)))
-    state.add_leader(LeaderState(1, kingdom_id=1, name="Companion", location=FIELD, race=Race.DWARVEN))
-    state.add_leader(LeaderState(2, kingdom_id=1, name="Native", location=FIELD))
-    led = ArmyState(101, 1, ArmyType.BOWMEN, Quality.AVERAGE, location=FIELD, commanded_by=1)
-    native = ArmyState(102, 1, ArmyType.BOWMEN, Quality.AVERAGE, location=FIELD, commanded_by=2)
-    state.add_army(led)
-    state.add_army(native)
-
-    units = _build_battle_units(
-        [led, native], state, is_defender=False, terrain=Terrain.PLAINS, province_coord=FIELD, rng=random.Random(0)
-    )
-
-    by_id = {unit.source_id: unit for unit in units}
-    assert by_id[101].druid_fought_as == Quality.GREEN
-    assert by_id[102].druid_fought_as is None
 
 
 def test_build_battle_units_race_item_bonus_boosts_a_matching_led_army():
@@ -5286,19 +5261,11 @@ def test_fight_battle_numeric_superiority_outflanking_now_applies_end_to_end():
     assert column.attacker_strength == pytest.approx(2 * single_unit_strength)
 
 
-# -- Phase 298: Druidic insufficient-ability quality-improve penalty now
-# reaches real post-battle roll_quality_change() calls --
+# -- The Druidic shortfall reaches the post-battle quality roll through `score` --
 
 
-def test_fight_battle_winning_army_led_by_insufficient_druid_passes_the_penalty_flag():
-    # Bug fix: turn/aftermath.py roll_quality_change()'s own led_by_
-    # insufficient_druid parameter (rulebook [7.5]) was fully implemented
-    # but never actually passed by any real call site in this module,
-    # even though the same druidic_shortfall value is already computed
-    # per-army in _build_battle_units() for the strength-side penalty.
-    # Same fixture shape as test_build_battle_units_druidic_shortfall_
-    # penalizes_a_foreign_race_led_army: a Human leader (Druid skill 0)
-    # commands a Dragon army -- DRUID_TABLE[Dragons] == 4, full shortfall.
+def test_fight_battle_winning_army_led_by_insufficient_druid_passes_the_penalty_score():
+    # A Human leader (Druid skill 0) commands a Dragon army: DRUID_TABLE[Dragons] == 4, full shortfall.
     state = GameState()
     state.add_kingdom(KingdomState(1, "Humania", Race.HUMAN, Alignment.NEUTRAL, home_province=HexCoord(9, 9)))
     state.add_kingdom(KingdomState(2, "Dragonia", Race.DRAGONS, Alignment.NEUTRAL, home_province=HexCoord(8, 8)))
@@ -5326,8 +5293,7 @@ def test_fight_battle_winning_army_led_by_insufficient_druid_passes_the_penalty_
     # from Dragonia's own home province, no race-matching item), so
     # score = -4, threaded alongside formation_divisor as before.
     mock_roll.assert_called_once_with(
-        Quality.ELITE, rng, is_winner=True, led_by_insufficient_druid=True, druid_fought_as=Quality.GREEN,
-        formation_divisor=1, score=-4, engaged=True,
+        Quality.ELITE, rng, is_winner=True, formation_divisor=1, score=-4, engaged=True,
     )
 
 

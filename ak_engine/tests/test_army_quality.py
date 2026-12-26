@@ -276,3 +276,20 @@ def test_druidic_shortfall_a_dwarf_leading_a_dwarven_band_has_none():
     state.add_army(army)
 
     assert compute_army_modified_quality(state, army) == Quality.AVERAGE
+
+
+def test_the_armies_report_writes_super_el_and_sub_depl():
+    # REPORTS.PAS:1011-1012.
+    from ak_engine.turn.army_quality import army_modified_quality_name
+
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Humania", Race.HUMAN, Alignment.NEUTRAL, home_province=HexCoord(1, 1)))
+    state.add_province(ProvinceState(HexCoord(1, 1), Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=1))
+    state.add_province(ProvinceState(HexCoord(2, 2), Terrain.DESERT, Race.HUMAN, owner_kingdom_id=1))
+    at_home = ArmyState(101, 1, ArmyType.LEGION, Quality.ELITE, location=HexCoord(1, 1))
+    thirsty = ArmyState(102, 1, ArmyType.LEGION, Quality.DEPLETED, location=HexCoord(2, 2))
+    state.add_army(at_home)
+    state.add_army(thirsty)
+
+    assert army_modified_quality_name(state, at_home) == "Super-El"
+    assert army_modified_quality_name(state, thirsty) == "Sub-Depl"
