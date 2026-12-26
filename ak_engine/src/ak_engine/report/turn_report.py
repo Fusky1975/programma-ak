@@ -6586,10 +6586,14 @@ def render_no_arrow_flew(character_name: str) -> str:
     return f"{character_name} did not have enough skill in archery to fire an arrow."
 
 
-def render_shot_blocked(character_name: str) -> str:
-    """The Spiritwrack / Hand of Death victim who reaches for the bow ("cannot shoot with a bow")."""
+def render_shot_blocked(character_name: str, weapon: Weapon = Weapon.BOW) -> str:
+    """The Spiritwrack / Hand of Death victim who reaches for the bow ("cannot shoot with a bow"). A monster whose
+    missile is its own (a breath, a boulder, a gaze) is told with that weapon."""
 
-    return f"{character_name} reached for a bow, but the convulsions racking {_own(character_name)} body made it impossible to shoot."
+    own = _own(character_name)
+    if weapon is Weapon.BOW:
+        return f"{character_name} reached for a bow, but the convulsions racking {own} body made it impossible to shoot."
+    return f"{character_name} tried to use {own} {WEAPON_NAME[weapon]}, but the convulsions racking {own} body made it impossible."
 
 
 # SAY.PAS, the Mirror Image sentences (RUMORS 3129-3135 and 3137): "<" is who speaks, "[" the other, "]" the possessive of "[1".
@@ -7393,7 +7397,7 @@ _SWANGAT_TEMPLATES: list[str] = [
     "attacking/Rdefensive position/Rvantage.  Then }< $S [{ with all > "
     "might/Rstrength}",
     "{< forced/Rturned back/Raway [ with > aggressive/Rspirited "
-    "assault/Rtactics.}< then $S [{ with terrific/Rmaximum force/Rstrength}",
+    "assault/Rtactics.  }< then $S [{ with terrific/Rmaximum force/Rstrength}",
 ]
 
 
@@ -11574,7 +11578,10 @@ def describe_random_encounter_combat(
                 mover, other = (character_name, opponent_name) if side != "b" else (opponent_name, character_name)
                 lines.append(f"{mover} could not fire a bow because {other} was too close.")
             elif kind == "blocked_shot":
-                lines.append(render_shot_blocked(character_name if side != "b" else opponent_name))
+                if side == "b":
+                    lines.append(render_shot_blocked(opponent_name, monster_ranged))
+                else:
+                    lines.append(render_shot_blocked(character_name))
             elif kind == "dry":
                 lines.append(render_no_arrow_flew(character_name if side == "a" else opponent_name))
             elif kind == "no_bow":
@@ -18168,7 +18175,7 @@ def _describe_search_lines(
             elif kind == "skip_shot":
                 lines.append(f"{character_name} could not fire a bow because {foe} was too close.")
             elif kind == "blocked_shot":
-                lines.append(render_shot_blocked(character_name))
+                lines.append(render_shot_blocked(foe, ranged_weapon) if side == "b" else render_shot_blocked(character_name))
             elif kind == "dry":
                 lines.append(render_no_arrow_flew(character_name if side == "a" else foe))
             elif kind == "no_bow":

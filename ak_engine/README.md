@@ -41123,3 +41123,17 @@ Confronto con il regolamento [4.2.5] e con AK.OVR.
   senza fine (per esempio Melee, Melee, Fireball contro certi piani di maghi o spiriti). Ora scappa se si è già in mischia, altrimenti la fuga aspetta.
 - **Regola confermata dall'utente:** sui vivi il Controllare Non-Morti non ha effetto, nemmeno quando il tiro fallisce
   (l'originale fa infuriare anche loro). Il motore si comportava già così.
+
+### 2026-12-26 — Controllo degli incantesimi della Magia Bianca
+
+Controllati Simbolo Sacro, Annientamento Spirituale e Parole di Guarigione nei tre tipi di scontro (duello, Search,
+mostri vaganti), con il binario originale a confronto. Corretto:
+
+- **Parole di Guarigione in un duello:** riportavano chi le lancia ai punti ferita base; ora al suo massimo (compresi
+  quelli dello Scettro della Vita), come già nel Search.
+- **Annientamento e tiro con l'arco nel Search:** se l'incantesimo arrivava mentre l'eroe si avvicinava per tirare,
+  il tiro saltava senza una riga; anche il guardiano annientato ora è raccontato.
+- **Arma del mostro:** un mostro annientato che tira con soffio, massi o sguardo non “cerca un arco”: il report nomina
+  la sua arma.
+- **Frase di mischia:** “…with his spirited assault.Gvidon then…” ora ha punto, due spazi e maiuscola, come nei report
+  originali.

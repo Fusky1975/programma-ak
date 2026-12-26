@@ -4853,9 +4853,16 @@ def _resolve_search_encounter_body(
         outcome = _resolve_monster_casts()
         if outcome is not None:
             return outcome
-        if "a" in shooters and leader_next in consumed_leader_tactics:
-            shooters = shooters.replace("a", "")  # squeezed: his shot is lost
+        if "a" in shooters and (leader_next in consumed_leader_tactics or leader_combatant.blocked_from_archery):
+            if leader_next not in consumed_leader_tactics:
+                _mark("blocked_shot", "a")  # a Spiritwrack reached him as he was about to shoot
+            shooters = shooters.replace("a", "")  # squeezed or convulsed: his shot is lost
             long_range_archer = short_range_archer = closing_side = None
+            if not shooters:
+                return None
+        if "b" in shooters and monster_combatant.blocked_from_archery:
+            _mark("blocked_shot", "b")
+            shooters = shooters.replace("b", "")
             if not shooters:
                 return None
         # long_range_archer/short_range_archer are only ever passed when
@@ -4887,9 +4894,24 @@ def _resolve_search_encounter_body(
             outcome.guardian_monster = feature.guardian_monster
         return outcome
 
+    def _tell_guardian_blocked() -> None:
+        """A Spiritwrack keeps the guardian from the arrows its plan orders: told once, where it would have shot."""
+        nonlocal fire_arrow_resolved
+        if (
+            guardian_fire_step is not None
+            and not fire_arrow_resolved
+            and monster_combatant.blocked_from_archery
+            and monster_combatant.hit_points > 0
+            and current_range is not CombatRange.MELEE_RANGE
+            and fire_arrow_shot_count(replace(monster_combatant, blocked_from_archery=False)) > 0
+        ):
+            fire_arrow_resolved = True
+            _mark("blocked_shot", "b")
+
     def _guardian_volley() -> SearchExecutionResult | None:
         """The guardian's own Fire Arrow order, when the leader is not shooting in the same round."""
         nonlocal fire_arrow_resolved
+        _tell_guardian_blocked()
         if not _guardian_has_arrows():
             return None
         if current_range is CombatRange.MELEE_RANGE:
@@ -5821,6 +5843,7 @@ def _resolve_search_encounter_body(
             # file's own gate a few lines above, and turn/challenge_
             # execution.py's newly-fixed equivalent), applied here to
             # the guardian's own Fire Arrow order.
+            _tell_guardian_blocked()
             if _guardian_has_arrows() and current_range is not CombatRange.MELEE_RANGE:
                 _close("a", CombatRange.BOW_RANGE)  # he closes in, the guardian fires as he comes
                 outcome = _resolve_fire_arrow_phase(shooters="b")

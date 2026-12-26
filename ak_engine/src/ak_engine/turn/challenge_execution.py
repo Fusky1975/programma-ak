@@ -2013,7 +2013,9 @@ def _resolve_personal_combat_cast_inner(
         return None
 
     if spell is Spell.HEAL:
-        words_of_healing_heal(caster, CHARACTER_HIT_POINTS)
+        # "completely healed": up to his own maximum, the Scepter of Life's points included (as in the Search).
+        bonus = arcane_valor_hit_points_bonus(state, caster_leader) if caster_leader is not None else 0
+        words_of_healing_heal(caster, CHARACTER_HIT_POINTS + bonus)
         return None
 
     return None
