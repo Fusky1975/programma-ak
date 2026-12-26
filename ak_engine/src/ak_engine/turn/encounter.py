@@ -2002,6 +2002,13 @@ SPIRITWRACK_MELEE_DAMAGE_REDUCTION_PER_LEVEL = 0.5
 SPIRITWRACK_ANIMAL_INTELLIGENCE_DAMAGE_RATE_MULTIPLIER = 0.5
 
 
+def cannot_cast(combatant: "Combatant", tactic) -> bool:
+    """The Spiritwrack victim cannot cast a spell of his own. A wand or other magic item still works: the original's
+    magic item path never looks at the block (user ruling, 2026-12-26: follow the original)."""
+
+    return combatant.blocked_from_cast and tactic.wand_item_id is None
+
+
 def blocks_cast_and_archery(*, target_is_immune: bool = False) -> bool:
     """Spiritwrack's own "the victim cannot cast spells nor shoot with a
     bow" effect (Phase 182). Always True unless ``target_is_immune`` (an
@@ -3178,7 +3185,7 @@ class Combatant:
     # stay blocked, archery specifically doesn't. Every write site sets
     # both to the same value (a Hand of Death needs neither: its channel
     # is played to the end inside `resolve_hand_of_death_channel()`, and
-    # the block lifts with it); every CAST-tactic dispatch checks `blocked_from_cast`,
+    # the block lifts with it); every CAST-tactic dispatch checks `cannot_cast()` below,
     # every SHOOT-tactic dispatch checks `blocked_from_archery`.
     blocked_from_cast: bool = False
     blocked_from_archery: bool = False

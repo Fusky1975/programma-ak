@@ -360,6 +360,7 @@ from ak_engine.turn.encounter import (
     wield_weapon,
     archery_free_attack_bonus,
     blocks_cast_and_archery,
+    cannot_cast,
     bow_of_elven_kings_archery_damage_bonus,
     bow_of_elven_kings_archery_hit_bonus,
     control_undead_anti_holy_resist_chance,
@@ -1061,7 +1062,7 @@ def _resolve_personal_combat_cast(
             _spend_wand_charge(state, wand)
         return result
     events_before = len(cast_events)
-    if caster.blocked_from_cast and caster_leader is not None:
+    if cannot_cast(caster, tactic) and caster_leader is not None:
         try:
             blocked_spell = Spell(tactic.sub_object)
         except (ValueError, TypeError):
@@ -1323,7 +1324,7 @@ def _resolve_personal_combat_cast_inner(
     callers always pass a real one-element box.
     """
 
-    if caster.blocked_from_cast:
+    if cannot_cast(caster, tactic):
         return None
     if caster_leader is None:
         return None
@@ -3512,7 +3513,7 @@ def resolve_challenge_combat(
         # caster's own reactive swing against them -- which could kill
         # them outright -- is skipped instead of landing before that
         # guaranteed no-op is discovered.
-        if not target.blocked_from_cast:
+        if not cannot_cast(target, target_cast):
             swing_result = resolve_reactive_melee_swing(caster, target, rng)
             melee_swings.extend(take_temper_switches(caster, target))
             melee_swings.append(
@@ -3844,7 +3845,7 @@ def resolve_challenge_combat(
                 and target_cast_at_melee is None
                 and not target_cast_first
                 and not target_busy
-                and not caster.blocked_from_cast
+                and not cannot_cast(caster, tactic)
             ):
                 # Phase 417: the target's own reactive swing (attacker="b",
                 # since the caster="a" is the one attempting to cast here)

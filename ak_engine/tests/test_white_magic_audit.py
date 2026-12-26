@@ -73,3 +73,30 @@ def test_the_knockback_sentence_is_split_from_the_blow_as_in_the_original():
     forced = [line for line in seen if "tactics" in line or "assault" in line]
     assert forced
     assert all("tactics.  Gvidon then" in line or "assault.  Gvidon then" in line for line in forced)
+
+
+def test_a_wand_still_works_under_spiritwrack(monkeypatch):
+    monkeypatch.setattr(search, "roll_monster_encounter_plan", lambda *a, **k: (_cast(Spell.SPIRITWRACK), MELEE))
+    for mode in ("duel", "search"):
+        for seed in range(1, 600):
+            state, wand, _ = _state()
+            _skills(state, 1, MELEE=2)  # no magic of his own: the wand does the casting
+            _skills(state, 2, WHITE=3, MELEE=2)
+            state.features[7].guardian_monster = Monster.TITAN
+            mine = [MELEE, SearchTactic(Maneuver.USE_MI, wand), MELEE]  # the spell reaches him before the wand
+            if mode == "duel":
+                state.leaders[2].special_encounter_plan = [_cast(Spell.SPIRITWRACK), MELEE]
+                result, lines = _duel(state, mine, seed=seed)
+            else:
+                result, lines = _search(state, mine, seed=seed)
+            after = None
+            for index, event in enumerate(result.cast_events):
+                if event.spell is Spell.SPIRITWRACK and event.succeeded:
+                    after = [e for e in result.cast_events[index + 1 :] if e.spell is Spell.FIREBALL]
+                    break
+            if after:
+                break
+        else:
+            raise AssertionError(f"{mode}: no wand was used after a Spiritwrack")
+        assert after[0].succeeded and not after[0].blocked
+        assert "made it impossible" not in "\n".join(lines)

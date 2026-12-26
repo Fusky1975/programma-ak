@@ -41137,3 +41137,6 @@ mostri vaganti), con il binario originale a confronto. Corretto:
   la sua arma.
 - **Frase di mischia:** “…with his spirited assault.Gvidon then…” ora ha punto, due spazi e maiuscola, come nei report
   originali.
+
+- **Oggetti magici sotto Annientamento (regola confermata dall'utente, come l'originale):** la vittima non può lanciare
+  incantesimi propri, ma una bacchetta continua a funzionare (duello, Search e mostri vaganti).

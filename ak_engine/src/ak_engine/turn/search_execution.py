@@ -625,6 +625,7 @@ from ak_engine.turn.encounter import (
     wield_weapon,
     archery_free_attack_bonus,
     blocks_cast_and_archery,
+    cannot_cast,
     bow_of_elven_kings_archery_damage_bonus,
     bow_of_elven_kings_archery_hit_bonus,
     melee_mastery_damage_bonus,
@@ -2966,7 +2967,7 @@ def _resolve_search_encounter_body(
 
         caster = leader_combatant if caster_is_leader else monster_combatant
         target = monster_combatant if caster_is_leader else leader_combatant
-        if caster.blocked_from_cast:
+        if cannot_cast(caster, tactic):
             return None
         try:
             spell = Spell(tactic.sub_object)
@@ -3991,7 +3992,7 @@ def _resolve_search_encounter_body(
         caster = leader_combatant if caster_is_leader else monster_combatant
         target = monster_combatant if caster_is_leader else leader_combatant
         side, other = ("leader", "monster") if caster_is_leader else ("monster", "leader")
-        if caster.blocked_from_cast:
+        if cannot_cast(caster, tactic):
             # Spiritwrack / Hand of Death: the victim cannot cast. Nothing happens, but the report tells that he tried.
             try:
                 cast_events.append(CombatCastEvent(side, other, Spell(tactic.sub_object), False, blocked=True))
@@ -4161,7 +4162,7 @@ def _resolve_search_encounter_body(
             return None
 
         spell = TREASURE_WAND_SPELL[item.treasure]
-        synthetic_tactic = SearchTactic(maneuver=Maneuver.CAST, sub_object=spell.value)
+        synthetic_tactic = SearchTactic(maneuver=Maneuver.CAST, sub_object=spell.value, wand_item_id=item.item_id)
         events_before = len(cast_events)
         markers_before = len(round_markers)
         outcome = _resolve_cast_tactic(
@@ -4769,7 +4770,7 @@ def _resolve_search_encounter_body(
             # which could even kill the already-harmless-casting
             # guardian outright -- before that guaranteed no-op was ever
             # discovered.
-            if not monster_combatant.blocked_from_cast:
+            if not cannot_cast(monster_combatant, monster_tactic):
                 swing_result = resolve_reactive_melee_swing(leader_combatant, monster_combatant, rng)
                 melee_swings.extend(take_temper_switches(leader_combatant, monster_combatant))
                 damage = swing_result.damage
@@ -4794,7 +4795,7 @@ def _resolve_search_encounter_body(
             # guaranteed no-op CAST coming, so the guardian's own
             # reactive swing (which could kill the leader outright) is
             # skipped instead of landing before that no-op is discovered.
-            if not leader_combatant.blocked_from_cast:
+            if not cannot_cast(leader_combatant, leader_tactic):
                 swing_result = resolve_reactive_melee_swing(monster_combatant, leader_combatant, rng)
                 melee_swings.extend(take_temper_switches(leader_combatant, monster_combatant))
                 damage = swing_result.damage
