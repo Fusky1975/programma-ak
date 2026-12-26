@@ -41022,3 +41022,15 @@ Corretti nei report:
 - il nuovo Re leggeva nella lettera doni e incontri capitati all'eroe prima del congedo;
 - le congratulazioni per un'abilità avanzata di un eroe riassunto andavano al vecchio Re (dal codice, non riprodotto);
 - nel rapporto informativo il congedato porta il "(#n)" come chi riceve un'offerta.
+
+### 2026-12-26 — Armate dello stesso Regno o alleate che attaccano insieme ([7.8], [8.1])
+
+Controllo dell'attacco congiunto. Corretti tre difetti (riprodotti):
+
+- la battaglia era raccontata solo al Re a cui andava la provincia: ora la legge nel proprio ACTION REPORT ogni Regno che
+  ha combattuto, anche tra i difensori, e nel rapporto informativo conta come partecipante;
+- se i gruppi non si univano e il primo prendeva la provincia, quelli amici restavano fermi pagando il movimento: ora
+  entrano nella provincia al costo di uno spostamento senza battaglia;
+- un Re neutrale verso chi aveva appena preso la provincia la attaccava: ora resta dov'è, come per un Move isolato.
+
+Inoltre il racconto va nel rapporto del Re se ha marciato anche lui, anche quando non è il primo a muovere.
