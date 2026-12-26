@@ -20,6 +20,7 @@ from ak_engine.models.plan import ActionPlan, PlanPhase, PlanSegment
 from ak_engine.models.race import Race
 from ak_engine.report.turn_report import describe_turn_results
 from ak_engine.turn.turn_processor import TurnLeader, run_turn
+from secret_spells import learn_secret_spells
 
 WIDTH = 10
 HERE = HexCoord(3, 3)
@@ -99,7 +100,9 @@ def test_a_secret_spell_beyond_the_casters_knowledge():
      (Spell.MYSTIC_WINDS, "Mystic Winds", "ELEMENTAL")],
 )
 def test_a_character_in_another_province(spell, name, talent):
-    lines = _play(_world(**{talent: 9}), _cast(spell, 2))
+    state = _world(**{talent: 9})
+    learn_secret_spells(state)
+    lines = _play(state, _cast(spell, 2))
     assert f"Ann could not cast {name} on Bob because he was in another province." in lines
 
 
@@ -107,6 +110,7 @@ def test_a_character_in_another_province(spell, name, talent):
 def test_a_dead_character(spell):
     state = _world(PSYCHIC=9, ILLUSION=9, ELEMENTAL=9)
     state.remove_leader(2)
+    learn_secret_spells(state)
     assert "Ann could not see Bob because he was dead." in _play(state, _cast(spell, 2))
 
 
@@ -120,6 +124,7 @@ def test_hide_feature_on_a_feature_of_another_province():
 def test_gate_angel_for_an_alignment_already_visited_in_the_period():
     state = _world(WHITE=9)
     state.gate_angel_cycle_visited = {Alignment.GOOD}
+    learn_secret_spells(state)
     lines = _play(state, _cast(Spell.GATE_ANGEL))
     assert (
         "Ann cast a Gate Angel spell, praying for a visitor from Valhalla. But the Gods could not answer his prayers, for a "

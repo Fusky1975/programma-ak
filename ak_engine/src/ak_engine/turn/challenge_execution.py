@@ -288,7 +288,7 @@ import copy
 import random
 from dataclasses import dataclass, field, replace
 
-from ak_engine.models.advanced_ability import AdvancedAbility
+from ak_engine.models.advanced_ability import AdvancedAbility, knows_spell
 from ak_engine.models.alignment import ALIGNMENT_BY_ORDINAL, ALIGNMENT_ORDINAL, Alignment
 from ak_engine.models.discovery import Discovery
 from ak_engine.models.treasure import Treasure
@@ -447,20 +447,7 @@ _COMBAT_MANEUVERS = frozenset({Maneuver.MELEE, Maneuver.SHOOT})
 # definition, but both still need real dispatch to fire at all.
 _COMBAT_DISPATCH_MANEUVERS = frozenset({Maneuver.STEAL, Maneuver.GIVE})
 
-# Phase 290: same secret-spell skill-5+ gate `turn/search_execution.py`
-# uses for Illusory Hero/Words of Healing, duplicated per this project's
-# own "same shared fact, independent citation per consumer" convention.
-ILLUS_HERO_KNOWN_ABILITY_LEVEL = 5
-WORDS_OF_HEALING_KNOWN_ABILITY_LEVEL = 5
-
-# Phase 761: the identical gate for the other 3 secret Personal-Combat
-# spells this module dispatches -- see `turn/search_execution.py`'s own
-# Phase 761 addendum for the full reasoning (this file never had them
-# gated at all, only Illusory Hero/Words of Healing above).
-GATE_DEMON_KNOWN_ABILITY_LEVEL = 5
 SUMMON_READY = "summon_ready"  # the probe result: this summon would have taken effect
-LAVA_POOL_KNOWN_ABILITY_LEVEL = 5
-AUGUR_COMBAT_KNOWN_ABILITY_LEVEL = 5
 
 # Office.NECRO_MAGE's own Imp familiar (Phase 666, `models/office.py
 # OFFICE_TITLE_DESCRIPTION`): "25% magic resistance, meaning that 25% of
@@ -1388,19 +1375,12 @@ def _resolve_personal_combat_cast_inner(
 
     from_wand = wand_applied is not None
     level = WAND_CAST_SKILL_LEVEL if from_wand else effective_skill_level(state, caster_leader, ability)
-    known_level = {
-        Spell.ILLUS_HERO: ILLUS_HERO_KNOWN_ABILITY_LEVEL,
-        Spell.HEAL: WORDS_OF_HEALING_KNOWN_ABILITY_LEVEL,
-        Spell.GATE_DEMON: GATE_DEMON_KNOWN_ABILITY_LEVEL,
-        Spell.LAVA_POOL: LAVA_POOL_KNOWN_ABILITY_LEVEL,
-        Spell.AUGUR_COMBAT: AUGUR_COMBAT_KNOWN_ABILITY_LEVEL,
-    }.get(spell)
     # [4.2]: "un personaggio può lanciare un incantesimo solo se ha un livello di abilità di almeno 1 nel relativo
     # Talento" (a caster with no skills recorded at all is not judged, as for an Action Cast).
     if not from_wand and caster_leader.skills is not None and level < 1:
         COMBAT_CAST_DETAIL.set("no_skill")
         return None
-    if known_level is not None and level < known_level:
+    if not from_wand and not knows_spell(caster_leader, spell):
         COMBAT_CAST_DETAIL.set("unknown")
         return None
 

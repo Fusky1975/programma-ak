@@ -62,6 +62,7 @@ from ak_engine.turn.hex_numbering import encode_hex_number
 from ak_engine.turn.movement import NORMAL_MAP_BOUNDS, MapBounds, direction_between, neighbor_in_direction, neighbors
 
 from _helpers import ScriptedRandom
+from secret_spells import learn_secret_spells
 
 LOCATION = HexCoord(3, 9)
 ELSEWHERE = HexCoord(9, 9)
@@ -4010,7 +4011,7 @@ def test_gate_angel_level_gate_blocks_low_white_skill():
     assert result.reason == "spell not yet known"
 
 
-def test_gate_angel_level_gate_allows_exactly_level_5():
+def test_gate_angel_is_cast_by_the_holder_of_its_ability():
     state = build_state()
     state.leaders[CASTER_ID].skills = _skills_with(Ability.WHITE, 5)
     request = CastRequest(spell=Spell.GATE_ANGEL, target=0)
@@ -4020,6 +4021,7 @@ def test_gate_angel_level_gate_allows_exactly_level_5():
     # Add_Experience's own gain draw (Phase 460, 2 more values).
     rng = ScriptedRandom([0.0, 0.5, 0.5], choice_indices=[0])
 
+    learn_secret_spells(state)
     result = execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=rng)
 
     assert result.applied is True
@@ -4339,9 +4341,10 @@ def test_illus_terrain_success_chance_halved_by_provinces_owning_kingdoms_anti_i
 
 def test_illus_fog_success_chance_halved_by_provinces_owning_kingdoms_anti_illusion_amulet():
     state = _state_with_amulet_owned_province(Treasure.AMULET_ANTI_ILLUSION, Terrain.PLAINS)
-    state.leaders[CASTER_ID].skills = _skills_with(Ability.ILLUSION, 5)  # a secret spell: level 5
+    state.leaders[CASTER_ID].skills = _skills_with(Ability.ILLUSION, 5)  # and its ability, learnt below
     request = CastRequest(spell=Spell.ILLUS_FOG, target=_target(LOCATION))
 
+    learn_secret_spells(state)
     result = execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=ScriptedRandom([0.5]))
 
     assert result.applied is False
@@ -4361,9 +4364,10 @@ def test_plague_success_chance_halved_by_provinces_owning_kingdoms_anti_necroman
 
 def test_scar_terrain_success_chance_halved_by_provinces_owning_kingdoms_anti_necromancy_amulet():
     state = _state_with_amulet_owned_province(Treasure.AMULET_ANTI_NECROMANCY, Terrain.PLAINS)
-    state.leaders[CASTER_ID].skills = _skills_with(Ability.NECROMANCY, 5)  # a secret spell: level 5
+    state.leaders[CASTER_ID].skills = _skills_with(Ability.NECROMANCY, 5)  # and its ability, learnt below
     request = CastRequest(spell=Spell.SCAR_TERRAIN, target=_target(LOCATION))
 
+    learn_secret_spells(state)
     result = execute_cast(state, kingdom_id=1, leader_id=CASTER_ID, request=request, rng=ScriptedRandom([0.5]))
 
     assert result.applied is False

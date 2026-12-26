@@ -11,6 +11,7 @@ from ak_engine.models.kingdom import SkillTable
 from ak_engine.models.monster import Monster
 from ak_engine.report.turn_report import render_melee_attack
 from ak_engine.turn.search_decode import SearchTactic
+from secret_spells import learn_secret_spells
 
 SHOOT = SearchTactic(Maneuver.SHOOT)
 
@@ -40,6 +41,7 @@ def test_words_of_healing_in_a_duel_restores_the_casters_own_maximum(monkeypatch
     monkeypatch.setattr(duel, "words_of_healing_heal", lambda c, m: (restored.append(m), original(c, m))[1])
     for seed in range(1, 60):
         state = _setup(WHITE=5, MELEE=2)
+        learn_secret_spells(state)
         _duel(state, [_cast(Spell.HEAL), MELEE], seed=seed)
         if restored:
             break

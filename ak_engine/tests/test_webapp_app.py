@@ -30,6 +30,7 @@ from ak_engine.webapp.app import MERIT_TALLY_FIELDS, create_app, display_name
 from ak_engine.webapp.games import create_game, game_dir, list_games, open_game, save_game
 from ak_engine.turn.succession import new_player_alignments
 from ak_engine.webapp.moves_compose import kingdom_leaders_for_compose
+from secret_spells import learn_secret_spells
 
 
 def _client(tmp_path):
@@ -8745,8 +8746,9 @@ def test_turns_compose_save_cast_an_encounter_plan_spell(tmp_path):
     _, state = open_game(tmp_path, meta.slug)
     king = next(leader for leader in state.leaders.values() if leader.kingdom_id == 1 and leader.is_king)
     # 2026-11-14: Gate Angel is one of the 6 skill-gated secret spells now --
-    # needs White skill 5+ (SECRET_SPELL_SKILL_THRESHOLD).
+    # known only to the holder of its special ability.
     king.skills.set_pair_for_ability(Ability.WHITE, 5, 5)
+    learn_secret_spells(king)
     save_game(tmp_path, meta.slug, state)
     roster_ids = [leader.leader_id for leader in kingdom_leaders_for_compose(state, 1)]
     feature_id = next(iter(state.features))

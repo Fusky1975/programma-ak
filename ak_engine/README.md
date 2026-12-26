@@ -41140,3 +41140,12 @@ mostri vaganti), con il binario originale a confronto. Corretto:
 
 - **Oggetti magici sotto Annientamento (regola confermata dall'utente, come l'originale):** la vittima non può lanciare
   incantesimi propri, ma una bacchetta continua a funzionare (duello, Search e mostri vaganti).
+
+### 2026-12-26 — Incantesimi segreti: serve l'abilità speciale (come l'originale)
+
+Ognuno dei dieci incantesimi segreti (Parole di Guarigione, Angelo, Demone, Pozzo di Lava, ecc.) è noto solo a chi
+possiede la sua abilità speciale; il livello nel Talento non basta più (l'originale: `ssdex`/`Has_SA`). Vale in duello,
+Search, mostri vaganti, azioni di turno e menu di Compose Moves. Le bacchette restano esenti; i mostri come prima.
+Le abilità si ottengono salendo di livello (dal 5) o dall'editor: chi ha un Talento alzato a mano, o solo per oggetti
+e scoperte, deve riceverle dall'editor. Nel motore il livello massimo è 9, quindi l'abilità che capita al livello 10
+in una partita si ottiene solo dall'editor.

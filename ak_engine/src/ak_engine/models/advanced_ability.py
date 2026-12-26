@@ -1429,6 +1429,17 @@ ADVANCED_ABILITY_GRANTS_SPELL: dict[AdvancedAbility, Spell] = {
     AdvancedAbility.ILLUSORY_HERO_SPELL: Spell.ILLUS_HERO,
 }
 
+SECRET_SPELLS: frozenset[Spell] = frozenset(ADVANCED_ABILITY_GRANTS_SPELL.values())
+
+
+def knows_spell(leader, spell: Spell) -> bool:
+    """A secret spell is known only by the holder of its own special ability, whatever the skill level (the original's
+    ``ssdex``/``Has_SA``, user ruling 2026-12-26). Every other spell needs no ability."""
+
+    return spell not in SECRET_SPELLS or any(
+        ADVANCED_ABILITY_GRANTS_SPELL.get(ability) is spell for ability in leader.advanced_abilities
+    )
+
 
 # "Gate Demon" spell's own d100 roll table for which demon monster
 # appears -- every name matches an existing Monster member exactly

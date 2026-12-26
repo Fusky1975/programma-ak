@@ -30,6 +30,7 @@ from ak_engine.turn.hex_numbering import encode_hex_number
 from ak_engine.turn.move_execution import execute_move
 from ak_engine.turn.movement import neighbors
 from ak_engine.turn.turn_processor import TurnLeader, run_turn
+from secret_spells import learn_secret_spells
 
 FOG_NOTE = (
     r"Ironvale was (magically|mysteriously) (shrouded in|clouded by) a ((vast|disorienting) )?(phantasmal|illusory) "
@@ -100,6 +101,7 @@ def _world(owner: int = 2) -> GameState:
     raw = [0] * 30
     raw[Ability.ILLUSION.value * 2] = 9
     state.add_leader(LeaderState(10, 1, "Illusionist", HOME, skills=SkillTable(raw_values=raw)))
+    learn_secret_spells(state)
     return state
 
 

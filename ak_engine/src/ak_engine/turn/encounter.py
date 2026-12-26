@@ -988,7 +988,7 @@ other spells."
 Unlike "the ten" Phase 60/191's own docstrings enumerate (Holy_Symbol
 through Control_Undead), Words of Healing is granted via
 `models/advanced_ability.py AdvancedAbility.WORDS_OF_HEALING_SPELL`
-(White Magic skill 5+) rather than the base-Ability-skill-1+ gate the
+(known only to its holder) rather than the base-Ability-skill-1+ gate the
 other ten use -- already fully documented at the model/metadata layer
 (`Spell.HEAL`, `SPELL_NAME`/`SPELL_ABBREVIATION["WH"]`,
 `ADVANCED_ABILITY_GRANTS_SPELL[WORDS_OF_HEALING_SPELL] = Spell.HEAL`)

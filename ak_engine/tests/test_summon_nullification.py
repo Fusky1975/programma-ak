@@ -23,6 +23,7 @@ from ak_engine.turn.challenge_pursue_decode import ChallengeRequest
 from ak_engine.turn.encounter import SUMMON_SPELLS, EncounterCombatResult
 from ak_engine.turn.search_decode import SearchRequest, SearchTactic
 from ak_engine.turn.search_execution import execute_search
+from secret_spells import learn_secret_spells
 
 FIELD = HexCoord(1, 1)
 
@@ -61,6 +62,7 @@ def _two_mages(second_plan) -> GameState:
             2, 2, "Defender", FIELD, skills=_mage_skills(), alignment=Alignment.GOOD, special_encounter_plan=tuple(second_plan)
         )
     )
+    learn_secret_spells(state)
     return state
 
 
@@ -164,6 +166,7 @@ def _search(state: GameState, leader_plan, monster_plan, *, rolls):
 def test_the_leaders_summon_and_the_guardians_mirror_image_dissolve_each_other(leader_spell):
     state = _search_state()
 
+    learn_secret_spells(state)
     _result, calls = _search(
         state, [_cast(leader_spell), SearchTactic(Maneuver.MELEE)], [_cast(Spell.MIRROR_IMAGE), SearchTactic(Maneuver.MELEE)],
         rolls=(True, True),
@@ -194,6 +197,7 @@ def test_the_guardians_summon_dissolves_the_leaders_next_queued_one():
     # *next* queued tactic, the Gate Demon, and both dissolve.
     state = _search_state()
 
+    learn_secret_spells(state)
     _result, calls = _search(
         state,
         [SearchTactic(Maneuver.MELEE), _cast(Spell.GATE_DEMON)],

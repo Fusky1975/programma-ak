@@ -3808,6 +3808,9 @@ def create_app(games_root: Path | None = None) -> Flask:
             },
             cast_action_value=int(ActionCode.CAST),
             cast_spell_choices=cast_spell_options(),
+            cast_spell_choices_by_leader={
+                leader.leader_id: cast_spell_options(state, leader.leader_id) for leader in roster
+            },
             cast_character_target_choices=cast_character_target_options(state),
             cast_terrain_choices=[(t.value, TERRAIN_NAME.get(t, t.name.title())) for t in CAST_TERRAIN_CHOICES],
             resurrection_target_choices_by_leader={
