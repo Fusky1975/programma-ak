@@ -1380,6 +1380,7 @@ def test_execute_search_cast_augur_combat_not_first_tactic_gets_the_cowardly_fle
         ],
     )
 
+    learn_secret_spells(state)
     with patch("ak_engine.turn.search_execution.augur_combat_win_estimate", return_value=0.0), patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
         "ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=()
     ), patch("ak_engine.turn.search_execution.resolve_melee_duel") as mock_melee:
@@ -3530,6 +3531,7 @@ def test_execute_search_cast_illusory_hero_monster_target_uses_the_sourced_tier(
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.SPHINX))
     request = _cast_request(1, Spell.ILLUS_HERO, Maneuver.MELEE)
 
+    learn_secret_spells(state)
     with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
         "ak_engine.turn.search_execution.resolve_illusory_hero_duel"
     ) as mock_duel, patch("ak_engine.turn.search_execution.resolve_melee_duel") as mock_melee:
@@ -3552,6 +3554,7 @@ def test_execute_search_cast_illusory_hero_leader_target_is_medium_human_with_no
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
     request = _melee_request(1)
 
+    learn_secret_spells(state)
     with patch("ak_engine.turn.search_execution.roll_monster_encounter_plan") as mock_roll, patch.dict(
         "ak_engine.turn.search_execution.MONSTER_MAGIC_ABILITIES", {Monster.ARCHER: {Ability.ILLUSION: 5}}
     ), patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
@@ -3580,6 +3583,7 @@ def test_execute_search_cast_illusory_hero_leader_caster_passes_own_detect_illus
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
     request = _cast_request(1, Spell.ILLUS_HERO)
 
+    learn_secret_spells(state)
     with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
         "ak_engine.turn.search_execution.resolve_illusory_hero_duel"
     ) as mock_duel:
@@ -3598,6 +3602,7 @@ def test_execute_search_cast_illusory_hero_caster_wins_instantly():
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
     request = _cast_request(1, Spell.ILLUS_HERO)
 
+    learn_secret_spells(state)
     with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
         "ak_engine.turn.search_execution.resolve_illusory_hero_duel"
     ) as mock_duel:
@@ -3636,6 +3641,7 @@ def test_execute_search_cast_illusory_hero_turns_on_master_when_alignments_are_h
 
     # AK.OVR 0x3E0D: the illusory hero is compared with the monster opponent it has just beaten (not with the
     # caster): Evil (5) against a Good (1) monster is 4 ordinal positions apart -- hostile.
+    learn_secret_spells(state)
     with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
         "ak_engine.turn.search_execution.roll_monster_alignment", return_value=Alignment.GOOD
     ), patch("ak_engine.turn.search_execution.resolve_illusory_hero_duel") as mock_duel:
@@ -3653,6 +3659,7 @@ def test_execute_search_cast_illusory_hero_turns_on_master_false_when_alignments
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
     request = _cast_request(1, Spell.ILLUS_HERO)
 
+    learn_secret_spells(state)
     with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
         "ak_engine.turn.search_execution.resolve_illusory_hero_duel"
     ) as mock_duel:
@@ -3743,6 +3750,7 @@ def test_execute_search_cast_gate_demon_loss_lets_the_plan_continue():
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
     request = _cast_request(1, Spell.GATE_DEMON, Maneuver.MELEE)
 
+    learn_secret_spells(state)
     with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
         "ak_engine.turn.search_execution.roll_monster_alignment", return_value=Alignment.GOOD
     ), patch("ak_engine.turn.search_execution.roll_gate_demon_type", return_value=Monster.ARCHER), patch(
@@ -3852,6 +3860,7 @@ def test_execute_search_cast_gate_angel_loss_lets_the_plan_continue():
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
     request = _cast_request(1, Spell.GATE_ANGEL, Maneuver.MELEE)
 
+    learn_secret_spells(state)
     with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
         "ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=()
     ), patch("ak_engine.turn.search_execution.resolve_melee_duel") as mock_melee:
@@ -3896,7 +3905,7 @@ def test_execute_search_cast_gate_angel_level_gate_blocks_low_white_skill():
     assert mock_melee.call_count == 1  # falls through to the plan's own Melee tactic
 
 
-def test_execute_search_cast_gate_angel_level_gate_allows_exactly_level_5():
+def test_execute_search_cast_gate_angel_is_cast_by_the_holder_of_its_ability():
     leader = _skilled_leader(Ability.WHITE, 5)
     state = GameState()
     state.add_leader(leader)
@@ -3936,6 +3945,7 @@ def test_execute_search_cast_lava_pool_uses_the_monster_targets_own_speed():
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
     request = _cast_request(1, Spell.LAVA_POOL)
 
+    learn_secret_spells(state)
     with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
         "ak_engine.turn.search_execution.resolve_lava_pool_escape", return_value=True
     ) as mock_escape:
@@ -3966,6 +3976,7 @@ def test_execute_search_cast_lava_pool_failed_escape_kills_instantly():
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
     request = _cast_request(1, Spell.LAVA_POOL)
 
+    learn_secret_spells(state)
     with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
         "ak_engine.turn.search_execution.resolve_lava_pool_escape", return_value=False
     ):
@@ -3993,6 +4004,7 @@ def test_execute_search_cast_lava_pool_on_a_leader_target_defaults_to_medium_spe
     # execute_search_cast_words_of_healing_monster_caster_heals_to_its_
     # own_starting_hit_points's own established pattern for the same
     # situation.
+    learn_secret_spells(state)
     with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
         "ak_engine.turn.search_execution.resolve_lava_pool_escape", return_value=True
     ) as mock_escape, patch(
@@ -4264,6 +4276,7 @@ def test_execute_search_cast_augur_combat_monster_caster_has_no_effect():
     # boosted here so this test still exercises the *intended* code path
     # under test (the downstream "not caster_is_leader" no-op), not the
     # new skill gate itself.
+    learn_secret_spells(state)
     with patch(
         "ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True
     ) as mock_roll, patch(
@@ -4302,6 +4315,7 @@ def test_execute_search_cast_augur_combat_not_first_tactic_flee_succeeds():
     # pattern as test_execute_search_flee_tactic_success_ends_search_
     # without_combat above) -- every value here is 0.01 (< 50%), so
     # whichever one lands on the Flee-check roll still succeeds.
+    learn_secret_spells(state)
     with patch("ak_engine.turn.search_execution.augur_combat_win_estimate", return_value=0.0), patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
         "ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=()
     ), patch("ak_engine.turn.search_execution.resolve_melee_duel") as mock_melee, patch(
@@ -4388,6 +4402,7 @@ def test_execute_search_cast_augur_combat_low_estimate_shirks_and_flees():
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
     request = _cast_request(1, Spell.AUGUR_COMBAT, Maneuver.MELEE)
 
+    learn_secret_spells(state)
     with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
         "ak_engine.turn.search_execution.augur_combat_win_estimate", return_value=0.79
     ), patch("ak_engine.turn.search_execution.resolve_melee_duel") as mock_melee:
@@ -4472,6 +4487,7 @@ def test_execute_search_cast_words_of_healing_heals_leader_to_full_after_taking_
     ]
     request = SearchRequest(feature_id=1, unconfirmed_extra0=0, tactics=tactics)
 
+    learn_secret_spells(state)
     with patch(
         "ak_engine.turn.search_execution.resolve_fire_arrow_duel", side_effect=_damage_leader_fire_arrow_duel
     ), patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
@@ -4503,6 +4519,7 @@ def test_execute_search_cast_words_of_healing_heals_an_arcane_valor_leader_to_th
     ]
     request = SearchRequest(feature_id=1, unconfirmed_extra0=0, tactics=tactics)
 
+    learn_secret_spells(state)
     with patch(
         "ak_engine.turn.search_execution.resolve_fire_arrow_duel", side_effect=_damage_leader_fire_arrow_duel
     ), patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
@@ -4554,13 +4571,14 @@ def test_execute_search_cast_gate_demon_level_gate_blocks_low_necromancy_skill()
     assert mock_melee.called  # falls through to the plan's own Melee tactic
 
 
-def test_execute_search_cast_gate_demon_level_gate_allows_exactly_level_5():
+def test_execute_search_cast_gate_demon_is_cast_by_the_holder_of_its_ability():
     leader = _skilled_leader(Ability.NECROMANCY, 5)
     state = GameState()
     state.add_leader(leader)
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.ARCHER))
     request = _cast_request(1, Spell.GATE_DEMON)
 
+    learn_secret_spells(state)
     with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
         "ak_engine.turn.search_execution.roll_monster_alignment", return_value=Alignment.GOOD
     ), patch("ak_engine.turn.search_execution.roll_gate_demon_type", return_value=Monster.ARCHER) as mock_demon_type, patch(
@@ -4578,6 +4596,7 @@ def test_execute_search_gate_demon_is_never_the_guardians_own_species():
     state.add_feature(Feature(feature_id=1, coord=LOCATION, kind=FeatureType.DUNGEON, guardian_monster=Monster.BAL_DEMON))
     request = _cast_request(1, Spell.GATE_DEMON)
 
+    learn_secret_spells(state)
     with patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
         "ak_engine.turn.search_execution.roll_monster_alignment", return_value=Alignment.GOOD
     ), patch("ak_engine.turn.search_execution.roll_gate_demon_type", return_value=Monster.ARCHER) as mock_demon_type, patch(
@@ -4630,6 +4649,7 @@ def test_execute_search_cast_words_of_healing_monster_caster_heals_to_its_own_st
     expected_hp = random.Random(0).randint(*MONSTER_COMBAT_STATS[Monster.ARCHER].hit_points_range)
     monster_plan = (SearchTactic(maneuver=Maneuver.CAST, sub_object=Spell.HEAL.value),)
 
+    learn_secret_spells(state)
     with patch("ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=monster_plan), patch.dict(
         "ak_engine.turn.search_execution.MONSTER_MAGIC_ABILITIES", {Monster.ARCHER: {Ability.WHITE: 5}}
     ), patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
@@ -7175,6 +7195,7 @@ def test_execute_search_augur_combat_estimate_respects_the_places_dampening_fiel
     )
     request = _cast_request(137, Spell.AUGUR_COMBAT, Maneuver.MELEE)
 
+    learn_secret_spells(state)
     with patch(
         "ak_engine.turn.search_execution.augur_combat_win_estimate", return_value=1.0
     ) as estimate, patch("ak_engine.turn.search_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
@@ -7554,6 +7575,7 @@ def test_execute_search_guardians_own_words_of_healing_cast_uses_the_halved_disr
         SearchTactic(maneuver=Maneuver.CAST, sub_object=Spell.HEAL.value),
     )
 
+    learn_secret_spells(state)
     with patch("ak_engine.turn.search_execution.roll_monster_encounter_plan", return_value=monster_plan), patch.dict(
         "ak_engine.turn.search_execution.MONSTER_MAGIC_ABILITIES", {Monster.GARGOYLE: {Ability.WHITE: 5}}
     ), patch("ak_engine.turn.search_execution.resolve_one_melee_round") as mock_round, patch(
@@ -7593,6 +7615,7 @@ def test_execute_search_leaders_own_words_of_healing_cast_uses_the_halved_disrup
         ],
     )
 
+    learn_secret_spells(state)
     with patch("ak_engine.turn.search_execution.resolve_one_melee_round") as mock_round, patch(
         "ak_engine.turn.search_execution.resolve_reactive_melee_swing",
         return_value=ReactiveMeleeSwingResult(hit=True, damage=3),
@@ -8682,6 +8705,7 @@ def test_the_wish_can_name_the_monsters_own_treasure():
 # -- Stage 3, batch 3: the four Explorer quests and the pact of the Undead ----------------------------------------------
 
 from ak_engine.turn.search_execution import explorer_quest_done, select_quest_terrain  # noqa: E402
+from secret_spells import learn_secret_spells
 
 
 def _explorer_world(reply, *, width=4, height=3, explored=None, explorer=True):

@@ -288,7 +288,7 @@ import copy
 import random
 from dataclasses import dataclass, field, replace
 
-from ak_engine.models.advanced_ability import AdvancedAbility
+from ak_engine.models.advanced_ability import AdvancedAbility, knows_spell
 from ak_engine.models.alignment import ALIGNMENT_BY_ORDINAL, ALIGNMENT_ORDINAL, Alignment
 from ak_engine.models.discovery import Discovery
 from ak_engine.models.treasure import Treasure
@@ -360,6 +360,7 @@ from ak_engine.turn.encounter import (
     wield_weapon,
     archery_free_attack_bonus,
     blocks_cast_and_archery,
+    cannot_cast,
     bow_of_elven_kings_archery_damage_bonus,
     bow_of_elven_kings_archery_hit_bonus,
     control_undead_anti_holy_resist_chance,
@@ -446,20 +447,7 @@ _COMBAT_MANEUVERS = frozenset({Maneuver.MELEE, Maneuver.SHOOT})
 # definition, but both still need real dispatch to fire at all.
 _COMBAT_DISPATCH_MANEUVERS = frozenset({Maneuver.STEAL, Maneuver.GIVE})
 
-# Phase 290: same secret-spell skill-5+ gate `turn/search_execution.py`
-# uses for Illusory Hero/Words of Healing, duplicated per this project's
-# own "same shared fact, independent citation per consumer" convention.
-ILLUS_HERO_KNOWN_ABILITY_LEVEL = 5
-WORDS_OF_HEALING_KNOWN_ABILITY_LEVEL = 5
-
-# Phase 761: the identical gate for the other 3 secret Personal-Combat
-# spells this module dispatches -- see `turn/search_execution.py`'s own
-# Phase 761 addendum for the full reasoning (this file never had them
-# gated at all, only Illusory Hero/Words of Healing above).
-GATE_DEMON_KNOWN_ABILITY_LEVEL = 5
 SUMMON_READY = "summon_ready"  # the probe result: this summon would have taken effect
-LAVA_POOL_KNOWN_ABILITY_LEVEL = 5
-AUGUR_COMBAT_KNOWN_ABILITY_LEVEL = 5
 
 # Office.NECRO_MAGE's own Imp familiar (Phase 666, `models/office.py
 # OFFICE_TITLE_DESCRIPTION`): "25% magic resistance, meaning that 25% of
@@ -1061,7 +1049,7 @@ def _resolve_personal_combat_cast(
             _spend_wand_charge(state, wand)
         return result
     events_before = len(cast_events)
-    if caster.blocked_from_cast and caster_leader is not None:
+    if cannot_cast(caster, tactic) and caster_leader is not None:
         try:
             blocked_spell = Spell(tactic.sub_object)
         except (ValueError, TypeError):
@@ -1323,7 +1311,7 @@ def _resolve_personal_combat_cast_inner(
     callers always pass a real one-element box.
     """
 
-    if caster.blocked_from_cast:
+    if cannot_cast(caster, tactic):
         return None
     if caster_leader is None:
         return None
@@ -1387,19 +1375,12 @@ def _resolve_personal_combat_cast_inner(
 
     from_wand = wand_applied is not None
     level = WAND_CAST_SKILL_LEVEL if from_wand else effective_skill_level(state, caster_leader, ability)
-    known_level = {
-        Spell.ILLUS_HERO: ILLUS_HERO_KNOWN_ABILITY_LEVEL,
-        Spell.HEAL: WORDS_OF_HEALING_KNOWN_ABILITY_LEVEL,
-        Spell.GATE_DEMON: GATE_DEMON_KNOWN_ABILITY_LEVEL,
-        Spell.LAVA_POOL: LAVA_POOL_KNOWN_ABILITY_LEVEL,
-        Spell.AUGUR_COMBAT: AUGUR_COMBAT_KNOWN_ABILITY_LEVEL,
-    }.get(spell)
     # [4.2]: "un personaggio può lanciare un incantesimo solo se ha un livello di abilità di almeno 1 nel relativo
     # Talento" (a caster with no skills recorded at all is not judged, as for an Action Cast).
     if not from_wand and caster_leader.skills is not None and level < 1:
         COMBAT_CAST_DETAIL.set("no_skill")
         return None
-    if known_level is not None and level < known_level:
+    if not from_wand and not knows_spell(caster_leader, spell):
         COMBAT_CAST_DETAIL.set("unknown")
         return None
 
@@ -2013,7 +1994,9 @@ def _resolve_personal_combat_cast_inner(
         return None
 
     if spell is Spell.HEAL:
-        words_of_healing_heal(caster, CHARACTER_HIT_POINTS)
+        # "completely healed": up to his own maximum, the Scepter of Life's points included (as in the Search).
+        bonus = arcane_valor_hit_points_bonus(state, caster_leader) if caster_leader is not None else 0
+        words_of_healing_heal(caster, CHARACTER_HIT_POINTS + bonus)
         return None
 
     return None
@@ -3510,7 +3493,7 @@ def resolve_challenge_combat(
         # caster's own reactive swing against them -- which could kill
         # them outright -- is skipped instead of landing before that
         # guaranteed no-op is discovered.
-        if not target.blocked_from_cast:
+        if not cannot_cast(target, target_cast):
             swing_result = resolve_reactive_melee_swing(caster, target, rng)
             melee_swings.extend(take_temper_switches(caster, target))
             melee_swings.append(
@@ -3842,7 +3825,7 @@ def resolve_challenge_combat(
                 and target_cast_at_melee is None
                 and not target_cast_first
                 and not target_busy
-                and not caster.blocked_from_cast
+                and not cannot_cast(caster, tactic)
             ):
                 # Phase 417: the target's own reactive swing (attacker="b",
                 # since the caster="a" is the one attempting to cast here)

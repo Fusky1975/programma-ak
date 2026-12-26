@@ -403,9 +403,8 @@ Demon/Lava Pool/Augur Combat established the "secret spell, `elif spell
 is Spell.X`" pattern this function now uses, and nobody circled back).
 Closed here: the new ``Spell.HEAL`` branch (self-only, no target
 interaction) calls ``words_of_healing_heal()`` outright once the same
-secret-spell skill-5+ eligibility gate every other secret spell already
-uses (``WORDS_OF_HEALING_KNOWN_ABILITY_LEVEL = 5``, mirroring
-``ILLUS_HERO_KNOWN_ABILITY_LEVEL``) is passed and the cast succeeds. A
+special-ability check every other secret spell uses is passed
+(``knows_spell()``) and the cast succeeds. A
 monster caster's own healing ceiling is ``monster_starting_hit_points``
 (already captured for the Phase 255 Merit Points credit, reused here
 rather than re-derived); a leader caster's is the fixed
@@ -531,7 +530,7 @@ import re
 from dataclasses import dataclass, replace
 from enum import Enum
 
-from ak_engine.models.advanced_ability import LAVA_POOL_IMMUNE_MONSTERS, AdvancedAbility
+from ak_engine.models.advanced_ability import LAVA_POOL_IMMUNE_MONSTERS, SECRET_SPELLS, AdvancedAbility, knows_spell
 from ak_engine.models.alignment import ALIGNMENT_ORDINAL, Alignment
 from ak_engine.models.discovery import Discovery
 from ak_engine.models.enums import Ability, Maneuver, Spell
@@ -625,6 +624,7 @@ from ak_engine.turn.encounter import (
     wield_weapon,
     archery_free_attack_bonus,
     blocks_cast_and_archery,
+    cannot_cast,
     bow_of_elven_kings_archery_damage_bonus,
     bow_of_elven_kings_archery_hit_bonus,
     melee_mastery_damage_bonus,
@@ -739,35 +739,7 @@ from ak_engine.worldgen.internal_magical_locations import resolve_visible_locati
 # addendum for the full quote and Combatant.regenerates_hp's own mechanics.
 TROLL_REGENERATION_PER_COMBAT_ROUND = 1
 
-# Phase 211: secret spells (ordinals 25-34) are granted once a caster
-# reaches skill 5+ in their own base Ability -- `turn/cast_execution.py`'s
-# own docstring and `models/advanced_ability.py
-# AdvancedAbility.ILLUSORY_HERO_SPELL` confirm this for Illusory Hero
-# specifically. Below this threshold, the leader simply doesn't know the
-# spell yet -- casting it has no effect at all, no roll consumed.
-ILLUS_HERO_KNOWN_ABILITY_LEVEL = 5
-
-# Phase 289: same secret-spell skill-5+ gate as Illusory Hero above --
-# `AdvancedAbility.WORDS_OF_HEALING_SPELL` (White Magic skill 5+),
-# `turn/cast_execution.py`'s own docstring and `turn/encounter.py`'s own
-# Phase 200 addendum.
-WORDS_OF_HEALING_KNOWN_ABILITY_LEVEL = 5
-
-# Phase 761: the identical secret-spell skill-5+ gate, for the 3
-# remaining secret Personal-Combat spells this module dispatches --
-# `models/advanced_ability.py`'s own module docstring confirms the same
-# "reaching skill level 5... awards one Advanced Ability... that can be
-# gained only once" mechanic applies uniformly to all 10 secret spells
-# (`AdvancedAbility.GATE_DEMON_SPELL`/`LAVA_POOL_SPELL`/`AUGUR_COMBAT_
-# SPELL`, `Ability.NECROMANCY`/`ELEMENTAL`/`PSYCHIC` respectively, same
-# as their own `ability` resolution just above) -- Illusory Hero/Words
-# of Healing were never a special case, just the first two wired.
-# Checked unconditionally regardless of caster, matching Illusory Hero/
-# Words of Healing's own exact shape -- see the real check's own
-# comment below for why a monster caster is unaffected in practice.
-GATE_DEMON_KNOWN_ABILITY_LEVEL = 5
-LAVA_POOL_KNOWN_ABILITY_LEVEL = 5
-AUGUR_COMBAT_KNOWN_ABILITY_LEVEL = 5
+MONSTER_SECRET_SPELL_LEVEL = 5
 
 # Gate Angel's own Personal-Combat duel -- **project-original, not
 # sourced from any rulebook or Pascal text** (sourced directly from the
@@ -778,10 +750,8 @@ AUGUR_COMBAT_KNOWN_ABILITY_LEVEL = 5
 # "a Valhalla hero visits your Kingdom at the end of this turn"
 # lottery, with zero combat content, unlike Gate Demon's own
 # description, which explicitly describes a fight). Mirrors Gate
-# Demon's own shape exactly (same `Ability.WHITE`-ladder secret-spell
-# skill-5+ gate below, matching this spell's own existing Action-Cast
-# gate, `turn/cast_execution.py SECRET_ACTION_SPELL_KNOWN_ABILITY_
-# LEVEL`), except: the summoned combatant is whichever hero is
+# Demon's own shape exactly (a secret spell, known only to the holder
+# of its ability, like its Action Cast), except: the summoned combatant is whichever hero is
 # currently visiting Valhalla (`models/valhalla.py
 # VALHALLA_VISITOR_LEADER_ID`, the same "no hero currently visiting ->
 # no effect" convention `Spell.ILLUS_HERO` above already uses) rather
@@ -790,7 +760,6 @@ AUGUR_COMBAT_KNOWN_ABILITY_LEVEL = 5
 # there is no refusal roll, since Gate Demon's own "a Demon may refuse
 # an Evil-to-Undead opponent" mechanic has no stated analog anywhere in
 # Gate Angel's own rule text.
-GATE_ANGEL_KNOWN_ABILITY_LEVEL = 5
 
 # Rulebook [5.6] Flee, transcribed verbatim -- see this module's own
 # docstring addendum and models/monster.py's own [5.6] quote.
@@ -2894,7 +2863,7 @@ def _resolve_search_encounter_body(
         reading only its winner) or acts as an attempted Flee, per
         ``turn/encounter.py``'s own Phase 205 addendum), Words of
         Healing from Phase 289 (``words_of_healing_heal()`` -- self-only,
-        gated by the same secret-spell skill-5+ eligibility check as
+        gated by the same special-ability check as
         Illusory Hero, no target interaction at all -- this closed the
         gap in this function's own spell coverage of all 16 real,
         rulebook/Pascal-sourced Personal-Combat spell mechanics ``turn/
@@ -2903,9 +2872,8 @@ def _resolve_search_encounter_body(
         directly from the user, 2026-10-28, who asked for this duel
         deliberately even after this project's own investigation found
         Gate Angel's real, documented effect is a world-level Valhalla-
-        visit lottery with zero combat content -- see ``GATE_ANGEL_
-        KNOWN_ABILITY_LEVEL``'s own docstring above for the full
-        rationale): mirrors Gate Demon's own shape exactly, but the
+        visit lottery with zero combat content -- see the Gate Angel
+        comment above for the full rationale): mirrors Gate Demon's own shape exactly, but the
         summoned combatant is whichever hero is currently visiting
         Valhalla rather than a randomly rolled demon species, and there
         is no refusal roll. Returns a terminal
@@ -2966,7 +2934,7 @@ def _resolve_search_encounter_body(
 
         caster = leader_combatant if caster_is_leader else monster_combatant
         target = monster_combatant if caster_is_leader else leader_combatant
-        if caster.blocked_from_cast:
+        if cannot_cast(caster, tactic):
             return None
         try:
             spell = Spell(tactic.sub_object)
@@ -3023,11 +2991,8 @@ def _resolve_search_encounter_body(
             # (`turn/encounter.py`'s own Phase 202 addendum).
             ability = Ability.NECROMANCY
         elif spell is Spell.GATE_ANGEL:
-            # Project-original Personal-Combat duel (see
-            # GATE_ANGEL_KNOWN_ABILITY_LEVEL's own docstring above) --
-            # tied to Ability.WHITE, matching this spell's real,
-            # existing Action-Cast gate (`turn/cast_execution.py`'s own
-            # `SECRET_ACTION_SPELLS`/`Ability.WHITE` ladder).
+            # Project-original Personal-Combat duel (see the Gate Angel
+            # comment above), tied to Ability.WHITE like its Action Cast.
             ability = Ability.WHITE
         elif spell is Spell.LAVA_POOL:
             # Phase 237: secret spell, tied to Ability.ELEMENTAL
@@ -3127,27 +3092,18 @@ def _resolve_search_encounter_body(
             caster_is_pagan = False  # a monster has no Kingdom
 
         # Illusory Hero is exclusively leader-cast (never appears in any
-        # real monster_encounter_plan.py species plan) and requires
-        # ILLUS_HERO_KNOWN_ABILITY_LEVEL -- checked before the roll, same
-        # "ineligible means no roll at all" pattern as Control Undead.
+        # real monster_encounter_plan.py species plan).
         # [4.2]: no spell without at least level 1 in its talent (a character with no skills recorded is not judged).
         if forced_level is None and caster_is_leader and leader.skills is not None and level < 1:
             COMBAT_CAST_DETAIL.set("no_skill")
             return None
-        known_level = {
-            Spell.ILLUS_HERO: ILLUS_HERO_KNOWN_ABILITY_LEVEL,
-            Spell.HEAL: WORDS_OF_HEALING_KNOWN_ABILITY_LEVEL,
-            Spell.GATE_DEMON: GATE_DEMON_KNOWN_ABILITY_LEVEL,
-            Spell.GATE_ANGEL: GATE_ANGEL_KNOWN_ABILITY_LEVEL,
-            Spell.LAVA_POOL: LAVA_POOL_KNOWN_ABILITY_LEVEL,
-            Spell.AUGUR_COMBAT: AUGUR_COMBAT_KNOWN_ABILITY_LEVEL,
-        }.get(spell)
-        # Illusory Hero and the other secret spells need their skill level before any roll (no monster of
-        # ``MONSTER_MAGIC_ABILITIES`` reaches it).
-        if known_level is not None and level < known_level:
-            if caster_is_leader:
-                COMBAT_CAST_DETAIL.set("unknown")
-            return None
+        # A secret spell needs its own special ability before any roll. A monster has no such abilities: it would need
+        # the level in its own talent, which none of ``MONSTER_MAGIC_ABILITIES`` reaches.
+        if forced_level is None and spell in SECRET_SPELLS:
+            if not (knows_spell(leader, spell) if caster_is_leader else level >= MONSTER_SECRET_SPELL_LEVEL):
+                if caster_is_leader:
+                    COMBAT_CAST_DETAIL.set("unknown")
+                return None
 
         # Phase 732: a wand-cast (`forced_level` set) is [3.11]'s own
         # separate automatic-success mechanic and never consumes a
@@ -3854,8 +3810,7 @@ def _resolve_search_encounter_body(
             return None
 
         if spell is Spell.GATE_ANGEL:
-            # Project-original (see GATE_ANGEL_KNOWN_ABILITY_LEVEL's own
-            # docstring above): mirrors Gate Demon's own shape exactly,
+            # Project-original (see the Gate Angel comment above): mirrors Gate Demon's own shape exactly,
             # but the combatant is the hero currently visiting Valhalla
             # (same "no hero currently visiting -> no effect" fetch
             # ILLUS_HERO above already uses) rather than a randomly
@@ -3991,7 +3946,7 @@ def _resolve_search_encounter_body(
         caster = leader_combatant if caster_is_leader else monster_combatant
         target = monster_combatant if caster_is_leader else leader_combatant
         side, other = ("leader", "monster") if caster_is_leader else ("monster", "leader")
-        if caster.blocked_from_cast:
+        if cannot_cast(caster, tactic):
             # Spiritwrack / Hand of Death: the victim cannot cast. Nothing happens, but the report tells that he tried.
             try:
                 cast_events.append(CombatCastEvent(side, other, Spell(tactic.sub_object), False, blocked=True))
@@ -4161,7 +4116,7 @@ def _resolve_search_encounter_body(
             return None
 
         spell = TREASURE_WAND_SPELL[item.treasure]
-        synthetic_tactic = SearchTactic(maneuver=Maneuver.CAST, sub_object=spell.value)
+        synthetic_tactic = SearchTactic(maneuver=Maneuver.CAST, sub_object=spell.value, wand_item_id=item.item_id)
         events_before = len(cast_events)
         markers_before = len(round_markers)
         outcome = _resolve_cast_tactic(
@@ -4769,7 +4724,7 @@ def _resolve_search_encounter_body(
             # which could even kill the already-harmless-casting
             # guardian outright -- before that guaranteed no-op was ever
             # discovered.
-            if not monster_combatant.blocked_from_cast:
+            if not cannot_cast(monster_combatant, monster_tactic):
                 swing_result = resolve_reactive_melee_swing(leader_combatant, monster_combatant, rng)
                 melee_swings.extend(take_temper_switches(leader_combatant, monster_combatant))
                 damage = swing_result.damage
@@ -4794,7 +4749,7 @@ def _resolve_search_encounter_body(
             # guaranteed no-op CAST coming, so the guardian's own
             # reactive swing (which could kill the leader outright) is
             # skipped instead of landing before that no-op is discovered.
-            if not leader_combatant.blocked_from_cast:
+            if not cannot_cast(leader_combatant, leader_tactic):
                 swing_result = resolve_reactive_melee_swing(monster_combatant, leader_combatant, rng)
                 melee_swings.extend(take_temper_switches(leader_combatant, monster_combatant))
                 damage = swing_result.damage
@@ -4853,9 +4808,16 @@ def _resolve_search_encounter_body(
         outcome = _resolve_monster_casts()
         if outcome is not None:
             return outcome
-        if "a" in shooters and leader_next in consumed_leader_tactics:
-            shooters = shooters.replace("a", "")  # squeezed: his shot is lost
+        if "a" in shooters and (leader_next in consumed_leader_tactics or leader_combatant.blocked_from_archery):
+            if leader_next not in consumed_leader_tactics:
+                _mark("blocked_shot", "a")  # a Spiritwrack reached him as he was about to shoot
+            shooters = shooters.replace("a", "")  # squeezed or convulsed: his shot is lost
             long_range_archer = short_range_archer = closing_side = None
+            if not shooters:
+                return None
+        if "b" in shooters and monster_combatant.blocked_from_archery:
+            _mark("blocked_shot", "b")
+            shooters = shooters.replace("b", "")
             if not shooters:
                 return None
         # long_range_archer/short_range_archer are only ever passed when
@@ -4887,9 +4849,24 @@ def _resolve_search_encounter_body(
             outcome.guardian_monster = feature.guardian_monster
         return outcome
 
+    def _tell_guardian_blocked() -> None:
+        """A Spiritwrack keeps the guardian from the arrows its plan orders: told once, where it would have shot."""
+        nonlocal fire_arrow_resolved
+        if (
+            guardian_fire_step is not None
+            and not fire_arrow_resolved
+            and monster_combatant.blocked_from_archery
+            and monster_combatant.hit_points > 0
+            and current_range is not CombatRange.MELEE_RANGE
+            and fire_arrow_shot_count(replace(monster_combatant, blocked_from_archery=False)) > 0
+        ):
+            fire_arrow_resolved = True
+            _mark("blocked_shot", "b")
+
     def _guardian_volley() -> SearchExecutionResult | None:
         """The guardian's own Fire Arrow order, when the leader is not shooting in the same round."""
         nonlocal fire_arrow_resolved
+        _tell_guardian_blocked()
         if not _guardian_has_arrows():
             return None
         if current_range is CombatRange.MELEE_RANGE:
@@ -5821,6 +5798,7 @@ def _resolve_search_encounter_body(
             # file's own gate a few lines above, and turn/challenge_
             # execution.py's newly-fixed equivalent), applied here to
             # the guardian's own Fire Arrow order.
+            _tell_guardian_blocked()
             if _guardian_has_arrows() and current_range is not CombatRange.MELEE_RANGE:
                 _close("a", CombatRange.BOW_RANGE)  # he closes in, the guardian fires as he comes
                 outcome = _resolve_fire_arrow_phase(shooters="b")

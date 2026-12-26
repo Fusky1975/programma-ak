@@ -290,8 +290,8 @@ world-level "a Valhalla hero visits your Kingdom at the end of this
 turn" lottery with zero combat content, unlike Gate Demon's own
 description, which explicitly describes a fight. ``turn/search_
 execution.py``'s own new ``Spell.GATE_ANGEL`` branch mirrors Gate
-Demon's shape exactly (same ``Ability.WHITE``-ladder secret-spell
-skill-5+ gate, matching this spell's own existing Action-Cast gate),
+Demon's shape exactly (a secret spell, known only to the holder of its
+ability, like its Action Cast),
 except the summoned combatant is whichever hero is currently visiting
 Valhalla (the same "no hero currently visiting -> no effect"
 convention ``Spell.ILLUS_HERO`` already uses) rather than a randomly
@@ -299,8 +299,8 @@ rolled demon species, since no "angel" entity exists anywhere in this
 project's own bestiary, and there is no refusal roll, since Gate
 Demon's own "a Demon may refuse an Evil-to-Undead opponent" mechanic
 has no stated analog anywhere in Gate Angel's own rule text. See
-``GATE_ANGEL_KNOWN_ABILITY_LEVEL``'s own docstring in ``turn/search_
-execution.py`` for the full rationale.
+the Gate Angel comment in ``turn/search_execution.py`` for the
+full rationale.
 
 **Use Item, the ninth tactic designed** (2026-10-28, sourced directly
 from the user, rulebook text pasted verbatim): "Use Item requires the
@@ -1156,7 +1156,7 @@ import re
 from collections import ChainMap
 from dataclasses import dataclass
 
-from ak_engine.models.advanced_ability import AdvancedAbility
+from ak_engine.models.advanced_ability import AdvancedAbility, knows_spell
 from ak_engine.models.alignment import Alignment
 from ak_engine.models.army_type import (
     ARMY_TABLE,
@@ -1384,52 +1384,6 @@ CAST_ACTION_SPELLS: frozenset[Spell] = (
 # ``CAST_ACTION_SPELLS`` -- stays completely untouched.
 CAST_PROVINCE_TARGET_UI_SPELLS: frozenset[Spell] = CAST_PROVINCE_TARGET_SPELLS - {Spell.HIDE_FEATURE}
 CAST_FEATURE_TARGET_SPELLS: frozenset[Spell] = frozenset({Spell.HIDE_FEATURE})
-
-# Bug fix (2026-11-14, user-requested): 6 of the 10 undocumented
-# "secret" spells (``Spell`` class's own docstring, ordinals 25-34,
-# ``ADDEND.AK`` [2.0]: "Secret special spells and capabilities are
-# attainable at high levels of ability") used to appear in the Cast
-# dropdown unconditionally, for every leader regardless of skill --
-# these 6 are only real for a leader who's actually reached skill 5+
-# in the governing magical Ability (``CTBOTH.PAS``'s own ``spdex``
-# lookup table), confirmed by the user this round. The other 4 secret
-# spells (Scar Terrain/Mystic Winds/Locate Object/Illusory Fog) are
-# deliberately NOT included here -- each already has its own, real
-# ``AdvancedAbility``-gated unlock mechanism (``turn/cast_execution.py``'s
-# own ``SCAR_TERRAIN_SPELL``/``MYSTIC_WINDS_SPELL``/``LOCATE_OBJECT_
-# SPELL``/``ILLUS_FOG_SPELL``), a one-time grant rather than a live
-# skill-level re-check -- out of this round's narrower scope.
-#
-# Checking ``effective_skill_level()`` at compose time (rather than
-# needing a separate "as of last turn" snapshot) already gives exactly
-# that: the GM composes turn N's own moves against the skill level
-# ``leader.skills`` held at the *end* of turn N-1, since turn N's own
-# Practice/experience gains are only ever applied during that turn's
-# own processing, strictly after this page is rendered.
-SECRET_SPELL_SKILL_THRESHOLD = 5
-SECRET_SPELL_ABILITY: dict[Spell, Ability] = {
-    Spell.GATE_ANGEL: Ability.WHITE,
-    Spell.HEAL: Ability.WHITE,
-    Spell.GATE_DEMON: Ability.NECROMANCY,
-    Spell.LAVA_POOL: Ability.ELEMENTAL,
-    Spell.AUGUR_COMBAT: Ability.PSYCHIC,
-    Spell.ILLUS_HERO: Ability.ILLUSION,
-}
-
-
-def _leader_knows_secret_spell(state: GameState, leader: LeaderState, spell: Spell) -> bool:
-    """``True`` unless ``spell`` is one of ``SECRET_SPELL_ABILITY``'s own
-    six gated spells and this leader's own current ``effective_skill_
-    level()`` in its governing Ability falls short of ``SECRET_SPELL_
-    SKILL_THRESHOLD`` -- every other spell is unconditionally available,
-    unaffected by this check.
-    """
-
-    ability = SECRET_SPELL_ABILITY.get(spell)
-    if ability is None:
-        return True
-    return effective_skill_level(state, leader, ability) >= SECRET_SPELL_SKILL_THRESHOLD
-
 
 # Every real Terrain a GM could plausibly pick for Illusory Terrain's
 # own fake-terrain field -- ``Terrain.NO_TERRAIN`` is a placeholder
@@ -1713,10 +1667,9 @@ def spell_options(state: GameState | None = None, leader_id: int | None = None) 
     every other ``TACTICS_WITH_SUB_OBJECT`` maneuver uses. Sorted by
     the spell's own real ordinal.
 
-    ``state``/``leader_id`` (2026-11-14, both optional): when given and
-    resolvable, also drops any of ``SECRET_SPELL_ABILITY``'s own six
-    gated spells this leader hasn't actually reached skill 5+ for yet
-    (``_leader_knows_secret_spell()``) -- omitted (the nested-plan
+    ``state``/``leader_id`` (both optional): when given and resolvable,
+    also drops the secret spells whose special ability this leader does
+    not hold (``knows_spell()``) -- omitted (the nested-plan
     nested_hero/not-yet-resolvable case, where the real leader casting
     isn't known at render time) returns the full, unfiltered list, same
     as before this round.
@@ -1726,7 +1679,7 @@ def spell_options(state: GameState | None = None, leader_id: int | None = None) 
     return [
         (int(spell), _spell_display_name(spell))
         for spell in sorted(ENCOUNTER_PLAN_CASTABLE_SPELLS, key=int)
-        if leader is None or state is None or _leader_knows_secret_spell(state, leader, spell)
+        if leader is None or state is None or knows_spell(leader, spell)
     ]
 
 
@@ -2631,7 +2584,7 @@ def _is_grandfather_of_assassins(state: GameState, leader_id: int) -> bool:
     return holder is not None and holder.leader_id == leader_id
 
 
-def cast_spell_options() -> list[tuple[int, str]]:
+def cast_spell_options(state: GameState | None = None, leader_id: int | None = None) -> list[tuple[int, str]]:
     """Every top-level Action-Cast spell (``CAST_ACTION_SPELLS``, 19
     members this round), as ``(value, display_name)`` pairs for Cast's
     own spell dropdown -- rulebook [3.10]: "Deve trattarsi di un
@@ -2641,14 +2594,16 @@ def cast_spell_options() -> list[tuple[int, str]]:
     branch for these spells, any other falling to a generic "spell
     effect not modeled" result. Sorted by the spell's own real ordinal.
 
-    None of ``SECRET_SPELL_ABILITY``'s own six skill-gated secret
-    spells are ever members of ``CAST_ACTION_SPELLS`` (every one of
-    them is Encounter-Plan-only, like ``Spell.GATE_ANGEL`` -- see that
-    frozenset's own docstring), so unlike ``spell_options()`` this
-    dropdown needs no per-leader skill filtering at all.
+    With ``state``/``leader_id`` given, the secret spells this leader does
+    not know are dropped, as in ``spell_options()``.
     """
 
-    return [(int(spell), _spell_display_name(spell)) for spell in sorted(CAST_ACTION_SPELLS, key=int)]
+    leader = state.leaders.get(leader_id) if state is not None and leader_id is not None else None
+    return [
+        (int(spell), _spell_display_name(spell))
+        for spell in sorted(CAST_ACTION_SPELLS, key=int)
+        if leader is None or knows_spell(leader, spell)
+    ]
 
 
 def cast_character_target_options(state: GameState) -> list[tuple[str, str]]:
@@ -4907,11 +4862,8 @@ def _parse_search_tactics(
                     f"{SPELL_NAME.get(spell, spell.name)} can't be cast in an Encounter Plan."
                 )
             tactic_caster = state.leaders.get(leader_id)
-            if tactic_caster is not None and not _leader_knows_secret_spell(state, tactic_caster, spell):
-                # Defense in depth (2026-11-14): same six skill-gated
-                # secret spells as the top-level Cast dropdown -- this
-                # leader hasn't reached skill 5+ in the governing
-                # magical Ability yet.
+            if tactic_caster is not None and not knows_spell(tactic_caster, spell):
+                # Defense in depth: a secret spell needs its own special ability (``knows_spell()``).
                 raise InvalidComposedMovesError(
                     f"{phase_label}: tactic slot {slot + 1}: this leader hasn't discovered "
                     f"{SPELL_NAME.get(spell, spell.name)} yet."

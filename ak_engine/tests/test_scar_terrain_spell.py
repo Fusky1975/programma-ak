@@ -27,6 +27,7 @@ from ak_engine.turn.cast_execution import execute_cast
 from ak_engine.turn.hex_numbering import encode_hex_number
 from ak_engine.turn.tax_base import province_tax_yield
 from ak_engine.turn.turn_processor import TurnLeader, run_turn
+from secret_spells import learn_secret_spells
 
 
 def _scar(state, coord=LOCATION):
@@ -126,6 +127,7 @@ def _play(owner: int = 2, tax: int = 1):
         state.provinces[FOGGED].tax = tax
         phase = _cast_phase("P0", Spell.SCAR_TERRAIN, encode_hex_number(FOGGED, BOARD_WIDTH))
         plan = ActionPlan(leader_id=10, segments=[PlanSegment(0, 0, (), {"P0": phase})])
+        learn_secret_spells(state)
         results = run_turn(
             [TurnLeader(Leader(leader_id=10, name="Illusionist", plan=plan), 1)], state, board_width=BOARD_WIDTH,
             rng=random.Random(seed),

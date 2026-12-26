@@ -988,7 +988,7 @@ other spells."
 Unlike "the ten" Phase 60/191's own docstrings enumerate (Holy_Symbol
 through Control_Undead), Words of Healing is granted via
 `models/advanced_ability.py AdvancedAbility.WORDS_OF_HEALING_SPELL`
-(White Magic skill 5+) rather than the base-Ability-skill-1+ gate the
+(known only to its holder) rather than the base-Ability-skill-1+ gate the
 other ten use -- already fully documented at the model/metadata layer
 (`Spell.HEAL`, `SPELL_NAME`/`SPELL_ABBREVIATION["WH"]`,
 `ADVANCED_ABILITY_GRANTS_SPELL[WORDS_OF_HEALING_SPELL] = Spell.HEAL`)
@@ -2000,6 +2000,13 @@ def roll_holy_symbol_undead_damage(skill_level: int, rng: random.Random) -> int:
 # target; no effect at all against an Undead or Mechanical target.
 SPIRITWRACK_MELEE_DAMAGE_REDUCTION_PER_LEVEL = 0.5
 SPIRITWRACK_ANIMAL_INTELLIGENCE_DAMAGE_RATE_MULTIPLIER = 0.5
+
+
+def cannot_cast(combatant: "Combatant", tactic) -> bool:
+    """The Spiritwrack victim cannot cast a spell of his own. A wand or other magic item still works: the original's
+    magic item path never looks at the block (user ruling, 2026-12-26: follow the original)."""
+
+    return combatant.blocked_from_cast and tactic.wand_item_id is None
 
 
 def blocks_cast_and_archery(*, target_is_immune: bool = False) -> bool:
@@ -3178,7 +3185,7 @@ class Combatant:
     # stay blocked, archery specifically doesn't. Every write site sets
     # both to the same value (a Hand of Death needs neither: its channel
     # is played to the end inside `resolve_hand_of_death_channel()`, and
-    # the block lifts with it); every CAST-tactic dispatch checks `blocked_from_cast`,
+    # the block lifts with it); every CAST-tactic dispatch checks `cannot_cast()` below,
     # every SHOOT-tactic dispatch checks `blocked_from_archery`.
     blocked_from_cast: bool = False
     blocked_from_archery: bool = False

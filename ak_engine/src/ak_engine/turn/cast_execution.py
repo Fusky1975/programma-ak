@@ -90,8 +90,8 @@ actually unblocked each one and when):
   spells [2.0], Personal-Combat-only) was added in ``turn/encounter.py``'s
   own Phase 200 addendum -- an eleventh Personal-Combat spell alongside
   the ten above, granted via ``AdvancedAbility.WORDS_OF_HEALING_SPELL``
-  (White Magic skill 5+) rather than the base-skill-1+ gate the other
-  ten use. **Wired into ``turn/search_execution.py``'s own
+  and known only to
+  its holder, unlike the other ten. **Wired into ``turn/search_execution.py``'s own
   ``_resolve_cast_tactic()`` as of Phase 289** -- see that module's own
   Phase 289 addendum -- alongside every other Personal-Combat-only spell
   named above, all of which were wired there across Phase 209-238. The
@@ -229,16 +229,9 @@ table (Phase 128) -- each granted once a caster reaches skill 5+ in its
 base ``Ability`` (``AdvancedAbility``'s own skill-5-and-up mechanic),
 and none of them had any ``SPNOTE.X2``/rulebook text anywhere in this
 project's archive until the user began supplying each one's own rule
-text directly, one at a time. **Phase 761**: the 5 of these 10 that are
-Action-Cast spells -- Gate Angel, Scar Terrain, Mystic Winds, Locate
-Object, Illusory Fog -- now actually enforce this same skill-5+ "does
-the caster even know this spell" gate in ``_roll_cast_success()``
-(``SECRET_ACTION_SPELLS``/``SECRET_ACTION_SPELL_KNOWN_ABILITY_LEVEL``);
-the other 5, Personal-Combat spells (Illusory Hero, Words of Healing,
-Gate Demon, Lava Pool, Augur Combat), get the identical gate in
-``turn/search_execution.py``/``turn/challenge_execution.py``. Before
-this phase, only Illusory Hero and Words of Healing were ever actually
-gated -- the other 8 could be cast by a caster of any skill level 1+,
+text directly, one at a time. Each of them is known only by
+the holder of its own special ability (``knows_spell()``), whatever the
+skill level (user ruling, 2026-12-26). Before Phase 761 most of them could be cast at any skill level 1+,
 a real, uncaught correctness gap this project's own docstrings had
 mischaracterized as already-uniform for years.
 
@@ -712,7 +705,7 @@ import random
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 
-from ak_engine.models.advanced_ability import AdvancedAbility
+from ak_engine.models.advanced_ability import AdvancedAbility, knows_spell
 from ak_engine.models.alignment import ALIGNMENT_BY_ORDINAL, ALIGNMENT_ORDINAL, Alignment
 from ak_engine.models.army_type import (
     ARMY_TABLE,
@@ -1561,26 +1554,6 @@ def _consume_action_cast_slot(state: GameState, leader_id: int, ability: Ability
     return True
 
 
-# Phase 761: the 5 secret Action-Cast spells (Gate Angel, Scar Terrain,
-# Mystic Winds, Locate Object, Illusory Fog) never had the same
-# secret-spell skill-5+ eligibility gate `turn/search_execution.py`/
-# `turn/challenge_execution.py` already enforce for their own secret
-# Personal-Combat spells (Illusory Hero, Words of Healing, and, as of
-# this same phase, Gate Demon/Lava Pool/Augur Combat) -- `models/
-# advanced_ability.py`'s own module docstring confirms the identical
-# "reaching skill level 5... awards one Advanced Ability" mechanic
-# applies uniformly to all 10 secret spells, this project just never
-# circled back to wire the other 5. A caster below this threshold
-# simply doesn't know the spell yet: no roll, no action-cast slot spent
-# (checked before ``_consume_action_cast_slot`` below, same "ineligible
-# means nothing happened at all" ordering as the ordinary ``level < 1``
-# check right above it).
-SECRET_ACTION_SPELL_KNOWN_ABILITY_LEVEL = 5
-SECRET_ACTION_SPELLS = frozenset(
-    {Spell.GATE_ANGEL, Spell.SCAR_TERRAIN, Spell.MYSTIC_WINDS, Spell.LOCATE_OBJECT, Spell.ILLUS_FOG}
-)
-
-
 INSUFFICIENT_SKILL_REASON = "insufficient skill"
 SPELL_NOT_KNOWN_REASON = "spell not yet known"
 NO_CAST_SLOT_REASON = "no action-cast slots remaining this turn for this ability"
@@ -1604,7 +1577,7 @@ def _action_cast_refusal(state: GameState, caster: LeaderState, spell: Spell, wa
         return INSUFFICIENT_SKILL_REASON
     if state.action_casts_used.get((caster.leader_id, ability), 0) >= action_cast_slots(level):
         return NO_CAST_SLOT_REASON
-    if spell in SECRET_ACTION_SPELLS and level < SECRET_ACTION_SPELL_KNOWN_ABILITY_LEVEL:
+    if not knows_spell(caster, spell):
         return SPELL_NOT_KNOWN_REASON
     return None
 
@@ -1659,7 +1632,7 @@ def _roll_cast_success(
     level = effective_skill_level(state, caster, ability)
     if level < 1:
         return False, INSUFFICIENT_SKILL_REASON
-    if spell in SECRET_ACTION_SPELLS and level < SECRET_ACTION_SPELL_KNOWN_ABILITY_LEVEL:
+    if not knows_spell(caster, spell):
         return False, SPELL_NOT_KNOWN_REASON
 
     if not _consume_action_cast_slot(state, caster.leader_id, ability, level):

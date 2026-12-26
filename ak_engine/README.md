@@ -41123,3 +41123,29 @@ Confronto con il regolamento [4.2.5] e con AK.OVR.
   senza fine (per esempio Melee, Melee, Fireball contro certi piani di maghi o spiriti). Ora scappa se si è già in mischia, altrimenti la fuga aspetta.
 - **Regola confermata dall'utente:** sui vivi il Controllare Non-Morti non ha effetto, nemmeno quando il tiro fallisce
   (l'originale fa infuriare anche loro). Il motore si comportava già così.
+
+### 2026-12-26 — Controllo degli incantesimi della Magia Bianca
+
+Controllati Simbolo Sacro, Annientamento Spirituale e Parole di Guarigione nei tre tipi di scontro (duello, Search,
+mostri vaganti), con il binario originale a confronto. Corretto:
+
+- **Parole di Guarigione in un duello:** riportavano chi le lancia ai punti ferita base; ora al suo massimo (compresi
+  quelli dello Scettro della Vita), come già nel Search.
+- **Annientamento e tiro con l'arco nel Search:** se l'incantesimo arrivava mentre l'eroe si avvicinava per tirare,
+  il tiro saltava senza una riga; anche il guardiano annientato ora è raccontato.
+- **Arma del mostro:** un mostro annientato che tira con soffio, massi o sguardo non “cerca un arco”: il report nomina
+  la sua arma.
+- **Frase di mischia:** “…with his spirited assault.Gvidon then…” ora ha punto, due spazi e maiuscola, come nei report
+  originali.
+
+- **Oggetti magici sotto Annientamento (regola confermata dall'utente, come l'originale):** la vittima non può lanciare
+  incantesimi propri, ma una bacchetta continua a funzionare (duello, Search e mostri vaganti).
+
+### 2026-12-26 — Incantesimi segreti: serve l'abilità speciale (come l'originale)
+
+Ognuno dei dieci incantesimi segreti (Parole di Guarigione, Angelo, Demone, Pozzo di Lava, ecc.) è noto solo a chi
+possiede la sua abilità speciale; il livello nel Talento non basta più (l'originale: `ssdex`/`Has_SA`). Vale in duello,
+Search, mostri vaganti, azioni di turno e menu di Compose Moves. Le bacchette restano esenti; i mostri come prima.
+Le abilità si ottengono salendo di livello (dal 5) o dall'editor: chi ha un Talento alzato a mano, o solo per oggetti
+e scoperte, deve riceverle dall'editor. Nel motore il livello massimo è 9, quindi l'abilità che capita al livello 10
+in una partita si ottiene solo dall'editor.

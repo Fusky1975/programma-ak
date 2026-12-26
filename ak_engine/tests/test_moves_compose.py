@@ -95,6 +95,7 @@ from ak_engine.webapp.moves_compose import (
     use_mi_item_options,
     use_mi_item_spell_by_id,
 )
+from secret_spells import learn_secret_spells
 
 _ORDINAL_BY_ARMY_TYPE = {army_type: ordinal for ordinal, army_type in ARMY_TYPE_BY_ORDINAL.items()}
 
@@ -762,9 +763,10 @@ def test_search_phase_cast_an_encounter_plan_spell_is_included():
 
 def test_search_phase_cast_gate_angel_is_included():
     # 2026-11-14: Gate Angel is one of the 6 skill-gated secret spells
-    # now -- needs White skill 5+ (SECRET_SPELL_SKILL_THRESHOLD).
+    # now -- known only to the holder of its special ability.
     state = _state()
     state.leaders[KING_ID].skills.set_pair_for_ability(Ability.WHITE, 5, 5)
+    learn_secret_spells(state)
     form = _search_form(tactics={0: int(Maneuver.CAST)}, spells={0: int(Spell.GATE_ANGEL)})
 
     phases = parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)
@@ -801,7 +803,7 @@ def test_spell_options_excludes_secret_spells_below_the_skill_threshold():
     assert int(Spell.FIREBALL) in values  # unaffected, ordinary spell
 
 
-def test_spell_options_includes_secret_spells_at_the_skill_threshold():
+def test_spell_options_includes_secret_spells_once_the_abilities_are_held():
     state = _state()
     state.leaders[KING_ID].skills.set_pair_for_ability(Ability.WHITE, 5, 5)
     state.leaders[KING_ID].skills.set_pair_for_ability(Ability.NECROMANCY, 5, 5)
@@ -809,6 +811,7 @@ def test_spell_options_includes_secret_spells_at_the_skill_threshold():
     state.leaders[KING_ID].skills.set_pair_for_ability(Ability.PSYCHIC, 5, 5)
     state.leaders[KING_ID].skills.set_pair_for_ability(Ability.ILLUSION, 5, 5)
 
+    learn_secret_spells(state)
     values = {value for value, _ in spell_options(state, KING_ID)}
 
     assert int(Spell.GATE_ANGEL) in values
@@ -1489,11 +1492,12 @@ def test_build_composed_kingdom_round_trips_a_double_scout_consent_signal():
 
 def test_build_composed_kingdom_round_trips_a_cast_gate_angel():
     # 2026-11-14: Gate Angel is one of the 6 skill-gated secret spells
-    # now -- needs White skill 5+ (SECRET_SPELL_SKILL_THRESHOLD).
+    # now -- known only to the holder of its special ability.
     state = _state()
     state.leaders[KING_ID].skills.set_pair_for_ability(Ability.WHITE, 5, 5)
     form = _search_form(tactics={0: int(Maneuver.CAST)}, spells={0: int(Spell.GATE_ANGEL)})
 
+    learn_secret_spells(state)
     kingdom = build_composed_kingdom(state, game_label="Testia", turn_number=1, kingdom_id=1, form=form)
     text = write_k1_moves_file(kingdom)
     tmp = Path(tempfile.mktemp())

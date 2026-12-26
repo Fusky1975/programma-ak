@@ -22,6 +22,7 @@ from ak_engine.report.turn_report import compose_letter_report
 from ak_engine.turn.cast_decode import CastRequest
 from ak_engine.turn.cast_execution import GATE_ANGEL_ELIGIBLE_ALIGNMENTS, GATE_ANGEL_VISITED_REASON, execute_cast
 from ak_engine.turn.turn_processor import TurnLeader, run_turn
+from secret_spells import learn_secret_spells
 
 
 def _world(alignments: dict[int, Alignment], *, visited: tuple[Alignment, ...] = ()) -> GameState:
@@ -35,6 +36,7 @@ def _world(alignments: dict[int, Alignment], *, visited: tuple[Alignment, ...] =
         raw = [0] * 30
         raw[Ability.WHITE.value * 2] = 9
         state.add_leader(LeaderState(kingdom_id, kingdom_id, f"King{kingdom_id}", home, is_king=True, skills=SkillTable(raw_values=raw)))
+    learn_secret_spells(state)
     state.gate_angel_cycle_visited = set(visited)
     return state
 
@@ -50,6 +52,7 @@ def _cast(state: GameState, kingdom_id: int):
 
 def test_every_alignment_not_visited_yet_may_cast_it():
     state = _world({1: Alignment.GOOD, 2: Alignment.EVIL, 3: Alignment.DRUID}, visited=(Alignment.DRUID,))
+    learn_secret_spells(state)
     assert _cast(state, 1).applied is True
     assert _cast(state, 2).applied is True
     refused = _cast(state, 3)

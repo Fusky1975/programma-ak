@@ -574,7 +574,7 @@
               <td class="compose-special-cell" data-action="{{ cast_action_value }}">
                 <select class="compose-cast-spell" name="cast_spell_{{ leader.leader_id }}_{{ n }}">
                   <option value="">-- choose a spell to Cast --</option>
-                  {% for value, label in cast_spell_choices %}
+                  {% for value, label in cast_spell_choices_by_leader[leader.leader_id] %}
                     <option value="{{ value }}">{{ label }}</option>
                   {% endfor %}
                 </select>

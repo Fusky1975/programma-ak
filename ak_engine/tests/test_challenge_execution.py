@@ -70,6 +70,7 @@ from ak_engine.turn.encounter import (
 from ak_engine.turn.search_decode import SearchTactic
 
 from _helpers import ScriptedRandom
+from secret_spells import learn_secret_spells
 
 FIELD = HexCoord(1, 1)
 ELSEWHERE = HexCoord(9, 9)
@@ -1531,6 +1532,7 @@ def test_execute_challenge_cast_augur_combat_not_blocked_by_target_anti_magic_am
     state.add_item(Treasure.AMULET_ANTI_PSYCHIC, owner_leader_id=2)
     request = _cast_request(2, Spell.AUGUR_COMBAT)
 
+    learn_secret_spells(state)
     with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
         "ak_engine.turn.challenge_execution.resolve_melee_duel", return_value=EncounterCombatResult(winner="b", rounds=1)
     ), patch("ak_engine.turn.challenge_execution.augur_combat_win_estimate", return_value=0.0):
@@ -1732,6 +1734,7 @@ def test_execute_challenge_cast_words_of_healing_heals_the_caster():
     state.add_leader(LeaderState(2, kingdom_id=2, name="B", location=FIELD, skills=_skills_with(Ability.MELEE, 9, 9)))
     request = _cast_request(2, Spell.HEAL, Maneuver.MELEE)
 
+    learn_secret_spells(state)
     with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
         "ak_engine.turn.challenge_execution.resolve_melee_duel"
     ) as mock_melee, patch("ak_engine.turn.challenge_execution.words_of_healing_heal") as mock_heal:
@@ -2086,6 +2089,7 @@ def test_execute_challenge_cast_illusory_hero_caster_passes_own_detect_illusions
     state.add_leader(LeaderState(VALHALLA_VISITOR_LEADER_ID, None, "Hero", FIELD))
     request = _cast_request(2, Spell.ILLUS_HERO)
 
+    learn_secret_spells(state)
     with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
         "ak_engine.turn.challenge_execution.resolve_illusory_hero_duel"
     ) as mock_duel:
@@ -2105,6 +2109,7 @@ def test_execute_challenge_cast_illusory_hero_target_passes_own_detect_illusions
     state.add_leader(LeaderState(VALHALLA_VISITOR_LEADER_ID, None, "Hero", FIELD))
     request = _cast_request(2, Spell.ILLUS_HERO)
 
+    learn_secret_spells(state)
     with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
         "ak_engine.turn.challenge_execution.resolve_illusory_hero_duel"
     ) as mock_duel:
@@ -2135,6 +2140,7 @@ def test_execute_challenge_cast_illusory_hero_turns_on_master_by_comparing_the_h
             "ak_engine.turn.challenge_execution.resolve_illusory_hero_duel"
         ) as mock_duel:
             mock_duel.return_value = EncounterCombatResult(winner="a", rounds=1)
+            learn_secret_spells(state)
             execute_challenge(state, 1, request, rng=ScriptedRandom([0.5, 0.5]))
 
         assert mock_duel.call_args.kwargs["turns_on_master"] is expected, (hero_alignment, opponent_alignment)
@@ -2229,6 +2235,7 @@ def test_execute_challenge_cast_gate_demon_summons_and_the_demon_wins():
     state.add_leader(LeaderState(2, kingdom_id=2, name="B", location=FIELD, alignment=Alignment.GOOD))
     request = _cast_request(2, Spell.GATE_DEMON)
 
+    learn_secret_spells(state)
     with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
         "ak_engine.turn.challenge_execution.roll_gate_demon_type", return_value=Monster.SUCCUBUS
     ), patch("ak_engine.turn.challenge_execution.resolve_melee_duel") as mock_melee:
@@ -2254,6 +2261,7 @@ def test_execute_challenge_gate_demon_is_drawn_among_the_species_alive_in_the_wo
     state.add_feature(Feature(feature_id=3, coord=FIELD, kind=FeatureType.CAVERN, guardian_monster=None))
     request = _cast_request(2, Spell.GATE_DEMON)
 
+    learn_secret_spells(state)
     with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
         "ak_engine.turn.challenge_execution.roll_gate_demon_type", return_value=Monster.IMP
     ) as roll, patch("ak_engine.turn.challenge_execution.resolve_melee_duel") as mock_melee:
@@ -2268,6 +2276,7 @@ def _gate_demon_refusal_asked(alignment: Alignment) -> bool:
     state = _base_state()
     state.add_leader(LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.NECROMANCY, 5, 9)))
     state.add_leader(LeaderState(2, kingdom_id=2, name="B", location=FIELD, alignment=alignment))
+    learn_secret_spells(state)
     request = _cast_request(2, Spell.GATE_DEMON)
     with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
         "ak_engine.turn.challenge_execution.roll_gate_demon_type", return_value=Monster.SUCCUBUS
@@ -2423,6 +2432,7 @@ def test_augur_combat_cast_first_shirks_and_flees_on_a_low_win_estimate():
     target = _leader_combatant(target_leader, state)
     tactic = SearchTactic(Maneuver.CAST, Spell.AUGUR_COMBAT.value)
 
+    learn_secret_spells(state)
     with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
         "ak_engine.turn.challenge_execution.resolve_melee_duel"
     ) as mock_melee, patch("ak_engine.turn.challenge_execution.augur_combat_win_estimate", return_value=0.0):
@@ -2494,6 +2504,7 @@ def test_augur_combat_cast_later_flee_succeeds():
     target = _leader_combatant(target_leader, state)
     tactic = SearchTactic(Maneuver.CAST, Spell.AUGUR_COMBAT.value)
 
+    learn_secret_spells(state)
     with patch("ak_engine.turn.challenge_execution.augur_combat_win_estimate", return_value=0.0), patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast") as mock_roll:
         outcome = _resolve_personal_combat_cast(
             caster,
@@ -2702,6 +2713,7 @@ def test_resolve_challenge_combat_cast_at_melee_range_not_disrupted_still_attemp
     state, caster_leader, caster, target_leader, target = _combatants(
         caster_kwargs={"skills": _skills_with(Ability.WHITE, 5, 9)}
     )
+    learn_secret_spells(caster_leader)
     tactics = [SearchTactic(Maneuver.MELEE), SearchTactic(Maneuver.CAST, Spell.HEAL.value)]
 
     with patch("ak_engine.turn.challenge_execution.resolve_one_melee_round") as mock_round, patch(
@@ -6399,6 +6411,7 @@ def test_a_gate_demon_cast_records_the_demon_and_how_the_fight_went_for_the_repo
     state.add_leader(LeaderState(2, kingdom_id=2, name="B", location=FIELD, alignment=Alignment.GOOD))
     request = _cast_request(2, Spell.GATE_DEMON)
 
+    learn_secret_spells(state)
     with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
         "ak_engine.turn.challenge_execution.roll_gate_demon_type", return_value=Monster.SUCCUBUS
     ), patch("ak_engine.turn.challenge_execution.resolve_melee_duel") as mock_melee:
@@ -6415,6 +6428,7 @@ def test_a_lava_pool_cast_records_whether_the_victim_was_swallowed():
         state = _base_state()
         state.add_leader(LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.ELEMENTAL, 5, 9)))
         state.add_leader(LeaderState(2, kingdom_id=2, name="B", location=FIELD))
+        learn_secret_spells(state)
         request = _cast_request(2, Spell.LAVA_POOL, Maneuver.MELEE)
 
         with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
@@ -6440,6 +6454,7 @@ def test_a_lava_pool_victim_with_melee_evasion_dodges_at_the_fast_tier():
             "ak_engine.turn.challenge_execution.resolve_lava_pool_escape", return_value=True
         ) as mock_escape, patch("ak_engine.turn.challenge_execution.resolve_melee_duel") as mock_melee:
             mock_melee.return_value = EncounterCombatResult(winner="a", rounds=1)
+            learn_secret_spells(state)
             execute_challenge(state, 1, request, rng=ScriptedRandom([0.5, 0.5, 0.5]))
 
         assert mock_escape.call_args[0][0] is tier
@@ -6453,6 +6468,7 @@ def test_a_victim_of_a_lava_pool_melts_instead_of_being_pierced():
     state.add_leader(LeaderState(2, kingdom_id=2, name="Kwoth", location=FIELD))
     request = _cast_request(2, Spell.LAVA_POOL, Maneuver.MELEE)
 
+    learn_secret_spells(state)
     with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast", return_value=True), patch(
         "ak_engine.turn.challenge_execution.resolve_lava_pool_escape", return_value=False
     ), patch("ak_engine.turn.challenge_execution.resolve_melee_duel") as mock_melee:
