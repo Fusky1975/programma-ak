@@ -1333,7 +1333,7 @@ from ak_engine.models.enums import (
     Spell,
 )
 from ak_engine.models.advanced_ability import ADVANCED_ABILITY_NAME, ADVANCED_ABILITY_TAGLINE, AdvancedAbility
-from ak_engine.models.alignment import ALIGNMENT_ABBREVIATION, ALIGNMENT_BY_ORDINAL, ALIGNMENT_ORDINAL, Alignment
+from ak_engine.models.alignment import ALIGNMENT_ABBREVIATION, ALIGNMENT_ORDINAL, Alignment
 from ak_engine.models.army_naming import make_army_name
 from ak_engine.turn.army_naming import make_army_ordinal
 from ak_engine.models.army_type import (
@@ -1432,6 +1432,7 @@ from ak_engine.turn.aspy_execution import SpyReport
 from ak_engine.turn.battle_line import BattleUnit
 from ak_engine.turn.battle_orchestrator import BattleReport, QualityChange, find_king_of_kingdom
 from ak_engine.turn.defend_execution import DefendReinforcement, DefendReturn
+from ak_engine.turn.intelligence_estimate import character_alignment_estimate
 from ak_engine.turn.battle_luck import (
     bluck_cluck_uses_secondary_catalog,
     column_narration_eligible,
@@ -19999,8 +20000,7 @@ def _tell_align(target: LeaderState, priest: LeaderState, *, board_width: int = 
     tx, ty = target.location.x, target.location.y
     px, py = priest.location.x, priest.location.y
     ta = ALIGNMENT_ORDINAL[target.alignment] + ((tx + py) % tdmod) // 2 - ((100 + ty - px) % tdmod) // 2
-    ta = max(ALIGNMENT_ORDINAL[Alignment.DIVINE], min(ALIGNMENT_ORDINAL[Alignment.UNDEAD], ta))
-    return ALIGNMENT_BY_ORDINAL[ta]
+    return character_alignment_estimate(target.alignment, ta)
 
 
 def _was_clairved(state: GameState, target_leader_id: int, kingdom_id: int) -> bool:

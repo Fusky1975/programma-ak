@@ -22388,3 +22388,16 @@ def test_a_call_that_did_not_reach_the_share_needed_says_no_vote_will_be_held():
         state, 1, ElectionCallOutcome(world_total=10, immediate_coronation_kingdom_id=None, callers_qualify=False, alignment_trigger=None)
     )
     assert not any("No vote for World Emperor" in line for line in quiet)
+
+
+def test_tell_align_never_senses_a_monster_alignment():
+    # Anti-Holy belongs to monsters only (user ruling 2026-12-26): a wrong reading of an Evil character goes on to Undead,
+    # one of an Undead character to Evil.
+    priest = LeaderState(1, 1, "Priest", HexCoord(0, 0))
+    seen = set()
+    for x in range(8):
+        for y in range(8):
+            for true in (Alignment.EVIL, Alignment.UNDEAD, Alignment.PAGAN):
+                seen.add(_tell_align(LeaderState(20, 2, "Target", HexCoord(x, y), alignment=true), priest))
+
+    assert Alignment.ANTI_HOLY not in seen and {Alignment.EVIL, Alignment.UNDEAD} <= seen

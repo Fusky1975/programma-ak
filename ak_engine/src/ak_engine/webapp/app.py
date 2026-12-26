@@ -179,7 +179,7 @@ from ak_engine.webapp.world_creation import (
     create_world,
 )
 from ak_engine.turn.movement import NORMAL_MAP_BOUNDS
-from ak_engine.worldgen.king_talent import MAX_POINTS_PER_ABILITY, MAX_TALENT_POINTS
+from ak_engine.worldgen.king_talent import MAX_POINTS_PER_ABILITY, MAX_TALENT_POINTS, forbidden_king_ability
 from ak_engine.worldgen.place_map import DEFAULT_HEIGHT, DEFAULT_WIDTH
 
 # The 8 mandatory Imperial Offices (rulebook [10.1]) vs. every other real,
@@ -353,8 +353,21 @@ def _parse_king_form_fields(form) -> tuple[str, Race, Alignment, Temper, dict[Ab
             talent_allocation[ability] = points
     if sum(talent_allocation.values()) != MAX_TALENT_POINTS:
         raise ValueError(f"Please distribute exactly {MAX_TALENT_POINTS} starting talent points.")
+    error = _forbidden_talent_error(alignment, talent_allocation)
+    if error is not None:
+        raise ValueError(error)
 
     return name, race, alignment, temper, talent_allocation
+
+
+def _forbidden_talent_error(alignment: Alignment, talent_allocation: dict[Ability, int]) -> str | None:
+    """A Divine King cannot invest in Necromancy, an Undead one in White Magic (rulebook [2.1]: potential 0)."""
+
+    forbidden = forbidden_king_ability(alignment)
+    if forbidden is None or not talent_allocation.get(forbidden):
+        return None
+    spell_school = "Necromancy" if forbidden is Ability.NECROMANCY else "White Magic"
+    return f"A {alignment.value} King cannot put talent points in {spell_school}."
 
 
 # User-sourced renames (2026-11-15/16, three rounds) for the Action
@@ -629,6 +642,10 @@ def create_app(games_root: Path | None = None) -> Flask:
             player_name, player_email, player_phone = _parse_player_contact_fields(request.form)
         except ValueError as exc:
             return redirect(url_for("players_setup", slug=slug, error=str(exc)))
+
+        error = _forbidden_talent_error(alignment, talent_allocation)
+        if error is not None:
+            return redirect(url_for("players_setup", slug=slug, error=error))
 
         try:
             add_player(
@@ -1118,6 +1135,9 @@ def create_app(games_root: Path | None = None) -> Flask:
         kingdom.name = name
         kingdom.race = race
         kingdom.alignment = alignment
+        for leader in state.leaders.values():  # the King (and a pending Royal Heir) share the Kingdom's alignment
+            if leader.kingdom_id == kingdom_id and (leader.is_king or leader.is_royal_heir):
+                leader.alignment = alignment
         kingdom.player_name, kingdom.player_email, kingdom.player_phone = player_name, player_email, player_phone
         kingdom.treasury = treasury
         kingdom.account_number = account_number
@@ -2173,6 +2193,8 @@ def create_app(games_root: Path | None = None) -> Flask:
         leader.name = name
         leader.race = race
         leader.alignment = alignment
+        if leader.is_king and leader.kingdom_id in state.kingdoms:  # one alignment for the King and his Kingdom
+            state.kingdoms[leader.kingdom_id].alignment = alignment
         leader.temper = temper
         leader.sex = sex
         leader.kingdom_id = kingdom_id

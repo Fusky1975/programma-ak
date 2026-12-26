@@ -2431,6 +2431,8 @@ def _execute_resurrection(
             return CastExecutionResult(request, applied=False, reason="target character is not controlled by the caster")
         if living.location != caster.location:
             return CastExecutionResult(request, applied=False, reason="not co-located")
+        if living.is_king:  # a King's alignment is his Kingdom's: it does not change
+            return CastExecutionResult(request, applied=False, reason="target character not found")
         succeeded, reason = _roll_cast_success(state, caster, request.spell, rng, wand_skill_level)
         if not succeeded:
             return CastExecutionResult(request, applied=False, reason=reason)

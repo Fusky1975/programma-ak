@@ -26,7 +26,7 @@ def test_no_allocation_still_carries_the_automatic_bonuses():
             assert aptitude == 3
         else:
             assert skill == 0
-            assert aptitude == 2
+            assert aptitude == (4 if ability in (Ability.ILLUSION, Ability.SPY) else 2)  # doubled for a Neutral King
 
 
 def test_trailing_31st_value_is_set_per_alignment():
@@ -52,12 +52,13 @@ def test_allocated_points_add_on_top_of_the_automatic_bonus():
     assert necro_apt == 3
 
 
-def test_aptitude_is_always_exactly_skill_plus_two():
+def test_aptitude_is_skill_plus_two_outside_the_alignments_talents():
     table = build_king_skill_table({Ability.TACTICAL: 2, Ability.WHITE: 1}, Alignment.NEUTRAL)
 
     for ability in Ability:
         skill, aptitude = table.pair_for_ability(ability)
-        assert aptitude == skill + 2
+        if ability not in (Ability.ILLUSION, Ability.SPY):
+            assert aptitude == skill + 2
 
 
 def test_divine_king_gets_a_white_magic_bonus_and_zero_necromancy_aptitude():

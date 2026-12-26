@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from ak_engine.models.alignment import Alignment
 from ak_engine.models.temper import Temper
 from ak_engine.turn.intelligence_estimate import estimate_alignment, estimate_temper
@@ -27,10 +29,18 @@ def test_estimate_alignment_same_parity_is_unchanged():
     assert result is Alignment.NEUTRAL
 
 
-def test_estimate_alignment_clamps_at_top_of_range():
-    # SPECIAL is the highest ordinal -- nudging further up must clamp, not wrap or overflow.
-    result = estimate_alignment(Alignment.SPECIAL, target_id=3, agent_id=2, perfect=False)
-    assert result is Alignment.SPECIAL
+def test_estimate_alignment_clamps_at_the_undead_end():
+    # Mechanical and Special belong to monsters only: nothing is estimated above Undead.
+    result = estimate_alignment(Alignment.UNDEAD, target_id=3, agent_id=2, perfect=False)
+    assert result is Alignment.UNDEAD
+
+
+@pytest.mark.parametrize(
+    ("true_alignment", "target_id", "agent_id", "expected"),
+    [(Alignment.EVIL, 3, 2, Alignment.UNDEAD), (Alignment.UNDEAD, 4, 3, Alignment.EVIL)],
+)
+def test_estimate_alignment_steps_over_anti_holy(true_alignment, target_id, agent_id, expected):
+    assert estimate_alignment(true_alignment, target_id=target_id, agent_id=agent_id, perfect=False) is expected
 
 
 def test_estimate_alignment_clamps_at_bottom_of_range():

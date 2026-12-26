@@ -113,7 +113,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from ak_engine.models.alignment import ALIGNMENT_ORDINAL, Alignment
+from ak_engine.models.alignment import ALIGNMENT_ORDINAL, Alignment, kingdom_alignment_distance
 from ak_engine.models.enums import Ability
 from ak_engine.models.game_state import GameState, LeaderState
 from ak_engine.models.kingdom import SkillTable, trailing_skill_value_for_alignment
@@ -165,26 +165,10 @@ class KingCreationResult:
 
 
 def _special_aptitude(skill: int) -> int:
-    """The Alignment Table's own "doubled... up to level 5" rule for a King's two
-    Special/Magic-Aptitude abilities. **Project-original, confirmed with
-    the user**: RULES.AK [2.1]'s own "always 2 higher... to a maximum
-    of 5" and [2.3]'s "doubled... up to level 5" read as two competing
-    formulas for the same two abilities with no stated tie-break --
-    resolved as "whichever is higher, still capped at 5," so this rule
-    is never worse than the ordinary +2 one it overlaps with.
+    """The potential in one of the two talents of the King's alignment: the ordinary one (level plus 2) doubled, at most
+    5 -- the original's ``Min(5, (lskill + 2) * Apt_Mod)``, as ``worldgen/king_talent.py king_aptitude()``."""
 
-    **Numerically identical to ``_ordinary_aptitude()`` for every skill
-    value this module can ever actually produce (0-3, given the 0-2
-    player cap plus at most one +1 bonus).** ``skill + 2 >= skill * 2``
-    whenever ``skill <= 2``, and both formulas already hit the ``5``
-    cap once ``skill >= 3`` -- so the two never diverge in practice.
-    Kept as its own function anyway, not merged with the ordinary one,
-    so the distinct [2.1]/[2.3] sourcing for these two abilities stays
-    traceable rather than silently folded away -- not a bug, a
-    mathematical coincidence of the bounded point scale.
-    """
-
-    return min(max(skill + KING_CREATION_APTITUDE_BONUS, skill * 2), KING_CREATION_MAX_APTITUDE)
+    return min((skill + KING_CREATION_APTITUDE_BONUS) * 2, KING_CREATION_MAX_APTITUDE)
 
 
 def _ordinary_aptitude(skill: int) -> int:
@@ -337,12 +321,22 @@ _PLAYABLE_KING_ALIGNMENTS = (
 )
 
 
+def _alignment_steps(alignment_a: Alignment, alignment_b: Alignment) -> int:
+    """Steps between two alignments on the Kingdoms' scale, where Evil and Undead are one step apart (user ruling
+    2026-12-26, as for the Diplomatic Furor and the treaties); the ordinals for an alignment off that scale."""
+
+    distance = kingdom_alignment_distance(alignment_a, alignment_b)
+    if distance is None:
+        distance = abs(ALIGNMENT_ORDINAL[alignment_a] - ALIGNMENT_ORDINAL[alignment_b])
+    return distance
+
+
 def new_player_alignments(state: GameState, kingdom_id: int) -> list[Alignment]:
-    """The alignments a new player may give the King of a Kingdom he takes over: no further than two steps (on the real
-    scale, ``ALIGNMENT_ORDINAL``) from any of the Kingdom's characters -- the original's standby text: "You may choose an
-    alignment that is no further than two steps removed from any of your characters" -- and never Divine or Undead if
-    another King already is (rulebook [2.1]: one of each per game). A Kingdom with no character left goes by its own
-    alignment."""
+    """The alignments a new player may give the King of a Kingdom he takes over: no further than two steps (on the
+    Kingdoms' scale, ``_alignment_steps()``) from any of the Kingdom's characters -- the original's standby text: "You may
+    choose an alignment that is no further than two steps removed from any of your characters". A Kingdom with no character
+    left goes by its own alignment. How many Divine or Undead Kings the game already has does not matter (user ruling
+    2026-12-26, against rulebook [2.1]'s one of each: a game of Divine against Undead Kings is allowed)."""
 
     kingdom = state.kingdoms[kingdom_id]
     reference = [
@@ -350,16 +344,10 @@ def new_player_alignments(state: GameState, kingdom_id: int) -> list[Alignment]:
         for leader in state.leaders.values()
         if leader.kingdom_id == kingdom_id and not leader.is_king and leader.alignment is not None
     ] or [kingdom.alignment]
-    taken = {
-        other.alignment
-        for other in state.leaders.values()
-        if other.is_king and other.kingdom_id != kingdom_id and other.alignment in (Alignment.DIVINE, Alignment.UNDEAD)
-    }
     return [
         alignment
         for alignment in _PLAYABLE_KING_ALIGNMENTS
-        if alignment not in taken
-        and any(abs(ALIGNMENT_ORDINAL[alignment] - ALIGNMENT_ORDINAL[ref]) <= NEW_PLAYER_ALIGNMENT_STEPS for ref in reference)
+        if any(_alignment_steps(alignment, ref) <= NEW_PLAYER_ALIGNMENT_STEPS for ref in reference)
     ]
 
 
@@ -399,7 +387,7 @@ def assign_new_player(
         return KingCreationResult(
             applied=False,
             reason=f"{alignment.name.title()} is not allowed: no further than {NEW_PLAYER_ALIGNMENT_STEPS} steps from "
-            "the Kingdom's characters, and only one Divine and one Undead King per game",
+            "the Kingdom's characters",
         )
     total = sum(talent_allocation.values())
     if total != MAX_TALENT_POINTS:
