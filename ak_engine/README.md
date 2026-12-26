@@ -40976,3 +40976,17 @@ Corretti:
   "ordered the assassination of".
 - **Visitatore del Valhalla congedato**: ciò che aveva catturato restava al numero 199, cioè passava al visitatore
   successivo. Ora il visitatore torna subito nel Valhalla e gli oggetti catturati vanno al Re (lettura nostra).
+
+### 2026-12-26 — Charm: ordini e lettere dell'eroe stregato
+
+Regola confermata dall'utente: fino alla fase del Charm compresa l'eroe segue gli ordini del vecchio Re, dalla fase
+successiva solo quelli del nuovo.
+
+Prima eseguiva nelle fasi successive **sia i vecchi sia i nuovi ordini** (due azioni per fase), e la sua lettera andava per
+intero al nuovo Re. Ora:
+
+- il passaggio al nuovo Regno avviene a fine fase (anche dopo un Charm in 5ª fase); i vecchi ordini, inseguimenti, marce,
+  difese e pattuglie cadono, anche se il Charm non porta ordini nuovi;
+- ciascun Re legge nella lettera (e nel GIR) solo ciò che l'eroe ha fatto per lui;
+- lo stesso vale per un eroe resuscitato da un altro Regno (i vecchi ordini non riprendono);
+- un Re resuscitato da un estraneo tiene i propri ordini.

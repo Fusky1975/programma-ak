@@ -12692,6 +12692,18 @@ def _told_to_kingdom(entry: PhaseDispatchResult, kingdom_id: int, member_ids: se
     return entry.leader_id in member_ids
 
 
+def _side_changes_of(results: list[PhaseDispatchResult]) -> list[tuple[int, int, int]]:
+    """(Hero id, phase, Kingdom he left) of every Charm or Resurrection that took a Hero from one Kingdom to another."""
+
+    changes = []
+    for entry in results:
+        cast = entry.result if isinstance(entry.result, CastExecutionResult) else getattr(entry.result, "cast_result", None)
+        when = _phase_index(entry.phase_label)
+        if cast is not None and cast.applied and cast.left_kingdom_id is not None and when is not None:
+            changes.append((cast.request.target, when, cast.left_kingdom_id))
+    return changes
+
+
 def _acting_kingdom_id(entry: PhaseDispatchResult, leader: "LeaderState | None") -> int | None:
     """The Kingdom ``entry``'s character served when he did it (he may have been dismissed since)."""
 
@@ -26785,20 +26797,32 @@ def _compose_letter_report(
         for leader in (*state.leaders.values(), *state.dead_leaders.values())
         if leader.kingdom_id == kingdom_id
     }
-    # A phase of the Valhalla visitor, or of a Hero since dismissed, is told only in the report of the Kingdom he served
-    # when he ran it.
+    # A phase of the Valhalla visitor, or of a Hero since dismissed or charmed away, is told only in the report of the
+    # Kingdom he served when he ran it.
     kingdom_results = [entry for entry in results if _told_to_kingdom(entry, kingdom_id, kingdom_leader_ids)]
-    # The encounters other characters started on this Kingdom's characters are told in their letters too.
-    kingdom_results = kingdom_results + _incoming_encounter_entries(results, kingdom_leader_ids)
-    kingdom_results = kingdom_results + _incoming_gift_entries(results, kingdom_leader_ids)
-    # The same for what befell a dismissed Hero before he left.
-    for position, entry in enumerate(results):
-        if not isinstance(entry.result, FireExecutionResult) or entry.result.former_kingdom_id != kingdom_id:
-            continue
-        hero_id = entry.result.request.hero_id
+    # The encounters other characters started on this Kingdom's characters are told in their letters too; not what befell a
+    # charmed Hero before he came over.
+    arrived = {hero_id: when for hero_id, when, left in _side_changes_of(results) if hero_id in kingdom_leader_ids and left != kingdom_id}
+    kingdom_results = kingdom_results + [
+        incoming
+        for incoming in _incoming_encounter_entries(results, kingdom_leader_ids) + _incoming_gift_entries(results, kingdom_leader_ids)
+        if incoming.leader_id not in arrived or _phase_index(incoming.phase_label) is None
+        or _phase_index(incoming.phase_label) > arrived[incoming.leader_id]
+    ]
+    # The same for what befell a dismissed or charmed Hero before he left.
+    departures = [
+        (results[:position], entry.result.request.hero_id)
+        for position, entry in enumerate(results)
+        if isinstance(entry.result, FireExecutionResult) and entry.result.former_kingdom_id == kingdom_id
+    ]
+    departures += [
+        ([e for e in results if _phase_index(e.phase_label) is not None and _phase_index(e.phase_label) <= when], hero_id)
+        for hero_id, when, left in _side_changes_of(results)
+        if left == kingdom_id
+    ]
+    for before, hero_id in departures:
         if hero_id in kingdom_leader_ids:
             continue
-        before = results[:position]
         for incoming in _incoming_encounter_entries(before, {hero_id}) + _incoming_gift_entries(before, {hero_id}):
             incoming.served_kingdom_id = kingdom_id
             kingdom_results.append(incoming)
