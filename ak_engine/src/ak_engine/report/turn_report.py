@@ -2927,7 +2927,8 @@ def _advanced_ability_closing_notices(
     lines: list[str] = []
     for leader_id, ability, level, granted in earned:
         leader = state.leaders.get(leader_id) or state.dead_leaders.get(leader_id)
-        if leader is None or served.get(leader_id, leader.kingdom_id) != kingdom_id:
+        # to the King he serves now (a Hero dismissed and hired again is the new one's); to the last one if he has none
+        if leader is None or (leader.kingdom_id if leader.kingdom_id is not None else served.get(leader_id)) != kingdom_id:
             continue
         sentences = describe_advanced_ability_congratulations(ability, level, granted, rng)
         if pascal_layout:
@@ -23087,7 +23088,9 @@ def record_battle_narratives(state: GameState, results: list[PhaseDispatchResult
     defender (and a battle no character started), in the King's report in the phase it was fought in.
     """
 
-    served = {entry.leader_id: entry.served_kingdom_id for entry in results if entry.served_kingdom_id is not None}
+    served = {
+        (entry.leader_id, entry.phase_label): entry.served_kingdom_id for entry in results if entry.served_kingdom_id is not None
+    }
     for phase_label, battle_report, leader_id in _battle_reports_with_leaders(results):
         attacker_id = battle_report.attacker_kingdom_id
         defender_id = battle_report.defender_kingdom_id
@@ -23106,7 +23109,7 @@ def record_battle_narratives(state: GameState, results: list[PhaseDispatchResult
         starter = state.leaders.get(leader_id) or state.dead_leaders.get(leader_id)
         real_leader = (
             leader_id
-            if _phase_index(phase_label) is not None and starter is not None and served.get(leader_id, starter.kingdom_id) == attacker_id
+            if _phase_index(phase_label) is not None and starter is not None and served.get((leader_id, phase_label), starter.kingdom_id) == attacker_id
             else None
         )
         block_lines = attacker_lines
@@ -24496,9 +24499,11 @@ def record_low_severity_world_events(
                                       _province_label(state, coord), rng)]
         elif action is ActionCode.FIRE and isinstance(entry.result, FireExecutionResult) and entry.result.fired:
             hero_id = entry.result.request.hero_id
-            hero_name = _leader_name(state, hero_id)
             hidden = acted_unnoticed(state, entry.leader_id, entry.phase_label)
-            name = _gir_name(state, entry.leader_id, set(announced) if hidden else announced)
+            told_to = set(announced) if hidden else announced
+            name = _gir_name(state, entry.leader_id, told_to)
+            # a Hero who dismisses himself is just named again ("Fingol relieved Fingol of his duties")
+            hero_name = _leader_name(state, hero_id) if hero_id == entry.leader_id else _gir_name(state, hero_id, told_to)
             if hero_name is None or name is None:
                 continue
             line = _describe_dismissal(entry, state, name, hero_name, rng)
@@ -26868,11 +26873,21 @@ def _compose_letter_report(
     # The encounters other characters started on this Kingdom's characters are told in their letters too; not what befell a
     # charmed Hero before he came over.
     arrived = {hero_id: when for hero_id, when, left in _side_changes_of(results) if hero_id in kingdom_leader_ids and left != kingdom_id}
+    # Nor what befell a Hero hired here before another Kingdom dismissed him, earlier in the turn.
+    before_dismissal = {
+        entry.result.request.hero_id: {id(earlier.result) for earlier in results[: position + 1]}
+        for position, entry in enumerate(results)
+        if isinstance(entry.result, FireExecutionResult) and entry.result.fired
+        and entry.result.former_kingdom_id != kingdom_id
+    }
     kingdom_results = kingdom_results + [
         incoming
         for incoming in _incoming_encounter_entries(results, kingdom_leader_ids) + _incoming_gift_entries(results, kingdom_leader_ids)
-        if incoming.leader_id not in arrived or _phase_index(incoming.phase_label) is None
-        or _phase_index(incoming.phase_label) > arrived[incoming.leader_id]
+        if id(incoming.result.result) not in before_dismissal.get(incoming.leader_id, ())
+        and (
+            incoming.leader_id not in arrived or _phase_index(incoming.phase_label) is None
+            or _phase_index(incoming.phase_label) > arrived[incoming.leader_id]
+        )
     ]
     # The same for what befell a dismissed or charmed Hero before he left.
     departures = [

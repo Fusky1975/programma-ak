@@ -41011,3 +41011,14 @@ Corretti anche "would not sell Borin's services" → "his/her services" e, nell'
 
 La lettera dell'eroe stregato al Re che lascia si chiude, nella fase del Charm, con "I was magically charmed by <chi l'ha
 stregato>." (testo di `SAY.PAS _SCharm`; che il vecchio Re la leggesse è un ricordo dell'utente dalle partite originali).
+
+### 2026-12-26 — Fire seguito da Hire di un altro Re nello stesso turno
+
+Il motore si comporta bene: l'eroe congedato è libero nella stessa provincia, l'altro Re può assumerlo, le sue armate
+restano al vecchio Regno in guarnigione, i vecchi ordini cadono e i nuovi partono dalla fase successiva all'assunzione.
+
+Corretti nei report:
+
+- il nuovo Re leggeva nella lettera doni e incontri capitati all'eroe prima del congedo;
+- le congratulazioni per un'abilità avanzata di un eroe riassunto andavano al vecchio Re (dal codice, non riprodotto);
+- nel rapporto informativo il congedato porta il "(#n)" come chi riceve un'offerta.
