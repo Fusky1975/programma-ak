@@ -14,17 +14,7 @@ come Buoni o Malvagi, ma non ricevono visite dal Vahlalla" describes
 which *bucket* a Divine/Undead hero's own legendary character joins,
 not who can *receive* a visit -- see ``turn/cast_execution.py``'s own
 "Phase 195 addendum" for the full distinction); a ``Temper``; a race
-(``M/F`` gender is present in each source line right next to ``Temper``
-but still not transcribed into ``ValhallaHero`` below -- **stale as of
-Phase 260/635**: this paragraph used to say no per-leader gender field
-existed anywhere in this project to consume it; ``models/sex.py Sex``/
-``LeaderState.sex`` have existed since Phase 260, and the CHARACTERS
-report has rendered a real Gender column from it since Phase 635. A
-spawned Valhalla visitor (``turn/valhalla_execution.py``) therefore
-still shows a blank Gender column today -- a real, deliberately
-NOT-attempted-here gap, left open given the scale of retranscribing all
-150 ``ValhallaHero`` entries below, not because the field is
-unconsumable); a ``Race``; and two rows of 15 numbers each in the exact
+(its ``sex`` comes from the original ``*2.X2`` roster files, which carry it for every hero); a ``Race``; and two rows of 15 numbers each in the exact
 column order ``Ta Ma Na Ar Me Wh Ne El Ps Il Dr Th Ex Sp Sa`` --
 confirmed to match ``models/enums.py Ability``'s own declared member
 order exactly (``TACTICAL, MARCH, NAVAL, ARCHERY, MELEE, WHITE,
@@ -122,6 +112,7 @@ from dataclasses import dataclass
 from ak_engine.models.alignment import Alignment
 from ak_engine.models.kingdom import SkillTable
 from ak_engine.models.race import Race
+from ak_engine.models.sex import Sex
 from ak_engine.models.temper import Temper
 from ak_engine.models.treasure import Treasure
 
@@ -141,6 +132,7 @@ class ValhallaHero:
     skills: SkillTable
     fixed_item: Treasure | None  # None for the 2 unresolved items -- see module docstring
     fixed_item_name: str  # raw "Oggetto:" source text, always populated
+    sex: Sex = Sex.MALE  # the F/M of the original GOOD2.X2 ... EVIL2.X2 record
 
 
 def _valhalla_stay_phase_count(active_turn: int) -> int:
@@ -185,6 +177,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[2, 2, 2, 2, 0, 2, 1, 3, 1, 3, 6, 6, 0, 0, 5, 4, 2, 2, 1, 2, 2, 2, 0, 2, 0, 2, 0, 2, 1, 3]),
             fixed_item=Treasure.WEAPON_2,
             fixed_item_name="Shadow Sword",
+            sex=Sex.FEMALE,
         ),
         # Phase 560: "Winner" occupies 3 real raw slots (source indices
         # 1/3/5 in GOOD2.X2), not 1 -- repeated verbatim below rather
@@ -228,6 +221,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[4, 4, 3, 4, 0, 2, 1, 3, 3, 3, 2, 4, 0, 2, 0, 2, 2, 2, 0, 2, 1, 2, 0, 2, 0, 2, 1, 2, 2, 5]),
             fixed_item=Treasure.WAND_ORATORY,
             fixed_item_name="Silver Horn of Oratory",
+            sex=Sex.FEMALE,
         ),
         ValhallaHero(
             name="Kalko",
@@ -237,6 +231,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[4, 4, 3, 4, 0, 2, 1, 3, 3, 3, 2, 4, 0, 2, 0, 2, 2, 2, 0, 2, 1, 2, 0, 2, 0, 2, 1, 2, 2, 5]),
             fixed_item=Treasure.WAND_ORATORY,
             fixed_item_name="Silver Horn of Oratory",
+            sex=Sex.FEMALE,
         ),
         ValhallaHero(
             name="Kurator",
@@ -255,6 +250,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[5, 2, 3, 4, 1, 2, 2, 3, 3, 3, 7, 7, 0, 2, 5, 4, 0, 2, 0, 2, 2, 2, 0, 2, 0, 2, 0, 2, 1, 5]),
             fixed_item=Treasure.ABILITY_NECROMANCY,
             fixed_item_name="Amulet of Orgoth",
+            sex=Sex.FEMALE,
         ),
         ValhallaHero(
             name="Mactep",
@@ -282,6 +278,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[4, 2, 3, 4, 0, 2, 1, 3, 6, 3, 8, 6, 4, 2, 8, 7, 4, 2, 5, 2, 2, 2, 0, 2, 0, 2, 0, 2, 1, 5]),
             fixed_item=Treasure.BOOK_SAGE,
             fixed_item_name="Library of Science",
+            sex=Sex.FEMALE,
         ),
         ValhallaHero(
             name="Bouh",
@@ -309,6 +306,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[5, 4, 3, 4, 0, 2, 1, 3, 4, 3, 9, 7, 2, 2, 2, 2, 3, 2, 2, 2, 2, 3, 2, 2, 0, 2, 1, 2, 1, 5]),
             fixed_item=Treasure.WAND_CHARM,
             fixed_item_name="Cologne of Charming",
+            sex=Sex.FEMALE,
         ),
         ValhallaHero(
             name="Iosif",
@@ -336,6 +334,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[0, 2, 3, 4, 0, 2, 1, 3, 5, 4, 8, 7, 0, 0, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 1, 5]),
             fixed_item=Treasure.WAND_BLESS,
             fixed_item_name="Tome of Blessings",
+            sex=Sex.FEMALE,
         ),
         ValhallaHero(
             name="Endriel",
@@ -363,6 +362,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[1, 2, 2, 2, 0, 2, 3, 3, 2, 3, 6, 6, 0, 0, 2, 2, 5, 4, 2, 2, 5, 3, 0, 2, 3, 2, 1, 2, 1, 3]),
             fixed_item=Treasure.ABILITY_ARCHERY,
             fixed_item_name="Longbow of Accuracy",
+            sex=Sex.FEMALE,
         ),
         ValhallaHero(
             name="Alf",
@@ -390,6 +390,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[1, 2, 1, 2, 0, 2, 1, 3, 6, 5, 9, 8, 0, 0, 1, 2, 0, 2, 2, 2, 2, 2, 1, 3, 1, 2, 1, 2, 1, 3]),
             fixed_item=Treasure.BOOK_SPY,
             fixed_item_name="Manual of Spying",
+            sex=Sex.FEMALE,
         ),
         ValhallaHero(
             name="Swk",
@@ -399,6 +400,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[1, 2, 1, 2, 0, 2, 1, 3, 6, 5, 9, 8, 0, 0, 1, 2, 0, 2, 2, 2, 2, 2, 1, 3, 1, 2, 1, 2, 1, 3]),
             fixed_item=Treasure.BOOK_SPY,
             fixed_item_name="Manual of Spying",
+            sex=Sex.FEMALE,
         ),
         ValhallaHero(
             name="Mike",
@@ -426,6 +428,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[3, 2, 2, 2, 2, 2, 1, 3, 2, 3, 1, 4, 1, 2, 0, 2, 3, 4, 0, 2, 3, 3, 0, 2, 1, 2, 0, 2, 1, 5]),
             fixed_item=Treasure.WEAPON_5,
             fixed_item_name="Invisible Sword",
+            sex=Sex.FEMALE,
         ),
         ValhallaHero(
             name="Scipio",
@@ -462,6 +465,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[2, 3, 3, 3, 0, 2, 1, 3, 3, 3, 5, 4, 4, 6, 4, 3, 2, 4, 3, 2, 2, 2, 0, 2, 2, 2, 1, 2, 1, 5]),
             fixed_item=Treasure.ABILITY_ILLUSION,
             fixed_item_name="Spectral Crystal",
+            sex=Sex.FEMALE,
         ),
         ValhallaHero(
             name="Felix",
@@ -536,6 +540,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[4, 4, 2, 2, 0, 2, 1, 3, 1, 3, 0, 2, 0, 2, 4, 3, 0, 4, 2, 2, 2, 5, 0, 2, 0, 2, 0, 2, 2, 3]),
             fixed_item=Treasure.ABILITY_SPY,
             fixed_item_name="X-Ray Spyglass",
+            sex=Sex.FEMALE,
         ),
         ValhallaHero(
             name="Fantir",
@@ -572,6 +577,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[4, 2, 4, 4, 1, 2, 1, 3, 2, 3, 0, 2, 3, 4, 0, 2, 1, 4, 0, 2, 2, 4, 0, 2, 0, 2, 0, 2, 1, 3]),
             fixed_item=Treasure.LEADERSHIP_ELVEN,
             fixed_item_name="Bow of the Elven Kings",
+            sex=Sex.FEMALE,
         ),
         ValhallaHero(
             name="Gandalf",
@@ -689,6 +695,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[2, 2, 1, 2, 5, 3, 1, 3, 2, 3, 4, 4, 0, 2, 0, 2, 3, 4, 0, 2, 4, 4, 0, 2, 1, 2, 0, 2, 1, 3]),
             fixed_item=Treasure.WAND_ILLUS_TERRAIN,
             fixed_item_name="Projector of Scenic Illusions",
+            sex=Sex.FEMALE,
         ),
         ValhallaHero(
             name="Nephiritie",
@@ -698,6 +705,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[1, 2, 2, 3, 9, 6, 2, 3, 3, 3, 3, 3, 4, 2, 2, 2, 4, 4, 0, 2, 2, 5, 1, 2, 1, 2, 0, 2, 2, 4]),
             fixed_item=Treasure.WAND_KILL_ENEMY,
             fixed_item_name="Needles of the Black Mage",
+            sex=Sex.FEMALE,
         ),
         ValhallaHero(
             name="Gil-galad",
@@ -900,6 +908,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[3, 2, 2, 2, 0, 2, 3, 4, 3, 4, 4, 3, 1, 2, 2, 2, 2, 2, 0, 4, 2, 2, 0, 2, 0, 2, 0, 4, 2, 4]),
             fixed_item=Treasure.WAND_HIDE_FEATURE,
             fixed_item_name="Dome of Opacity",
+            sex=Sex.FEMALE,
         ),
         ValhallaHero(
             name="Rumata",
@@ -954,6 +963,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[2, 2, 2, 4, 0, 2, 1, 3, 4, 5, 6, 5, 3, 2, 2, 2, 3, 3, 4, 4, 2, 3, 1, 2, 0, 2, 1, 4, 1, 3]),
             fixed_item=Treasure.LEADERSHIP_DWARVEN,
             fixed_item_name="Axe of the Dwarven Lords",
+            sex=Sex.FEMALE,
         ),
         ValhallaHero(
             name="Hrolf",
@@ -1084,6 +1094,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[3, 2, 3, 4, 0, 2, 3, 3, 3, 4, 4, 3, 1, 2, 6, 6, 7, 7, 1, 2, 2, 2, 0, 2, 0, 4, 0, 2, 1, 3]),
             fixed_item=Treasure.BOOK_ILLUSION,
             fixed_item_name="Libram of Illusions",
+            sex=Sex.FEMALE,
         ),
         ValhallaHero(
             name="Mary",
@@ -1093,6 +1104,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[3, 2, 3, 4, 0, 2, 3, 3, 3, 4, 4, 3, 1, 2, 6, 6, 7, 7, 1, 2, 2, 2, 0, 2, 0, 4, 0, 2, 1, 3]),
             fixed_item=Treasure.BOOK_ILLUSION,
             fixed_item_name="Libram of Illusions",
+            sex=Sex.FEMALE,
         ),
         ValhallaHero(
             name="Athar",
@@ -1120,6 +1132,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[2, 2, 2, 4, 0, 2, 3, 3, 3, 3, 7, 7, 5, 3, 7, 5, 4, 3, 4, 4, 1, 2, 0, 2, 0, 4, 0, 2, 1, 3]),
             fixed_item=Treasure.BOOK_ARCHERY,
             fixed_item_name="Manual of Archery",
+            sex=Sex.FEMALE,
         ),
         ValhallaHero(
             name="Sredna",
@@ -1147,6 +1160,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[3, 3, 2, 3, 0, 2, 2, 3, 2, 3, 6, 7, 2, 2, 0, 4, 6, 5, 0, 2, 3, 2, 0, 2, 1, 4, 0, 2, 1, 3]),
             fixed_item=Treasure.BOOK_SAGE,
             fixed_item_name="Library of Science",
+            sex=Sex.FEMALE,
         ),
         ValhallaHero(
             name="Lancelot",
@@ -1156,6 +1170,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[3, 3, 2, 3, 0, 2, 2, 3, 2, 3, 6, 7, 2, 2, 0, 4, 6, 5, 0, 2, 3, 2, 0, 2, 1, 4, 0, 2, 1, 3]),
             fixed_item=Treasure.BOOK_SAGE,
             fixed_item_name="Library of Science",
+            sex=Sex.FEMALE,
         ),
         ValhallaHero(
             name="Erinyes",
@@ -1165,6 +1180,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[4, 4, 0, 2, 0, 2, 1, 3, 2, 3, 2, 2, 3, 2, 3, 4, 4, 4, 3, 2, 3, 2, 0, 2, 0, 4, 0, 2, 1, 3]),
             fixed_item=Treasure.WEAPON_1,
             fixed_item_name="Holy Sword",
+            sex=Sex.FEMALE,
         ),
         ValhallaHero(
             name="Iguana",
@@ -1183,6 +1199,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[3, 2, 5, 4, 2, 2, 4, 3, 5, 4, 4, 3, 0, 2, 7, 6, 5, 5, 0, 2, 3, 2, 1, 2, 2, 4, 1, 2, 1, 3]),
             fixed_item=Treasure.MONSTER_AID_WHALE,  # Phase 197: user-confirmed, see models/treasure.py's own gap note
             fixed_item_name="Horn of Neptune",
+            sex=Sex.FEMALE,
         ),
         ValhallaHero(
             name="Saruman",
@@ -1228,6 +1245,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[5, 5, 4, 2, 0, 2, 1, 3, 1, 3, 6, 4, 0, 2, 3, 4, 4, 2, 1, 2, 1, 3, 0, 2, 0, 4, 0, 2, 1, 3]),
             fixed_item=Treasure.ABILITY_TACTICAL,
             fixed_item_name="Standard of Command",
+            sex=Sex.FEMALE,
         ),
         ValhallaHero(
             name="Bryan",
@@ -1295,6 +1313,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[3, 3, 2, 4, 0, 2, 1, 3, 1, 3, 0, 2, 2, 4, 3, 3, 0, 2, 0, 2, 4, 3, 0, 4, 0, 2, 0, 2, 1, 3]),
             fixed_item=Treasure.WAND_HOLY_SYMBOL,
             fixed_item_name="Golden Cross",
+            sex=Sex.FEMALE,
         ),
         ValhallaHero(
             name="Randall",
@@ -1367,6 +1386,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[3, 3, 2, 4, 0, 2, 1, 3, 1, 3, 4, 3, 7, 6, 4, 5, 3, 2, 5, 3, 3, 2, 0, 4, 0, 2, 0, 2, 1, 3]),
             fixed_item=Treasure.AMULET_ANTI_NECROMANCY,
             fixed_item_name="The True Cross",
+            sex=Sex.FEMALE,
         ),
         ValhallaHero(
             name="Ash",
@@ -1421,6 +1441,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[0, 2, 0, 2, 0, 2, 1, 3, 3, 3, 4, 3, 0, 4, 7, 8, 6, 4, 0, 2, 1, 2, 0, 4, 0, 2, 0, 2, 1, 3]),
             fixed_item=Treasure.WEAPON_2,
             fixed_item_name="Shadow Sword",
+            sex=Sex.FEMALE,
         ),
         ValhallaHero(
             name="Patz",
@@ -1439,6 +1460,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[0, 2, 1, 2, 3, 4, 2, 3, 3, 3, 0, 2, 7, 6, 1, 2, 3, 2, 3, 2, 2, 2, 2, 4, 1, 2, 0, 2, 1, 3]),
             fixed_item=Treasure.LEADERSHIP_ORCISH,
             fixed_item_name="Scimitar of Orc Mastery",
+            sex=Sex.FEMALE,
         ),
         ValhallaHero(
             name="Gelenor",
@@ -1448,6 +1470,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[4, 5, 4, 5, 0, 2, 1, 3, 1, 3, 0, 2, 5, 6, 0, 2, 0, 2, 0, 2, 1, 2, 0, 4, 0, 2, 0, 2, 4, 3]),
             fixed_item=Treasure.AMULET_ANTI_ELEMENTAL,
             fixed_item_name="Golden Orb of Elemental Stability",
+            sex=Sex.FEMALE,
         ),
         ValhallaHero(
             name="Wooz",
@@ -1484,6 +1507,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[3, 2, 2, 2, 2, 2, 2, 3, 1, 3, 0, 2, 5, 6, 0, 2, 4, 4, 0, 2, 2, 2, 0, 4, 1, 2, 0, 2, 2, 3]),
             fixed_item=Treasure.WAND_CLAIRVOYANCE,
             fixed_item_name="Crystal of Seeing",
+            sex=Sex.FEMALE,
         ),
         ValhallaHero(
             name="Isabella",
@@ -1493,6 +1517,7 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
             skills=SkillTable(raw_values=[5, 3, 6, 4, 2, 2, 2, 3, 1, 3, 0, 2, 1, 4, 0, 2, 0, 2, 0, 2, 5, 4, 0, 4, 2, 2, 0, 2, 6, 5]),
             fixed_item=Treasure.WAND_FIREBALL,
             fixed_item_name="Wand of Fire",
+            sex=Sex.FEMALE,
         ),
         ValhallaHero(
             name="Solomon",
@@ -1564,3 +1589,13 @@ VALHALLA_ROSTER: dict[Alignment, tuple[ValhallaHero, ...]] = {
 VALHALLA_HERO_BY_NAME: dict[str, ValhallaHero] = {
     hero.name: hero for bucket in VALHALLA_ROSTER.values() for hero in bucket
 }
+
+
+def visitor_sex(name: str, item: Treasure | None) -> Sex | None:
+    """The sex of the roster hero of that name, for a visitor saved before the roster carried it. The item tells
+    two namesakes apart (there is a female and a male Endriel)."""
+
+    namesakes = [hero for roster in VALHALLA_ROSTER.values() for hero in roster if hero.name == name]
+    if not namesakes:
+        return None
+    return next((hero for hero in namesakes if hero.fixed_item is item), namesakes[0]).sex

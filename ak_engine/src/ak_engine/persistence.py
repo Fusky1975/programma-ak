@@ -38,6 +38,7 @@ import random
 from pathlib import Path
 
 from ak_engine.models.game_state import GameState
+from ak_engine.models.valhalla import VALHALLA_VISITOR_LEADER_ID, visitor_sex
 from ak_engine.models.treasure import (
     TREASURE_CATEGORY,
     VALHALLA_WAND_CHARGES,
@@ -62,7 +63,17 @@ def load_game_state(path: Path) -> GameState:
     state = pickle.loads(path.read_bytes())
     _backfill_missing_fields(state)
     _charge_empty_wands(state)
+    _name_visitor_sex(state)
     return state
+
+
+def _name_visitor_sex(state: GameState) -> None:
+    """A Valhalla visitor saved by an earlier version has no sex: it takes the one of the roster hero."""
+
+    visitor = state.leaders.get(VALHALLA_VISITOR_LEADER_ID)
+    if visitor is not None and visitor.sex is None:
+        item = state.items.get(visitor.valhalla_fixed_item_id)
+        visitor.sex = visitor_sex(visitor.name, item.treasure if item is not None else None)
 
 
 def _charge_empty_wands(state: GameState) -> None:

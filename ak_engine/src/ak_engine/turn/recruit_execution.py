@@ -311,6 +311,8 @@ class RecruitedUnit:
     # `report/turn_report.py describe_recruit()` can render the real
     # `_AAPay` sentence without re-deriving it from `province`/`state`.
     ally_fee_paid: int = 0
+    # Who the unit was raised for.
+    commander_id: int | None = None
 
 
 @dataclass(slots=True)
@@ -761,6 +763,7 @@ def execute_recruit(state: GameState, kingdom_id: int, leader_id: int, request: 
             RecruitedUnit(
                 army_id=army_id,
                 army_type=army_type,
+                commander_id=commanded_by,
                 gold_paid=unit_cost,
                 hired=hired,
                 ally_fee_paid=resolution.ally_fee_per_unit,

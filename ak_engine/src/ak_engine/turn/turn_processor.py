@@ -351,6 +351,7 @@ from ak_engine.turn.move_execution import (
     find_transport_illegality,
     grant_movement_bonuses,
     record_kingdom_exploration,
+    owners_seen,
     reveal_adjacent_provinces,
     wind_walking_army_ids_of,
 )
@@ -471,6 +472,7 @@ class MultiAttackerMoveResult:
     # The neighbors of the invaded province this mover's Kingdom had never seen (see ``MoveExecutionResult``'s field).
     revealed_provinces: tuple = ()
     revealed_illusions: dict = field(default_factory=dict)
+    revealed_owners: dict = field(default_factory=dict)
 
 
 def _idle_searches_in(entries) -> dict[int, int]:
@@ -487,6 +489,16 @@ def _idle_searches_in(entries) -> dict[int, int]:
         if not request.tactics:
             idle[tl.leader.leader_id] = request.feature_id
     return idle
+
+
+def _stamp_locations(state: GameState, entries: list[PhaseDispatchResult]) -> None:
+    """Records where each character was when he had just done this: the news is written when the turn is over, and he
+    may be elsewhere by then."""
+
+    for entry in entries:
+        leader = state.leaders.get(entry.leader_id) or state.dead_leaders.get(entry.leader_id)
+        if leader is not None and entry.location is None:
+            entry.location = leader.location
 
 
 def run_turn(
@@ -1185,7 +1197,9 @@ def _run_turn_inner(
                 if beneficiary == chaser_id and phase.action is not ActionCode.CHALLENGE:
                     edges.setdefault(index, set()).add(virtual_index)
         for unit in _order_phase_units(units, edges):
+            told_from = len(results)
             unit()
+            _stamp_locations(state, results[told_from:])
             # The Valhalla visitor leaves as soon as he has made his last action (before the characters who act after him in
             # this same phase), handing his armies to the lowest-numbered leader of his Kingdom who is with him.
             if (
@@ -4177,6 +4191,7 @@ def _dispatch_multi_attacker_lmove(
     explorations: dict[int, object] = {}
     revealed_by_leader: dict[int, tuple] = {}
     illusions_by_leader: dict[int, dict] = {}
+    owners_by_leader: dict[int, dict] = {}
     for tl, segment_index, phase, _army_ids, _origin, exploration_new_percent in valid:
         if target_province is not None and exploration_new_percent is not None:
             # Phase 69: each mover's own kingdom gets its own tracked
@@ -4200,6 +4215,7 @@ def _dispatch_multi_attacker_lmove(
         illusions_by_leader[tl.leader.leader_id] = illusions_seen(
             state, tl.kingdom_id, revealed_by_leader[tl.leader.leader_id]
         )
+        owners_by_leader[tl.leader.leader_id] = owners_seen(state, revealed_by_leader[tl.leader.leader_id])
 
     queue = current_phase_battles()
     battle_by_leader: dict[int, MultiAttackerBattle] = {}
@@ -4313,6 +4329,7 @@ def _dispatch_multi_attacker_lmove(
             kingdom_explored_percent=exploration.new_percent if exploration is not None and exploration.explored else None,
             revealed_provinces=revealed_by_leader.get(leader_id, ()),
             revealed_illusions=illusions_by_leader.get(leader_id, {}),
+            revealed_owners=owners_by_leader.get(leader_id, {}),
         )
         entry = PhaseDispatchResult(leader_id, segment_index, phase.label, phase.action, result, None)
         results.append(entry)

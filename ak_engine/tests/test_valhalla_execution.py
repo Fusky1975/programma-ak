@@ -8,9 +8,11 @@ from ak_engine.models.game_state import ArmyState, GameState, KingdomState, Lead
 from ak_engine.models.kingdom import SkillTable
 from ak_engine.models.map import HexCoord, Terrain
 from ak_engine.models.race import Race
+from ak_engine.models.sex import Sex
 from ak_engine.models.temper import Temper
 from ak_engine.models.treasure import Treasure
 from ak_engine.models.valhalla import VALHALLA_ROSTER, VALHALLA_VISITOR_LEADER_ID, ValhallaHero
+from ak_engine.persistence import load_game_state, save_game_state
 from ak_engine.turn.combat import Quality
 from ak_engine.turn.cast_execution import GATE_ANGEL_ELIGIBLE_ALIGNMENTS
 from ak_engine.turn.valhalla_execution import (
@@ -706,3 +708,15 @@ def test_gate_angel_due_alignment_advances_every_turn_with_no_gate_angel_caster_
     # No repeats within this partial, reset-boundary-free window -- proof
     # the rotation genuinely advances turn to turn on its own.
     assert len(seen_alignments) == len(set(seen_alignments))
+
+
+def test_the_visitor_has_the_sex_of_the_roster_hero_also_in_an_older_save(tmp_path):
+    state = _state_with_winner()
+    visitor = finalize_gate_angel_visit(state, ScriptedRandom([]))
+    assert visitor.sex is Sex.MALE  # Arthur
+
+    nouvelle = next(hero for hero in VALHALLA_ROSTER[Alignment.GOOD] if hero.name == "Nouvelle")
+    visitor.name, visitor.sex = nouvelle.name, None
+    save_game_state(state, tmp_path / "game.pickle")
+
+    assert load_game_state(tmp_path / "game.pickle").leaders[VALHALLA_VISITOR_LEADER_ID].sex is Sex.FEMALE

@@ -42,18 +42,33 @@ from __future__ import annotations
 
 import random
 
+from ak_engine.models.discovery import Discovery
+from ak_engine.models.enums import Ability
 from ak_engine.models.game_state import GameState
 from ak_engine.models.map import HexCoord
 from ak_engine.turn.cast_execution import (
     PLAGUE_BASE_DESTROY_CHANCE,
     PLAGUE_DESTROY_CHANCE_PER_LEVEL,
     apply_plague_exposure,
+    kingdom_has_discovery,
 )
+from ak_engine.turn.discovery_effects import province_halves_spell_chance
 from ak_engine.turn.movement import MapBounds, neighbors
 
 # [4.25.3]: "il 15% di probabilita' per ogni provincia adiacente che la
 # pestilenza si propaghi."
 PLAGUE_SPREAD_CHANCE = 0.15
+
+
+def _spread_chance(state: GameState, coord: HexCoord) -> float:
+    """The chance of the Plague reaching the province at ``coord`` (``AK.OVR`` 0xD012-0xD096:
+    ``0.15 * (1 - Penicillin(owner)) / (1 + Protected(owner, Necromancy))``)."""
+
+    if kingdom_has_discovery(state, state.provinces[coord].owner_kingdom_id, Discovery.PENICILLIN):
+        return 0.0
+    if province_halves_spell_chance(state, coord, Ability.NECROMANCY):
+        return PLAGUE_SPREAD_CHANCE / 2
+    return PLAGUE_SPREAD_CHANCE
 
 
 def resolve_plague_spread(state: GameState, rng: random.Random, bounds: MapBounds) -> list[HexCoord]:
@@ -65,8 +80,9 @@ def resolve_plague_spread(state: GameState, rng: random.Random, bounds: MapBound
     **Read from the original's compiled code (``AK.OVR`` 0xCEB0, 2026-12-11)**: a province spreads *once* -- after its one
     round of attempts on the neighbours it is spent (``Plague_Val`` 12) and never tries again that turn (``plague_spent``) --
     and it hands its own level on: a province reached by the spread is hit with the chance of the original cast, 10% + 10% per
-    level (``plague_level``), not the bare 10%. The neighbour's *owner Kingdom* changes the 15% (zero or half through two fields of its record, loaded at runtime), which is not
-    modelled.
+    level (``plague_level``), not the bare 10%. Each neighbour gets its own 15% roll (the Random call is inside the
+    loop over the six directions), changed by the neighbour's *owner Kingdom*: no spread into the lands of a Kingdom with
+    Penicillin, half the chance where its amulet against Necromancy protects them (:func:`_spread_chance`).
     """
 
     source_coords = [
@@ -80,7 +96,7 @@ def resolve_plague_spread(state: GameState, rng: random.Random, bounds: MapBound
             neighbor = state.provinces.get(neighbor_coord)
             if neighbor is None or neighbor.plague_active:
                 continue
-            if rng.random() < PLAGUE_SPREAD_CHANCE:
+            if rng.random() < _spread_chance(state, neighbor_coord):
                 neighbor.plague_active = True
                 neighbor.plague_level = source.plague_level
                 state.plague_spread_effects[neighbor_coord] = apply_plague_exposure(state, neighbor_coord, chance, rng)
