@@ -645,6 +645,7 @@ from ak_engine.turn.encounter import (
     illusory_hero_alignments_are_implacably_hostile,
     augur_combat_school_damper,
     augur_combat_shirks,
+    augur_detail,
     augur_combat_win_estimate,
     resolve_beg_for_mercy,
     resolve_fire_arrow_duel,
@@ -3138,6 +3139,8 @@ def _resolve_search_encounter_body(
                 and places_ability in leader.advanced_abilities
                 and feature.kind in PLACES_FEATURE_TYPES[places_ability]
             )
+            if places_bonus:
+                cast_place[0] = (feature.kind, ability)
             # Kill Enemy [4.25.2]: "la possibilita' di riuscita e'
             # ridotta alla metà in un incontro in un Luogo Speciale o
             # contro un Eroe che comanda unità militari" -- a Search
@@ -3297,11 +3300,13 @@ def _resolve_search_encounter_body(
             # AK.OVR 0x862B: Charm does nothing against a Mechanical-aligned opponent (a Golem, a Giant Amoeba), the
             # cast having been made all the same.
             if target_is_monster and monster_reads_as_mechanical(monster_species, rng):
+                COMBAT_CAST_DETAIL.set("ineffective")
                 return None
             # Discovery.ANALYTICAL_PSYCHOLOGY (Phase 529, `turn/challenge_execution.py`'s own Charm branch):
             # in Personal Combat the spell is simply ineffective against a character of a Kingdom that
             # holds it -- a guardian's Charm (a Dryad, a Mermaid) on such a hero leaves the fight going.
             if not caster_is_leader and target_kingdom is not None and Discovery.ANALYTICAL_PSYCHOLOGY in target_kingdom.discoveries:
+                COMBAT_CAST_DETAIL.set("ineffective")
                 return None
             # Confirmed by the user: the *caster* flees, same outcome as a
             # successful Maneuver.FLEE.
@@ -3359,6 +3364,8 @@ def _resolve_search_encounter_body(
             # target has no Kingdom either way).
             target_has_lead_lined_helmet = target_kingdom is not None and Discovery.LEAD_LINED_HELMET in target_kingdom.discoveries
             stun_rounds = roll_psychic_blast_stun_rounds(rng, target_has_lead_lined_helmet=target_has_lead_lined_helmet)
+            if target_has_lead_lined_helmet:
+                COMBAT_CAST_DETAIL.set("reduced_helmet")
             caster.bonus_unanswered_attacks += stun_rounds
             caster.stun_bonus_rounds += stun_rounds
             # Phase 1050 -- records that `target` is now a real Psychic-
@@ -3489,6 +3496,8 @@ def _resolve_search_encounter_body(
             target_has_asbestos_clothing = target_kingdom is not None and Discovery.ASBESTOS_CLOTHING in target_kingdom.discoveries
             if target_is_immune:
                 COMBAT_CAST_DETAIL.set("submarine")
+            elif target_has_asbestos_clothing:
+                COMBAT_CAST_DETAIL.set("reduced_asbestos")
             target.hit_points -= spell_damage_after_armor(
                 roll_fireball_damage(
                     level, rng, target_is_immune=target_is_immune, target_has_asbestos_clothing=target_has_asbestos_clothing
@@ -3903,7 +3912,9 @@ def _resolve_search_encounter_body(
                 # including that same mechanic's own flee-chance bonuses).
                 # AK.OVR 0x8C94: only when the win estimate is under the
                 # caster's Temper threshold; otherwise the cast does nothing.
-                if leader.temper is None or not augur_combat_shirks(_augur_win_estimate(), leader.temper):
+                estimate = _augur_win_estimate()
+                COMBAT_CAST_DETAIL.set(augur_detail("augur_late", estimate))
+                if leader.temper is None or not augur_combat_shirks(estimate, leader.temper):
                     return None
                 flee_chance = effective_flee_chance(
                     FLEE_CHANCE[stats.speed], temper=leader.temper, is_invisible=caster.is_invisible,
@@ -3912,19 +3923,17 @@ def _resolve_search_encounter_body(
                 )
                 if rng.random() < flee_chance:
                     return _flee_outcome()
-                return None
-            if leader.temper is None:
-                # No recorded Temper -- no basis to model the courage-
-                # gated shirk roll, so (the same "insufficient data, no
-                # effect" convention every spell above uses) nothing
-                # happens.
+                COMBAT_CAST_DETAIL.set(augur_detail("augur_caught", estimate))
                 return None
             # "The computer will estimate the percentage chance of
             # victory, if combat were to occur" -- AK.OVR's own estimator
             # (``augur_combat_win_estimate``, 0x62D4/0x5885), deterministic:
             # the caster flees when the estimate is below its Temper's
             # threshold (no random roll, no simulated duel).
-            if augur_combat_shirks(_augur_win_estimate(), leader.temper):
+            # A character with no recorded Temper reads the odds and fights.
+            estimate = _augur_win_estimate()
+            COMBAT_CAST_DETAIL.set(augur_detail("augur", estimate))
+            if leader.temper is not None and augur_combat_shirks(estimate, leader.temper):
                 return _flee_outcome()
             return None
 
@@ -3962,9 +3971,12 @@ def _resolve_search_encounter_body(
         COMBAT_CAST_DETAIL.set("")
         COMBAT_CAST_ILLUSION_LOG.set(())
         COMBAT_CAST_ITEMS.set(())
+        outer_place, cast_place[0] = cast_place[0], None  # a wand used while another spell is channelled nests here
         outcome = _resolve_cast_tactic_inner(
             tactic, caster_is_leader=caster_is_leader, is_first_tactic=is_first_tactic, forced_level=forced_level,
         )
+        place, cast_place[0] = cast_place[0], outer_place
+        events_before = len(cast_events)
         side, other = ("leader", "monster") if caster_is_leader else ("monster", "leader")
         if len(cast_success_spells) > successes_before:
             if outcome is None:
@@ -3986,6 +3998,14 @@ def _resolve_search_encounter_body(
             )
         elif len(fizzled_spells) > fizzles_before:
             cast_events.append(CombatCastEvent(side, other, fizzled_spells[-1][1], False, detail=COMBAT_CAST_DETAIL.get()))
+        elif COMBAT_CAST_DETAIL.get().startswith("augur"):
+            # A later Augur Combat takes no roll, and is told like the first: the odds and what came of them.
+            cast_events.append(
+                CombatCastEvent(
+                    side, other, Spell.AUGUR_COMBAT, True, outcome="fled" if outcome is not None else "",
+                    detail=COMBAT_CAST_DETAIL.get(),
+                )
+            )
         elif COMBAT_CAST_DETAIL.get() in ("warded", "antimagic"):
             try:
                 cast_events.append(
@@ -4002,6 +4022,8 @@ def _resolve_search_encounter_body(
                 cast_events.append(CombatCastEvent(side, other, Spell(tactic.sub_object), False, detail="no_effect"))
             except (ValueError, TypeError):
                 pass
+        if place is not None and len(cast_events) > events_before:
+            cast_events[-1] = replace(cast_events[-1], place_of_power=place)
         if outcome is not None:
             outcome.cast_events = tuple(cast_events)  # a spell that ended the encounter hands back its own result
             outcome.round_markers = tuple(round_markers)
@@ -4431,6 +4453,8 @@ def _resolve_search_encounter_body(
     fizzled_spells: list[tuple[str, Spell]] = []
     cast_success_spells: list[Spell] = []
     cast_events: list[CombatCastEvent] = []
+    # The Place of Power the current cast's roll drew on, as (feature type, talent) -- see ``CombatCastEvent``.
+    cast_place: list[tuple | None] = [None]
     hand_of_death_aborts: list[tuple] = []
     round_markers: list[tuple] = []
     round_number = 0

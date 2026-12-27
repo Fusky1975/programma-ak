@@ -291,7 +291,7 @@ from dataclasses import dataclass, field, replace
 from ak_engine.models.advanced_ability import LAVA_POOL_IMMUNE_MONSTERS, AdvancedAbility, knows_spell
 from ak_engine.models.alignment import ALIGNMENT_BY_ORDINAL, ALIGNMENT_ORDINAL, Alignment
 from ak_engine.models.discovery import Discovery
-from ak_engine.models.treasure import Treasure
+from ak_engine.models.treasure import ENHANCED_CHARM_ELIGIBLE_CATEGORIES, TREASURE_CATEGORY, Treasure
 from ak_engine.models.enums import Ability, Maneuver, Spell
 from ak_engine.models.item import ItemInstance
 from ak_engine.models.game_state import ANALYTICAL_PSYCHOLOGY_REFUSAL, GameState, LeaderState
@@ -386,6 +386,7 @@ from ak_engine.turn.encounter import (
     AUGUR_COMBAT_SPELL_SCHOOLS,
     AugurCombatProfile,
     augur_combat_shirks,
+    augur_detail,
     augur_combat_win_estimate,
     meeting_refusal_by_estimate,
     augur_profile_for_monster,
@@ -1110,9 +1111,13 @@ def _resolve_personal_combat_cast(
         # Every other way out of the resolver (a victim the spell cannot touch, a secret spell not mastered, no combat
         # cast left...) is told too: an order is never silent.
         by_target = bool(kwargs.get("is_defensive"))
-        if result == "fled" and spell is Spell.AUGUR_COMBAT:  # a later Augur Combat that shirked: the flight is told
+        if spell is Spell.AUGUR_COMBAT and COMBAT_CAST_DETAIL.get().startswith("augur"):
+            # A later Augur Combat takes no roll, and is told like the first: the odds and what came of them.
             cast_events.append(
-                CombatCastEvent(caster.name, target.name, spell, True, by_target=by_target, outcome="fled")
+                CombatCastEvent(
+                    caster.name, target.name, spell, True, by_target=by_target,
+                    outcome="fled" if result == "fled" else "", detail=COMBAT_CAST_DETAIL.get(),
+                )
             )
         elif result is None:
             cast_events.append(
@@ -1392,14 +1397,13 @@ def _resolve_personal_combat_cast_inner(
         # now wired via this module's own real Flee formula -- mirrors
         # `turn/search_execution.py`'s own identical AUGUR_COMBAT branch.
         # AK.OVR 0x8C94: only when the win estimate is under the caster's Temper threshold.
-        if caster_leader.temper is None or not augur_combat_shirks(
-            _augur_estimate_for_cast(
-                caster, caster_leader, target, target_leader, target_monster, state, combat_range,
-                cast_slots_used, cast_spells_attempted, opponent_cast_slots_used, opponent_cast_spells_attempted,
-                is_defensive,
-            ),
-            caster_leader.temper,
-        ):
+        estimate = _augur_estimate_for_cast(
+            caster, caster_leader, target, target_leader, target_monster, state, combat_range,
+            cast_slots_used, cast_spells_attempted, opponent_cast_slots_used, opponent_cast_spells_attempted,
+            is_defensive,
+        )
+        COMBAT_CAST_DETAIL.set(augur_detail("augur_late", estimate))
+        if caster_leader.temper is None or not augur_combat_shirks(estimate, caster_leader.temper):
             return None
         flee_chance = effective_flee_chance(
             _flee_base_chance(target_monster),
@@ -1412,6 +1416,7 @@ def _resolve_personal_combat_cast_inner(
         )
         if rng.random() < flee_chance:
             return "fled"
+        COMBAT_CAST_DETAIL.set(augur_detail("augur_caught", estimate))
         return None
 
     # A genuine cast spends one of the caster's combat casts, right before the success roll, once every other
@@ -1582,6 +1587,7 @@ def _resolve_personal_combat_cast_inner(
         if (target_leader is not None and target_leader.alignment is Alignment.MECHANICAL) or (
             target_monster is not None and monster_reads_as_mechanical(target_monster, rng)
         ):
+            COMBAT_CAST_DETAIL.set("ineffective")
             return None
         # Phase 529: AKGEN_reverse_engineering_report (3).md SS8.3/SS10.1
         # (AK.OVR:0x18237-0x18251) -- Counter_Science(target, Charm) is
@@ -1602,6 +1608,7 @@ def _resolve_personal_combat_cast_inner(
             and Discovery.ANALYTICAL_PSYCHOLOGY in state.kingdoms[target_leader.kingdom_id].discoveries
         )
         if target_is_immune:
+            COMBAT_CAST_DETAIL.set("ineffective")
             return None
         # SS9.2 (AK.OVR:0x18254-0x182EE) -- Enhanced Charm's item
         # transfer applies to Personal-Combat Charm too, not only the
@@ -1612,9 +1619,17 @@ def _resolve_personal_combat_cast_inner(
             target_leader is not None
             and AdvancedAbility.ENHANCED_CHARM in caster_leader.advanced_abilities
         ):
-            target_items = state.items_held_by(target_leader.leader_id)
-            if target_items:
-                state.transfer_item(target_items[0].item_id, caster_leader.leader_id)
+            # A wandering monster's stand-in is not a character: there is nobody to ask.
+            if target_leader.leader_id in state.leaders:
+                target_items = [
+                    item
+                    for item in state.items_held_by(target_leader.leader_id)
+                    if TREASURE_CATEGORY.get(item.treasure) in ENHANCED_CHARM_ELIGIBLE_CATEGORIES
+                ]
+                COMBAT_CAST_DETAIL.set("enhanced_charm")  # _SANote 49, told whether or not there is something to give
+                if target_items:
+                    state.transfer_item(target_items[0].item_id, caster_leader.leader_id)
+                    COMBAT_CAST_ITEMS.set((target_items[0].treasure,))
         return "fled"
 
     if spell is Spell.HOLY_SYMBOL:
@@ -1668,6 +1683,8 @@ def _resolve_personal_combat_cast_inner(
         target_kingdom = state.kingdoms.get(target_leader.kingdom_id) if target_leader is not None else None
         target_has_lead_lined_helmet = target_kingdom is not None and Discovery.LEAD_LINED_HELMET in target_kingdom.discoveries
         stun_rounds = roll_psychic_blast_stun_rounds(rng, target_has_lead_lined_helmet=target_has_lead_lined_helmet)
+        if target_has_lead_lined_helmet:
+            COMBAT_CAST_DETAIL.set("reduced_helmet")
         caster.bonus_unanswered_attacks += stun_rounds
         caster.stun_bonus_rounds += stun_rounds
         # Phase 1050 -- records that `target` is now a real Psychic-Blast
@@ -1756,6 +1773,8 @@ def _resolve_personal_combat_cast_inner(
             COMBAT_CAST_DETAIL.set("submarine")
         elif target_monster in SUBMARINE_MONSTERS:
             COMBAT_CAST_DETAIL.set("submarine_enhanced")  # AK.OVR 0x7B95: _SANote 43 is told, then the Fireball burns
+        elif target_has_asbestos_clothing:
+            COMBAT_CAST_DETAIL.set("reduced_asbestos")
         target.hit_points -= spell_damage_after_armor(
             roll_fireball_damage(
                 level, rng, target_is_immune=fireball_immune, target_has_asbestos_clothing=target_has_asbestos_clothing
@@ -1987,17 +2006,14 @@ def _resolve_personal_combat_cast_inner(
     if spell is Spell.AUGUR_COMBAT:
         # is_first_tactic is guaranteed True here (the "cast later" case
         # already returned above, before the cast roll).
-        if caster_leader.temper is None:
-            return None
         # AK.OVR's own estimator (``augur_combat_win_estimate``): deterministic, no simulated duel and no roll.
-        if augur_combat_shirks(
-            _augur_estimate_for_cast(
-                caster, caster_leader, target, target_leader, target_monster, state, combat_range,
-                cast_slots_used, cast_spells_attempted, opponent_cast_slots_used, opponent_cast_spells_attempted,
-                is_defensive,
-            ),
-            caster_leader.temper,
-        ):
+        estimate = _augur_estimate_for_cast(
+            caster, caster_leader, target, target_leader, target_monster, state, combat_range,
+            cast_slots_used, cast_spells_attempted, opponent_cast_slots_used, opponent_cast_spells_attempted,
+            is_defensive,
+        )
+        COMBAT_CAST_DETAIL.set(augur_detail("augur", estimate))
+        if caster_leader.temper is not None and augur_combat_shirks(estimate, caster_leader.temper):
             return "fled"
         return None
 
@@ -2335,6 +2351,8 @@ class CombatCastEvent:
     # caster's own "his"/"her"/"their".
     ability: Ability | None = None
     possessive: str = "his"
+    # The Place of Power that raised the chance of this cast (Search only): (the feature's type, the spell's talent).
+    place_of_power: tuple | None = None
 
 
 # Why a character may not try a spell of the Encounter Plan: no skill in its talent, the same spell already tried in this

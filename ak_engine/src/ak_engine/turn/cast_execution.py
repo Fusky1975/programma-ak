@@ -861,7 +861,7 @@ ACTION_CAST_SLOTS_LEVEL_4_PLUS = 3
 #   (Phase 703) -- the 5 `_PLACES` Advanced Abilities (`HOLY_PLACES`
 #   et al., `models/advanced_ability.py`) turned out to be the real,
 #   sourced mechanism this note's own "no code checks" gap was
-#   describing. `_caster_holds_places_bonus()` below (Action-Cast) and
+#   describing. `_caster_place_of_power()` below (Action-Cast) and
 #   `turn/search_execution.py`'s own Cast-tactic resolver (Search
 #   Feature) both wire it now -- see `PLACES_BONUS_PERCENT`'s own
 #   citation just below.
@@ -1044,6 +1044,9 @@ class CastRoll:
 # Set by ``_roll_cast_success()`` and picked up by ``execute_cast()``, which hangs it on the result: the many
 # ``_execute_*`` handlers each call ``_roll_cast_success()`` once and none of them needs to know.
 _LAST_CAST_ROLL: ContextVar[CastRoll | None] = ContextVar("last_cast_roll", default=None)
+# The Place of Power that raised that roll's chance, if any: (the feature's type, the spell's talent). The report tells it
+# (SANOTE.X2 notes 34/40/46/52/58), whether the spell then succeeds or not.
+_LAST_CAST_PLACE: ContextVar[tuple[FeatureType, Ability] | None] = ContextVar("last_cast_place", default=None)
 
 
 @dataclass(slots=True)
@@ -1053,6 +1056,8 @@ class CastExecutionResult:
     reason: str | None = None  # set when applied is False
     # The dice of the cast, when it came to a roll (the GM's processing log shows them: prob. 60% rolled 78).
     cast_roll: CastRoll | None = None
+    # The Place of Power that raised the chance of the roll (see ``_LAST_CAST_PLACE``).
+    place_of_power: tuple[FeatureType, Ability] | None = None
     # Phase 270: set when the defending side's own anti-spell ward
     # Discovery changed the spell's effect (see module docstring's own
     # Phase 270 addendum) -- ``applied`` stays True (the spell *was*
@@ -1090,6 +1095,8 @@ class CastExecutionResult:
     # `resolve_melee_duel(caster_combatant, target_combatant, rng)` is
     # called in below). Empty unless `kill_enemy_berserk_winner` is set.
     melee_swings: tuple[MeleeSwing, ...] = ()
+    # Enhanced Charm: (the treasure handed over or None, the caster's "his"/"her"/"their", the victim's).
+    charm_request: tuple | None = None
     wielded_weapons: tuple[Treasure | None, Treasure | None] = (None, None)  # (caster, target) in that duel (_LWield)
     # Phase 492: High Chancellor's own Crystal Ball addendum -- "It will
     # also list all offices and titles held by the kingdom of the
@@ -1309,6 +1316,7 @@ def execute_cast(
     board_width = board_width if board_width is not None else state.board_width
     spell = request.spell
     _LAST_CAST_ROLL.set(None)
+    _LAST_CAST_PLACE.set(None)
 
     if spell in CHARACTER_TARGET_SPELLS and spell is not Spell.RESURRECTION and request.target == VALHALLA_VISITOR_LEADER_ID:
         visitor = state.leaders.get(VALHALLA_VISITOR_LEADER_ID)
@@ -1365,6 +1373,7 @@ def execute_cast(
         return CastExecutionResult(request, applied=False, reason=SPELL_EFFECT_NOT_MODELED_REASON)
 
     result.cast_roll = _LAST_CAST_ROLL.get()
+    result.place_of_power = _LAST_CAST_PLACE.get()
     if result.applied:
         _award_cast_experience(state, leader_id, spell, rng)
         _award_royal_title_spell_merit(state, leader_id, spell)
@@ -1491,7 +1500,7 @@ def _caster_kingdom_holds_pagan_king_title(state: GameState, caster: LeaderState
     return holder_leader is not None and holder_leader.kingdom_id == caster.kingdom_id
 
 
-def _caster_holds_places_bonus(state: GameState, caster: LeaderState, ability: Ability) -> bool:
+def _caster_place_of_power(state: GameState, caster: LeaderState, ability: Ability) -> FeatureType | None:
     """Action-Cast half of the 5 "_PLACES" Advanced Abilities (Phase
     703): the caster's own current province must hold a matching,
     unoccupied Feature -- "the bonus is applied if that feature type
@@ -1510,12 +1519,22 @@ def _caster_holds_places_bonus(state: GameState, caster: LeaderState, ability: A
 
     places_ability = PLACES_ABILITY_FOR_ABILITY.get(ability)
     if places_ability is None or places_ability not in caster.advanced_abilities:
-        return False
+        return None
     matching_types = PLACES_FEATURE_TYPES[places_ability]
-    return any(
-        feature.kind in matching_types and (feature.guardian_monster is None or feature.looted)
-        for feature in state.features_at(caster.location)
+    return next(
+        (
+            feature.kind
+            for feature in state.features_at(caster.location)
+            if feature.kind in matching_types and (feature.guardian_monster is None or feature.looted)
+        ),
+        None,
     )
+
+
+def _caster_holds_places_bonus(state: GameState, caster: LeaderState, ability: Ability) -> bool:
+    """Whether ``_caster_place_of_power()`` finds a place for this cast."""
+
+    return _caster_place_of_power(state, caster, ability) is not None
 
 
 def action_cast_slots(level: int) -> int:
@@ -1618,7 +1637,7 @@ def _roll_cast_success(
     Phase 703: the 5 "_PLACES" Advanced Abilities add a further
     ``PLACES_BONUS_PERCENT`` (+20%) when the caster holds the matching
     ability and stands in a province with an unoccupied, matching
-    Feature -- see ``_caster_holds_places_bonus()``'s own docstring for
+    Feature -- see ``_caster_place_of_power()``'s own docstring for
     the full reasoning, added in the same block as the two Pagan
     bonuses, before ``success_chance_multiplier``/the cap.
     """
@@ -1643,8 +1662,10 @@ def _roll_cast_success(
         chance += PAGAN_MAGE_ORDER_BONUS
     if ability is Ability.WHITE and _caster_kingdom_holds_pagan_king_title(state, caster):
         chance += PAGAN_KING_WHITE_MAGIC_BONUS
-    if _caster_holds_places_bonus(state, caster, ability):
+    place = _caster_place_of_power(state, caster, ability)
+    if place is not None:
         chance += PLACES_BONUS_PERCENT
+        _LAST_CAST_PLACE.set((place, ability))
     chance *= success_chance_multiplier
     chance = min(chance, ACTION_SPELL_CHANCE_CAP)
     roll = rng.random()
@@ -1880,7 +1901,10 @@ def _execute_charm(
         if alignment_before is not None and target.alignment is not None and target.alignment is not alignment_before
         else None
     )
+    charm_request = None
     if AdvancedAbility.ENHANCED_CHARM in caster.advanced_abilities:
+        possessives = tuple({Sex.FEMALE: "her", Sex.NON_BINARY: "their"}.get(who.sex, "his") for who in (caster, target))
+        charm_request = (None, *possessives)
         eligible_items = [
             item
             for item in state.items_held_by(request.target)
@@ -1889,7 +1913,11 @@ def _execute_charm(
         if eligible_items:
             stolen = max(eligible_items, key=lambda item: item.item_id)
             state.transfer_item(stolen.item_id, leader_id)
-    return CastExecutionResult(request, applied=True, alignment_changed=alignment_changed, left_kingdom_id=left_kingdom_id)
+            charm_request = (stolen.treasure, *possessives)
+    return CastExecutionResult(
+        request, applied=True, alignment_changed=alignment_changed, left_kingdom_id=left_kingdom_id,
+        charm_request=charm_request,
+    )
 
 
 # Phase 522: AKGEN_reverse_engineering_report (3).md SS90/SS94's own gate-1

@@ -41163,3 +41163,18 @@ in una partita si ottiene solo dall'editor.
   compresi quelli in più che un Troll furioso (Berserk) riceve quando comincia la mischia.
 - **Stesso limite per il Re Necromante** (decisione dell'autore): l'Imp gli ridà 1 punto ferita ogni 2 round, mai oltre
   quelli iniziali.
+
+### 2026-12-27 — Controllo della Magia Psichica
+
+- **Augur Combat**: a ogni lancio il report dice la stima di vittoria in percentuale (SANOTE.X2 nota 51, stampata da AK.OVR 0x8C94) e poi l'esito («decided to fight», fuga, o fuga fallita). Prima la percentuale mancava, e l'Augur non in prima posizione risultava «senza effetto»; in Search la sua fuga non era raccontata.
+- **Charm** contro un avversario Meccanico o con Analytical Psychology: ora «the spell seemed ineffective» (prima il report diceva che il lanciatore era scappato, mentre il combattimento continuava).
+- **Charm Potenziato**: il report dice la richiesta del tesoro (nota 49) e il passaggio di mano; in combattimento passa solo un oggetto magico, come nello Charm d'Azione. La frase del passaggio è del progetto, sul modello di `_LMCharm`.
+- **Locate Object**: usato il testo originale (nota 50) al posto della frase del progetto.
+- **Sense Danger**: un mostro evitato col Talento ora è spiegato nel report (apertura originale, nota 53).
+- Raffica Psichica contro la Lead-Lined Helmet, e Fireball contro l'Asbestos Clothing: aggiunta la frase `_SComRed` sulla riduzione dovuta alla scoperta.
+
+### 2026-12-27 — Luoghi di Potere nel report
+
+Quando un Luogo di Potere alza la probabilità di un incantesimo, il report ora lo dice («His powers enhanced by the Tower, a Psychic Place of Power, …»), per tutte le cinque scuole: note 34, 40, 46, 52 e 58 di SANOTE.X2. Come nell'originale (AK.OVR 0xD12F per gli incantesimi d'Azione, 0xFDD6 negli incontri) la nota precede la frase del lancio e compare sia che l'incantesimo riesca sia che fallisca. Vale dove il bonus già si applicava: Search del luogo, e incantesimo d'Azione in una provincia con il luogo libero.
+
+Corrette anche, nelle lettere in prima persona, «I clenched his fist» (Hand of Death) e «uttering his words».
