@@ -1539,7 +1539,7 @@ from ak_engine.turn.plan_dispatch import (
     HireExecutionResult,
     PhaseDispatchResult,
 )
-from ak_engine.turn.practice_execution import MAX_SKILL_LEVEL, PracticeExecutionResult
+from ak_engine.turn.practice_execution import MAX_SKILL_LEVEL, SUPER_SAGE_ABILITIES, PracticeExecutionResult
 from ak_engine.turn.patrol_execution import PatrolExecutionResult
 from ak_engine.turn.move_execution import PassingExploration
 from ak_engine.turn.pursue_execution import PursueExecutionResult
@@ -20658,7 +20658,16 @@ def _offices_by_leader(state: GameState) -> dict[int, list[Office]]:
     return held
 
 
-def _special_abilities_lines(leader: LeaderState, offices: list[Office]) -> list[str]:
+def _university_label(state: GameState, leader: LeaderState) -> str | None:
+    """Where a Sage's University stands: the character's own province of birth, ``name (#code)``."""
+
+    if leader.birth_x is None or leader.birth_y is None:
+        return None
+    coord = HexCoord(leader.birth_x, leader.birth_y)
+    return f"{_province_label(state, coord)} (#{province_code(coord)})"
+
+
+def _special_abilities_lines(leader: LeaderState, offices: list[Office], university: str | None = None) -> list[str]:
     """The ``Special Abilities:`` block of a CHARACTERS row (``REPORTS.PAS
     Rep_Leaders``): one wrapped line per office perk and per Advanced Ability,
     then a line of spaces separating it from the next character."""
@@ -20670,7 +20679,12 @@ def _special_abilities_lines(leader: LeaderState, offices: list[Office]) -> list
             entries.append(f"{OFFICE_PERK_TITLE[office]}: {perk}")  # IONAME.X2's own title, as the real reports print it
     for ability in sorted(leader.advanced_abilities, key=lambda a: a.value):
         ability_name = ADVANCED_ABILITY_NAME.get(ability, ability.name.replace("_", " ").title())
-        entries.append(f"{ability_name.upper()}: {ADVANCED_ABILITY_TAGLINE.get(ability, '')}".rstrip(": "))
+        heading = ability_name.upper()
+        # Each Sage has their own University, in their province of birth: the original names it here
+        # ("SUPER SAGE, University of Mongu: ...", REPORTS.PAS `Imp_Code(10000 + bornx/borny)`).
+        if ability in SUPER_SAGE_ABILITIES and university:
+            heading += f", University of {university}"
+        entries.append(f"{heading}: {ADVANCED_ABILITY_TAGLINE.get(ability, '')}".rstrip(": "))
     if not entries:
         return []
     lines = ["Special Abilities:  "]
@@ -20981,7 +20995,8 @@ def describe_characters_report(
                 lines.append(f"Items: {item_names}")
 
         if pascal_layout:
-            lines.extend(_special_abilities_lines(leader, offices_by_leader.get(leader.leader_id, [])))
+            offices = offices_by_leader.get(leader.leader_id, [])
+            lines.extend(_special_abilities_lines(leader, offices, _university_label(state, leader)))
 
     for leader in impulse2:
         lines.extend(

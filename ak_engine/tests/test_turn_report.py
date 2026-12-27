@@ -22499,3 +22499,18 @@ def test_a_march_is_told_with_a_pronoun_the_second_time():
         sentence = render_march("Turro (#5)", "Allosia", "(#0004)", ScriptedRandom([0.1, 0.1], choice_indices=[2]))
 
     assert sentence.count("Turro") == 1 and " his " in sentence
+
+
+def test_characters_report_names_the_university_of_each_sage_in_their_own_province_of_birth():
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Testia", Race.HUMAN, Alignment.GOOD, HexCoord(14, 4)))
+    for leader_id, name, birth, province in ((73, "Ada", HexCoord(14, 3), "Mongu"), (77, "Bo", HexCoord(15, 4), "Chirfa")):
+        state.provinces[birth] = ProvinceState(birth, Terrain.PLAINS, Race.HUMAN, name=province)
+        sage = LeaderState(leader_id, 1, name, HexCoord(14, 4), birth_x=birth.x, birth_y=birth.y)
+        sage.advanced_abilities.add(AdvancedAbility.SUPER_SAGE_I)
+        state.add_leader(sage)
+
+    text = " ".join(" ".join(describe_characters_report(state, 1, pascal_layout=True)).split())
+
+    assert "SUPER SAGE I, University of Mongu (#1403): plus 5% probability when researching there" in text
+    assert "SUPER SAGE I, University of Chirfa (#1504): plus 5% probability when researching there" in text
