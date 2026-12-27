@@ -2353,6 +2353,10 @@ class GameState:
     plague_news: dict[tuple[int, int | None, str], list[str]] = field(default_factory=dict)
     # The phase at whose start the Plague spread into each province this turn.
     plague_spread_phases: dict[HexCoord, str] = field(default_factory=dict)
+    # The armies destroyed or disbanded this turn (see ``army_of_this_turn()``); their numbers are not given out again
+    # before the next turn.
+    removed_armies: dict[int, "ArmyState"] = field(default_factory=dict)
+
     # No longer used (the Plague news is in ``plague_news``): kept so that games saved with it still load.
     plague_victim_notices_by_kingdom: dict[int, list[str]] = field(default_factory=dict)
     # What the Plague spread to a neighbouring province did this turn (armies destroyed, armies that lost a quality level),
@@ -2556,12 +2560,20 @@ class GameState:
         self.armies[army.army_id] = army
 
     def remove_army(self, army_id: int) -> None:
-        self.armies.pop(army_id, None)
+        army = self.armies.pop(army_id, None)
+        if army is not None:
+            self.removed_armies[army_id] = army
+
+    def army_of_this_turn(self, army_id: int) -> ArmyState | None:
+        """The army with this number, also when it has been destroyed or disbanded this turn: the report is written
+        when the turn is over, and still tells who recruited, left or trained it."""
+
+        return self.armies.get(army_id) or self.removed_armies.get(army_id)
 
     def new_army_id(self) -> int:
         """Next unused army id (1 above the current highest, or 1 if none exist)."""
 
-        return max((*self.armies.keys(), 0)) + 1
+        return max((*self.armies.keys(), *self.removed_armies.keys(), 0)) + 1
 
     def add_leader(self, leader: LeaderState) -> None:
         self.leaders[leader.leader_id] = leader
@@ -3014,6 +3026,7 @@ class GameState:
         self.mercenary_quality_notices_by_kingdom.clear()
         self.tornado_victim_notices_by_kingdom.clear()
         self.plague_news.clear()
+        self.removed_armies.clear()
         self.plague_spread_phases.clear()
         self.plague_spread_effects.clear()
         self.own_province_spell_notices_by_kingdom.clear()

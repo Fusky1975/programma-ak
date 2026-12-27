@@ -47,7 +47,11 @@ from ak_engine.turn.feature_power_execution import FeaturePowerAttemptResult
 from ak_engine.turn.movement import Direction, neighbor_in_direction_wrapped
 from ak_engine.turn.contested_province import IllegalMoveFromContestedError
 from ak_engine.turn.random_encounter_execution import RandomEncounterResult
+from types import SimpleNamespace
+
 from ak_engine.report.layout import NEW_PARAGRAPH
+from ak_engine.report.turn_report import _STATE_LIST_ITEM, _to_first_person, combat_pronouns, describe_revealed_neighbors
+from ak_engine.turn.turn_processor import _stamp_locations
 from ak_engine.report.turn_report import (
     _examined_lines_for_single_item,
     _province_label,
@@ -2312,6 +2316,26 @@ def test_describe_recruit_unled_monstrous_province_uses_race_chieftain():
         "Arthur recruited the 100th Dragons from among the people of Numenor, to serve under "
         "the provincial Dragon chieftain."
     ]
+
+
+def test_describe_recruit_still_names_a_unit_destroyed_later_in_the_turn():
+    """The report is written when the turn is over: the 266th Eagles raised in late summer and destroyed in early
+    winter were told as "was able to enlist to fight for the provincial Eagle chieftain"."""
+
+    state = _recruit_state()
+    state.add_leader(LeaderState(2, 1, "Cedric", HexCoord(3, 9)))
+    state.add_army(ArmyState(100, 1, ArmyType.BOWMEN, Quality.AVERAGE, HexCoord(3, 9), commanded_by=2))
+    result = RecruitExecutionResult(
+        request=None,
+        recruited=[RecruitedUnit(army_id=100, army_type=ArmyType.BOWMEN, gold_paid=2, commander_id=2)],
+    )
+    state.remove_army(100)
+
+    rng = ScriptedRandom([0.1, 0.1], choice_indices=[0])
+    lines = describe_recruit(result, state, recruiter_name="Arthur", province=state.provinces[HexCoord(3, 9)], rng=rng)
+
+    assert lines == ["Arthur recruited the 100th Bowmen from among the people of Numenor, to serve under Cedric."]
+    assert state.new_army_id() == 101  # its number is not handed out again this turn
 
 
 def test_describe_recruit_hired_unit_uses_hiremerc_not_recruit():
@@ -14966,7 +14990,7 @@ def test_compose_letter_report_stitches_all_four_wired_sections_in_the_real_orde
         "the wisdom to submit to thy yoke.  Here, then, are the lands of thy Empire:",
         "                                                    Recruiting Types:",
         "Province            Tax   Race   Terrain  Expl%     Type 1     Type 2",
-        "Capital City              Human    Plain     0%       None       None",
+        "Capital City              Human    Plain   100%       None       None",
         "",
         "",
         "  Sire, our royal scribe has drawn up a map of all neighboring lands: ",
@@ -15230,7 +15254,7 @@ def test_compose_letter_report_all_four_wired_sections_present_even_when_empty()
         "the wisdom to submit to thy yoke.  Here, then, are the lands of thy Empire:",
         "                                                    Recruiting Types:",
         "Province            Tax   Race   Terrain  Expl%     Type 1     Type 2",
-        "Capital City              Human    Plain     0%       None       None",
+        "Capital City              Human    Plain   100%       None       None",
         "",
         "",
         "  Sire, our royal scribe has drawn up a map of all neighboring lands: ",
@@ -22411,3 +22435,66 @@ def test_tell_align_never_senses_a_monster_alignment():
                 seen.add(_tell_align(LeaderState(20, 2, "Target", HexCoord(x, y), alignment=true), priest))
 
     assert Alignment.ANTI_HOLY not in seen and {Alignment.EVIL, Alignment.UNDEAD} <= seen
+
+
+# -- SE0 turn 6: the report is written when the turn is over -----------------
+
+
+def test_the_news_keeps_the_place_where_it_happened_when_the_character_moves_on():
+    """GENERAL INTELLIGENCE REPORT: a unit raised by a Hero who later marched away was placed where he ended up."""
+
+    state = _recruit_state()
+    state.add_leader(LeaderState(2, 1, "Cedric", HexCoord(3, 9)))
+    entry = PhaseDispatchResult(leader_id=2, segment_index=0, phase_label="P1", action=None, result=None, error=None)
+
+    _stamp_locations(state, [entry])
+    state.leaders[2].location = HexCoord(1, 1)
+    _stamp_locations(state, [entry])
+
+    assert entry.location == HexCoord(3, 9)
+
+
+def test_a_neighbor_is_told_with_the_ruler_it_had_when_it_was_seen():
+    state = _recruit_state()
+    state.add_kingdom(KingdomState(7, "Lateland", Race.HUMAN, Alignment.GOOD, HexCoord(1, 1)))
+    state.add_leader(LeaderState(7, 7, "Latecomer", HexCoord(1, 1), is_king=True))
+    origin = HexCoord(3, 9)
+    east = neighbor_in_direction_wrapped(origin, Direction.E, state.board_width, state.board_height)
+    state.add_province(ProvinceState(east, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=7, name="Arrak"))
+    result = SimpleNamespace(revealed_provinces=[east], new_location=origin, revealed_owners={east: None})
+
+    lines = describe_revealed_neighbors(result, state, character_name="Cedric", rng=random.Random(1))
+
+    assert "Arrak" in " ".join(lines) and "Latecomer" not in " ".join(lines)
+
+
+@pytest.mark.parametrize(
+    ("told", "expected"),
+    [
+        ("But Turro wasn't listed as a spy.", "But I wasn't listed as a spy."),
+        ("The guard thought Turro was a spy.", "The guard thought I was a spy."),
+        ("The guard believed Turro was a wanted criminal.", "The guard believed I was a wanted criminal."),
+        ("The Eagles Turro led were useless.", "The Eagles I led were useless."),
+    ],
+)
+def test_a_letter_in_the_first_person_says_i_where_the_writer_is_the_subject(told, expected):
+    assert _to_first_person(told, "Turro") == expected
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Hokuto (#4), 0g taxbase, 16g in treasury is of Divine alignment.",
+        "Stokaz (#1) is of Divine alignment.",
+        "Turro (#5)",
+    ],
+)
+def test_a_king_in_a_diplomacy_list_stays_indented_with_his_figures(line):
+    assert _STATE_LIST_ITEM.match(line)
+
+
+def test_a_march_is_told_with_a_pronoun_the_second_time():
+    with combat_pronouns({"Turro (#5)": "his"}):
+        sentence = render_march("Turro (#5)", "Allosia", "(#0004)", ScriptedRandom([0.1, 0.1], choice_indices=[2]))
+
+    assert sentence.count("Turro") == 1 and " his " in sentence

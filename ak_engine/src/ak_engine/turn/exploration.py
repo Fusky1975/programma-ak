@@ -127,6 +127,7 @@ class ExploreResult:
     revealed_provinces: tuple[HexCoord, ...] = ()
     # What an Illusory Terrain made of some of them (``turn/illusory_terrain.py ProvinceIllusion``), by coordinate.
     revealed_illusions: dict = field(default_factory=dict)
+    revealed_owners: dict = field(default_factory=dict)  # by coordinate: who held it when it was described
     # Gold per turn of the mine found by Find Mines, 0 for none.
     mine_gold: int = 0
 

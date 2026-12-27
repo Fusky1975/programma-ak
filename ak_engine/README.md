@@ -41296,3 +41296,24 @@ il primo conquistatore è Neutrale ([8.1]) torna indietro senza pagare punti mov
 - **Ora:** «… was hit by a plague.» e le unità colpite aprono la stagione in cui la peste colpisce, nell'ACTION REPORT del Re. Le unità comandate da un eroe sono raccontate nella lettera dell'eroe, in quella stagione, come nei rapporti originali. Anche il GENERAL INTELLIGENCE REPORT indica la stagione del contagio.
 - Dentro la stagione la notizia viene prima delle azioni del personaggio, anche quando il lancio avviene dopo per iniziativa.
 - `GameState.plague_news` sostituisce `plague_victim_notices_by_kingdom` (rimasto solo per caricare le partite già salvate).
+
+### 2026-12-27 — Controllo del turno 6 di playtest: Peste e testi dei report
+
+**Propagazione della Peste.** Verificato nel programma originale (AK.OVR 0xCEB0-0xD103) e nel regolamento: il 15% si tira
+**una volta per ciascuna delle 6 province confinanti**, non una volta sola per una direzione. Mancavano invece due
+riduzioni del padrone della provincia, ora applicate: con la **Penicillina** la Peste non entra, con l'**amuleto contro
+la Negromanzia** la probabilità è dimezzata (7,5%). I contagi sono raccontati nella stagione in cui avvengono; quelli in
+province che nessun Regno vede non sono raccontati a nessuno.
+
+**Report scritti a turno finito** (usavano la situazione finale invece di quella del momento):
+
+- un'unità reclutata e distrutta più avanti nello stesso turno perdeva il nome ("fu arruolato per combattere per il capo
+  delle Aquile"); ora resta nominata e il suo numero non viene riassegnato nel turno;
+- il GENERAL INTELLIGENCE REPORT metteva l'azione nella provincia dove il personaggio si trovava a fine turno;
+- la descrizione delle province vicine indicava il padrone di fine turno.
+
+**Prosa e impaginazione:** prima persona ("me was" → "I was", "the Eagles me led" → "I led"); "the natives' soldiers";
+minuscola dopo la stagione ("During early summer, calling upon..."); pronome invece del nome ripetuto nelle marce e
+nelle riunioni di reggimento; incontri del GIR in un solo paragrafo; righe della Diplomazia rientrate e contatti
+mandati a capo; testo dell'oggetto esaminato mandato a capo nella tabella CHARACTERS; la colonna Expl% delle PROVINCES
+coincide con mappa e lettere.

@@ -452,6 +452,7 @@ from ak_engine.turn.move_execution import (
     MoveExecutionResult,
     execute_move,
     record_kingdom_exploration,
+    owners_seen,
     reveal_adjacent_provinces,
 )
 from ak_engine.turn.movement import MapBounds
@@ -628,6 +629,9 @@ class PhaseDispatchResult:
     # reports are written: a Hero dismissed during the turn, and the Valhalla visitor (leader id 199 is shared by every visitor
     # in turn). ``run_turn()`` stamps their phases, so they are told in the report of the Kingdom they belong to.
     served_kingdom_id: int | None = None
+    # Where the character was just after this phase (``run_turn()`` stamps it): the news is told about that province,
+    # not the one he is in when the turn is over.
+    location: HexCoord | None = None
 
 
 def dispatch_phase(
@@ -905,6 +909,7 @@ def _dispatch_phase_inner(
             reveal_adjacent_provinces(state, province, kingdom_id, MapBounds(board_width, state.board_height))
         )
         result.revealed_illusions = illusions_seen(state, kingdom_id, result.revealed_provinces)
+        result.revealed_owners = owners_seen(state, result.revealed_provinces)
         result.discovered_features = exploration.discovered_features
         # Phase 256: Chancellor Merit Points ("+2 per Special Place
         # discovered first", turn/merit_points.py) -- a feature just

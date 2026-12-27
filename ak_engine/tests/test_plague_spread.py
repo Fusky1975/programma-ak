@@ -4,11 +4,16 @@ rulebook [4.25.3] spread rule this implements (Phase 233).
 
 from __future__ import annotations
 
+import pytest
+
 from ak_engine.models.alignment import Alignment
 from ak_engine.models.army_type import ArmyType
-from ak_engine.models.game_state import ArmyState, GameState, KingdomState, ProvinceState
+from ak_engine.models.discovery import Discovery
+from ak_engine.models.enums import Ability
+from ak_engine.models.game_state import ArmyState, GameState, KingdomState, LeaderState, ProvinceState
 from ak_engine.models.map import HexCoord, Terrain
 from ak_engine.models.race import Race
+from ak_engine.models.treasure import ANTI_MAGIC_AMULET_BY_ABILITY
 from ak_engine.turn.combat import Quality
 from ak_engine.turn.movement import NORMAL_MAP_BOUNDS, MapBounds, neighbors
 from ak_engine.turn.plague_spread import resolve_plague_spread
@@ -156,3 +161,33 @@ def test_a_cast_records_the_level_on_the_province():
     )
 
     assert state.provinces[LOCATION].plague_active is True and state.provinces[LOCATION].plague_level == 3
+
+
+def test_resolve_plague_spread_rolls_once_for_every_adjacent_province():
+    """[4.25.3] and AK.OVR 0xCFE1: the 15% is a roll of its own for each neighbour, not one roll for one direction."""
+
+    state = make_state()
+    around = neighbors(HOME, BOUNDS)
+    for coord in around[1:]:
+        state.add_province(ProvinceState(coord, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=1))
+
+    newly_infected = resolve_plague_spread(state, ScriptedRandom([0.01] * len(around)), BOUNDS)
+
+    assert sorted(newly_infected, key=lambda c: (c.x, c.y)) == sorted(around, key=lambda c: (c.x, c.y))
+
+
+def test_the_plague_does_not_spread_into_a_kingdom_with_penicillin():
+    state = make_state()
+    state.kingdoms[1].discoveries = [Discovery.PENICILLIN]
+
+    assert resolve_plague_spread(state, ScriptedRandom([0.0]), BOUNDS) == []
+    assert state.provinces[N1].plague_active is False
+
+
+@pytest.mark.parametrize(("roll", "spreads"), [(0.10, False), (0.07, True)])
+def test_an_anti_necromancy_amulet_halves_the_spread_into_its_owners_provinces(roll, spreads):
+    state = make_state()
+    state.add_leader(LeaderState(1, 1, "Aldric", HOME))
+    state.add_item(ANTI_MAGIC_AMULET_BY_ABILITY[Ability.NECROMANCY], 1)
+
+    assert resolve_plague_spread(state, ScriptedRandom([roll]), BOUNDS) == ([N1] if spreads else [])

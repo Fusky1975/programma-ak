@@ -1417,6 +1417,7 @@ from ak_engine.report.ascii_map import (
 from ak_engine.models.advanced_ability_prose import advanced_ability_announcement, level_five_note
 from ak_engine.report.layout import (
     NEW_PARAGRAPH,
+    REPORT_WIDTH,
     flow_paragraph,
     flow_prose_in_lines,
     flow_sentences,
@@ -4047,7 +4048,7 @@ def describe_battle(
 
     # `_BDefect`/`_BLoyal`: the summoned monster armies asked to join a commander.
     for side, army_id, defected in battle_report.monster_defections:
-        army = state.armies.get(army_id)
+        army = state.army_of_this_turn(army_id)
         army_name = names.get(army_id) or (
             _narrative_army_name(make_army_name(army_id, army.army_type, Race.HUMAN), None) if army is not None else None
         )
@@ -4077,7 +4078,9 @@ def describe_battle(
         if any(unit.desert_thirst for unit in side_units[side]):
             leader_name = _leader_name(state, commander_id) if commander_id is not None else None
             who = leader_name or _kingdom_reference(state, kingdom_id, viewer_kingdom_id)
-            pre_column.append(render(_THIRST_TEMPLATE, {"<": who}, rng=rng))
+            # "the natives' soldiers", not "the natives's" (a name that ends in s keeps its "'s", as in the real reports).
+            thirst = _THIRST_TEMPLATE.replace("<'s", "<'") if who.endswith("natives") else _THIRST_TEMPLATE
+            pre_column.append(render(thirst, {"<": who}, rng=rng))
     for side, *_rest in side_info:
         for unit in side_units[side]:
             if unit.elephant_roll is not None and unit.source_id in names:
@@ -8516,7 +8519,7 @@ def render_character_wanders_away(
     variant = pick_variant(_LWANDFR_TEMPLATES, rng)
     values = {
         "<": character_name,
-        ">": f"{character_name}'s",
+        ">": _own(character_name),
         "@": origin_province_name,
         "^S": destination_province_name,
     }
@@ -9666,7 +9669,7 @@ def _army_label(army_id: int, army_type: ArmyType, *, skeletal: bool = False) ->
 def _army_labels(state: GameState, army_ids: Sequence[int]) -> list[str]:
     labels = []
     for army_id in army_ids:
-        army = state.armies.get(army_id)
+        army = state.army_of_this_turn(army_id)
         if army is not None:
             labels.append(_army_label(army.army_id, army.army_type, skeletal=army.is_skeletal))
     return labels
@@ -9752,8 +9755,12 @@ def describe_recruit(
     levied = [unit for unit in result.recruited if not unit.hired]
     hired = [unit for unit in result.recruited if unit.hired]
     if levied:
-        army = state.armies.get(levied[0].army_id)
-        commander_name = _leader_name(state, army.commanded_by if army is not None else None)
+        army = state.army_of_this_turn(levied[0].army_id)
+        # who the unit was raised for, not who has it when the turn is over
+        commander_id = levied[0].commander_id
+        if commander_id is None and army is not None:
+            commander_id = army.commanded_by
+        commander_name = _leader_name(state, commander_id)
         if commander_name is None:
             commander_name = _unled_army_commander_name(province)
         names = _army_labels(state, [unit.army_id for unit in levied])
@@ -10038,7 +10045,7 @@ def describe_leave(
     # commander (the real reports list them).
     by_commander: dict[str, list[int]] = {}
     for army_id in result.succeeded:
-        army = state.armies.get(army_id)
+        army = state.army_of_this_turn(army_id)
         if army is None:
             continue
         # who took the army when the order was carried out (not who has it when the turn is over)
@@ -10107,7 +10114,7 @@ def describe_pick_up(
 
     lines: list[str] = []
     province_name = _province_label(state, province.coord)
-    armies = [state.armies[army_id] for army_id in result.succeeded if army_id in state.armies]
+    armies = [army for army_id in result.succeeded if (army := state.army_of_this_turn(army_id)) is not None]
     if armies:
         is_sea = all(army.army_type is ArmyType.FLEET for army in armies)
         names = _army_labels(state, [army.army_id for army in armies])
@@ -10193,10 +10200,10 @@ def describe_cargo_boarded(
 
     lines: list[str] = []
     for army_id in result.boarded_army_ids:
-        army = state.armies.get(army_id)
+        army = state.army_of_this_turn(army_id)
         if army is None or army.transported_by is None:
             continue
-        carrier = state.armies.get(army.transported_by)
+        carrier = state.army_of_this_turn(army.transported_by)
         if carrier is None:
             continue
         lines.append(
@@ -10511,7 +10518,9 @@ def describe_revealed_neighbors(
         province = state.provinces.get(coord)
         if province is None:
             continue
-        owner = state.kingdoms.get(province.owner_kingdom_id) if province.owner_kingdom_id is not None else None
+        # who held it when it was seen, not who does when the turn is over
+        owner_id = getattr(result, "revealed_owners", {}).get(coord, province.owner_kingdom_id)
+        owner = state.kingdoms.get(owner_id) if owner_id is not None else None
         ruler = _leader_name(state, _king_leader_id(state, owner.kingdom_id)) if owner is not None else None
         if ruler is None:
             ruler = _independent_lord_ruler_name(state, coord)
@@ -11042,7 +11051,7 @@ def render_march(
         "<": character_name,
         "@": province_name,
         "^P": province_number,
-        ">": f"{character_name}'s",
+        ">": _own(character_name),
     }
     return render(variant, values, rng=rng, is_sea=is_sea)
 
@@ -14810,7 +14819,7 @@ def describe_practice_side_effects(
 
     lines: list[str] = []
     trained_names = [
-        _trail_army_name(state, army) for army in (state.armies.get(a) for a in result.trained_army_ids) if army is not None
+        _trail_army_name(state, army) for army in (state.army_of_this_turn(a) for a in result.trained_army_ids) if army is not None
     ]
     if trained_names:
         lines.append(render_practice_army_trained(character_name, trained_names, rng, possessive=possessive))
@@ -19680,7 +19689,10 @@ def describe_provinces_report(state: GameState, kingdom_id: int) -> list[str]:
 
         lines.append(
             f"{province_label:<20}{tax_field}{race_name:>8}{terrain_name:>9}"
-            f"{province.explored_percent:>6}%{type1_name:>11}{type2_name:>11}"
+            # the same figure as the map's "Exp=" and the letters' "now 63% of it has been explored" (the original has
+            # one value per province): this Kingdom's own count starts from the 1% of a province merely known.
+            f"{max(province.explored_percent, province.explored_percent_by_kingdom.get(kingdom_id, 0)):>6}%"
+            f"{type1_name:>11}{type2_name:>11}"
         )
 
     return lines
@@ -21041,9 +21053,10 @@ def _character_item_lines(
         if description:
             lines.append(description)
         if describe_as is not None:
-            # CHARACTERS is not laid out into paragraphs: the pilcrow markers become plain text and a blank line.
+            # CHARACTERS is not laid out into paragraphs: the pilcrow markers become plain text and a blank line.  The
+            # page layout wraps each paragraph, but takes the Axe's "race:  any dwarven army" for a table row.
             lines.extend(
-                line.removeprefix(NEW_PARAGRAPH)
+                line.removeprefix(NEW_PARAGRAPH).replace(":  ", ": ")
                 for line in describe_treasure_examined(describe_as, item.treasure)
             )
     return lines
@@ -24593,7 +24606,9 @@ def record_ordinary_move_world_events(
         if armies and all(overflight_group(army.army_type) == "air" for army in armies):
             continue  # told by record_move_world_events()
         name = leader.name if entry.leader_id in announced else f"{leader.name} (#{leader.leader_id})"
-        sentence = describe_move(result, state, character_name=name, rng=rng)
+        # "Turro (#5) moved into Allosia with his redoubtable army" (the real reports), not "with Turro (#5)'s".
+        with combat_pronouns({name: _possessive_for(state, entry.leader_id)}):
+            sentence = describe_move(result, state, character_name=name, rng=rng)
         if not sentence:
             continue
         # A man alone can slip by under Spy/Thief cover; armies on the march cannot.
@@ -24742,8 +24757,10 @@ def record_encounter_world_events(
             continue
         prefix = _season_phrase_for_phase_label(entry.phase_label)
         lines[0] = prefix + (lines[0][:1].lower() + lines[0][1:] if prefix and lines[0].split(" ", 1)[0] in _LOWERCASE_AFTER_PREFIX else lines[0])
+        # one paragraph, as the real GIRs tell it ("... the Pyramid warily.  He encountered the Medusa.  ..."): a short
+        # second sentence on its own would end up as a bare, unindented line.
         state.record_world_event(
-            coord, lines, phase=entry.phase_label, leader_id=entry.leader_id, under_cover=hidden
+            coord, ["  ".join(lines)], phase=entry.phase_label, leader_id=entry.leader_id, under_cover=hidden
         )
 
 
@@ -24759,7 +24776,7 @@ def record_recruit_world_events(
             continue
         if not entry.result.recruited:
             continue
-        coord = _leader_location(state, entry.leader_id)
+        coord = entry.location or _leader_location(state, entry.leader_id)
         province = state.provinces.get(coord) if coord is not None else None
         name = _gir_name(state, entry.leader_id, announced)
         if province is None or name is None:
@@ -24789,11 +24806,11 @@ def record_practice_drill_world_events(
             continue
         names = [
             _trail_army_name(state, army)
-            for army in (state.armies.get(army_id) for army_id in entry.result.trained_army_ids)
+            for army in (state.army_of_this_turn(army_id) for army_id in entry.result.trained_army_ids)
             if army is not None
         ]
         leader = state.leaders.get(entry.leader_id)
-        coord = _leader_location(state, entry.leader_id)
+        coord = entry.location or _leader_location(state, entry.leader_id)
         name = _gir_name(state, entry.leader_id, announced)
         if not names or leader is None or _acting_kingdom_id(entry, leader) is None or coord is None or name is None:
             continue
@@ -24820,7 +24837,7 @@ def record_low_severity_world_events(
     for entry in results:
         action = entry.action
         leader = state.leaders.get(entry.leader_id)
-        coord = _leader_location(state, entry.leader_id)
+        coord = entry.location or _leader_location(state, entry.leader_id)
         if leader is None or _acting_kingdom_id(entry, leader) is None or coord is None:
             continue
         severity = _SEVERITY_AA
@@ -25124,7 +25141,10 @@ def record_wandering_world_events(state: GameState, results: list[PhaseDispatchR
 
         if origin_owner is not None and _king_leader_id(state, origin_owner) is not None:
             is_sea = origin_province is not None and origin_province.terrain_for_report() is Terrain.SEA
-            line = _capitalized(away_fn(entity_name, origin_name, destination_name, rng, is_sea=is_sea))
+            # "a reunion of his old battalion": a Hero's pronoun (an army's line has no possessive).
+            own = {entity_name: _possessive_for(state, relocation.entity_id)} if relocation.kind == "hero" else {}
+            with combat_pronouns(own):
+                line = _capitalized(away_fn(entity_name, origin_name, destination_name, rng, is_sea=is_sea))
             state.record_world_event(relocation.origin, [line], kind="wander", army_id=army_id)
 
         if (
@@ -25465,6 +25485,10 @@ _LOWERCASE_AFTER_PREFIX = frozenset(
     {
         "The", "A", "An", "His", "Her", "Their", "Its", "It", "He", "She", "They", "Some", "There", "Nothing",
         "This", "That", "These", "Those", "With", "During", "After", "As", "When", "While", "Then", "On", "In", "At",
+        "My",
+        # The openings of a note or of a cast: "During early summer, calling upon his special Know Alignment talent, ...".
+        "Calling", "Using", "Employing", "Taking", "Weaving", "Chanting", "Uttering", "Raising", "Lifting", "Gesturing",
+        "Waving", "Incanting", "Casting",
     }
 )
 
@@ -25875,12 +25899,14 @@ def _to_first_person(sentence: str, name: str, units: Iterable[str] = ()) -> str
     )
     sentence = re.sub(
         # FIREMAN.X quotes what follows the subject: 'telling me that I "was no longer worth my salt"'.
-        rf"(^|[.!?] {{0,2}}|, |; | and | but | or | while | as | when | if | that | then | because | after | before | for | so | did | does |Then |And |But |Finally ){standalone}(?= (?!(?:{_FIRST_PERSON_OBJECT_WORDS})\b)[a-z]| \"was no longer)",
+        rf"(^(?:but |and |so )?|[.!?] {{0,2}}|, |; | and | but | or | while | as | when | if | that | then | because | after | before | for | so | did | does | thought | believed |Then |And |But |Finally ){standalone}(?= (?!(?:{_FIRST_PERSON_OBJECT_WORDS})\b)[a-z]| \"was no longer)",
         lambda m: m.group(1) + "I",
         sentence,
     )
     # "Guerin, responsible for the defense of X, learned of ..." (_LHearInv, _LHearPat): the writer is the subject, "I, responsible".
     sentence = re.sub(rf"(^|[.!?] {{0,2}}){standalone}(?=, [a-z])", lambda m: m.group(1) + "I", sentence)
+    # NODRU.X: "The Eagles Isis led were rendered worthless" is "The Eagles I led", the writer being the subject.
+    sentence = re.sub(rf"(\b[Tt]he [A-Z][\w -]*? ){standalone}(?= led\b)", lambda m: m.group(1) + "I", sentence)
     sentence = re.sub(standalone, "me", sentence)
     sentence = re.sub(r"\bhimself\b|\bherself\b", "myself", sentence)
     for pattern, replacement in _FIRST_PERSON_VERBS:
@@ -26494,7 +26520,11 @@ def _apply_fixed_paragraphs(lines: list[str]) -> list[str]:
 
 
 _PASCAL_HEADING_PADDING = {"ACTION REPORT": "ACTION REPORT    ", "CHARACTERS": "CHARACTERS   ", "DIPLOMACY": "DIPLOMACY "}
-_STATE_LIST_ITEM = re.compile(r"^[^\s(][^()]* \(#\d+\)$")
+# A King in a DIPLOMACY list, with what is known of him after his name: "Hokuto (#4), 0g taxbase, 16g in treasury is of
+# Divine alignment." stays indented like the bare names.
+_STATE_LIST_ITEM = re.compile(
+    r"^[^\s(][^()]* \(#\d+\)(?:, \d+g taxbase)?(?:, \d+g in treasury)?(?: is of \w+ alignment\.)?$"
+)
 _FIGURE_PREFIXES = ("Expected Revenues:", "Expected Expenses:", "+Invention Bonus:", "(Including +")
 
 
@@ -26666,6 +26696,13 @@ def _polish_state_sections(lines: list[str], units: set[str], possessives: dict[
         elif line.startswith("  My lord, the following Kings") and len(out) >= 2 and out[-1] == "" and out[-2] != "":
             if any(earlier.startswith("  My lord, the following Kings") for earlier in out):
                 out.append("")
+        if " is King #" in line and len(line) > REPORT_WIDTH:
+            # a diplomatic contact ("Kahn is King #6, <player>, ,  ,      , a Human ruler, ..."): its empty address
+            # fields look like table columns to the page layout, so it is wrapped here, keeping their spacing.
+            out.extend(textwrap.wrap(
+                line.strip(), width=REPORT_WIDTH, initial_indent="  ", break_long_words=False, break_on_hyphens=False,
+            ))
+            continue
         out.append(line)
     return out
 
