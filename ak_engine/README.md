@@ -41282,9 +41282,10 @@ agire tutti i personaggi e solo dopo chiama la routine delle battaglie di `AK.OV
 - vale per Move (anche a più eserciti uniti e marce di più fasi), Pursue di un esercito e scheletri evocati;
 - tolto il riordino del 2026-12-24 (gli ordini del difensore anticipati): ognuno agisce al proprio turno.
 
-Deduzione mia, non letta con certezza nell'originale: anche la conquista di una provincia indifesa aspetta la fine della
-fase (serve perché il padrone che rientra nella stessa fase possa difenderla). Le province in cui si combatte sono
-risolte nell'ordine in cui sono state invase (l'originale scorre la mappa). Chi entra in una provincia di un Regno con cui
+Anche la conquista di una provincia indifesa, senza armate, aspetta la fine della fase. Verificato nel programma
+originale: il Move di `AK.EXE` non cambia mai il proprietario di una provincia; a cambiarlo per una conquista è solo la
+routine di fine fase di `AK.OVR`. Così il padrone che rientra nella stessa fase può ancora difenderla. Le province in cui
+si combatte sono risolte nell'ordine in cui sono state invase (l'originale scorre la mappa). Chi entra in una provincia di un Regno con cui
 il primo conquistatore è Neutrale ([8.1]) torna indietro senza pagare punti movimento.
 
 `GameState.defenders_this_phase` non serve più: resta solo perché le partite salvate con quel campo si carichino.
