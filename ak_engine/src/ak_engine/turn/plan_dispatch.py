@@ -392,6 +392,7 @@ from typing import Any
 from ak_engine.models.advanced_ability import AdvancedAbility
 from ak_engine.models.alignment import Alignment
 from ak_engine.models.temper import Temper
+from ak_engine.turn.illusory_terrain import illusions_seen
 from ak_engine.turn.intelligence_estimate import estimate_alignment, estimate_temper
 from ak_engine.models.army_type import ArmyType
 from ak_engine.turn.alternate_order import alternate_practice_phase, alternate_word, move_could_not_be_carried_out
@@ -896,6 +897,7 @@ def _dispatch_phase_inner(
         result.revealed_provinces = tuple(
             reveal_adjacent_provinces(state, province, kingdom_id, MapBounds(board_width, state.board_height))
         )
+        result.revealed_illusions = illusions_seen(state, kingdom_id, result.revealed_provinces)
         result.discovered_features = exploration.discovered_features
         # Phase 256: Chancellor Merit Points ("+2 per Special Place
         # discovered first", turn/merit_points.py) -- a feature just

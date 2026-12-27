@@ -41193,3 +41193,21 @@ Controllo degli incantesimi illusionistici di combattimento (AK.OVR, routine del
 
 Test in `tests/test_illusion_magic_audit.py`.
 
+
+### 2026-12-27 — Terreno illusorio visto da lontano
+
+Come nell'originale (AK.EXE 0x2081B), chi esamina da una provincia vicina una provincia sotto **Illusory Terrain**:
+
+- riceve il **terreno falso** nella descrizione delle province adiacenti (prima lo mostrava solo la mappa);
+- con **Enhanced Illusory Terrain** riceve anche una **razza** e un **tipo di armata inventati** (la razza dipende
+  dall'iniziale del nome della provincia e dalla colonna; l'armata è Legion, Bowmen, Axemen, Phalanx o Dragons secondo
+  la razza; un finto mare non ha né razza né armate);
+- con Ultraviolet Lenses o Crystal of True Seeing riceve la verità, seguita da «The terrain of … appeared to be …, but
+  …'s Ultraviolet Lenses revealed the actual terrain» (`_CSIT`);
+- chi ha lanciato l'incantesimo con l'abilità migliorata legge quale razza e armata vedranno gli altri (SANote 54).
+
+Non si fanno ingannare il proprietario, il Regno che ha lanciato l'illusione e chi ha un personaggio o un'armata dentro
+la provincia. La descrizione fotografa l'illusione nel momento in cui si guarda. Resta invariato l'annuncio pubblico
+dell'originale («the Plain terrain of … was magically made to appear as …»), che arriva ai Regni vicini.
+
+Test in `tests/test_illusory_terrain_view.py`.

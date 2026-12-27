@@ -723,6 +723,8 @@ from ak_engine.models.army_type import ArmyType
 from ak_engine.models.game_state import GameState, ProvinceState
 from ak_engine.models.map import HexCoord, Terrain, province_code
 from ak_engine.models.race import HUMANOID_RACES, RACE_NAME, RACE_PLURAL_NAME, Race
+from ak_engine.turn.discovery_effects import kingdom_sees_through_illusory_terrain
+from ak_engine.turn.illusory_terrain import is_undeceived
 from ak_engine.worldgen.place_map import DEFAULT_WIDTH
 
 
@@ -735,17 +737,10 @@ def terrain_seen_by(state: GameState, province: ProvinceState, kingdom_id: int) 
 
     real = province.effective_terrain()
     fake = province.illusory_terrain
-    if fake is None:
+    if fake is None or is_undeceived(state, province, kingdom_id):
         return real
-    if kingdom_id in (province.owner_kingdom_id, province.illusory_terrain_by_kingdom_id):
-        return real
-    if any(army.kingdom_id == kingdom_id for army in state.armies_at(province.coord)) or any(
-        leader.kingdom_id == kingdom_id for leader in state.leaders_at(province.coord)
-    ):
-        return real
-    from ak_engine.turn.discovery_effects import kingdom_sees_through_illusory_terrain
-
     return real if kingdom_sees_through_illusory_terrain(state, kingdom_id) else fake
+
 
 CELL_WIDTH = 16
 CELL_STRIDE = CELL_WIDTH + 1  # one real-space column separates every cell

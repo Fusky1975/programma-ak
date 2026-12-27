@@ -724,6 +724,7 @@ from ak_engine.models.map import HexCoord, Terrain
 from ak_engine.models.office import Office
 from ak_engine.models.race import HUMANOID_RACES, Race
 from ak_engine.models.sex import Sex
+from ak_engine.turn.illusory_terrain import false_people
 from ak_engine.turn.sea_transport import apply_carrier_destruction
 from ak_engine.models.temper import Temper
 from ak_engine.models.sex import Sex
@@ -1076,6 +1077,8 @@ class CastExecutionResult:
     # ... or left him in the coma instead; either way, the victim's sex, for the pronouns of the telling.
     kill_enemy_coma: bool = False
     kill_enemy_victim_sex: Sex | None = None
+    # Enhanced Illusory Terrain: the race and army type outsiders are now shown (SANote 54, told to the caster).
+    illusory_people: tuple | None = None
     # The battle forced by raising a Skeletal Army in a province held by an enemy ([4.2.5]),
     # fought by ``turn/plan_dispatch.py`` right after the cast; a ``BattleReport`` (typed loosely
     # to avoid importing the battle orchestrator here). ``None`` for every other cast.
@@ -3033,11 +3036,9 @@ def _execute_illus_terrain(
     terrain_enhanced``) -- that ability's own text ("armies fighting
     there will have their strength affected 67% by the illusory terrain,
     instead of 50%") widens ``compute_effective_strength()``'s own blend,
-    see that function's Phase 757 addendum. The ability's own other
-    clause ("another player... will also see a randomly generated race
-    and army type") is a report/observer-visibility effect, not a combat
-    one -- deliberately not attempted here, matching the base spell's own
-    still-project-original "who currently believes the illusion" gap.
+    see that function's Phase 757 addendum. Its other clause ("another
+    player... will also see a randomly generated race and army type") is
+    ``turn/illusory_terrain.py``.
     """
 
     resolved = _resolve_province_cast(state, leader_id, request, board_width)
@@ -3054,7 +3055,8 @@ def _execute_illus_terrain(
     province.illusory_terrain = request.terrain
     province.illusory_terrain_enhanced = AdvancedAbility.ENHANCED_ILLUSORY_TERRAIN in caster.advanced_abilities
     province.illusory_terrain_by_kingdom_id = caster.kingdom_id
-    return CastExecutionResult(request, applied=True)
+    people = false_people(province) if province.illusory_terrain_enhanced else None
+    return CastExecutionResult(request, applied=True, illusory_people=people)
 
 
 ILLUSORY_TERRAIN_DISSOLVE_CHANCE = 0.15

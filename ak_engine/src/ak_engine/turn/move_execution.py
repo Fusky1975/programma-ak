@@ -308,6 +308,7 @@ from ak_engine.turn.exploration import (
     resolve_explore,
     resolve_find_mines,
 )
+from ak_engine.turn.illusory_terrain import illusions_seen
 from ak_engine.turn.office_holder import resolve_office_holder
 from ak_engine.turn.sea_transport import (
     apply_battle_carrier_destruction,
@@ -650,6 +651,7 @@ class MoveExecutionResult:
     # inesplorate vengono descritte in termini generali (terreno, razza e governante)": the neighbors this entry
     # revealed to the mover's Kingdom -- the report describes each one (BINOCPR.X + _PFiteAs).
     revealed_provinces: tuple[HexCoord, ...] = ()
+    revealed_illusions: dict = field(default_factory=dict)  # by coordinate: an Illusory Terrain's false picture
     # Phase 410 -- True for *either* a battle-won conquest
     # (``battle_report.conquered``, mirrored here for a single flag
     # callers can check regardless of path) or a real, uncontested one
@@ -786,6 +788,7 @@ class PassingExploration:
     new_location: HexCoord
     kingdom_explored_percent: int | None
     revealed_provinces: tuple = ()
+    revealed_illusions: dict = field(default_factory=dict)
     discovered_features: list = field(default_factory=list)
     moved: bool = True
 
@@ -822,6 +825,7 @@ def explore_in_passing(
         new_location=destination,
         kingdom_explored_percent=exploration.new_percent if exploration.explored else None,
         revealed_provinces=tuple(revealed),
+        revealed_illusions=illusions_seen(state, leader.kingdom_id, revealed),
         discovered_features=exploration.discovered_features,
     )
 
@@ -2576,6 +2580,7 @@ def execute_move(
         wind_walking=wind_walking,
         discovered_features=entry_exploration.discovered_features,
         revealed_provinces=tuple(revealed_neighbors),
+        revealed_illusions=illusions_seen(state, kingdom_id, revealed_neighbors),
         kingdom_explored_percent=entry_exploration.new_percent if entry_exploration.explored else None,
         boarded_army_ids=boarded_army_ids,
         followed_mercenary_army_ids=followed_mercenary_army_ids,

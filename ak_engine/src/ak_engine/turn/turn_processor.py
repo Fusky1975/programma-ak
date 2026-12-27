@@ -269,6 +269,7 @@ from ak_engine.models.advanced_ability import AdvancedAbility
 from ak_engine.models.army_type import ARMY_TABLE, BASE_STRENGTH, GARRISON_DEFENSE_STRENGTH, ArmyType, overflight_group
 from ak_engine.models.enums import Ability, ActionCode, Spell
 from ak_engine.models.game_state import DiplomaticRelation, GameState
+from ak_engine.turn.illusory_terrain import illusions_seen
 from ak_engine.turn.legendary_item_rescue import deliver_squire_items
 from ak_engine.turn.combat import Quality
 from ak_engine.models.leader import Leader
@@ -456,6 +457,7 @@ class MultiAttackerMoveResult:
     kingdom_explored_percent: int | None = None
     # The neighbors of the invaded province this mover's Kingdom had never seen (see ``MoveExecutionResult``'s field).
     revealed_provinces: tuple = ()
+    revealed_illusions: dict = field(default_factory=dict)
 
 
 def _idle_searches_in(entries) -> dict[int, int]:
@@ -4120,6 +4122,7 @@ def _dispatch_multi_attacker_lmove(
     # can't run inside the validation loop above.
     explorations: dict[int, object] = {}
     revealed_by_leader: dict[int, tuple] = {}
+    illusions_by_leader: dict[int, dict] = {}
     for tl, segment_index, phase, _army_ids, _origin, exploration_new_percent in valid:
         if target_province is not None and exploration_new_percent is not None:
             # Phase 69: each mover's own kingdom gets its own tracked
@@ -4140,6 +4143,9 @@ def _dispatch_multi_attacker_lmove(
         )
         explorations[tl.leader.leader_id] = exploration
         revealed_by_leader[tl.leader.leader_id] = tuple(reveal_adjacent_provinces(state, target_province, tl.kingdom_id, bounds))
+        illusions_by_leader[tl.leader.leader_id] = illusions_seen(
+            state, tl.kingdom_id, revealed_by_leader[tl.leader.leader_id]
+        )
 
     battles = fight_multi_attacker_battle(state, target, parties, apply_fanaticism=True, use_real_duel_combat=True, rng=rng)
     battle_by_leader = {leader_id: battle for battle in battles for leader_id in battle.leader_ids}
@@ -4204,6 +4210,7 @@ def _dispatch_multi_attacker_lmove(
             discovered_features=list(exploration.discovered_features) if exploration is not None else [],
             kingdom_explored_percent=exploration.new_percent if exploration is not None and exploration.explored else None,
             revealed_provinces=revealed_by_leader.get(tl.leader.leader_id, ()),
+            revealed_illusions=illusions_by_leader.get(tl.leader.leader_id, {}),
         )
         results.append(PhaseDispatchResult(tl.leader.leader_id, segment_index, phase.label, phase.action, result, None))
 
