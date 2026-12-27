@@ -6196,7 +6196,10 @@ def describe_cast(
     if spell is Spell.ILLUS_TERRAIN:
         if province_name is None or terrain_name is None or real_terrain_name is None:
             raise ValueError(f"{spell!r} needs province_name, real_terrain_name, and terrain_name")
-        return render_illus_terrain_cast_outcome(caster_name, real_terrain_name, province_name, terrain_name, rng)
+        told = render_illus_terrain_cast_outcome(caster_name, real_terrain_name, province_name, terrain_name, rng)
+        if result.illusory_people is not None:
+            told += "  " + _render_illusory_people_note(result.illusory_people, caster_name, rng)
+        return told
     if spell is Spell.PLAGUE:
         if province_name is None:
             raise ValueError(f"{spell!r} needs province_name")
@@ -7516,6 +7519,22 @@ _SPELL_LAUGHED_AT_TEMPLATE = "But [1 just laughed at the ~ spell, seemingly unaf
 
 def _render_illusion_note(template: str, name: str, rng: random.Random) -> str:
     return _capitalized(render(template, {">": _own(name)}, rng=rng))
+
+
+# SANOTE.X2 54 (Enhanced Illusory Terrain), told to the caster after the spell (AK.EXE 0x11A1E).
+_ILLUSORY_PEOPLE_NOTE = (
+    "by > special/Radvanced Illusory powers, the provincial race appeared as $R and the army type, |."
+)
+
+
+def _render_illusory_people_note(people: tuple, caster_name: str, rng: random.Random) -> str:
+    race, army_type = people
+    values = {
+        ">": _own(caster_name),
+        "$R": RACE_ADJECTIVE[race] if race is not Race.NO_RACE else "no race",
+        "|": ARMY_TYPE_NAME[army_type] if army_type is not None else "None",
+    }
+    return _capitalized(render(_ILLUSORY_PEOPLE_NOTE, values, rng=rng))
 
 
 def _lead_with_illusion_note(note: str, sentence: str, names: tuple[str, ...]) -> str:
@@ -10457,12 +10476,12 @@ _PFITEAS_WARRIORS_TEMPLATE = "their $R warriors/Rfighters {traditionally/Rprefer
 _PFITEAS_MUSTER_TEMPLATE = "{if need be, }they can muster/Rcall_on ^A host/Rarmy of | to defend their territory/Rprovince."
 
 
-def _province_wealth_word(province: ProvinceState) -> str:
+def _province_wealth_word(province: ProvinceState, seen_terrain: Terrain | None = None) -> str:
     """RUMORS.PAS ``$W``: the word for a province's tax base -- "poor" (0-2) except on Sea/Lava/Swamp/Desert, which say
     nothing; "prosperous" (3-6) only on those four terrains; "rich" (7-10) everywhere."""
 
     tax = province.tax if province.tax is not None else 0
-    terrain = province.terrain_for_report()
+    terrain = seen_terrain if seen_terrain is not None else province.terrain_for_report()
     if tax <= 2:
         return "" if terrain in _NO_WEALTH_TERRAINS else "poor"
     if tax <= 6:
@@ -10471,7 +10490,7 @@ def _province_wealth_word(province: ProvinceState) -> str:
 
 
 def describe_revealed_neighbors(
-    result: MoveExecutionResult, state: GameState, *, rng: random.Random
+    result: MoveExecutionResult, state: GameState, *, character_name: str, rng: random.Random
 ) -> list[str]:
     """Rulebook [3.1]: "Quando un personaggio muove in una provincia per la prima volta, tutte le province adiacenti
     ancora inesplorate vengono descritte in termini generali (terreno, razza e governante)." Each neighbor the entry
@@ -10495,12 +10514,17 @@ def describe_revealed_neighbors(
         ruler = _leader_name(state, _king_leader_id(state, owner.kingdom_id)) if owner is not None else None
         if ruler is None:
             ruler = _independent_lord_ruler_name(state, coord)
-        is_sea = province.terrain_for_report() is Terrain.SEA
-        race_plural = RACE_PLURAL_NAME[province.race] if province.race is not Race.NO_RACE else "no races"
+        # An Illusory Terrain on the neighbour: the false terrain (and, Enhanced, people) unless it is seen through.
+        illusion = getattr(result, "revealed_illusions", {}).get(coord)
+        fooled = illusion is not None and not illusion.seen_through
+        terrain = illusion.terrain if fooled else province.terrain_for_report()
+        race = illusion.race if fooled and illusion.race is not None else province.race
+        is_sea = terrain is Terrain.SEA
+        race_plural = RACE_PLURAL_NAME[race] if race is not Race.NO_RACE else "no races"
         sentence = render_binoculars_preview(
             _BINOCULARS_DIRECTION_NAMES[direction],
-            _province_wealth_word(province),
-            TERRAIN_NAME[province.terrain_for_report()],
+            _province_wealth_word(province, terrain),
+            TERRAIN_NAME[terrain],
             _province_label(state, coord),
             f"(#{real_province_number(coord)})",
             race_plural,
@@ -10510,21 +10534,29 @@ def describe_revealed_neighbors(
         )
         sentence = re.sub(r"\.(?=[A-Z])", ".  ", " ".join(sentence.split()))  # BINOCPR.X's ".It is" is two sentences
         sentence = sentence[:1].upper() + sentence[1:]
-        if province.race is not Race.NO_RACE:
-            sentence += "  " + _neighbor_defence_sentence(province, rng)
+        if race is not Race.NO_RACE:
+            if fooled and illusion.race is not None:
+                types = (illusion.army_type,)
+            else:
+                types = (province.recruit_type_1, province.recruit_type_2)
+            sentence += "  " + _neighbor_defence_sentence(race, types, rng)
+        if illusion is not None and illusion.seen_through:
+            # SAY.PAS `_CSIT`.
+            means = "Ultraviolet Lenses" if illusion.by_lenses else "Crystal of True Seeing"
+            sentence += (
+                f"  The terrain of {_province_label(state, coord)} appeared to be {TERRAIN_NAME[illusion.terrain]}, "
+                f"but {character_name}'s {means} revealed the actual terrain."
+            )
         lines.append(sentence)
     return lines
 
 
-def _neighbor_defence_sentence(province: ProvinceState, rng: random.Random) -> str:
+def _neighbor_defence_sentence(race: Race, army_types: tuple, rng: random.Random) -> str:
     """``_PFiteAs``: a civilized (humanoid) race "fights as" the army types the province recruits; any other race
     musters an army of its own kind."""
 
-    race = province.race
     if race in HUMANOID_RACES:
-        type1 = ARMY_TYPE_NAME[province.recruit_type_1] if province.recruit_type_1 is not None else None
-        type2 = ARMY_TYPE_NAME[province.recruit_type_2] if province.recruit_type_2 is not None else None
-        types = " and ".join(t for t in (type1, type2) if t)
+        types = " and ".join(ARMY_TYPE_NAME[army_type] for army_type in army_types if army_type is not None)
         if types:
             text = render(_PFITEAS_WARRIORS_TEMPLATE, {"$R": RACE_ADJECTIVE[race], "|": types}, rng=rng)
             return text[:1].upper() + text[1:]
@@ -10585,7 +10617,7 @@ def describe_passing_exploration(
     sentence = describe_move_exploration(result, state, character_name=character_name, rng=rng)
     if sentence is not None:
         lines.append(sentence)
-    lines.extend(describe_revealed_neighbors(result, state, rng=rng))
+    lines.extend(describe_revealed_neighbors(result, state, character_name=character_name, rng=rng))
     for feature in result.discovered_features:
         lines.extend(describe_feature_discovery(feature, character_name, _province_label(state, feature.coord), rng))
     return lines
@@ -14215,7 +14247,7 @@ def describe_turn_results(
                         caster_name, explore_province_name, entry.result.new_percent, rng, is_sea=explore_is_sea
                     )
                     lines.append(_with_military_maps_note(sentence, caster_name, entry.result.new_percent, rng))
-                lines.extend(describe_revealed_neighbors(entry.result, state, rng=rng))
+                lines.extend(describe_revealed_neighbors(entry.result, state, character_name=caster_name, rng=rng))
             for feature in entry.result.discovered_features:
                 province_name = _province_label(state, feature.coord)
                 lines.extend(describe_feature_discovery(feature, caster_name, province_name, rng))
@@ -14334,7 +14366,7 @@ def describe_turn_results(
                 exploration_line = describe_move_exploration(entry.result, state, character_name=caster_name, rng=rng)
                 if exploration_line is not None:
                     lines.append(exploration_line)
-                lines.extend(describe_revealed_neighbors(entry.result, state, rng=rng))
+                lines.extend(describe_revealed_neighbors(entry.result, state, character_name=caster_name, rng=rng))
             if isinstance(entry.result, MoveExecutionResult):  # (a united invasion has no cargo, sensing or free conquest)
                 lines.extend(describe_cargo_boarded(entry.result, state, character_name=caster_name, rng=rng))
                 lines.extend(describe_sensed_magic_items(entry.result, state, character_name=caster_name, rng=rng))

@@ -125,6 +125,8 @@ class ExploreResult:
     new_location: HexCoord | None = None
     # The neighbours this Explore made known, described like those of a first arrival.
     revealed_provinces: tuple[HexCoord, ...] = ()
+    # What an Illusory Terrain made of some of them (``turn/illusory_terrain.py ProvinceIllusion``), by coordinate.
+    revealed_illusions: dict = field(default_factory=dict)
     # Gold per turn of the mine found by Find Mines, 0 for none.
     mine_gold: int = 0
 

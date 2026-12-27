@@ -22272,7 +22272,7 @@ def test_a_move_describes_the_neighbors_it_revealed_like_the_original():
         revealed_provinces=(east, ne),
     )
 
-    lines = describe_revealed_neighbors(result, state, rng=random.Random(2))
+    lines = describe_revealed_neighbors(result, state, character_name="Gvidon", rng=random.Random(2))
 
     assert len(lines) == 2
     assert "northeast" in lines[0].lower() and "Stonegard Sea" in lines[0] and "prosperous" in lines[0]
