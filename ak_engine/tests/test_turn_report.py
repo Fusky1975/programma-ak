@@ -11878,7 +11878,8 @@ def test_describe_diplomacy_report_tells_a_new_adjacent_king_with_the_players_na
 
 def test_describe_diplomacy_report_lists_the_kings_already_met_with_alignment_and_without_email():
     # "Giovanna is King #7, Alberto Clerici, ,  ,      , a Human, Divine ruler, (>InterNet:...).": the alignment is
-    # inserted before "ruler" for Divine and Undead Kings; a player with no e-mail ends "ruler,.".
+    # inserted before "ruler" for Divine and Undead Kings; a player with no e-mail ends "ruler." (the original's "ruler,."
+    # without its comma, user 2026-12-27).
     state = _contact_state()
     state.kingdoms_met = {frozenset({1, 2}), frozenset({1, 3})}
     state.new_kingdom_contacts = set()
@@ -11888,7 +11889,7 @@ def test_describe_diplomacy_report_lists_the_kings_already_met_with_alignment_an
     assert lines[-3:] == [
         "",
         "Bradipo I is King #2, Alessio Albertoni, ,  ,      , a Human ruler, (>InterNet:joker@clessidra.it).",
-        "Giovanna is King #3, Alberto Clerici, ,  ,      123, a Human, Divine ruler,.",
+        "Giovanna is King #3, Alberto Clerici, ,  ,      123, a Human, Divine ruler.",
     ]
 
 

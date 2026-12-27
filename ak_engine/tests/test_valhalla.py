@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 from ak_engine.models.alignment import Alignment
+from ak_engine.models.sex import Sex
 from ak_engine.models.treasure import Treasure
 from ak_engine.models.valhalla import (
     VALHALLA_ROSTER,
     VALHALLA_VISITOR_LEADER_ID,
     _valhalla_stay_phase_count,
+    visitor_sex,
 )
 
 
@@ -159,3 +161,12 @@ def test_confirmed_roster_final_entry_per_alignment_is_unchanged_by_the_duplicat
     assert VALHALLA_ROSTER[Alignment.NEUTRAL][-1].name == "Hercules"  # user ruling 2026-12-24 (Kitralus in the original)
     assert VALHALLA_ROSTER[Alignment.PAGAN][-1].name == "Beowulf"  # user ruling 2026-12-24 (Kelderek in the original)
     assert VALHALLA_ROSTER[Alignment.EVIL][-1].name == "Dracula"  # user ruling 2026-12-24 (Dietrich in the original)
+
+
+def test_every_roster_hero_has_the_sex_of_the_original_record():
+    heroes = [hero for roster in VALHALLA_ROSTER.values() for hero in roster]
+
+    assert sum(hero.sex is Sex.FEMALE for hero in heroes) == 33
+    assert {hero.sex for hero in heroes} == {Sex.MALE, Sex.FEMALE}
+    assert all(visitor_sex(hero.name, hero.fixed_item) is hero.sex for hero in heroes)
+    assert visitor_sex("Nobody", None) is None

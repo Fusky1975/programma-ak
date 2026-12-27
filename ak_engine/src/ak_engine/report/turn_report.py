@@ -18818,9 +18818,10 @@ def _player_contact_description(
     race_word = race.name.capitalize()
     article = "an" if race_word[0] in "AEIOU" else "a"
     qualifier = f", {alignment.value}" if alignment in (Alignment.DIVINE, Alignment.UNDEAD) else ""
-    text += f", {article} {race_word}{qualifier} ruler,"
+    # without an e-mail the original ends "ruler,."; the comma is dropped (user, 2026-12-27).
+    text += f", {article} {race_word}{qualifier} ruler"
     if kingdom.player_email:
-        text += f" (>InterNet:{kingdom.player_email})"
+        text += f", (>InterNet:{kingdom.player_email})"
     return text + (".)" if paren else ".")
 
 

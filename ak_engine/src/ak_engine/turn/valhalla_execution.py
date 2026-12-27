@@ -326,6 +326,7 @@ def _spawn_valhalla_visitor(
         temper=template.temper,
         alignment=template.true_alignment,
         race=template.race,
+        sex=template.sex,
         valhalla_active_turn=active_turn,
         valhalla_allowed_phase_count=_valhalla_stay_phase_count(active_turn),
     )

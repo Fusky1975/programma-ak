@@ -41317,3 +41317,8 @@ minuscola dopo la stagione ("During early summer, calling upon..."); pronome inv
 nelle riunioni di reggimento; incontri del GIR in un solo paragrafo; righe della Diplomazia rientrate e contatti
 mandati a capo; testo dell'oggetto esaminato mandato a capo nella tabella CHARACTERS; la colonna Expl% delle PROVINCES
 coincide con mappa e lettere.
+
+### 2026-12-27 — Sesso dei visitatori del Valhalla e contatti senza e-mail
+
+- Ogni visitatore del Valhalla ha il sesso scritto nei file originali (`GOOD2.X2` … `EVIL2.X2`): la colonna M/F del report non è più vuota e i pronomi sono quelli giusti. Anche un visitatore già presente in una partita salvata lo riceve al caricamento.
+- Un giocatore senza e-mail compare come «a Human ruler.» (l'originale scrive «ruler,.»).
