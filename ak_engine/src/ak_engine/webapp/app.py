@@ -66,7 +66,6 @@ from ak_engine.webapp.games import (
 from ak_engine.webapp.game_export import build_game_bundle
 from ak_engine.webapp.hex_map import build_hex_map, kingdom_color
 from ak_engine.webapp.players import (
-    MAX_PLAYERS,
     MIN_PLAYERS,
     PLAYABLE_ALIGNMENTS,
     PLAYABLE_RACES,
@@ -74,6 +73,7 @@ from ak_engine.webapp.players import (
     RosterFullError,
     add_player,
     list_players,
+    max_players,
     remove_player,
 )
 from ak_engine.parser.gw_world import DiplomaticRelation, parse_gw_leaders
@@ -550,7 +550,7 @@ def create_app(games_root: Path | None = None) -> Flask:
     def players_setup(slug: str):
         root: Path = app.config["GAMES_ROOT"]
         try:
-            meta, _ = open_game(root, slug)
+            meta, state = open_game(root, slug)
         except GameNotFoundError:
             return redirect(url_for("games_list", error="Game not found."))
         players = list_players(game_dir(root, slug))
@@ -564,7 +564,7 @@ def create_app(games_root: Path | None = None) -> Flask:
             sexes=list(Sex),
             abilities=list(Ability),
             min_players=MIN_PLAYERS,
-            max_players=MAX_PLAYERS,
+            max_players=max_players(state.super_ak),
             error=request.args.get("error"),
         )
 
@@ -647,15 +647,14 @@ def create_app(games_root: Path | None = None) -> Flask:
         if error is not None:
             return redirect(url_for("players_setup", slug=slug, error=error))
 
+        limit = max_players(open_game(root, slug)[1].super_ak)
         try:
             add_player(
                 game_dir(root, slug), name, race, alignment, temper, talent_allocation, sex,
-                player_name, player_email, player_phone,
+                player_name, player_email, player_phone, limit=limit,
             )
         except RosterFullError:
-            return redirect(
-                url_for("players_setup", slug=slug, error=f"A game can have at most {MAX_PLAYERS} Kings.")
-            )
+            return redirect(url_for("players_setup", slug=slug, error=f"A game can have at most {limit} Kings."))
         return redirect(url_for("players_setup", slug=slug))
 
     @app.post("/games/<slug>/players/<int:player_id>/delete")
@@ -735,9 +734,9 @@ def create_app(games_root: Path | None = None) -> Flask:
             state=state,
             player_count=len(list_players(game_dir(root, slug))),
             min_players=MIN_PLAYERS,
-            max_players=MAX_PLAYERS,
-            default_width=DEFAULT_WIDTH,
-            default_height=DEFAULT_HEIGHT,
+            max_players=max_players(state.super_ak),
+            default_width=NORMAL_MAP_BOUNDS[0] if state.super_ak else DEFAULT_WIDTH,
+            default_height=NORMAL_MAP_BOUNDS[1] if state.super_ak else DEFAULT_HEIGHT,
             races=PLAYABLE_RACES,
             alignments=PLAYABLE_ALIGNMENTS,
             tempers=list(Temper),
@@ -1272,7 +1271,7 @@ def create_app(games_root: Path | None = None) -> Flask:
     def world_create(slug: str):
         root: Path = app.config["GAMES_ROOT"]
         try:
-            open_game(root, slug)
+            _, state = open_game(root, slug)
         except GameNotFoundError:
             return redirect(url_for("games_list", error="Game not found."))
 
@@ -1281,8 +1280,8 @@ def create_app(games_root: Path | None = None) -> Flask:
             return default if not raw else int(raw)
 
         try:
-            width = _parse_int("width", DEFAULT_WIDTH)
-            height = _parse_int("height", DEFAULT_HEIGHT)
+            width = _parse_int("width", NORMAL_MAP_BOUNDS[0] if state.super_ak else DEFAULT_WIDTH)
+            height = _parse_int("height", NORMAL_MAP_BOUNDS[1] if state.super_ak else DEFAULT_HEIGHT)
             seed = _parse_int("seed", random.randint(1, 2**31 - 1))
         except ValueError:
             return redirect(url_for("world_setup", slug=slug, error="Width, height, and seed must be whole numbers."))
@@ -1312,7 +1311,7 @@ def create_app(games_root: Path | None = None) -> Flask:
                 url_for(
                     "world_setup",
                     slug=slug,
-                    error=f"Need {MIN_PLAYERS}-{MAX_PLAYERS} Kings to create the world "
+                    error=f"Need {MIN_PLAYERS}-{exc.limit} Kings to create the world "
                     f"(currently {exc.player_count}).",
                 )
             )

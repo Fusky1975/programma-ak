@@ -781,6 +781,45 @@ def test_process_election_turn_adds_up_every_king_who_calls():
     assert state.election_pending_turn == 6
 
 
+def _two_good_kings_holding_60_percent() -> GameState:
+    state = GameState()
+    for kingdom_id, alignment in ((1, Alignment.GOOD), (2, Alignment.GOOD), (3, Alignment.EVIL)):
+        coord = HexCoord(kingdom_id, kingdom_id)
+        state.add_kingdom(KingdomState(kingdom_id, str(kingdom_id), Race.HUMAN, alignment, coord))
+        give_tax(state, kingdom_id, coord, 20 if alignment is Alignment.EVIL else 30)
+    return state
+
+
+def test_super_ak_alignment_with_55_percent_calls_a_vote_nobody_asked_for():
+    # Rulebook [12.1] point 3; user ruling 2026-12-27
+    state = _two_good_kings_holding_60_percent()
+    state.super_ak = True
+    headers = {1: _header(), 2: _header(), 3: _header()}
+
+    outcome = process_election_turn(state, headers, current_turn=5)
+
+    assert outcome.alignment_trigger is Alignment.GOOD
+    assert state.election_pending_turn == 6
+    assert state.election_pending_alignment_trigger is Alignment.GOOD
+
+    # the vote is held, each King casting his own ballot, and no second one follows it at once
+    tally = process_election_turn(state, {1: _header(kprevgold=1), 2: _header(), 3: _header()}, current_turn=6)
+    assert tally.ballots == {1: 1}
+    assert tally.alignment_trigger is Alignment.GOOD
+    assert state.election_pending_turn is None
+    assert process_election_turn(state, headers, current_turn=7).alignment_trigger is Alignment.GOOD
+    assert state.election_pending_turn == 8
+
+
+def test_an_alignment_with_55_percent_calls_no_vote_in_a_normal_game():
+    state = _two_good_kings_holding_60_percent()
+
+    outcome = process_election_turn(state, {1: _header(), 2: _header(), 3: _header()}, current_turn=5)
+
+    assert outcome.alignment_trigger is None
+    assert state.election_pending_turn is None
+
+
 def test_process_election_turn_never_auto_triggers_on_an_alignment_bloc_alone():
     # 2026-11-18 bug fix, user-confirmed: no Alignment-bloc auto-trigger
     # either -- mirrors test_evaluate_election_call_alignment_bloc_

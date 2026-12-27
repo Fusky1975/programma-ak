@@ -41406,3 +41406,13 @@ oggetto leggendario vale solo per le partite Super AK ([12.1] punto 2 del regola
   scrive più "(taxbase + (5 x office/treasure points))".
 - Le altre regole Super AK (20-32 giocatori, mappa 30x15, voto automatico quando un allineamento ha il 55%) non cambiano
   con questa casella.
+
+### 2026-12-27 — Super AK: voto automatico con il 55% di un allineamento
+
+[12.1] punto 3: nelle partite Super AK, quando i Re di uno stesso allineamento hanno insieme almeno il 55% dei voti, si vota
+al turno successivo senza che nessuno lo chiami (mai due voti di fila). Serve solo a indire il voto: ogni Re vota con la
+propria scheda. Nelle partite normali non succede. Nei report le percentuali per allineamento sono ora troncate, come
+quelle dei Re che chiamano.
+
+Le partite Super AK accettano ora fino a 32 Re (le normali restano a 12) e la mappa proposta è 30x15. Il minimo resta 2.
+Non sono applicate le regole su quattro Re per allineamento, sulla loro disposizione iniziale e sullo scambio di mappe.

@@ -83,6 +83,26 @@ def test_super_ak_is_chosen_when_the_game_is_created_and_can_be_corrected_in_the
     assert open_game(tmp_path, slugs["Big One"])[1].super_ak is True
 
 
+def test_a_super_ak_game_takes_up_to_32_kings_on_the_30x15_map(tmp_path):
+    from ak_engine.webapp.players import RosterFullError, add_player
+    from ak_engine.webapp.world_creation import create_world
+
+    client = _client(tmp_path)
+    client.post("/games", data={"name": "Big One", "super_ak": "on"})
+    slug = list_games(tmp_path)[0].slug
+    directory = game_dir(tmp_path, slug)
+    for number in range(1, 29):
+        add_player(directory, f"King{number}", Race.HUMAN, Alignment.GOOD, limit=32)
+    with pytest.raises(RosterFullError):
+        add_player(directory, "Thirteenth", Race.HUMAN, Alignment.GOOD)  # the ordinary limit stays 12
+
+    assert b"28 of 2-32 Kings added" in client.get(f"/games/{slug}/players").data
+    assert client.post(f"/games/{slug}/world", data={"seed": "1"}).status_code == 302
+    _, state = open_game(tmp_path, slug)
+    assert len(state.kingdoms) == 28
+    assert (state.board_width, state.board_height) == (30, 15)
+
+
 def test_create_game_with_blank_name_shows_an_error_not_a_crash(tmp_path):
     client = _client(tmp_path)
 

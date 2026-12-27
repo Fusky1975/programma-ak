@@ -104,7 +104,7 @@
       <p class="hex-map-legend-note">
         Rulebook [10.2]: at the end of any turn any King may call for an election, but it is held only if the Kings who call hold together more than the threshold of the world's
         votes; otherwise nothing happens, and the report says how much of the world called. The Kings vote in the <em>next</em> turn. A Kingdom's votes are
-        {% if election.super_ak %}its tax base plus five for each Office or Title point and each legendary item (Super AK){% else %}the tax base of its own provinces{% endif %}, for the call as for the vote; alliances do not count;
+        {% if election.super_ak %}its tax base plus five for each Office or Title point and each legendary item (Super AK){% else %}the tax base of its own provinces{% endif %}, for the call as for the vote; alliances do not count; {% if election.super_ak %}a vote is also held without any call when the Kings of one alignment hold 55% of the votes;{% endif %}
         two votes cannot be held in consecutive turns. "Vote for" can be used only in the turn after a valid Call for vote.
       </p>
       {% if election.vote_this_turn %}

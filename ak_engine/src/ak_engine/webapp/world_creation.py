@@ -18,7 +18,7 @@ from pathlib import Path
 from ak_engine.models.game_state import GameState, KingdomState, LeaderState
 from ak_engine.models.map import HexCoord
 from ak_engine.webapp.games import GameMeta, game_dir, open_game, save_game
-from ak_engine.webapp.players import MAX_PLAYERS, MIN_PLAYERS, list_players
+from ak_engine.webapp.players import MIN_PLAYERS, list_players, max_players
 from ak_engine.worldgen.generate_new_game import KingSetup, generate_new_game
 from ak_engine.worldgen.king_talent import build_king_skill_table
 from ak_engine.worldgen.pascal_random import PascalRandom
@@ -33,11 +33,12 @@ class WorldAlreadyCreatedError(Exception):
 
 class RosterOutOfBoundsError(Exception):
     """Raised when the roster's own player count isn't within [MIN_PLAYERS,
-    MAX_PLAYERS] at the moment "Create World" is invoked."""
+    the game's own maximum (``max_players()``) at the moment "Create World" is invoked."""
 
-    def __init__(self, player_count: int) -> None:
-        super().__init__(f"roster has {player_count} players, need {MIN_PLAYERS}-{MAX_PLAYERS}")
+    def __init__(self, player_count: int, limit: int) -> None:
+        super().__init__(f"roster has {player_count} players, need {MIN_PLAYERS}-{limit}")
         self.player_count = player_count
+        self.limit = limit
 
 
 def create_world(
@@ -55,8 +56,9 @@ def create_world(
         raise WorldAlreadyCreatedError(slug)
 
     players = list_players(game_dir(root, slug))
-    if not (MIN_PLAYERS <= len(players) <= MAX_PLAYERS):
-        raise RosterOutOfBoundsError(len(players))
+    limit = max_players(state.super_ak)
+    if not (MIN_PLAYERS <= len(players) <= limit):
+        raise RosterOutOfBoundsError(len(players), limit)
 
     king_setups: list[KingSetup] = []
     for kingdom_id, player in enumerate(players, start=1):

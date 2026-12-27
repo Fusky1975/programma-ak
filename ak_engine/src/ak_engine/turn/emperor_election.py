@@ -331,6 +331,12 @@ def election_threshold_percent(current_turn: int) -> int:
     return max(25, ELECTION_REQUEST_THRESHOLD_PERCENT - erosion)
 
 
+def _vote_would_follow_a_vote(state: GameState, current_turn: int) -> bool:
+    """A vote called in ``current_turn`` would be held the turn after the last one: two votes cannot follow each other."""
+
+    return state.last_emperor_vote_turn is not None and current_turn + 1 == state.last_emperor_vote_turn + 1
+
+
 def can_request_election(state: GameState, requesting_kingdom_ids: set[int], current_turn: int) -> bool:
     """Whether the Kings who call for a vote this turn (``requesting_kingdom_ids``) get one: together they must hold more
     than the threshold of the world's tax base (``_callers_vote_weight()``; see `election_threshold_percent()`, Phase 377, for
@@ -345,11 +351,7 @@ def can_request_election(state: GameState, requesting_kingdom_ids: set[int], cur
     if _callers_vote_weight(state, requesting_kingdom_ids) * 100 <= election_threshold_percent(current_turn) * world_total:
         return False
 
-    vote_turn = current_turn + 1
-    if state.last_emperor_vote_turn is not None and vote_turn == state.last_emperor_vote_turn + 1:
-        return False
-
-    return True
+    return not _vote_would_follow_a_vote(state, current_turn)
 
 
 def election_call_blocker(state: GameState, requesting_kingdom_id: int, current_turn: int) -> str | None:
@@ -364,8 +366,7 @@ def election_call_blocker(state: GameState, requesting_kingdom_id: int, current_
     world_total = _world_vote_weight(state)
     if world_total <= 0:
         return "the world has no tax base yet"
-    vote_turn = current_turn + 1
-    if state.last_emperor_vote_turn is not None and vote_turn == state.last_emperor_vote_turn + 1:
+    if _vote_would_follow_a_vote(state, current_turn):
         return "a vote was held last turn, and two votes cannot follow each other"
     threshold_percent = election_threshold_percent(current_turn)
     own = _callers_vote_weight(state, {requesting_kingdom_id})
@@ -847,15 +848,21 @@ def process_election_turn(
     # called from this live per-turn path.
     callers_qualify = can_request_election(state, requesting_kingdom_ids, current_turn)
     caller_percent = _caller_percent(state, requesting_kingdom_ids)
+    # Rulebook [12.1] point 3, Super AK games only (user ruling 2026-12-27): when the Kings of one alignment hold 55% of
+    # the votes between them, a vote is held the next turn without anyone calling it. It only calls the vote: every King
+    # still casts his own ballot.
+    alignment_trigger = None
+    if state.super_ak and not _vote_would_follow_a_vote(state, current_turn):
+        alignment_trigger = _alignment_auto_trigger(state, current_turn, _world_vote_weight(state))
     outcome = ElectionCallOutcome(
         world_total=_world_vote_weight(state),
         immediate_coronation_kingdom_id=None,
         callers_qualify=callers_qualify,
-        alignment_trigger=None,
+        alignment_trigger=alignment_trigger,
         caller_percent=caller_percent,
     )
     if outcome.election_scheduled_next_turn:
         state.election_pending_turn = current_turn + 1
         state.election_pending_caller_percent = caller_percent
-        state.election_pending_alignment_trigger = None
+        state.election_pending_alignment_trigger = alignment_trigger
     return outcome

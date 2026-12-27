@@ -22791,7 +22791,7 @@ def describe_election_status_report(
     world_total = sum(kingdom_election_vote_weight(state, kid) for kid in state.kingdoms)
     if alignment in bloc_weights:
         if world_total > 0:
-            percent = round(bloc_weights[alignment] / world_total * 100)
+            percent = bloc_weights[alignment] * 100 // world_total  # 54.6% is not "55%"
             template = _ALIGNMENT_VOTE_SHARE_SUPER_AK_TEMPLATE if state.super_ak else _ALIGNMENT_VOTE_SHARE_TEMPLATE
             lines.append(template.format(alignment=alignment.value, percent=percent))
 
@@ -22802,7 +22802,7 @@ def describe_election_status_report(
     if isinstance(election_outcome, ElectionCallOutcome) and election_outcome.election_scheduled_next_turn:
         trigger = election_outcome.alignment_trigger
         if trigger is not None and world_total > 0:
-            trigger_percent = round(bloc_weights.get(trigger, 0) / world_total * 100)
+            trigger_percent = bloc_weights.get(trigger, 0) * 100 // world_total
             if trigger_percent >= 55:
                 lines.append(_ALIGNMENT_BLOC_TRIGGER_TEMPLATE.format(alignment=trigger.value, percent=trigger_percent))
         lines.append(_ELECTION_VOTE_HELD_TEMPLATE)
