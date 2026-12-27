@@ -1852,6 +1852,8 @@ def create_app(games_root: Path | None = None) -> Flask:
         province.earthquake_flat_reduction = earthquake_flat_reduction
         province.illusory_fog_active = "illusory_fog_active" in request.form
         province.plague_active = "plague_active" in request.form
+        if not province.plague_active:
+            province.plague_level, province.plague_spent, province.plague_id, province.plague_turn = 0, False, 0, 0
         province.is_island = "is_island" in request.form
         province.mine_gold_bonus = mine_gold_bonus
         province.mine_find_attempts = mine_find_attempts

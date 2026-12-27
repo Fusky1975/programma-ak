@@ -130,3 +130,35 @@ def test_the_plague_is_told_to_who_owned_the_province_then_even_if_it_changes_ha
     record_plague_spread_world_events(state, [entry], random.Random(1))
 
     assert state.plague_news == {(2, None, "P2"): ["Lowmarsh was hit by a plague."]}
+
+
+def test_a_plague_cast_in_the_last_phase_spreads_in_the_next_turn_and_the_victim_is_told():
+    from test_plague_tornado_conquest import BOARD_WIDTH, HOME, TARGET, _leader, _world
+    from test_turn_processor import _cast_phase
+
+    from ak_engine.models.enums import Ability, Spell
+    from ak_engine.orchestrator import ABILITY_NAME
+    from ak_engine.report.turn_report import compose_letter_report, record_plague_spread_world_events
+    from ak_engine.turn.hex_numbering import encode_hex_number
+    from ak_engine.turn.turn_processor import run_turn
+
+    for seed in range(1, 600):
+        state = _world(Ability.NECROMANCY)
+        rng = random.Random(seed)
+        cast = _cast_phase("P4", Spell.PLAGUE, encode_hex_number(TARGET, BOARD_WIDTH))
+        run_turn([_leader(10, "Mage", "P4", cast)], state, board_width=BOARD_WIDTH, rng=rng)
+        if not state.provinces[TARGET].plague_active:
+            continue  # the cast failed
+        assert not state.plague_spread_phases and not state.provinces[HOME].plague_active  # nothing this turn
+        results = run_turn([], state, board_width=BOARD_WIDTH, rng=rng)
+        if HOME in state.plague_spread_phases:
+            break
+    else:
+        raise AssertionError("the plague never reached the caster's own province")
+
+    assert state.plague_spread_phases[HOME] == "P0"
+    record_plague_spread_world_events(state, results, random.Random(1))
+    letter = compose_letter_report(
+        results, state, 1, random.Random(1), ability_names=ABILITY_NAME, board_width=BOARD_WIDTH, pascal_layout=True
+    )
+    assert "was hit by a plague" in " ".join(" ".join(letter).split())

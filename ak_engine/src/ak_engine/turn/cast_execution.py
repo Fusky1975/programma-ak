@@ -3537,7 +3537,7 @@ def _execute_plague(
     if province.plague_active:
         return CastExecutionResult(request, applied=True)
 
-    province.plague_active = True
+    state.start_plague(province)
     level = _effect_level(state, caster, Ability.NECROMANCY, wand_skill_level)
     province.plague_level = level  # the spread carries it on (``turn/plague_spread.py``)
     chance = PLAGUE_BASE_DESTROY_CHANCE + PLAGUE_DESTROY_CHANCE_PER_LEVEL * level

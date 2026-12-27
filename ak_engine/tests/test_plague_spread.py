@@ -191,3 +191,74 @@ def test_an_anti_necromancy_amulet_halves_the_spread_into_its_owners_provinces(r
     state.add_item(ANTI_MAGIC_AMULET_BY_ABILITY[Ability.NECROMANCY], 1)
 
     assert resolve_plague_spread(state, ScriptedRandom([roll]), BOUNDS) == ([N1] if spreads else [])
+
+
+def test_the_same_plague_never_returns_but_another_one_can():
+    state = make_state()
+    state.start_plague(state.provinces[HOME])
+    state.provinces[N1].plagues_suffered = (state.provinces[HOME].plague_id,)
+
+    assert resolve_plague_spread(state, ScriptedRandom([]), BOUNDS) == []  # not even a roll
+
+    state.start_plague(state.provinces[HOME])
+    state.provinces[HOME].plague_spent = False
+    assert resolve_plague_spread(state, ScriptedRandom([0.01]), BOUNDS) == [N1]
+    assert state.provinces[N1].plagues_suffered == (1, 2)
+
+
+@pytest.mark.parametrize("sea_at", ["source", "neighbour"])
+def test_the_plague_does_not_travel_by_sea(sea_at):
+    state = make_state()
+    state.provinces[HOME if sea_at == "source" else N1].terrain = Terrain.SEA
+
+    assert resolve_plague_spread(state, ScriptedRandom([]), BOUNDS) == []
+    assert state.provinces[HOME].plague_spent is True and state.provinces[N1].plague_active is False
+
+
+def test_a_flooded_province_stops_the_plague_like_the_sea():
+    state = make_state()
+    state.provinces[N1].terrain_override = Terrain.SEA
+
+    assert resolve_plague_spread(state, ScriptedRandom([]), BOUNDS) == []
+
+
+@pytest.mark.parametrize("turns_later, roll, spreads", [(0, 0.12, True), (1, 0.12, False), (1, 0.09, True), (3, 0.12, False)])
+def test_after_the_turn_of_the_cast_the_chance_drops_to_10_percent(turns_later, roll, spreads):
+    state = make_state()
+    state.start_plague(state.provinces[HOME])
+    state.turn_number += turns_later
+
+    assert resolve_plague_spread(state, ScriptedRandom([roll]), BOUNDS) == ([N1] if spreads else [])
+
+
+def test_the_plague_reaching_a_province_in_the_last_phase_goes_on_in_the_next_turn():
+    import random
+
+    from ak_engine.turn.turn_processor import run_turn
+
+    class AlwaysSpreads(random.Random):
+        def random(self):
+            return 0.0
+
+    # A line of provinces longer than one turn (each next to the one before only): the wave moves one step at the start of each phase.
+    chain = [HOME]
+    while len(chain) < 8:
+        chain.append(next(
+            c for c in neighbors(chain[-1], BOUNDS)
+            if c not in chain and all(c not in neighbors(other, BOUNDS) for other in chain[:-1])
+        ))
+    state = make_state()
+    state.provinces = {c: ProvinceState(c, Terrain.PLAINS, Race.HUMAN) for c in chain}
+    state.start_plague(state.provinces[HOME])
+    before = state.turn_number
+
+    first = run_turn([], state, board_width=NORMAL_MAP_BOUNDS[0], rng=AlwaysSpreads())
+
+    assert [r.result for r in first if r.phase_label == "plague-spread"] == chain[1:6]
+    assert state.turn_number == before + 1
+    assert [c for c in chain if state.provinces[c].plague_active] == [chain[5]]  # not spent yet
+
+    second = run_turn([], state, board_width=NORMAL_MAP_BOUNDS[0], rng=AlwaysSpreads())
+
+    assert [r.result for r in second if r.phase_label == "plague-spread"] == chain[6:]
+    assert not any(state.provinces[c].plague_active for c in chain)

@@ -1520,9 +1520,10 @@ class ProvinceState:
     # a successful Plague cast (`turn/cast_execution.py _execute_plague()`)
     # or by `turn/plague_spread.py resolve_plague_spread()` itself
     # reaching this province from a neighbor. Cleared at the end of the turn
-    # (`turn/turn_processor.py _replenish_turn_scoped_state()`): like every
-    # Action spell it lasts for the turn it was cast in, and the real
-    # reports show no spread in the following turn (SE3__T10 -> SE3__T11).
+    # (`turn/turn_processor.py _replenish_turn_scoped_state()`), except where
+    # it arrived too late to have tried to spread (cast in the last phase, or
+    # reaching it just before): that spreads in the next turn (user ruling
+    # 2026-12-27).
     # Also doubles as the "casting more than one Plague spell does not
     # have a cumulative effect" guard: a recast on an already-`True`
     # province is a no-op beyond confirming `applied=True`.
@@ -1534,6 +1535,11 @@ class ProvinceState:
     # A province spreads once: after its one round of attempts on the neighbours it is "spent" (the original sets
     # ``Plague_Val`` to 12), stays afflicted -- no neighbour can re-infect it -- but never tries again that turn.
     plague_spent: bool = False
+    # Which cast the Plague here comes from (``GameState.start_plague()``) and the turn of that cast: the spread carries
+    # both on. ``plagues_suffered`` keeps every Plague that has hit the province: the same one never comes back.
+    plague_id: int = 0
+    plague_turn: int = 0
+    plagues_suffered: tuple[int, ...] = ()
     # Type 2 terrain "Island" (Phase 282, pt2). **Phase 723 correction**:
     # `pt2` is a real, parsed field after all -- `parser/gw_world.py
     # GWProvinceRecord.alternate_terrain` has decoded it since Phase 373
@@ -2362,7 +2368,9 @@ class GameState:
     # own letter (SE3__T9.K9); the rest, and the "... was hit by a plague." line, open that season in the ACTION REPORT
     # (SE3__T7.K2). Filled by ``report/turn_report.py _record_plague_news()``.
     plague_news: dict[tuple[int, int | None, str], list[str]] = field(default_factory=dict)
-    # The phase at whose start the Plague spread into each province this turn.
+    # The last number given to a Plague cast (``start_plague()``).
+    last_plague_id: int = 0
+    # The season in which the Plague spread into each province this turn.
     plague_spread_phases: dict[HexCoord, str] = field(default_factory=dict)
     # The armies destroyed or disbanded this turn (see ``army_of_this_turn()``); their numbers are not given out again
     # before the next turn.
@@ -2551,6 +2559,15 @@ class GameState:
     # field at all: they show unconditionally, matching the rulebook's
     # own framing of them as compulsory rather than a GM choice.
     enabled_optional_offices: set[Office] | None = None
+
+    def start_plague(self, province: ProvinceState) -> None:
+        """A new Plague breaks out in ``province``, with its own number: it can never come back to a province it hit."""
+
+        self.last_plague_id += 1
+        province.plague_active = True
+        province.plague_id = self.last_plague_id
+        province.plague_turn = self.turn_number
+        province.plagues_suffered += (province.plague_id,)
 
     def add_kingdom(self, kingdom: KingdomState) -> None:
         self.kingdoms[kingdom.kingdom_id] = kingdom
