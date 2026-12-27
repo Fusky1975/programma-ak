@@ -734,3 +734,36 @@ def test_the_duellist_does_not_add_a_second_fanaticism_either():
     strengths = [10.0]
     _apply_duellist_bonus(columns, strengths, ScriptedRandom([]))  # no choice() call: nobody is eligible
     assert strengths == [10.0]
+
+
+def test_a_one_army_front_lets_one_army_round_each_flank():
+    # Original (AK.OVR 0x9923-0x9A11): with a front of one army and room for two more on the terrain, the second-line army
+    # goes round the left flank and the third-line one round the right. The fourth keeps its place at the back.
+    attackers = [BattleUnit(ArmyType.LEGION, 8.0, source_id=i) for i in range(4)]
+    enemy = [BattleUnit(ArmyType.LEGION, 12.5, source_id=100)]
+
+    result = resolve_battle(attackers, enemy, terrain_line_length_cap=3, rng=random.Random(1))
+
+    column = result.columns[0]
+    assert column.attacker_strength == 8 + 8 + 8 + 8 * 0.125
+    assert [u.outflanking for u in column.attacker_units] == [False, True, True, False]
+
+
+def test_the_second_flank_needs_room_for_two_more_armies():
+    attackers = [BattleUnit(ArmyType.LEGION, 8.0) for _ in range(3)]
+
+    result = resolve_battle(attackers, [BattleUnit(ArmyType.LEGION, 8.0)], terrain_line_length_cap=2, rng=random.Random(1))
+
+    assert result.columns[0].attacker_strength == 8 + 8 + 2
+    assert [u.outflanking for u in result.columns[0].attacker_units] == [False, True, False]
+
+
+def test_the_army_round_the_second_flank_inflicts_its_nemesis_too():
+    # Legions are the nemesis of Phalanxes: here the only Legion is the third army, round the right flank.
+    attackers = [unit(90, ArmyType.BOWMEN), unit(80, ArmyType.BOWMEN), unit(70, ArmyType.LEGION)]
+
+    result = resolve_battle(
+        attackers, [unit(60, ArmyType.PHALANX)], terrain_line_length_cap=5, rng=ScriptedRandom(_luck_draws(1), choice_indices=[2])
+    )
+
+    assert result.columns[0].defender_units[0].nemesis_inflictor_type is ArmyType.LEGION

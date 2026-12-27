@@ -359,6 +359,10 @@ def resolve_battle(
     ):
         for column_index in flank_columns(side_columns) if eligible else ():
             side_columns[column_index][1] = replace(side_columns[column_index][1], outflanking=True)
+        # A front of one army has both flanks open but only one army in its second line: the one behind it takes the other
+        # flank, if the terrain has room for two more (original, AK.OVR 0x999A-0x9A11: "width + 1 < cap").
+        if eligible and line_length == 1 and line_length + 1 < terrain_line_length_cap and len(side_columns[0]) >= 3:
+            side_columns[0][2] = replace(side_columns[0][2], outflanking=True)
 
     apply_nemesis_penalties(
         attacker_columns,

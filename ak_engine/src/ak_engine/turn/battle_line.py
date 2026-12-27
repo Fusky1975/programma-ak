@@ -442,6 +442,7 @@ def _eligible_nemesis_inflictors(
         )
     if opposing_outflank_eligible and len(opposing_column) >= 2:
         eligible_indices.add(1)  # rule 3: any own_depth, front line included
+        eligible_indices.update(index for index, unit in enumerate(opposing_column) if unit.outflanking)
     return [opposing_column[index] for index in sorted(eligible_indices)]
 
 
@@ -551,7 +552,7 @@ def column_strength(column: Column, *, outflank_second_line: bool = False) -> fl
             stack_index = overflight_group_counts.get(group, 0)
             total += unit.effective_strength * line_contribution(stack_index)
             overflight_group_counts[group] = stack_index + 1
-        elif outflank_second_line and depth == 1:
+        elif unit.outflanking or (outflank_second_line and depth == 1):
             total += unit.effective_strength
         else:
             total += unit.effective_strength * line_contribution(depth)
