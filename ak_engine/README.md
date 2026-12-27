@@ -41355,3 +41355,20 @@ Regola decisa dall'utente, che supera in parte quella del 2026-12-20. La Search 
 compare più nel GIR: né l'avvicinamento ("Cork approached the Tomb…") né il guardiano. Gli altri Re non vengono così
 a sapere che il luogo esiste. Gli incontri casuali restano una notizia (solo l'incontro, senza i colpi). Il report di
 chi cerca non cambia.
+
+### 2026-12-27 — La Peste continua nel turno successivo
+
+Regole decise dall'utente. Sostituiscono la chiusura della peste a fine turno.
+
+- **Fine di ogni fase**: la propagazione si tira anche alla fine dell'ultima (prima una peste dell'ultima fase non si
+  propagava mai). Come nel codice originale, a fine turno si spengono solo le province che hanno già tentato: quelle
+  raggiunte alla fine del turno tentano alla fine della prima fase del turno dopo, e l'ondata prosegue finché trova
+  province da contagiare.
+- **Mai due volte la stessa peste**: ogni lancio ha un numero (`ProvinceState.plague_id`, `plagues_suffered`) e non torna
+  su una provincia che ha già colpito. Una peste diversa può colpirla.
+- **Niente mare**: non si propaga verso una provincia di mare né da una provincia di mare. Conta il terreno effettivo,
+  quindi Flood la ferma e Part Sea la lascia passare. Il lancio diretto su una provincia di mare non cambia.
+- **Probabilità**: 15% per provincia adiacente nel turno del lancio, 10% nei turni successivi. La Penicillina la azzera e
+  la protezione dalla Necromanzia la dimezza come prima. La mortalità delle unità non cambia.
+
+Le partite in corso non hanno pesti da trascinare: con il codice precedente a fine turno si spegnevano tutte.

@@ -31,11 +31,12 @@ guessed rate-limit.
 "base 10%, no caster level" design choice): the plague keeps a level (``ProvinceState.plague_level``) and a province reached by the
 spread is exposed with 10% + 10% per level, as the cast was. A province also spreads only once (``plague_spent``).
 
-**Meant to be called once per phase boundary from ``turn/
-turn_processor.py``**, the same "runs before every phase after the
-first" convention `_dispatch_contested_rebattles` already established
-(Phase 55) -- reusing that exact call site keeps "the next phase" as
-literal as this project's own phase-by-phase turn loop allows.
+**Called by ``turn/turn_processor.py`` at the end of every phase**, the last one included: a province reached then has not
+tried yet and carries the Plague into the next turn.
+
+**User rulings 2026-12-27**: the same Plague never returns to a province it has hit (``plagues_suffered``); it does not
+spread into or out of a sea province (Flood and Part Sea count, through ``effective_terrain()``); in the turns after the
+one it was cast in the chance per province drops from 15% to 10%.
 """
 
 from __future__ import annotations
@@ -45,7 +46,7 @@ import random
 from ak_engine.models.discovery import Discovery
 from ak_engine.models.enums import Ability
 from ak_engine.models.game_state import GameState
-from ak_engine.models.map import HexCoord
+from ak_engine.models.map import HexCoord, Terrain
 from ak_engine.turn.cast_execution import (
     PLAGUE_BASE_DESTROY_CHANCE,
     PLAGUE_DESTROY_CHANCE_PER_LEVEL,
@@ -58,17 +59,20 @@ from ak_engine.turn.movement import MapBounds, neighbors
 # [4.25.3]: "il 15% di probabilita' per ogni provincia adiacente che la
 # pestilenza si propaghi."
 PLAGUE_SPREAD_CHANCE = 0.15
+# In the turns after the one of the cast (user ruling 2026-12-27).
+PLAGUE_LATER_SPREAD_CHANCE = 0.10
 
 
-def _spread_chance(state: GameState, coord: HexCoord) -> float:
+def _spread_chance(state: GameState, coord: HexCoord, base: float) -> float:
     """The chance of the Plague reaching the province at ``coord`` (``AK.OVR`` 0xD012-0xD096:
-    ``0.15 * (1 - Penicillin(owner)) / (1 + Protected(owner, Necromancy))``)."""
+    ``0.15 * (1 - Penicillin(owner)) / (1 + Protected(owner, Necromancy))``); ``base`` is that 0.15, or the lower chance
+    of a later turn."""
 
     if kingdom_has_discovery(state, state.provinces[coord].owner_kingdom_id, Discovery.PENICILLIN):
         return 0.0
     if province_halves_spell_chance(state, coord, Ability.NECROMANCY):
-        return PLAGUE_SPREAD_CHANCE / 2
-    return PLAGUE_SPREAD_CHANCE
+        return base / 2
+    return base
 
 
 def resolve_plague_spread(state: GameState, rng: random.Random, bounds: MapBounds) -> list[HexCoord]:
@@ -91,16 +95,26 @@ def resolve_plague_spread(state: GameState, rng: random.Random, bounds: MapBound
     newly_infected: list[HexCoord] = []
     for coord in source_coords:
         source = state.provinces[coord]
+        source.plague_spent = True
+        if source.effective_terrain() is Terrain.SEA:
+            continue
+        if not source.plague_id:
+            state.start_plague(source)  # a province marked by hand in the GM's editor
+        base = PLAGUE_SPREAD_CHANCE if state.turn_number <= source.plague_turn else PLAGUE_LATER_SPREAD_CHANCE
         chance = PLAGUE_BASE_DESTROY_CHANCE + PLAGUE_DESTROY_CHANCE_PER_LEVEL * source.plague_level
         for neighbor_coord in neighbors(coord, bounds):
             neighbor = state.provinces.get(neighbor_coord)
-            if neighbor is None or neighbor.plague_active:
+            if neighbor is None or neighbor.plague_active or source.plague_id in neighbor.plagues_suffered:
                 continue
-            if rng.random() < _spread_chance(state, neighbor_coord):
+            if neighbor.effective_terrain() is Terrain.SEA:
+                continue
+            if rng.random() < _spread_chance(state, neighbor_coord, base):
                 neighbor.plague_active = True
+                neighbor.plague_id = source.plague_id
+                neighbor.plague_turn = source.plague_turn
+                neighbor.plagues_suffered += (source.plague_id,)
                 neighbor.plague_level = source.plague_level
                 state.plague_spread_owners[neighbor_coord] = neighbor.owner_kingdom_id
                 state.plague_spread_effects[neighbor_coord] = apply_plague_exposure(state, neighbor_coord, chance, rng)
                 newly_infected.append(neighbor_coord)
-        source.plague_spent = True
     return newly_infected

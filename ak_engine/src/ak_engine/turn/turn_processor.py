@@ -167,11 +167,10 @@ calls ``step_toward_non_adjacent_target()`` at all, so extending chase
 persistence there is a separate, unattempted question.
 
 **PLAGUE SPREAD rule (Phase 233, extended Phase 234)**: ``turn/plague_
-spread.py resolve_plague_spread()`` runs at the same phase-boundary
-point as ``_dispatch_contested_rebattles`` -- rulebook [4.25.3]'s own
-"the next phase, there is a 15% chance per adjacent province that the
-plague will spread" is, read literally, exactly this project's own
-phase-by-phase loop boundary. Each newly-infected coordinate it returns
+spread.py resolve_plague_spread()`` runs at the end of every phase
+(``_spread_plague()``), the last one included: a province reached then
+has not tried yet and carries the Plague into the next turn (user ruling
+2026-12-27). Each newly-infected coordinate it returns
 is wrapped into its own ``PhaseDispatchResult`` (``leader_id=0``,
 ``segment_index=-1``, ``phase_label="plague-spread"``, ``action=None``,
 ``result=<the HexCoord itself>``) -- the same "not tied to any leader's
@@ -728,14 +727,7 @@ def _run_turn_inner(
             coord for coord, province in state.provinces.items() if province.contested_by_kingdom_id is not None
         }
         if phase_index > 0:
-            newly_infected = resolve_plague_spread(state, rng, bounds)
-            state.plague_spread_phases.update(dict.fromkeys(newly_infected, label))  # told in this season
-            results.extend(
-                PhaseDispatchResult(
-                    leader_id=0, segment_index=-1, phase_label="plague-spread", action=None, result=coord, error=None
-                )
-                for coord in newly_infected
-            )
+            _spread_plague(state, rng, bounds, label, results)  # the spread at the end of the phase before
 
         entries = _collect_phase_entries(turn_leaders, label, state, board_width, valhalla_budget)
 
@@ -1229,6 +1221,9 @@ def _run_turn_inner(
         if phase_index >= 3:
             age_all_feature_guardians(state, rng)
 
+    # The Plague spreads at the end of the last phase too: what it reaches now tries again in the next turn.
+    _spread_plague(state, rng, bounds, PHASE_LABELS[-1], results)
+
     # Leader id 199 is shared by every Valhalla visitor: the one who served this turn leaves (and another, of another Kingdom,
     # takes the id) in the tail below, so his phases are stamped now with the Kingdom they belong to.
     # A Charm cast in the last phase takes effect now, with the standing orders (a Patrol) left behind.
@@ -1656,6 +1651,21 @@ def _revert_oratory_boosts(state: GameState) -> None:
             army.oratory_boost_levels = 0
 
 
+def _spread_plague(
+    state: GameState, rng: random.Random, bounds: MapBounds, label: str, results: list[PhaseDispatchResult]
+) -> None:
+    """One round of the Plague's spread ([4.25.3]), told in the season ``label``."""
+
+    newly_infected = resolve_plague_spread(state, rng, bounds)
+    state.plague_spread_phases.update(dict.fromkeys(newly_infected, label))
+    results.extend(
+        PhaseDispatchResult(
+            leader_id=0, segment_index=-1, phase_label="plague-spread", action=None, result=coord, error=None
+        )
+        for coord in newly_infected
+    )
+
+
 def _replenish_turn_scoped_state(state: GameState) -> None:
     """Phase 573: resets every "not auto-reset -- the caller's job" field
     this project's own models ever documented that way, preparing
@@ -1821,11 +1831,15 @@ def _replenish_turn_scoped_state(state: GameState) -> None:
         province.tax_modifier_percent = 0
         province.earthquake_flat_reduction = 0
         province.tax_raided_this_turn = 0
-        # Plague ([4.25.3]) spreads "each phase" of the turn it was cast in;
-        # the real reports show no spread in the turn after (SE3__T10 -> T11).
-        province.plague_active = False
-        province.plague_level = 0
-        province.plague_spent = False
+        # Plague ([4.25.3]): a province that has had its one round of attempts is done with it; one reached at the very
+        # end of the turn has not tried yet and keeps the Plague for the next turn (the original zeroes only the "spent"
+        # mark, ``Plague_Val`` 12, at the end of a turn; user ruling 2026-12-27).
+        if province.plague_spent or not province.plague_active:
+            province.plague_active = False
+            province.plague_level = 0
+            province.plague_spent = False
+            province.plague_id = 0
+            province.plague_turn = 0
     for leader in state.leaders.values():
         leader.oratory_boosted_this_turn = False
         # Mystic Winds: the spell ends with the turn.

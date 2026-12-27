@@ -113,13 +113,26 @@ def test_phantasmal_armies_does_not_outlive_the_turn():
     assert state.leaders[2].phantasmal_armies_level == 0
 
 
-def test_plague_does_not_stay_in_a_province_after_the_turn():
+def test_a_plague_that_has_tried_to_spread_ends_with_the_turn():
     state = _state()
-    state.provinces[PLACE].plague_active = True
+    state.start_plague(state.provinces[PLACE])
+    state.provinces[PLACE].plague_spent = True
 
     _replenish_turn_scoped_state(state)
 
     assert state.provinces[PLACE].plague_active is False
+    assert state.provinces[PLACE].plague_id == 0 and state.provinces[PLACE].plagues_suffered == (1,)
+
+
+def test_a_plague_that_has_not_tried_yet_carries_into_the_next_turn():
+    state = _state()
+    state.start_plague(state.provinces[PLACE])
+    state.provinces[PLACE].plague_level = 3
+
+    _replenish_turn_scoped_state(state)
+
+    province = state.provinces[PLACE]
+    assert (province.plague_active, province.plague_level, province.plague_id) == (True, 3, 1)
 
 
 def test_a_bless_tax_bonus_ends_with_the_turn():
