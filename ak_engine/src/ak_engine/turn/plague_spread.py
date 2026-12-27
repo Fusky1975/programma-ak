@@ -99,6 +99,7 @@ def resolve_plague_spread(state: GameState, rng: random.Random, bounds: MapBound
             if rng.random() < _spread_chance(state, neighbor_coord):
                 neighbor.plague_active = True
                 neighbor.plague_level = source.plague_level
+                state.plague_spread_owners[neighbor_coord] = neighbor.owner_kingdom_id
                 state.plague_spread_effects[neighbor_coord] = apply_plague_exposure(state, neighbor_coord, chance, rng)
                 newly_infected.append(neighbor_coord)
         source.plague_spent = True
