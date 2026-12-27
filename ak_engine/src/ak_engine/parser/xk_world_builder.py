@@ -255,7 +255,7 @@ def _build_province(state: GameState, province: ProvinceState, kingdom_id: int) 
         name=province.name if province.name is not None else "",
         terrain=province.effective_terrain(),
         race=province.race,
-        exploration_percent=province.explored_percent_by_kingdom.get(kingdom_id, province.explored_percent),
+        exploration_percent=province.explored_percent_for(kingdom_id),
         owner_kingdom_id=owner_kingdom_id,
         visible_owner_leader_id=None,
         tax=province.tax if owner_kingdom_id is not None else None,

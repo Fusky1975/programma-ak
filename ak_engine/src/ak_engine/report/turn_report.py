@@ -19690,9 +19690,9 @@ def describe_provinces_report(state: GameState, kingdom_id: int) -> list[str]:
 
         lines.append(
             f"{province_label:<20}{tax_field}{race_name:>8}{terrain_name:>9}"
-            # the same figure as the map's "Exp=" and the letters' "now 63% of it has been explored" (the original has
-            # one value per province): this Kingdom's own count starts from the 1% of a province merely known.
-            f"{max(province.explored_percent, province.explored_percent_by_kingdom.get(kingdom_id, 0)):>6}%"
+            # the same figure as the map's "Exp=" and the letters' "now 63% of it has been explored": this Kingdom's
+            # own count, never what other Kingdoms explored.
+            f"{province.explored_percent_for(kingdom_id):>6}%"
             f"{type1_name:>11}{type2_name:>11}"
         )
 

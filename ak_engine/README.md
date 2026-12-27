@@ -41331,3 +41331,13 @@ coincide con mappa e lettere.
 ### 2026-12-27 — Peste: avvisato chi possedeva la provincia in quel momento
 
 - La riga «… was hit by a plague.» va al Regno che possedeva la provincia **quando** la Peste è arrivata (per contagio o per lancio). Prima si guardava il padrone di fine turno: se la provincia veniva conquistata dopo, la notizia andava al conquistatore.
+
+### 2026-12-27 — Mappa e tabella province: ogni Regno vede solo la propria esplorazione
+
+Segnalazione dal playtest (Re 2): la mappa mostrava province mai visitate come esplorate anche al 100%. Mappa e tabella
+PROVINCES stampavano il maggiore fra il conteggio del Regno e il valore comune `explored_percent`, che somma le
+esplorazioni di tutti: bastava conoscere una provincia (1%) per leggere quanto l'aveva esplorata un altro Regno.
+L'originale tiene una mappa di esplorazione per Regno (`kmapbyte` in `CTBOTH.PAS`). Ora mappa, tabella e file XK usano
+`ProvinceState.explored_percent_for()`: solo il conteggio di chi legge. Il valore comune resta per le province senza
+alcun conteggio per Regno (stati importati). I dati salvati non erano sbagliati: i prossimi report escono corretti.
+Il bonus in battaglia usava già il conteggio per Regno.

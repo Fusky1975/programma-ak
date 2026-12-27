@@ -713,6 +713,10 @@ every existing real-sample test (none of them set the per-kingdom
 dict, so the `max()` is a no-op there), while finally giving a
 Kingdom's own correctly-100%-seeded home province (`webapp/kingdom_
 create.py`) and any 1%-floor-known neighbor their own real reading.
+
+**The `max()` above was wrong (2026-12-27 playtest)**: the shared scalar adds up every Kingdom's explorations, so a
+province merely known (1%) showed what another Kingdom had explored of it (a rival's Home at "100% Expl."). The cells
+now read ``ProvinceState.explored_percent_for(viewing_kingdom_id)``: the viewer's own count.
 """
 
 from __future__ import annotations
@@ -1327,7 +1331,7 @@ def render_cell(state: GameState, province: ProvinceState, *, viewing_kingdom_id
     name = raw_name.replace(" ", symbol)
     line1 = _pad_center(f"{name}({id_text})", CELL_WIDTH, symbol)
 
-    expl_percent = max(province.explored_percent, province.explored_percent_by_kingdom.get(viewing_kingdom_id, 0))
+    expl_percent = province.explored_percent_for(viewing_kingdom_id)
 
     middle_fields = _middle_fields(state, province, viewing_kingdom_id=viewing_kingdom_id)
     middle_lines = [
@@ -1386,7 +1390,7 @@ def render_cell_dense(state: GameState, province: ProvinceState, *, viewing_king
     name = raw_name.replace(" ", symbol)
     line1 = _pad_center(f"{name}({id_text})", DENSE_CELL_WIDTH, symbol)
 
-    expl_percent = max(province.explored_percent, province.explored_percent_by_kingdom.get(viewing_kingdom_id, 0))
+    expl_percent = province.explored_percent_for(viewing_kingdom_id)
 
     middle_fields = _middle_fields(state, province, viewing_kingdom_id=viewing_kingdom_id)
     middle_lines = [
@@ -1664,7 +1668,7 @@ def render_cell_stride12(state: GameState, province: ProvinceState, *, viewing_k
     name = raw_name.replace(" ", symbol)
     line1 = _pad_center(f"{name}({id_text})", STRIDE12_CELL_WIDTH, symbol)
 
-    expl_percent = max(province.explored_percent, province.explored_percent_by_kingdom.get(viewing_kingdom_id, 0))
+    expl_percent = province.explored_percent_for(viewing_kingdom_id)
 
     middle_fields = _middle_fields(state, province, viewing_kingdom_id=viewing_kingdom_id)
     middle_lines = [
@@ -1793,7 +1797,7 @@ def render_cell_stride10(state: GameState, province: ProvinceState, *, viewing_k
         lines.append(_pad_center(middle_fields[-1], STRIDE10_CELL_WIDTH, symbol))
     else:
         # Only 3 fields -- row 6 is free for Expl% to merge in as usual.
-        expl_percent = max(province.explored_percent, province.explored_percent_by_kingdom.get(viewing_kingdom_id, 0))
+        expl_percent = province.explored_percent_for(viewing_kingdom_id)
         expl_text = f"{expl_percent}%{symbol}Expl."
         lines.append(_pad_center(expl_text, STRIDE10_CELL_WIDTH, symbol))
 
