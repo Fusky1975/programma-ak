@@ -41231,3 +41231,19 @@ Confronto di forza, velocità, terreni, nemesi e bonus di razza con regolamento 
 - **Nemesi (certo)**: Phalanx, come dice il testo dell'abilità; era già così (ora c'è un test).
 - **Corretto**: "For full quality, Druid level 5 is required" valeva solo per chi li reclutava (l'armata nasceva Green). Nel programma originale è una penalità di comando come per le altre razze non umane: la routine della Tabella dei Druidi (AK.EXE 0x42E82) calcola, per la razza Saurian, 5 meno il livello di Druidismo del comandante. Ora la razza Saurian è nella tabella con livello 5: chi li guida con meno perde un grado di qualità per livello mancante (e sul report ci sono le frasi NODRU.X), e in battaglia i Dinosauri sono trattenuti in prima linea come Draghi e Aquile. Vale anche per le armate senza comandante (conta il Re della provincia).
 - **Di conseguenza** la recluta non nasce più Green: ha la qualità normale, altrimenti la penalità sarebbe contata due volte.
+
+### 2026-12-27 — Aggiramento su un fronte di una sola armata: un fianco per parte
+
+Segnalazione da una partita (giungla, fronte 1 contro 1 solo difensore): la terza linea non aggirava il nemico.
+
+- **Verificato sul programma originale (AK.OVR 0x9923-0x9A11)**: con un fronte di una sola armata i due fianchi sono liberi. La seconda linea aggira a sinistra se il terreno ha posto per un'altra armata (larghezza < massimo), la terza aggira a destra se ce n'è posto per due (larghezza + 1 < massimo). Entrambe contano al 100%.
+- **Corretto**: la terza armata ora aggira (100% invece di 25%), porta la sua Nemesi ed è citata nella frase "outflanked the undermanned enemy". Su quella battaglia la forza d'attacco passa da 19 a 25 contro 12,5. Con fronti di due o più armate non cambia nulla: restano i due estremi della seconda linea.
+- **Differenze viste e non cambiate (da decidere)**: nell'originale chi aggira non occupa un posto nella colonna, quindi le armate dietro salgono di una linea (qui la quarta conterebbe 50% invece di 12,5%); e il secondo fianco richiede il posto per due armate anche sui fronti larghi (il progetto ne aggira due appena il fronte è più corto del massimo).
+
+
+### 2026-12-27 — Aggiramento come l'originale: chi aggira lascia il suo posto
+
+- **Chi aggira** conta al 100% ed esce dalla colonna: le armate dietro salgono di una linea (la quarta, con due fiancheggiatori, conta 50% invece di 12,5%). La Tattica combinata va alla prima armata rimasta dietro il fronte. Regola dell'originale (AK.OVR 0x9923-0x9B08); l'esempio del regolamento, che tiene la terza linea al 25%, non vale più in questo caso.
+- **Il secondo fianco** richiede posto per due armate in più: con un solo posto libero aggira solo un estremo.
+- **Invariato** (scelta del GM): aggirano la prima e l'ultima colonna con una seconda linea; nell'originale il posto in linea è in parte casuale.
+- Promozioni, declassamenti, disegno della battaglia e frase "in reserve" usano ancora la posizione fisica.

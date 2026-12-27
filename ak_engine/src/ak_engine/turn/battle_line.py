@@ -291,9 +291,6 @@ def apply_nemesis_penalties(
     attacker_columns: list[Column],
     defender_columns: list[Column],
     rng: random.Random | None = None,
-    *,
-    attacker_outflank_eligible: bool = False,
-    defender_outflank_eligible: bool = False,
 ) -> None:
     """Apply the rulebook [6.3] nemesis penalty (2/3 strength) across paired columns.
 
@@ -321,54 +318,27 @@ def apply_nemesis_penalties(
        eligible unit -- no ambiguity, no ``rng`` consumed -- whenever
        ``opposing_column`` has no *effectively* overflight units (Phase
        43's Druidic held-back carve-out, see ``_is_effective_overflight``)
-       and isn't outflank-eligible (rule 3 below), which is every
-       fixture in this project's test suite prior to Phase 65.
+       and no army going round the enemy (rule 3 below).
     2. Every *effectively* overflight unit anywhere in ``opposing_column``
        (any depth, since overflight "flies" regardless of position) is
        **also** eligible, but *only* against ``own_column``'s units at
        depth >= 1 ("flying against a unit **behind** the front line") --
        never against ``own_column``'s own front-line unit, which is
        already exhaustively covered by rule 1.
-    3. **``opposing_column``'s own outflank-boosted second-line unit
-       (index 1), when that side is outflank-eligible** (Phase 905,
-       user-confirmed 2026-09-25, superseding Phase 904's own
-       disassembly-based "not modeled" conclusion below) -- eligible
+    3. Every army of ``opposing_column`` that goes round the enemy
+       (``BattleUnit.outflanking``, set by ``resolve_battle``) -- eligible
        against ``own_column``'s units **at any depth, front line
-       included**. This is the one place outflanking eligibility differs
-       from overflight: an outflanking unit is physically going around
-       the enemy line, not attacking from above/below a specific rear
-       unit, so it can reach the opposing front line directly. Confirmed
-       by two worked examples from actual play: (a) a front-line Legion
-       fighting a front-line Phalanx already penalizes the Phalanx
-       (rule 1); a *second*, unrelated outflanking Legion elsewhere in
-       the same battle does **not** double that penalty -- automatic
-       here, since each of ``own_column``'s units is checked against
-       *one* chosen inflictor, never against every eligible one; (b) a
-       front-line Phalanx facing a front-line Bowmen whose own second
-       line is an outflanking Legion (terrain permits) **does** take the
-       nemesis penalty from that Legion, even though the opposing front
-       line (Bowmen) isn't itself Phalanx's nemesis -- only explained by
-       rule 3 above, since rule 1/2 alone would find no eligible
-       inflictor there at all (Bowmen isn't Legion, and the Legion isn't
-       overflight). ``attacker_outflank_eligible``/``defender_outflank_
-       eligible`` are each side's own Phase 64 numeric-superiority
-       eligibility (``resolve_battle`` computes and passes them in,
-       *before* calling this function, precisely so rule 3 has them
-       available) -- the same condition that already drives
-       ``column_strength``'s ``outflank_second_line`` 100%-strength
-       boost for that identical unit; this only widens *nemesis*
-       eligibility, using the exact same eligibility test, not a new one.
+       included** (user-confirmed 2026-09-25): unlike overflight, an
+       outflanking army can reach the opposing front line directly. Two
+       worked examples from actual play: a front-line Phalanx facing
+       Bowmen backed by an outflanking Legion takes the penalty; a second
+       Legion never doubles a penalty the front-line one already inflicts.
 
     When the resulting eligible set has more than one member, one is
     chosen via ``rng.choice`` -- "chosen at random" -- before the
-    nemesis-type check runs against just that one; this is also what
-    keeps rule 3 from ever *stacking* with rule 1/2 on the same unit:
-    exactly one inflictor is checked, exactly one penalty (or none)
-    results, regardless of how many candidates were eligible. ``rng``
-    defaults to a fresh ``random.Random()``, but is only ever actually
-    called in a genuinely ambiguous case, keeping every caller that
-    passes no outflank eligibility (and faces no stacked overflight
-    unit) at its pre-Phase-65 ``rng`` consumption.
+    nemesis-type check runs against just that one, so penalties never
+    stack. ``rng`` defaults to a fresh ``random.Random()`` and is only
+    called in a genuinely ambiguous case.
 
     **History -- Phase 904's disassembly-based "not modeled" conclusion,
     superseded by Phase 905's direct user confirmation.** A byte-level
@@ -414,20 +384,12 @@ def apply_nemesis_penalties(
     """
 
     rng = rng if rng is not None else random.Random()
-    attacker_flanks = flank_columns(attacker_columns) if attacker_outflank_eligible else set()
-    defender_flanks = flank_columns(defender_columns) if defender_outflank_eligible else set()
-    for index, (attacker_column, defender_column) in enumerate(zip(attacker_columns, defender_columns)):
-        _apply_nemesis_to_column(
-            attacker_column, defender_column, rng, opposing_outflank_eligible=index in defender_flanks
-        )
-        _apply_nemesis_to_column(
-            defender_column, attacker_column, rng, opposing_outflank_eligible=index in attacker_flanks
-        )
+    for attacker_column, defender_column in zip(attacker_columns, defender_columns):
+        _apply_nemesis_to_column(attacker_column, defender_column, rng)
+        _apply_nemesis_to_column(defender_column, attacker_column, rng)
 
 
-def _eligible_nemesis_inflictors(
-    opposing_column: Column, own_depth: int, opposing_outflank_eligible: bool = False
-) -> list[BattleUnit]:
+def _eligible_nemesis_inflictors(opposing_column: Column, own_depth: int) -> list[BattleUnit]:
     """The opposing units eligible to inflict a nemesis check on one of ``own_column``'s
     units at ``own_depth`` -- see ``apply_nemesis_penalties``'s own docstring.
     """
@@ -440,16 +402,13 @@ def _eligible_nemesis_inflictors(
         eligible_indices.update(
             index for index, unit in enumerate(opposing_column) if index > 0 and _is_effective_overflight(unit)
         )
-    if opposing_outflank_eligible and len(opposing_column) >= 2:
-        eligible_indices.add(1)  # rule 3: any own_depth, front line included
+    eligible_indices.update(index for index, unit in enumerate(opposing_column) if unit.outflanking)
     return [opposing_column[index] for index in sorted(eligible_indices)]
 
 
-def _apply_nemesis_to_column(
-    own_column: Column, opposing_column: Column, rng: random.Random, *, opposing_outflank_eligible: bool = False
-) -> None:
+def _apply_nemesis_to_column(own_column: Column, opposing_column: Column, rng: random.Random) -> None:
     for index, unit in enumerate(own_column):
-        candidates = _eligible_nemesis_inflictors(opposing_column, index, opposing_outflank_eligible)
+        candidates = _eligible_nemesis_inflictors(opposing_column, index)
         if not candidates:
             continue
         inflictor = candidates[0] if len(candidates) == 1 else rng.choice(candidates)
@@ -501,18 +460,15 @@ def column_strength(column: Column, *, outflank_second_line: bool = False) -> fl
     column -- "Non-humanoid air units, non-humanoid sea units and humanoid
     units are considered three separate groups when halving strength."
 
-    ``outflank_second_line=True`` boosts the ordinary unit at depth index
-    1 (the second line) to 100% strength instead of 50% -- the numeric
-    effect shared by **two distinct rulebook triggers**:
+    An army that goes round the enemy (``BattleUnit.outflanking``)
+    contributes 100% and leaves its place in the column: the armies behind
+    it move up a line (original, AK.OVR 0x9923-0x9B08, which skips the
+    depth count for a flanker).
 
-    1. "Flanking second-line units of a force which is superior in
-       numbers may outflank the enemy force. If they do that, they count
-       as 100% strength instead of 50%." Eligibility (numeric superiority
-       and a shorter-than-terrain-allows line) depends on
-       ``terrain_line_length_cap``, which this module can't derive --
-       callers decide it. **Wired into ``turn/battle_resolution.py
-       resolve_battle`` as of Phase 64** -- see that module's own
-       docstring for the exact eligibility computation.
+    ``outflank_second_line=True`` boosts the ordinary army of the second
+    line (counted without the flankers) to 100% strength instead of 50%:
+
+    1. Combined arms, decided by ``resolve_battle``.
     2. **Non-humanoid rear-targeting** (Phase 39, rulebook [7.2]): "If
        there is an enemy unit behind the front lines for the non-human
        unit to attack instead of a unit on the front line, it will
@@ -538,23 +494,28 @@ def column_strength(column: Column, *, outflank_second_line: bool = False) -> fl
        exactly like a non-overflight one, on both sides of the
        interaction.
 
-    Only affects ordinary units at depth index 1 -- an overflight unit
+    Only affects the ordinary second-line army -- an overflight unit
     already gets 100% unconditionally (the ``is_overflight_unit`` branch
     below runs first), so it's never double-boosted by this.
     """
 
     overflight_group_counts: dict[str, int] = {}
     total = 0.0
-    for depth, unit in enumerate(column):
+    depth = 0  # the line, not counting the armies that left the column to go round the enemy
+    for unit in column:
         if _is_effective_overflight(unit):
             group = overflight_group(unit.army_type)
             stack_index = overflight_group_counts.get(group, 0)
             total += unit.effective_strength * line_contribution(stack_index)
             overflight_group_counts[group] = stack_index + 1
+        elif unit.outflanking:
+            total += unit.effective_strength
+            continue
         elif outflank_second_line and depth == 1:
             total += unit.effective_strength
         else:
             total += unit.effective_strength * line_contribution(depth)
+        depth += 1
     return total
 
 

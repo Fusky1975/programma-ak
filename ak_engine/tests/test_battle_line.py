@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import random
 
+from dataclasses import replace
+
 import pytest
 
 from ak_engine.models.army_type import ArmyType
@@ -427,26 +429,26 @@ def test_apply_nemesis_penalties_druidic_blocked_overflight_unit_does_not_widen_
 # -- Phase 905: outflanking widens nemesis eligibility (user-confirmed) --
 
 
-def test_apply_nemesis_penalties_outflank_eligible_rear_unit_penalizes_the_opposing_front_line():
+def test_apply_nemesis_penalties_outflanking_rear_unit_penalizes_the_opposing_front_line():
     # User-confirmed 2026-09-25: a front-line Bowmen isn't Phalanx's
     # nemesis, but its own outflanking second-line Legion is eligible
     # against the opposing front line too (unlike overflight, not
     # restricted to own_depth >= 1) -- the Phalanx gets penalized.
     attacker_columns = [[unit(ArmyType.PHALANX, 10)]]
-    defender_columns = [[unit(ArmyType.BOWMEN, 9), unit(ArmyType.LEGION, 8)]]
+    defender_columns = [[unit(ArmyType.BOWMEN, 9), replace(unit(ArmyType.LEGION, 8), outflanking=True)]]
     rng = ScriptedRandom([], choice_indices=[1])
 
-    apply_nemesis_penalties(attacker_columns, defender_columns, rng, defender_outflank_eligible=True)
+    apply_nemesis_penalties(attacker_columns, defender_columns, rng)
 
     assert attacker_columns[0][0].effective_strength == pytest.approx(10 * 2 / 3)
 
 
-def test_apply_nemesis_penalties_outflank_eligible_flag_off_keeps_old_behavior():
-    # Same lineup, but the outflank-eligibility flag defaults to False --
+def test_apply_nemesis_penalties_rear_unit_that_does_not_outflank_is_no_candidate():
+    # Same lineup, but the Legion does not go round the enemy --
     # the rearward Legion never becomes a candidate, so the front-line
     # Bowmen (not Phalanx's nemesis) is the sole, unambiguous candidate
     # and no rng draw is consumed at all. Backward compatibility for
-    # every pre-Phase-905 caller.
+    # any army that stays in its column.
     attacker_columns = [[unit(ArmyType.PHALANX, 10)]]
     defender_columns = [[unit(ArmyType.BOWMEN, 9), unit(ArmyType.LEGION, 8)]]
     rng = ScriptedRandom([], choice_indices=[])  # must not be consumed
@@ -456,28 +458,27 @@ def test_apply_nemesis_penalties_outflank_eligible_flag_off_keeps_old_behavior()
     assert attacker_columns[0][0].effective_strength == 10
 
 
-def test_apply_nemesis_penalties_outflank_eligibility_never_doubles_an_existing_penalty():
+def test_apply_nemesis_penalties_outflanking_never_doubles_an_existing_penalty():
     # A front-line Legion already penalizes the opposing Phalanx (rule 1
     # alone); a second, outflanking Legion in the same column's own
     # second line does not double it -- exactly one inflictor is chosen
     # and checked, whatever the candidate count.
     attacker_columns = [[unit(ArmyType.PHALANX, 10)]]
-    defender_columns = [[unit(ArmyType.LEGION, 9), unit(ArmyType.LEGION, 8)]]
+    defender_columns = [[unit(ArmyType.LEGION, 9), replace(unit(ArmyType.LEGION, 8), outflanking=True)]]
     rng = ScriptedRandom([], choice_indices=[0])
 
-    apply_nemesis_penalties(attacker_columns, defender_columns, rng, defender_outflank_eligible=True)
+    apply_nemesis_penalties(attacker_columns, defender_columns, rng)
 
     assert attacker_columns[0][0].effective_strength == pytest.approx(10 * 2 / 3)  # not (2/3)**2
 
 
-def test_apply_nemesis_penalties_outflank_eligible_but_no_second_line_unit_is_a_no_op():
-    # defender_outflank_eligible=True with a single-unit column (no index
-    # 1 to speak of) must not raise or otherwise misbehave.
+def test_apply_nemesis_penalties_single_front_unit_needs_no_draw():
+    # A single-unit column has no rear army that could go round.
     attacker_columns = [[unit(ArmyType.PHALANX, 10)]]
     defender_columns = [[unit(ArmyType.BOWMEN, 9)]]
     rng = ScriptedRandom([], choice_indices=[])  # must not be consumed -- still unambiguous
 
-    apply_nemesis_penalties(attacker_columns, defender_columns, rng, defender_outflank_eligible=True)
+    apply_nemesis_penalties(attacker_columns, defender_columns, rng)
 
     assert attacker_columns[0][0].effective_strength == 10
 
@@ -538,3 +539,8 @@ def test_apply_tactical_switches_defenders_decision_uses_the_attackers_post_swit
     assert defender_switched == [True]
     assert attacker_columns[0][0].army_type == ArmyType.HVY_CAVALRY
     assert defender_columns[0][0].army_type == ArmyType.BOWMEN
+
+
+def test_column_strength_a_flanker_leaves_its_place_to_the_army_behind():
+    column = [unit(ArmyType.LEGION, 10), replace(unit(ArmyType.LEGION, 10), outflanking=True), unit(ArmyType.LEGION, 10)]
+    assert column_strength(column) == pytest.approx(10 + 10 + 10 * 0.5)

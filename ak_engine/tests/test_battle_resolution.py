@@ -734,3 +734,62 @@ def test_the_duellist_does_not_add_a_second_fanaticism_either():
     strengths = [10.0]
     _apply_duellist_bonus(columns, strengths, ScriptedRandom([]))  # no choice() call: nobody is eligible
     assert strengths == [10.0]
+
+
+def test_a_one_army_front_lets_one_army_round_each_flank():
+    # Original (AK.OVR 0x9923-0x9A11): with a front of one army and room for two more on the terrain, the second-line army
+    # goes round the left flank and the third-line one round the right. The fourth moves up to the second line.
+    attackers = [BattleUnit(ArmyType.LEGION, 8.0, source_id=i) for i in range(4)]
+    enemy = [BattleUnit(ArmyType.LEGION, 12.5, source_id=100)]
+
+    result = resolve_battle(attackers, enemy, terrain_line_length_cap=3, rng=random.Random(1))
+
+    column = result.columns[0]
+    assert column.attacker_strength == 8 + 8 + 8 + 8 * 0.5
+    assert [u.outflanking for u in column.attacker_units] == [False, True, True, False]
+
+
+def test_the_second_flank_needs_room_for_two_more_armies():
+    attackers = [BattleUnit(ArmyType.LEGION, 8.0) for _ in range(3)]
+
+    result = resolve_battle(attackers, [BattleUnit(ArmyType.LEGION, 8.0)], terrain_line_length_cap=2, rng=random.Random(1))
+
+    assert result.columns[0].attacker_strength == 8 + 8 + 4
+    assert [u.outflanking for u in result.columns[0].attacker_units] == [False, True, False]
+
+
+def test_the_army_round_the_second_flank_inflicts_its_nemesis_too():
+    # Legions are the nemesis of Phalanxes: here the only Legion is the third army, round the right flank.
+    attackers = [unit(90, ArmyType.BOWMEN), unit(80, ArmyType.BOWMEN), unit(70, ArmyType.LEGION)]
+
+    result = resolve_battle(
+        attackers, [unit(60, ArmyType.PHALANX)], terrain_line_length_cap=5, rng=ScriptedRandom(_luck_draws(1), choice_indices=[2])
+    )
+
+    assert result.columns[0].defender_units[0].nemesis_inflictor_type is ArmyType.LEGION
+
+
+def test_the_armies_behind_the_flankers_move_up_a_line():
+    attackers = [unit(8.0, ArmyType.LEGION) for _ in range(5)]
+    result = resolve_battle(
+        attackers, [unit(12.5, ArmyType.LEGION)], terrain_line_length_cap=3, rng=random.Random(1))
+
+    assert result.columns[0].attacker_strength == pytest.approx(8 + 8 + 8 + 8 * 0.5 + 8 * 0.25)
+
+
+def test_a_wider_front_with_room_for_one_more_army_has_only_one_flanker():
+    attackers = [unit(8.0, ArmyType.LEGION) for _ in range(4)]
+    defenders = [unit(12.0, ArmyType.LEGION) for _ in range(2)]
+    result = resolve_battle(attackers, defenders, terrain_line_length_cap=3, rng=random.Random(1))
+
+    assert [column.attacker_strength for column in result.columns] == [pytest.approx(16), pytest.approx(12)]
+    assert [u.outflanking for column in result.columns for u in column.attacker_units] == [False, True, False, False]
+
+
+def test_combined_arms_goes_to_the_first_army_behind_the_front_that_did_not_go_round():
+    attackers = [unit(10, ArmyType.LEGION), unit(9, ArmyType.LEGION), unit(8, ArmyType.BOWMEN)]
+    result = resolve_battle(
+        attackers, [unit(12, ArmyType.LEGION)], terrain_line_length_cap=2, attacker_combined_arms=True,
+        rng=random.Random(1))
+
+    assert result.columns[0].attacker_strength == pytest.approx(10 + 9 + 8)
