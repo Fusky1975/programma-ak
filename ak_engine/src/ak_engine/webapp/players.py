@@ -61,6 +61,11 @@ PLAYABLE_ALIGNMENTS: tuple[Alignment, ...] = (
 # one place that does it.
 MIN_PLAYERS = 2
 MAX_PLAYERS = 12
+SUPER_AK_MAX_PLAYERS = 32  # rulebook [12.1]: the Super-AK variant is for 20-32 players
+
+
+def max_players(super_ak: bool) -> int:
+    return SUPER_AK_MAX_PLAYERS if super_ak else MAX_PLAYERS
 
 
 class RosterFullError(Exception):
@@ -144,10 +149,11 @@ def add_player(
     player_name: str = "",
     player_email: str = "",
     player_phone: str = "",
+    limit: int = MAX_PLAYERS,
 ) -> PlayerEntry:
     players = list_players(game_dir)
-    if len(players) >= MAX_PLAYERS:
-        raise RosterFullError(f"a game can have at most {MAX_PLAYERS} players")
+    if len(players) >= limit:
+        raise RosterFullError(f"a game can have at most {limit} players")
 
     next_id = max((p.player_id for p in players), default=-1) + 1
     entry = PlayerEntry(
