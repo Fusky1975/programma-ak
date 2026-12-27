@@ -41322,3 +41322,8 @@ coincide con mappa e lettere.
 
 - Ogni visitatore del Valhalla ha il sesso scritto nei file originali (`GOOD2.X2` … `EVIL2.X2`): la colonna M/F del report non è più vuota e i pronomi sono quelli giusti. Anche un visitatore già presente in una partita salvata lo riceve al caricamento.
 - Un giocatore senza e-mail compare come «a Human ruler.» (l'originale scrive «ruler,.»).
+
+### 2026-12-27 — L'Università di ogni saggio nell'elenco dei personaggi
+
+- Ogni personaggio che raggiunge SA 5 ha la **propria** Università, nella provincia dove si trovava al turno 0 (originale: `REPORTS.PAS` scrive per ciascuno la sua provincia di nascita). Due saggi di un Regno possono quindi avere due Università diverse.
+- L'elenco dei personaggi ora dice dov'è: «SUPER SAGE I, University of Mongu (#1403): …». Prima il testo dell'abilità prometteva il luogo senza scriverlo.
