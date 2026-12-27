@@ -23994,7 +23994,7 @@ def record_spell_world_events(
                         destroyed_by_kingdom.get(victim_kingdom_id, []), downgraded_by_kingdom.get(victim_kingdom_id, []), rng,
                     )
             # The owner of the province (``_SPlague``, S_Comm) is told too, unless the notice above already tells them.
-            owner_id = province.owner_kingdom_id
+            owner_id = result.plague_owner_id
             if (
                 owner_id is not None
                 and owner_id not in victims_told
@@ -24247,9 +24247,9 @@ def record_plague_spread_world_events(state: GameState, results: list[PhaseDispa
         # (``_APDestr``/``_APSick``, S_AA), and so is the owner of the province itself (``_SPlague``, S_Comm).
         destroyed, downgraded = state.plague_spread_effects.get(coord, ([], []))
         victims = list(dict.fromkeys(a.kingdom_id for a in (*destroyed, *downgraded) if a.kingdom_id is not None))
-        province = state.provinces.get(coord)
-        if province is not None and province.owner_kingdom_id is not None and province.owner_kingdom_id not in victims:
-            victims.append(province.owner_kingdom_id)
+        owner_id = state.plague_spread_owners.get(coord)
+        if owner_id is not None and owner_id not in victims:
+            victims.append(owner_id)
         for kingdom_id in victims:
             _record_plague_news(
                 state, kingdom_id, phase_label, hit_line, province_name,

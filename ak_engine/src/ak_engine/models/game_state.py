@@ -2362,6 +2362,8 @@ class GameState:
     # What the Plague spread to a neighbouring province did this turn (armies destroyed, armies that lost a quality level),
     # by province: ``turn/plague_spread.py`` writes it, ``report/turn_report.py record_plague_spread_world_events()`` tells it.
     plague_spread_effects: dict[HexCoord, tuple[list[ArmyState], list[ArmyState]]] = field(default_factory=dict)
+    # Whose province it was when the Plague reached it: they are told, even if it changes hands later in the turn.
+    plague_spread_owners: dict[HexCoord, int | None] = field(default_factory=dict)
     # What a spell did to a Kingdom's own province, told to that Kingdom ("Ironvale was devastated by an earthquake!",
     # "... was magically flooded.", "... were magically parted."): the GENERAL INTELLIGENCE REPORT never shows a Kingdom
     # news about a province it already owns, so without this the owner of a province struck by somebody else's
@@ -3029,6 +3031,7 @@ class GameState:
         self.removed_armies.clear()
         self.plague_spread_phases.clear()
         self.plague_spread_effects.clear()
+        self.plague_spread_owners.clear()
         self.own_province_spell_notices_by_kingdom.clear()
         self.skeletal_orphans.clear()
         self.skeletal_grave_events.clear()

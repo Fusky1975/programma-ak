@@ -112,3 +112,21 @@ def test_the_report_tells_the_plague_in_the_season_it_struck_and_a_commander_in_
     assert "7th Bowmen" in action and "8th Phalanx" not in action
     assert action.index("7th Bowmen") < action.index("Thus endeth")
     assert "Captain" in letters and "8th Phalanx in Ironvale" in letters and "7th Bowmen" not in letters
+
+
+def test_the_plague_is_told_to_who_owned_the_province_then_even_if_it_changes_hands_later():
+    state = _state()
+    state.plague_spread_owners.clear()
+    infected = neighbors(LOCATION, BOUNDS)[0]
+    state.add_province(ProvinceState(infected, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=2, name="Lowmarsh"))
+    state.provinces[LOCATION].plague_active = True
+    assert infected in resolve_plague_spread(state, ScriptedRandom([0.0] * 40), BOUNDS)
+    _cast_result = _cast(_state())  # the cast keeps the owner of the moment too
+    assert _cast_result.plague_owner_id == 2
+
+    state.provinces[infected].owner_kingdom_id = 1  # conquered later in the turn
+    state.plague_spread_phases[infected] = "P2"
+    entry = PhaseDispatchResult(leader_id=0, segment_index=-1, phase_label="plague-spread", action=None, result=infected, error=None)
+    record_plague_spread_world_events(state, [entry], random.Random(1))
+
+    assert state.plague_news == {(2, None, "P2"): ["Lowmarsh was hit by a plague."]}

@@ -41327,3 +41327,7 @@ coincide con mappa e lettere.
 
 - Ogni personaggio che raggiunge SA 5 ha la **propria** Università, nella provincia dove si trovava al turno 0 (originale: `REPORTS.PAS` scrive per ciascuno la sua provincia di nascita). Due saggi di un Regno possono quindi avere due Università diverse.
 - L'elenco dei personaggi ora dice dov'è: «SUPER SAGE I, University of Mongu (#1403): …». Prima il testo dell'abilità prometteva il luogo senza scriverlo.
+
+### 2026-12-27 — Peste: avvisato chi possedeva la provincia in quel momento
+
+- La riga «… was hit by a plague.» va al Regno che possedeva la provincia **quando** la Peste è arrivata (per contagio o per lancio). Prima si guardava il padrone di fine turno: se la provincia veniva conquistata dopo, la notizia andava al conquistatore.
