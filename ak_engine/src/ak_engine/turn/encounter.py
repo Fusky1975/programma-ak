@@ -5923,7 +5923,7 @@ def resolve_mirror_image_duel(
         total_rounds = round_number
         if resolve_mirror_image_disbelief(base_chance, skill_level, rng):
             if log is not None:
-                log.append(("end", "disbelieved"))
+                log.append(("end", "disbelieved", True) if opponent_has_detect_illusions else ("end", "disbelieved"))
             return EncounterCombatResult(winner=None, rounds=total_rounds)
         round_outcome = resolve_one_melee_round(illusion, opponent, rng, round_number=round_number)
         if log is not None:
@@ -5947,7 +5947,7 @@ def resolve_mirror_image_duel(
         total_rounds += 1
         if resolve_mirror_image_disbelief(master_chance, skill_level, rng):
             if log is not None:
-                log.append(("end", "caster_disbelieved"))
+                log.append(("end", "caster_disbelieved", True) if caster_has_detect_illusions else ("end", "caster_disbelieved"))
             return EncounterCombatResult(winner="a", rounds=total_rounds)
         round_outcome = resolve_one_melee_round(caster, illusion, rng, round_number=total_rounds)
         if log is not None:
@@ -6065,7 +6065,7 @@ def resolve_illusory_hero_duel(
     for round_number in range(1, max_rounds + 1):
         total_rounds = round_number
         if resolve_illusory_hero_disbelief(base_chance, skill_level, rng):
-            record("end", "disbelieved")
+            record("end", "disbelieved", True) if opponent_has_detect_illusions else record("end", "disbelieved")
             return EncounterCombatResult(winner=None, rounds=total_rounds)
         round_outcome = resolve_one_melee_round(illusion, opponent, rng, round_number=round_number)
         record("round", 1, round_outcome.swings)
@@ -6088,7 +6088,7 @@ def resolve_illusory_hero_duel(
     for _ in range(1, max_rounds + 1):
         total_rounds += 1
         if resolve_illusory_hero_disbelief(master_chance, skill_level, rng):
-            record("end", "caster_disbelieved")
+            record("end", "caster_disbelieved", True) if caster_has_detect_illusions else record("end", "caster_disbelieved")
             return EncounterCombatResult(winner="a", rounds=total_rounds)
         round_outcome = resolve_one_melee_round(caster, illusion, rng, round_number=total_rounds)
         record("round", 2, round_outcome.swings)

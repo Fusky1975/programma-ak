@@ -1495,12 +1495,9 @@ def test_resolve_personal_combat_cast_control_undead_not_blocked_by_anti_necroma
     assert outcome == "a"  # succeeds -- not in the True Cross's blocked set
 
 
-def test_resolve_personal_combat_cast_invisibility_not_blocked_by_target_anti_magic_amulet():
-    # Phase 531: Invisibility is self-only (never reads/writes target) --
-    # excluded from the immunity check regardless. (The Anti-Illusion
-    # Amulet -- Crystal of True Seeing -- isn't even in AMULET_BLOCKED_
-    # SPELLS yet; its own, structurally different mechanic is deferred to
-    # Phase 532.)
+def test_resolve_personal_combat_cast_invisibility_stopped_by_the_targets_crystal_of_true_seeing():
+    # AK.OVR 0x18622: the Invisibility routine asks for the victim's amulet of the school before anything else
+    # (_SFizz), so the caster is not invisible at all.
     state = _base_state()
     caster_leader = LeaderState(1, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.ILLUSION, 5, 9))
     target_leader = LeaderState(2, kingdom_id=2, name="B", location=FIELD)
@@ -1517,7 +1514,7 @@ def test_resolve_personal_combat_cast_invisibility_not_blocked_by_target_anti_ma
     )
 
     assert outcome is None
-    assert caster.is_invisible is True  # self-buff still applies
+    assert caster.is_invisible is False
 
 
 def test_execute_challenge_cast_augur_combat_not_blocked_by_target_anti_magic_amulet():
@@ -2148,9 +2145,8 @@ def test_execute_challenge_cast_illusory_hero_turns_on_master_by_comparing_the_h
 
 def test_execute_challenge_cast_invisibility_target_with_witchsight_is_unaffected():
     # Phase 496: AdvancedAbility.WITCHSIGHT_TALENT -- "the Necromancer can
-    # still see his opponent and is unaffected by the spell" -- the
-    # caster becomes invisible, but the *target* (whoever has to keep
-    # fighting them) needs Witchsight to be unaffected.
+    # still see his opponent and is unaffected by the spell". AK.OVR
+    # 0x186A5: against him the caster is not marked invisible at all.
     state = _base_state()
     state.add_leader(LeaderState(1, kingdom_id=1, name="A", location=FIELD))
     target = LeaderState(2, kingdom_id=2, name="B", location=FIELD)
@@ -2166,7 +2162,7 @@ def test_execute_challenge_cast_invisibility_target_with_witchsight_is_unaffecte
 
     caster_combatant = mock_melee.call_args[0][0]
     assert caster_combatant.defensive_hit_multiplier == 1.0
-    assert caster_combatant.is_invisible is True
+    assert caster_combatant.is_invisible is False
 
 
 def test_execute_challenge_cast_invisibility_target_without_witchsight_is_halved():
@@ -2226,7 +2222,7 @@ def test_execute_challenge_cast_invisibility_target_holding_crystal_of_true_seei
 
     caster_combatant = mock_melee.call_args[0][0]
     assert caster_combatant.defensive_hit_multiplier == 1.0
-    assert caster_combatant.is_invisible is True
+    assert caster_combatant.is_invisible is False
 
 
 def test_execute_challenge_cast_gate_demon_summons_and_the_demon_wins():
