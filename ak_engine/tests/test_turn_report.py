@@ -15690,6 +15690,7 @@ def test_describe_election_status_report_shows_this_kingdoms_alignment_vote_shar
     # A single Kingdom with a real tax base -- its own alignment holds
     # 100% of world vote weight by construction (nobody else exists).
     state = _armies_state()
+    state.super_ak = True
     state.provinces[HexCoord(0, 0)].tax = 10
     state.kingdoms[1].alignment = Alignment.GOOD
 
@@ -15699,6 +15700,8 @@ def test_describe_election_status_report_shows_this_kingdoms_alignment_vote_shar
         "ELECTION STATUS",
         "The Good alignment now controls 100% of the world's votes (taxbase + (5 x office/treasure points)).",
     ]
+    state.super_ak = False
+    assert describe_election_status_report(state, 1)[1] == "The Good alignment now controls 100% of the world's votes."
 
 
 def test_describe_election_status_report_omits_alignment_line_when_world_total_is_zero():
@@ -15825,6 +15828,7 @@ def test_describe_election_status_report_omits_caller_percentage_line_when_zero(
 
 def test_describe_election_status_report_caller_percentage_line_precedes_the_alignment_lines():
     state = _armies_state()
+    state.super_ak = True
     state.provinces[HexCoord(0, 0)].tax = 10
     state.kingdoms[1].alignment = Alignment.GOOD
     outcome = ElectionCallOutcome(

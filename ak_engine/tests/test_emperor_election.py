@@ -213,6 +213,7 @@ def test_kingdom_election_vote_weight_combines_all_three_terms():
     # compete with), which would make this test's arithmetic depend on
     # that unrelated mechanic instead of the one under test here.
     state = make_state()
+    state.super_ak = True
     give_tax(state, 1, HOME, 10)
     state.add_leader(LeaderState(1, 1, "Aldric", HOME, is_king=True))
     state.kingdoms[1].treasury = 10  # +10 office points (Treasurer)
@@ -220,6 +221,30 @@ def test_kingdom_election_vote_weight_combines_all_three_terms():
 
     # 10 (Tax_Base) + 5*10 (office) + 5*1 (treasure) == 65
     assert kingdom_election_vote_weight(state, 1) == 65
+    state.super_ak = False
+    assert kingdom_election_vote_weight(state, 1) == 10  # a normal game counts the tax base only
+
+
+def test_super_ak_call_counts_offices_and_items_towards_the_threshold():
+    # King 1: 10 of 40 of the tax base (25%), but Treasurer (+50) and a legendary item (+5): 65 of 95 votes
+    state = make_state()
+    give_tax(state, 1, HOME, 10)
+    give_tax(state, 2, HexCoord(1, 1), 15)
+    give_tax(state, 3, HexCoord(2, 2), 15)
+    state.add_leader(LeaderState(1, 1, "Aldric", HOME, is_king=True))
+    state.kingdoms[1].treasury = 10
+    state.add_item(Treasure.WEAPON_1, owner_leader_id=1)
+    headers = {1: _header(VOTE_TURN_SENTINEL), 2: _header(), 3: _header()}
+
+    assert can_request_election(state, {1}, current_turn=5) is False
+    state.super_ak = True
+    outcome = process_election_turn(state, headers, current_turn=5)
+
+    assert outcome.election_scheduled_next_turn is True
+    assert outcome.caller_percent == 68
+    state.super_ak = False
+    state.election_pending_turn = None
+    assert "holds 25% of the world's tax base" in election_call_blocker(state, 1, 5)
 
 
 # -- tally_emperor_vote / resolve_emperor_election -----------------------
@@ -254,6 +279,7 @@ def test_tally_emperor_vote_weighs_office_and_treasure_holdings_too():
     # all_three_terms's own comment for why that would confound this
     # test's arithmetic.
     state = make_state()
+    state.super_ak = True
     give_tax(state, 1, HexCoord(0, 0), 60)
     give_tax(state, 2, HexCoord(1, 1), 20)
     give_tax(state, 3, HexCoord(2, 2), 24)

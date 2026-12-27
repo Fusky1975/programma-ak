@@ -85,6 +85,11 @@
       </p>
 
       <p>
+        <label><input type="checkbox" name="super_ak"{% if state.super_ak %} checked{% endif %}> Super AK game</label>
+        <br><span class="hex-map-legend-note">Rulebook [12.1]: in the election, for both the call and the vote, each Office or Title point and each legendary item counts as five tax points. In a normal game only the tax base counts.</span>
+      </p>
+
+      <p>
         <label for="miscwrit">Miscwrit</label><br>
         <input type="number" id="miscwrit" name="miscwrit" value="{{ state.miscwrit }}" style="width: 6em;">
         <br><span class="hex-map-legend-note">The header's own persistent bitmask (field #33). Only bit 0x0002 has a live consumer here (Cast Spell/Answer Prayer location derivation); AKGEN sets it unconditionally on a freshly-generated world.</span>

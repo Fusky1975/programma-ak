@@ -123,7 +123,7 @@ def list_games(root: Path) -> list[GameMeta]:
     return metas
 
 
-def create_game(root: Path, name: str) -> GameMeta:
+def create_game(root: Path, name: str, *, super_ak: bool = False) -> GameMeta:
     """Creates a new, empty game (a bare ``GameState``, no kingdoms yet --
     Phase 2's player-setup screen populates those). Raises
     ``DuplicateGameNameError`` rather than silently overwriting an
@@ -137,7 +137,7 @@ def create_game(root: Path, name: str) -> GameMeta:
 
     directory.mkdir(parents=True)
     created_at = datetime.now(timezone.utc).isoformat()
-    return save_game(root, slug, GameState(), meta_overrides={"name": name, "created_at": created_at})
+    return save_game(root, slug, GameState(super_ak=super_ak), meta_overrides={"name": name, "created_at": created_at})
 
 
 def open_game(root: Path, slug: str) -> tuple[GameMeta, GameState]:

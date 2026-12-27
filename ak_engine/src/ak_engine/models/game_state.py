@@ -1838,6 +1838,10 @@ class GameState:
     # settable only via direct construction for now -- a real, narrower
     # scope than a full bridge, not a guessed pipeline.
     game_type: GameType | None = None
+    # Rulebook [12.1] "Super-AK" variant, chosen when the game is created (the world header's `gametyp` has no value for
+    # it). Today it changes one thing: the election counts Offices, Titles and magic items besides the tax base
+    # (``turn/emperor_election.py kingdom_election_vote_weight()``).
+    super_ak: bool = False
     # Phase 621 -- the `GW` header's own field #33, a persistent 16-bit
     # bitmask (`miscwrit`, user-supplied reverse-engineering report
     # "miscwrit.md", 2026-08-22). Only bit `0x0002` has a live consumer

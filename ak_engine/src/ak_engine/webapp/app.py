@@ -501,7 +501,7 @@ def create_app(games_root: Path | None = None) -> Flask:
         if not name:
             return redirect(url_for("games_list", error="Please enter a game name."))
         try:
-            create_game(root, name)
+            create_game(root, name, super_ak=request.form.get("super_ak") == "on")
         except DuplicateGameNameError:
             return redirect(url_for("games_list", error=f'A game named "{name}" already exists.'))
         return redirect(url_for("games_list"))
@@ -1394,6 +1394,7 @@ def create_app(games_root: Path | None = None) -> Flask:
 
         state.game_number = game_number
         state.game_type = game_type
+        state.super_ak = request.form.get("super_ak") == "on"
         state.miscwrit = miscwrit
         state.gdday = gdday
         save_game(root, slug, state)

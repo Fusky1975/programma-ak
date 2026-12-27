@@ -22668,7 +22668,9 @@ _ELECTION_THRESHOLD_HINT_TEMPLATE = "Note: it requires only {percent}% of world 
 # percent`'s own docstring for the formula this project derives it from,
 # since no assignment site for the real `vote_perc` survives anywhere).
 _CALLER_PERCENT_TEMPLATE = "Note: Kings owning {percent}% of the world's tax base called for an election."
-_ALIGNMENT_VOTE_SHARE_TEMPLATE = (
+_ALIGNMENT_VOTE_SHARE_TEMPLATE = "The {alignment} alignment now controls {percent}% of the world's votes."
+# Super AK games only, where Offices, Titles and magic items add votes (user ruling 2026-12-27).
+_ALIGNMENT_VOTE_SHARE_SUPER_AK_TEMPLATE = (
     "The {alignment} alignment now controls {percent}% of the world's votes (taxbase + (5 x office/treasure points))."
 )
 # Phase 778: REPORTS.PAS:1945-1965's own alignment-bloc-trigger notice,
@@ -22790,7 +22792,8 @@ def describe_election_status_report(
     if alignment in bloc_weights:
         if world_total > 0:
             percent = round(bloc_weights[alignment] / world_total * 100)
-            lines.append(_ALIGNMENT_VOTE_SHARE_TEMPLATE.format(alignment=alignment.value, percent=percent))
+            template = _ALIGNMENT_VOTE_SHARE_SUPER_AK_TEMPLATE if state.super_ak else _ALIGNMENT_VOTE_SHARE_TEMPLATE
+            lines.append(template.format(alignment=alignment.value, percent=percent))
 
     # ``IF req_vote = Vote_Turn``: told in the report of the turn that SCHEDULES the vote, i.e. the one the Kings read before
     # composing the turn in which they vote (the moves sheet of that turn asks "An election for World Emperor is being held.
