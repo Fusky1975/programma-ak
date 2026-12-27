@@ -4934,16 +4934,19 @@ def test_describe_random_encounter_failed_terrain_roll():
     assert describe_random_encounter(result, state, "Arthur", rng) == ["Arthur saw no wandering monster."]
 
 
-def test_describe_random_encounter_wandering_sense_danger_evasion_has_no_resolution_sentence():
+def test_describe_random_encounter_wandering_sense_danger_evasion_is_told():
     state = _random_encounter_state()
     result = RandomEncounterResult(
         1, _RANDOM_ENCOUNTER_HOME, terrain_roll_succeeded=True, monster=Monster.GIANT, is_patrol=False, evaded_via_sense_danger=True
     )
-    rng = ScriptedRandom([0.1] * 10, choice_indices=[0])
+    rng = ScriptedRandom([0.1] * 10, choice_indices=[0] * 5)
 
     lines = describe_random_encounter(result, state, "Arthur", rng)
 
-    assert lines == ["during Arthur's travels, Arthur was crossing an open field when a Giant spotted Arthur from a distance."]
+    assert lines == [
+        "during Arthur's travels, Arthur was crossing an open field when a Giant spotted Arthur from a distance.",
+        "Using his special talent to sense the presence of danger, Arthur avoided the Giant.",
+    ]
 
 
 def test_describe_random_encounter_wandering_combat_uses_the_real_species_name():
@@ -5280,9 +5283,11 @@ def test_describe_turn_results_narrates_a_successful_locate_object_cast():
         PhaseDispatchResult(leader_id=1, segment_index=0, phase_label="P0", action=ActionCode.CAST, result=result, error=None)
     ]
 
-    lines = describe_turn_results(entries, state, ScriptedRandom([0.1]))
+    lines = describe_turn_results(entries, state, ScriptedRandom([0.1] * 60, [0] * 20))
 
-    assert lines == ["Sir Aldric divined that the Wand of Fire was located in Capital City, held by Borin."]
+    (line,) = lines
+    assert "Locate Object spell" in line and " and, with his " in line
+    assert line.endswith("in Capital City, guarded by Borin.") or line.endswith("in Capital City, watched over by Borin.")
 
 
 def test_describe_turn_results_narrates_a_successful_bless_cast():
@@ -8735,11 +8740,13 @@ def test_describe_cast_renders_the_wand_used_improperly_message():
 
 
 def test_render_locate_object():
-    rng = ScriptedRandom([0.1])  # picks "divined", not the /R alternate "sensed"
+    rng = random.Random(1)
 
     line = render_locate_object("Aldric", "Wand of Fire", "Capital City", "Borin", rng)
 
-    assert line == "Aldric divined that the Wand of Fire was located in Capital City, held by Borin."
+    assert "Locate Object spell" in line and " and, with his " in line
+    assert "of the Wand of Fire: " in line and line.endswith(" by Borin.")
+    assert "Capital City" in line
 
 
 def test_describe_locate_object_narrates_a_successful_find():
@@ -8752,11 +8759,12 @@ def test_describe_locate_object_narrates_a_successful_find():
         applied=True,
         located_object=LocateObjectResult(location=HexCoord(0, 0), holder_leader_id=50),
     )
-    rng = ScriptedRandom([0.1])  # picks "divined", not the /R alternate "sensed"
+    rng = ScriptedRandom([0.1] * 60, [0] * 20)
 
     lines = describe_locate_object(result, caster_name="Aldric", state=state, rng=rng)
 
-    assert lines == ["Aldric divined that the Wand of Fire was located in Capital City, held by Borin."]
+    (line,) = lines
+    assert "Locate Object spell" in line and " and, with his " in line and line.endswith(" by Borin.")
 
 
 def test_a_failed_locate_object_is_told_like_every_other_failed_cast():

@@ -6000,6 +6000,22 @@ def render_kill_enemy_death(victim_name: str, sex: Sex | None, rng: random.Rando
     return closing[:1].upper() + closing[1:]
 
 
+def render_enhanced_charm(
+    caster_name: str, target_name: str, treasure: Treasure | None, caster_possessive: str, target_possessive: str
+) -> str:
+    """Enhanced Charm: SANOTE.X2 note 49 ("used > advanced Psychic powers to ask if [ had any treasures he might like
+    to give to <2."), then what changed hands, worded on SAY.PAS ``_LMCharm`` ("who gave ] treasure over to <2")."""
+
+    subject = {"her": "she", "their": "they"}.get(target_possessive, "he")
+    told = (
+        f"{caster_name} used {caster_possessive} advanced Psychic powers to ask if {target_name} had any treasures "
+        f"{subject} might like to give to {caster_name}."
+    )
+    if treasure is not None:
+        told += f"  {target_name} gave {target_possessive} {TREASURE_NAME[treasure]} over to {caster_name}."
+    return told
+
+
 def describe_cast(
     result: CastExecutionResult,
     *,
@@ -6174,6 +6190,8 @@ def describe_cast(
             # An Undead King's Charm bends the Hero's alignment toward Undead (SAY.PAS _LChUnd): "Uga-Buga bit his fangs
             # into Melantheus and drained all his blood.  Melantheus changed to Undead alignment!"
             charmed += " " + render_vampiric_bite(caster_name, target_name, result.alignment_changed[1].value, rng)
+        if result.charm_request is not None:
+            charmed += "  " + render_enhanced_charm(caster_name, target_name, *result.charm_request)
         return charmed
     if spell is Spell.ILLUS_TERRAIN:
         if province_name is None or terrain_name is None or real_terrain_name is None:
@@ -6258,26 +6276,24 @@ def render_secret_spell_cast(
     return None
 
 
-# Phase 878: Locate Object (`AdvancedAbility.LOCATE_OBJECT_SPELL`, one of
-# the 5 secret Action-Cast spells 25-34 with no `SPELL_CAST_ANNOUNCEMENT`
-# entry -- unlike Scar Terrain/Mystic Winds, whose own real success text
-# was later recovered from separate reverse-engineering documents, no
-# `SAY.PAS`/`.X2`/POWMSG source for this one survives anywhere in the
-# available corpus, confirmed by exhaustive grep). **Project-original
-# text, user-confirmed directly** (the standing convention for a real,
-# confirmed-unsourced gap) rather than left silently unwired. Reuses this
-# module's own established marker conventions: `<` caster, `[` holder,
-# `@` province, `\` single item name (the same marker `render_curator_
-# research()`/`render_take_item()` already use for one named Treasure).
-_LOCATE_OBJECT_TEMPLATE = "< divined/Rsensed that the \\ was located in @, held by [."
+# SANOTE.X2 note 50, told after the invocation of Locate Object (Phase 878 had a project-written line, before the note was
+# found): `>` the caster's "his"/"her", `\` the item, `@` the province, `[` who has it. "and, " joins it to the CCAST.X
+# opening.
+_LOCATE_OBJECT_TEMPLATE = (
+    " and, with > great/Rwondrous Psychic powers/Rmind, divined/Rsensed the location/Rwhereabouts of the \\: "
+    "{it is }in @, guarded/Rwatched_over by [."
+)
 
 
-def render_locate_object(caster_name: str, item_name: str, province_name: str, holder_name: str, rng: random.Random) -> str:
-    """Renders a successful Locate Object cast's own answer -- project-
-    original text, see the module comment above for why."""
+def render_locate_object(
+    caster_name: str, item_name: str, province_name: str, holder_name: str, rng: random.Random, *, possessive: str = "his"
+) -> str:
+    """A successful Locate Object: the invocation and what was divined."""
 
-    values = {"<": caster_name, "\\": item_name, "@": province_name, "[": holder_name}
-    return render(_LOCATE_OBJECT_TEMPLATE, values, rng=rng)
+    values = {">": possessive, "\\": item_name, "@": province_name, "[": holder_name}
+    with combat_pronouns({caster_name: possessive}):  # "waved his hands", not "waved Aldric's hands"
+        opening = render_cast_no_treasure(caster_name, SPELL_NAME[Spell.LOCATE_OBJECT], rng)
+    return opening + render(_LOCATE_OBJECT_TEMPLATE, values, rng=rng)
 
 
 def describe_locate_object(result: CastExecutionResult, *, caster_name: str, state: GameState, rng: random.Random) -> list[str]:
@@ -6303,7 +6319,12 @@ def describe_locate_object(result: CastExecutionResult, *, caster_name: str, sta
         # (user-approved 2026-12-02), instead of saying nothing at all.
         return [f"{caster_name} cast a Locate Object spell, but could not tell where the object was."]
     province_name = _province_label(state, result.located_object.location)
-    return [render_locate_object(caster_name, TREASURE_NAME[item.treasure], province_name, holder_name, rng)]
+    return [
+        render_locate_object(
+            caster_name, TREASURE_NAME[item.treasure], province_name, holder_name, rng,
+            possessive=_leader_possessives(state).get(caster_name, "his"),
+        )
+    ]
 
 
 # HostAK/TP/PROSE/SAY.PAS `_LTrack` (no standalone .X/.X2 file of its own
@@ -7459,6 +7480,11 @@ def render_cast_no_treasure(character_name: str, spell_name: str, rng: random.Ra
 # The two Personal-Combat spells that simply hurt: real reports tell their cast as the opening (CCAST.X) and the hit
 # ("Garin let fly a Fireball spell and scored 11 damage points on the Giant Eagle.").
 _DAMAGE_COMBAT_SPELLS = frozenset({Spell.FIREBALL, Spell.TELEK_STORM})
+# The Sage Discoveries that blunt a combat spell, by the detail the engines give the cast.
+_REDUCING_DISCOVERIES = {
+    "reduced_asbestos": Discovery.ASBESTOS_CLOTHING,
+    "reduced_helmet": Discovery.LEAD_LINED_HELMET,
+}
 # The spells whose SPNOTE.X2 text speaks about the caster himself ("[" is the caster). None: Mirror Image makes an image of the
 # OPPONENT ("a second illusion of Isis sprang into existence", SE3__T6.K6: the illusion of the victim, not of the caster).
 _SELF_TARGET_NOTE_SPELLS: frozenset[Spell] = frozenset()
@@ -7472,6 +7498,11 @@ _SELF_TARGET_NOTE_SPELLS: frozenset[Spell] = frozenset()
 _LAVA_POOL_EVADED_TEMPLATE = " but [1 was just quick enough to evade it."
 _GATE_DEMON_REFUSED_TEMPLATE = " but the Demon refused to fight against an opponent of [\'s alignment."
 _AUGUR_DECIDED_TO_FIGHT_TEMPLATE = " and < decided to fight."
+# SANOTE.X2 note 51, which the Augur Combat routine (AK.OVR 0x8C94) prints after every cast, with the estimate as a
+# percentage; the verdict (_LDFite, _LCow or a flight) follows it.
+_AUGUR_ODDS_TEMPLATE = (
+    " and augured/Rforecast >/Rthe chance/Rodds of victory/Rprevailing_over_[ as_being/Rat #%."
+)
 _SUMMONS_DISSIPATED = " and both summoned phantasms dissipated."
 _GATE_DEMON_APPEARED = " and a flaming portal appeared, through which stepped a horrible demon!"
 # _GDDisp ("[1 disappeared to whence [1 came."), told when the summoned demon has won: right after the victim's death
@@ -7498,7 +7529,7 @@ def render_gate_demon_departs(demon_name: str) -> str:
 
 
 def _secret_combat_spell_outcome(
-    spell: Spell, caster_name: str, target_name: str, outcome: str, healed: int, detail: str
+    spell: Spell, caster_name: str, target_name: str, outcome: str, healed: int, detail: str, rng: random.Random
 ) -> str | None:
     """What a Words of Healing, Gate Demon, Lava Pool, Augur Combat or Illusory Hero did in a personal combat. The five
     secret spells have no SPNOTE.X2 note, so where SAY.PAS has no sentence for the outcome the text is the project's own
@@ -7518,12 +7549,25 @@ def _secret_combat_spell_outcome(
             return f", and a pool of molten lava opened beneath {target_name}, swallowing {target_name}."
         return _LAVA_POOL_EVADED_TEMPLATE.replace("[1", target_name)
     if spell is Spell.AUGUR_COMBAT:
+        verdict, _, percent = detail.partition(":")
+        odds = ""
+        if percent:
+            odds = render(_AUGUR_ODDS_TEMPLATE, {"[": target_name, ">": _own(caster_name), "#": percent}, rng=rng)
         if outcome == "fled":
-            if target_name.startswith("the "):
+            if verdict != "augur_late" and target_name.startswith("the "):
                 # _LCow, what AK.OVR 0x8DF5 prints when the opponent is a monster
-                return f" and {caster_name}, deeming discretion the better part of valor, declined to encounter {target_name}."
+                told = f"{caster_name}, deeming discretion the better part of valor, declined to encounter {target_name}."
+            else:
+                told = f"Foreseeing defeat, {caster_name} fled."
+        elif verdict == "augur_caught":
+            told = _capitalized(render_flee_failure(caster_name, target_name, rng))
+        else:
+            told = _AUGUR_DECIDED_TO_FIGHT_TEMPLATE.replace(" and ", "").replace("<", caster_name)
+        if odds:
+            return f"{odds}  {_capitalized(told)}"
+        if outcome == "fled" and told.startswith("Foreseeing"):
             return f", and, foreseeing defeat, {caster_name} fled."
-        return _AUGUR_DECIDED_TO_FIGHT_TEMPLATE.replace("<", caster_name)
+        return f" and {told}"
     if spell is Spell.GATE_DEMON:
         if detail == "refused":
             return _GATE_DEMON_REFUSED_TEMPLATE.replace("[", target_name).replace("\\'", "'")
@@ -7618,7 +7662,34 @@ def render_combat_spell_cast(
 
     if spell is Spell.HAND_OF_DEATH:
         return ""
+    if detail in _REDUCING_DISCOVERIES:
+        # _SComRed, told after what the spell did (AK.OVR 0x17796 for the Fireball, 0x1846B for the Psychic Blast).
+        told = render_combat_spell_cast(
+            caster_name, target_name, spell, damage_dealt, rng, is_sea=is_sea, outcome=outcome, healed=healed,
+            damage_taken=damage_taken, place_name=place_name, items=items,
+        )
+        reduced = render(
+            _SPELL_REDUCED_BY_DISCOVERY_TEMPLATE,
+            {"~": SPELL_NAME[spell], "!": DISCOVERY_NAME[_REDUCING_DISCOVERIES[detail]]},
+            rng=rng,
+        )
+        return told + "  " + reduced
     opening = render_cast_no_treasure(caster_name, SPELL_NAME[spell], rng, is_sea=is_sea)
+    if spell is Spell.CHARM and detail == "ineffective":
+        # _LSpInEff (AK.OVR 0x8224): a Mechanical opponent, or one with Analytical Psychology, is not befriended.
+        return opening + f", but the spell seemed ineffective against {target_name}."
+    if spell is Spell.CHARM and detail == "enhanced_charm":
+        told = render_combat_spell_cast(
+            caster_name, target_name, spell, damage_dealt, rng, is_sea=is_sea, outcome=outcome, healed=healed,
+        )
+        asked = render_enhanced_charm(
+            caster_name, target_name, items[0] if items else None, _own(caster_name), _own(target_name)
+        )
+        # The original asks before the caster gets away, between the invocation and "befriended".
+        start = max(told.find(f" {caster_name} befriended "), told.find(f" {caster_name} charmed "))
+        if start < 0:
+            return f"{told}  {asked}"
+        return f"{told[:start]}  {asked} {told[start:]}"
     if detail == "nullified":
         # AK.OVR 0x8F86/0x90BB/0x9248, _LM2Diss: a summons cast against one already fighting dissolves both.
         return opening + _SUMMONS_DISSIPATED
@@ -7628,7 +7699,7 @@ def render_combat_spell_cast(
         return opening + f", but the spell had no effect, for {caster_name} was already invisible."
     if spell is Spell.ICE_SUSPEND and detail.startswith("ice_"):
         return opening + _ice_suspension_told(caster_name, target_name, damage_dealt, detail, rng, items=items, is_sea=is_sea)
-    secret = _secret_combat_spell_outcome(spell, caster_name, target_name, outcome, healed, detail)
+    secret = _secret_combat_spell_outcome(spell, caster_name, target_name, outcome, healed, detail, rng)
     if secret is not None:
         return opening + secret
     if spell in _DAMAGE_COMBAT_SPELLS:
@@ -11432,6 +11503,10 @@ def _describe_encounter_combat_lines(
     return lines
 
 
+# SANOTE.X2 note 53, the opener of the Psychic's "Sense Danger" Talent; what he did with the warning is this project's.
+_SENSE_DANGER_TEMPLATE = "Using ] special/Rmagic talent to sense the presence/Rapproach of danger,_< avoided [."
+
+
 def describe_random_encounter_combat(
     result: RandomEncounterResult, *, character_name: str, opponent_name: str, rng: random.Random, is_sea: bool = False
 ) -> list[str]:
@@ -11698,6 +11773,14 @@ def describe_random_encounter(
             intro + render_wandering_encounter(character_name, _indefinite(bare_name or "wandering monster"), rng, is_sea=is_sea)
         )
 
+    if result.evaded_via_sense_danger and not summary_only:
+        lines.append(
+            render(
+                _SENSE_DANGER_TEMPLATE,
+                {"]": _possessive_for(state, result.leader_id), "<": character_name, "[": opponent_name},
+                rng=rng,
+            )
+        )
     if result.evaded_via_sense_danger or summary_only:
         return lines
 

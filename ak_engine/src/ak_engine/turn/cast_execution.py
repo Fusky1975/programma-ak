@@ -1090,6 +1090,8 @@ class CastExecutionResult:
     # `resolve_melee_duel(caster_combatant, target_combatant, rng)` is
     # called in below). Empty unless `kill_enemy_berserk_winner` is set.
     melee_swings: tuple[MeleeSwing, ...] = ()
+    # Enhanced Charm: (the treasure handed over or None, the caster's "his"/"her"/"their", the victim's).
+    charm_request: tuple | None = None
     wielded_weapons: tuple[Treasure | None, Treasure | None] = (None, None)  # (caster, target) in that duel (_LWield)
     # Phase 492: High Chancellor's own Crystal Ball addendum -- "It will
     # also list all offices and titles held by the kingdom of the
@@ -1880,7 +1882,10 @@ def _execute_charm(
         if alignment_before is not None and target.alignment is not None and target.alignment is not alignment_before
         else None
     )
+    charm_request = None
     if AdvancedAbility.ENHANCED_CHARM in caster.advanced_abilities:
+        possessives = tuple({Sex.FEMALE: "her", Sex.NON_BINARY: "their"}.get(who.sex, "his") for who in (caster, target))
+        charm_request = (None, *possessives)
         eligible_items = [
             item
             for item in state.items_held_by(request.target)
@@ -1889,7 +1894,11 @@ def _execute_charm(
         if eligible_items:
             stolen = max(eligible_items, key=lambda item: item.item_id)
             state.transfer_item(stolen.item_id, leader_id)
-    return CastExecutionResult(request, applied=True, alignment_changed=alignment_changed, left_kingdom_id=left_kingdom_id)
+            charm_request = (stolen.treasure, *possessives)
+    return CastExecutionResult(
+        request, applied=True, alignment_changed=alignment_changed, left_kingdom_id=left_kingdom_id,
+        charm_request=charm_request,
+    )
 
 
 # Phase 522: AKGEN_reverse_engineering_report (3).md SS90/SS94's own gate-1

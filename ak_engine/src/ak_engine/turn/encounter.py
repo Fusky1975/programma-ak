@@ -3111,6 +3111,13 @@ def augur_combat_flee_threshold(temper: Temper) -> float:
     return AUGUR_COMBAT_FLEE_THRESHOLD[temper]
 
 
+def augur_detail(verdict: str, win_estimate: float) -> str:
+    """What the report needs of an Augur Combat: the verdict's kind ("augur", "augur_late", "augur_caught" for a later
+    one whose flight failed) and the chance of victory as the whole percentage the original prints."""
+
+    return f"{verdict}:{round(100 * min(max(win_estimate, 0.0), 1.0))}"
+
+
 def augur_combat_shirks(win_estimate: float, temper: Temper) -> bool:
     """True if the caster flees: its estimated chance of winning is below its Temper's threshold (an estimate equal
     to the threshold stays and fights, as in the original's strict comparison)."""
