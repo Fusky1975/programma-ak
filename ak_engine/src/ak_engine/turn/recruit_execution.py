@@ -179,12 +179,10 @@ a real Advanced Ability precondition beyond the Race.ELVEN race gate
 (``turn/recruit.py is_army_type_compatible_with_race()``) -- checked
 right after the existing ``IncompatibleRaceError`` catch, since the
 ability is a separate, independent requirement, not encoded in the
-race check itself. A fresh levy's quality is ``Quality.AVERAGE`` (the
-usual baseline) only when the acting leader's own Druid skill is
-``>= DINOSAUR_FULL_QUALITY_DRUID_SKILL`` (5, "For full quality, Druid
-level 5 is required"); below that, a documented interpretation steps
-it down to ``Quality.GREEN`` instead -- see that constant's own
-docstring. A successful Dinosaur recruit also sets ``ProvinceState.
+race check itself. A fresh levy is of the usual quality: "For full
+quality, Druid level 5 is required" is a penalty on whoever leads the
+Dinosaurs in the field (``turn/strength.py DRUID_TABLE``, level 5 for
+race Saurian), not a mark left at the levy. A successful Dinosaur recruit also sets ``ProvinceState.
 recruit_locked_this_turn = True`` ("no further units may be recruited
 in the province that turn"), reported via ``RecruitExecutionResult.
 province_locked``. **Bug fix**: this was originally checked only once,
@@ -292,16 +290,6 @@ from ak_engine.turn.recruit_decode import RecruitRequest
 
 # ILLEG.X2 record 81: "(worldwide, 250 armies are in service)".
 WORLD_ARMY_CAP = 250
-
-# Phase 691: Druid skill required for full Dinosaur quality
-# (`AdvancedAbility.DRUIDIC_DINOSAURS`'s own real description --
-# "For full quality, Druid level 5 is required"). Below this, a
-# documented interpretation steps the fresh levy's quality down one
-# tier (`Quality.GREEN` instead of the universal `Quality.AVERAGE`
-# baseline), mirroring this project's own "shortfall steps quality
-# down by tiers" convention without reusing `compute_druidic_
-# shortfall()`'s own differently-scoped kingdom-race check.
-DINOSAUR_FULL_QUALITY_DRUID_SKILL = 5
 
 # Phase 980: `AdvancedAbility.DRUIDIC_DINOSAURS`'s own real description --
 # "only in place of elven EL, LC or HC" -- the three army types whose
@@ -740,10 +728,9 @@ def execute_recruit(state: GameState, kingdom_id: int, leader_id: int, request: 
             hired = True
         else:
             army_id = state.new_army_id()
-            if army_type is ArmyType.DINOSAURS:
-                full_quality = effective_skill_level(state, leader, Ability.DRUID) >= DINOSAUR_FULL_QUALITY_DRUID_SKILL
-                fresh_levy_quality = Quality.AVERAGE if full_quality else Quality.GREEN
-            elif is_home_province or is_former_home_province_now_allied:
+            if army_type is ArmyType.DINOSAURS or is_home_province or is_former_home_province_now_allied:
+                # Dinosaurs: "For full quality, Druid level 5 is required" is applied to whoever leads them (the Druid
+                # Table, ``turn/strength.py DRUID_TABLE``), not to the recruiter.
                 fresh_levy_quality = Quality.AVERAGE
             else:
                 # [6.1]: "Le unità militari appena costituite partono come Reclute, tranne quelle

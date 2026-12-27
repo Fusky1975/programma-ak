@@ -235,9 +235,10 @@ TACTICAL_BONUS_LEVEL_CAP = 4
 #   Level 2: Whales, Trolls
 #   Level 3: Eagles, Ents
 #   Level 4: Dragons
-# Races with no entry (NO_RACE, SAURIAN, VAMPISH, ROHAN) aren't listed in
-# the rulebook text available to this project -- treated as requiring no
-# special Druidic skill (0), not guessed at a higher value.
+#   Level 5: Saurian (the Dinosaurs: their ability's own "For full quality, Druid level 5 is required", and the
+#   original's routine, AK.EXE 0x42E82, takes 5 minus the commander's Druid level for race Saurian)
+# Races with no entry (NO_RACE, VAMPISH, ROHAN) aren't listed in the rulebook text available to this project --
+# treated as requiring no special Druidic skill (0).
 DRUID_TABLE: dict[Race, int] = {
     Race.HUMAN: 1,
     Race.ELVEN: 1,
@@ -250,6 +251,7 @@ DRUID_TABLE: dict[Race, int] = {
     Race.EAGLES: 3,
     Race.ENTISH: 3,
     Race.DRAGONS: 4,
+    Race.SAURIAN: 5,
 }
 
 

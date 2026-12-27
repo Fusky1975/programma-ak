@@ -10,6 +10,7 @@ from ak_engine.models.game_state import ArmyState, GameState, KingdomState, Lead
 from ak_engine.models.kingdom import SkillTable
 from ak_engine.models.map import HexCoord, Terrain
 from ak_engine.models.race import Race
+from ak_engine.turn.army_quality import compute_army_modified_quality
 from ak_engine.turn.combat import Quality
 from ak_engine.turn.recruit_decode import RecruitRequest
 from ak_engine.turn.recruit_execution import execute_recruit
@@ -977,15 +978,16 @@ def test_dinosaur_recruit_succeeds_at_full_quality_with_druid_skill_5():
     assert state.provinces[DINOSAUR_LOCATION].recruit_locked_this_turn is True
 
 
-def test_dinosaur_recruit_below_druid_skill_5_starts_green():
+def test_dinosaur_recruit_below_druid_skill_5_is_penalised_only_in_the_field():
     state = build_dinosaur_state(druid_skill=4)
-    request = RecruitRequest(leader_id=None, army_types=[ArmyType.DINOSAURS])
+    request = RecruitRequest(leader_id=LEADER_ID, army_types=[ArmyType.DINOSAURS])
 
     result = execute_recruit(state, kingdom_id=1, leader_id=LEADER_ID, request=request)
 
     assert len(result.recruited) == 1
-    new_army_id = result.recruited[0].army_id
-    assert state.armies[new_army_id].quality == Quality.GREEN
+    army = state.armies[result.recruited[0].army_id]
+    assert army.quality == Quality.AVERAGE
+    assert compute_army_modified_quality(state, army) == Quality.GREEN  # one Druid level short, counted once
 
 
 def test_dinosaur_recruit_without_advanced_ability_is_incompatible():
