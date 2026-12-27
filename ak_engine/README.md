@@ -41211,3 +41211,17 @@ la provincia. La descrizione fotografa l'illusione nel momento in cui si guarda.
 dell'originale («the Plain terrain of … was magically made to appear as …»), che arriva ai Regni vicini.
 
 Test in `tests/test_illusory_terrain_view.py`.
+
+### 2026-12-27 — Controllo di Recruit e tabella delle unità militari
+
+Confronto di forza, velocità, terreni, nemesi e bonus di razza con regolamento ([3.4], [6.3]), Pascal (`CTBOTH.PAS`, `RUMORS.PAS` `Army_Str`/`Adverse_Terrain`/`Nemo`) e codice compilato (`AK.EXE` tabelle 0x4EDFE-0x4F2A3, `Army_Str` 0x2540C, `Nemo` 0x252D5).
+
+**Coincidono (certo):** forza, velocità, terreni sfavorevoli di tutti i tipi, bonus di razza di Umani, Elfi, Nani e Orchi. La paga è controllata contro il regolamento (la tabella dell'originale non è stata trovata).
+
+**Corretto — tipi fuori tabella (Vampiri, Predoni, Sciamani, Balestrieri, Giavellottisti, Artiglieria, Spiders, Tartaruga):** non si possono reclutare, ma l'editor del GM permette di crearli; la creazione dall'editor e ogni battaglia con uno di loro andavano in errore. Ora hanno forza e velocità delle tabelle originali (Vampiri 4/4, gli altri 3/3) e recuperano il movimento a ogni turno. Nessun costo di reclutamento né di mantenimento.
+
+**Differenze tra regolamento e programma originale, non cambiate (il progetto segue il regolamento):**
+- Arcieri: favorevoli Foresta e Giungla; il programma ha solo Foresta.
+- Cavalleria (leggera, pesante, carri): il regolamento conta le Aquile tra le Bestie; il programma no.
+- Guarnigione: il regolamento non le dà nemesi; il programma le dà i Dinosauri.
+- Razza Rohan (solo se il GM la assegna): il programma dà +1 alla cavalleria e +1 in Pianura; il progetto no.

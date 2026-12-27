@@ -197,12 +197,12 @@ from dataclasses import dataclass, field, replace
 from ak_engine.models.advanced_ability import AdvancedAbility, advanced_ability_count
 from ak_engine.models.alignment import Alignment
 from ak_engine.models.army_type import (
-    ARMY_TABLE,
     MONSTROUS_ARMY_RACE,
     OVERFLIGHT_AIR,
     ArmyType,
     is_overflight_unit,
     overflight_group,
+    army_speed,
 )
 from ak_engine.models.discovery import Discovery
 from ak_engine.models.enums import Ability, Maneuver
@@ -2780,8 +2780,8 @@ def _direct_destruction_probabilities(battle_result: BattleResult) -> dict[int, 
             continue
         attacker_front = column.attacker_units[0]
         defender_front = column.defender_units[0]
-        attacker_speed = ARMY_TABLE[attacker_front.army_type].speed
-        defender_speed = ARMY_TABLE[defender_front.army_type].speed
+        attacker_speed = army_speed(attacker_front.army_type)
+        defender_speed = army_speed(defender_front.army_type)
         if column.bres > 0:
             loser_unit, winner_speed, loser_speed = defender_front, attacker_speed, defender_speed
         else:

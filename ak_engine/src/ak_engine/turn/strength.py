@@ -113,6 +113,7 @@ from ak_engine.models.alignment import Alignment
 from ak_engine.models.army_type import (
     ARMY_TABLE,
     BASE_STRENGTH,
+    EXTRA_TYPE_STRENGTH,
     GARRISON_ATTACK_STRENGTH,
     GARRISON_DEFENSE_STRENGTH,
     OVERFLIGHT_AIR,
@@ -503,7 +504,7 @@ def _base_strength(army_type: ArmyType, *, is_defender: bool, base_strength_over
             "Dinosaurs have variable strength (5-10); roll it with roll_dinosaurs_strength() "
             "and pass it as base_strength_override"
         )
-    return BASE_STRENGTH[army_type]
+    return BASE_STRENGTH.get(army_type) or EXTRA_TYPE_STRENGTH[army_type]
 
 
 def _terrain_strength(

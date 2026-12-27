@@ -259,6 +259,29 @@ BASE_STRENGTH: dict[ArmyType, int] = {
     ArmyType.WEREBEASTS: 3,
 }
 
+# The types the rulebook's table does not list cannot be recruited (no pay), but the GM's editor (or an imported world)
+# can create them, and they must still move and fight: strength and speed of the original's own tables (CTBOTH.PAS
+# ``atstren``/``atspeed``, the bytes at AK.EXE 0x4F251/0x4EDFE).
+_EXTRA_STRENGTH_AND_SPEED: dict[ArmyType, tuple[int, int]] = {
+    ArmyType.VAMPIRES: (4, 4),
+    ArmyType.MARAUDERS: (3, 3),
+    ArmyType.SHAMANS: (3, 3),
+    ArmyType.CROSSBOW: (3, 3),
+    ArmyType.JAVELINS: (3, 3),
+    ArmyType.ARTILLERY: (3, 3),
+    ArmyType.SPIDERS: (3, 3),
+    ArmyType.D_TURTLE: (3, 3),
+}
+EXTRA_TYPE_STRENGTH: dict[ArmyType, int] = {t: strength for t, (strength, _) in _EXTRA_STRENGTH_AND_SPEED.items()}
+
+
+def army_speed(army_type: ArmyType) -> int:
+    """Movement points of a fresh army of ``army_type``."""
+
+    stats = ARMY_TABLE.get(army_type)
+    return stats.speed if stats is not None else _EXTRA_STRENGTH_AND_SPEED[army_type][1]
+
+
 GARRISON_DEFENSE_STRENGTH = 3
 GARRISON_ATTACK_STRENGTH = 1
 
