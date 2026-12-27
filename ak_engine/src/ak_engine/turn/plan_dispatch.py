@@ -438,7 +438,14 @@ from ak_engine.turn.hire_pay import RARE_ALIGNMENT_EXCEPTION_PAY, required_pay, 
 from ak_engine.models.map import HexCoord, Terrain
 from ak_engine.turn.leader_queries import find_king_of_kingdom, release_armies_to_garrison
 from ak_engine.turn.sea_transport import cargo_aboard
-from ak_engine.turn.battle_orchestrator import fight_battle, snapshot_army_types
+from ak_engine.turn.battle_orchestrator import (
+    MultiAttackerBattle,
+    MultiAttackerParty,
+    fight_battle,
+    snapshot_army_types,
+)
+from ak_engine.turn.experience_ledger import XP_PHASE
+from ak_engine.turn.phase_battles import PendingAttack, current_phase_battles
 from ak_engine.turn.diplomacy import is_attackable_at
 from ak_engine.turn.sea_transport import apply_battle_carrier_destruction
 from ak_engine.turn.move_execution import (
@@ -1065,7 +1072,7 @@ def _dispatch_recruit(phase: PlanPhase, state: GameState, kingdom_id: int, leade
 
 
 def _fight_for_raised_skeletons(
-    state: GameState, kingdom_id: int, result: CastExecutionResult | None, rng: random.Random | None
+    state: GameState, kingdom_id: int, result: CastExecutionResult | None, rng: random.Random | None, *also_told: object
 ) -> None:
     """[4.2.5]: "Un Esercito di Scheletri può essere evocato in una provincia controllata da un
     nemico e quindi, se un'unità sta difendendo la provincia, ci sarà una battaglia." Fights it
@@ -1085,6 +1092,28 @@ def _fight_for_raised_skeletons(
         for army in state.armies_at(coord)
     )
     if not defenders_present:
+        return
+    battles = current_phase_battles()
+    if battles is not None:  # [7]: fought once every character has acted (turn/phase_battles.py)
+        def settle(battle: MultiAttackerBattle | None) -> None:
+            if battle is not None and battle.fought:
+                for told in (result, *also_told):
+                    told.battle_report = battle.report
+
+        leader_id = state.armies[raised_ids[0]].commanded_by
+        battles.attacks.append(
+            PendingAttack(
+                province=coord,
+                party=MultiAttackerParty(
+                    leader_id=leader_id if leader_id is not None else -raised_ids[0],
+                    kingdom_id=kingdom_id,
+                    army_ids=list(raised_ids),
+                    origin_province=coord,
+                ),
+                settle=settle,
+                label=XP_PHASE.get(),
+            )
+        )
         return
     army_types_before_battle = snapshot_army_types(state)
     report = fight_battle(
@@ -1122,7 +1151,7 @@ def _dispatch_use_mi(
     request = decode_use_mi_phase(phase)
     result = execute_use_mi(state, kingdom_id, leader_id, request, rng, board_width=board_width)
     result.request = request
-    _fight_for_raised_skeletons(state, kingdom_id, result.cast_result, rng)
+    _fight_for_raised_skeletons(state, kingdom_id, result.cast_result, rng, result)
     if result.cast_result is not None:
         result.battle_report = result.cast_result.battle_report
     return result
@@ -1778,9 +1807,9 @@ def _dispatch_disband(phase: PlanPhase, state: GameState, leader_id: int) -> Arm
 
 
 # Independent lords who governed a province when the CURRENT phase began (``run_turn`` fills it at the top of every
-# phase). The rulebook resolves battles at the end of the phase ([7]) but this engine fights a Move's battle at once,
-# stripping the defeated lord of his garrison armies mid-phase: without this snapshot a Hire ordered later in the same
-# phase would see "a free Hero" and succeed, when [3.5] says "You can't Hire a Hero who rules his own province".
+# phase). Kept for whatever strips a lord of his garrison in mid-phase (a spell, a plague; the battles themselves wait for
+# the end of the phase, turn/phase_battles.py): a Hire ordered later in the same phase must not see "a free Hero" and
+# succeed, when [3.5] says "You can't Hire a Hero who rules his own province".
 PHASE_START_RULERS: ContextVar[frozenset[int]] = ContextVar("phase_start_rulers", default=frozenset())
 
 

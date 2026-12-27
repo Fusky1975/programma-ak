@@ -2387,8 +2387,8 @@ class GameState:
     # Skeletal armies that just lost their commander (death, firing, a lost duel...), army id -> the Kingdom that owned it:
     # "the skeletons dig their own grave" unless an Undead leader took them over meanwhile (``bury_orphaned_skeletal_armies``).
     skeletal_orphans: dict[int, int | None] = field(default_factory=dict)
-    # Who commanded defending armies in a battle of the phase being played, leader id -> the province he fought for:
-    # his own Move of that phase is cancelled (``turn/move_execution.py province_to_fight_for``). Emptied at every phase.
+    # No longer used (the battles are fought at the end of the phase, turn/phase_battles.py): kept so that games saved
+    # with it still load.
     defenders_this_phase: dict[int, HexCoord] = field(default_factory=dict)
     skeletal_grave_events: list[SkeletalGraveEvent] = field(default_factory=list)
     # A protected Charm (Analytical Psychology) that wore off at the end of the turn: (hero, the Kingdom that held him under the
