@@ -70,9 +70,11 @@ branches instead of only the scheduling one.
 
 ## Requesting a vote
 `can_request_election()` -- the Kings who call for a vote in the same turn
-must together hold more than 55% of the world's `Tax_Base` (Phase 225's
-`compute_tax_base()`), each counting his own provinces only: alliances and
-alignments do not count (user ruling 2026-12-27). The "due turni consecutivi" ban is enforced via
+must together hold more than 55% of the world's vote weight
+(`kingdom_election_vote_weight()`: the `Tax_Base` of Phase 225's
+`compute_tax_base()`, plus Offices, Titles and magic items in a Super AK game
+only), each counting for himself: alliances and alignments do not count (user
+ruling 2026-12-27). The "due turni consecutivi" ban is enforced via
 `GameState.last_emperor_vote_turn`: a request is rejected if it would
 schedule a vote on the turn immediately after the last one actually
 held.
@@ -212,15 +214,15 @@ ELECTION_REQUEST_THRESHOLD_PERCENT = 55
 ELECTION_WIN_THRESHOLD_PERCENT = 50
 
 
-def _world_tax_base(state: GameState) -> int:
-    return sum(compute_tax_base(state, kingdom_id) for kingdom_id in state.kingdoms)
+def _callers_vote_weight(state: GameState, requesting_kingdom_ids: set[int]) -> int:
+    """What the Kingdoms that call for a vote count for together (``kingdom_election_vote_weight()``), each for itself only
+    -- user ruling 2026-12-27: alliances do not count, and nobody counts for the other Kings of his own alignment."""
 
-
-def _callers_tax_base(state: GameState, requesting_kingdom_ids: set[int]) -> int:
-    """The tax base of the Kingdoms that call for a vote, each counting its own provinces only -- user ruling 2026-12-27:
-    alliances do not count, and nobody counts for the other Kings of his own alignment."""
-
-    return sum(compute_tax_base(state, kingdom_id) for kingdom_id in set(requesting_kingdom_ids) if kingdom_id in state.kingdoms)
+    return sum(
+        kingdom_election_vote_weight(state, kingdom_id)
+        for kingdom_id in set(requesting_kingdom_ids)
+        if kingdom_id in state.kingdoms
+    )
 
 
 def _kingdom_office_vote_points(state: GameState, kingdom_id: int) -> int:
@@ -281,18 +283,19 @@ def _kingdom_treasure_vote_points(state: GameState, kingdom_id: int) -> int:
 
 
 def kingdom_election_vote_weight(state: GameState, kingdom_id: int) -> int:
-    """`V_k = Tax_Base(k) + 5*office_points(k) + 5*treasure_points(k)` -- the
-    real Emperor-election vote weight (AKGEN_reverse_engineering_report
-    (2).md SS13.2, `gamevers >= 4` "new rules"; this project has no
-    old/new-rules toggle, so this is simply *the* formula, unconditionally,
-    matching how Phase 439's own alignment-decay formula was adopted).
-    Supersedes this module's original bare-`compute_tax_base()` weight
-    (Phase 228) now that a real source is available -- see module
-    docstring's Phase 450 note.
+    """What a Kingdom counts for in the election, both when it calls for it and when it votes.
+
+    A normal game: its tax base, nothing else (rulebook [10.2], user ruling 2026-12-27). A Super AK game
+    (``GameState.super_ak``, rulebook [12.1] point 2): `Tax_Base(k) + 5*office_points(k) + 5*treasure_points(k)`, Offices,
+    Titles and magic items each victory point counting as five tax points (the formula of AKGEN_reverse_engineering_report
+    (2).md SS13.2 and of REPORTS.PAS's own "(taxbase + (5 X office/treasure points))").
     """
 
+    tax_base = compute_tax_base(state, kingdom_id)
+    if not state.super_ak:
+        return tax_base
     return (
-        compute_tax_base(state, kingdom_id)
+        tax_base
         + 5 * _kingdom_office_vote_points(state, kingdom_id)
         + 5 * _kingdom_treasure_vote_points(state, kingdom_id)
     )
@@ -330,16 +333,16 @@ def election_threshold_percent(current_turn: int) -> int:
 
 def can_request_election(state: GameState, requesting_kingdom_ids: set[int], current_turn: int) -> bool:
     """Whether the Kings who call for a vote this turn (``requesting_kingdom_ids``) get one: together they must hold more
-    than the threshold of the world's tax base (``_callers_tax_base()``; see `election_threshold_percent()`, Phase 377, for
+    than the threshold of the world's tax base (``_callers_vote_weight()``; see `election_threshold_percent()`, Phase 377, for
     why the 55% erodes from turn 25 on), and two votes cannot be held in consecutive turns. ``current_turn`` is the turn the
     call is made in; the vote would be held on ``current_turn + 1``.
     """
 
-    world_total = _world_tax_base(state)
+    world_total = _world_vote_weight(state)
     if world_total <= 0:
         return False
 
-    if _callers_tax_base(state, requesting_kingdom_ids) * 100 <= election_threshold_percent(current_turn) * world_total:
+    if _callers_vote_weight(state, requesting_kingdom_ids) * 100 <= election_threshold_percent(current_turn) * world_total:
         return False
 
     vote_turn = current_turn + 1
@@ -358,18 +361,19 @@ def election_call_blocker(state: GameState, requesting_kingdom_id: int, current_
         return "an Emperor already reigns"
     if state.election_pending_turn == current_turn:
         return "a vote is already being held this turn"
-    world_total = _world_tax_base(state)
+    world_total = _world_vote_weight(state)
     if world_total <= 0:
         return "the world has no tax base yet"
     vote_turn = current_turn + 1
     if state.last_emperor_vote_turn is not None and vote_turn == state.last_emperor_vote_turn + 1:
         return "a vote was held last turn, and two votes cannot follow each other"
     threshold_percent = election_threshold_percent(current_turn)
-    own = _callers_tax_base(state, {requesting_kingdom_id})
+    own = _callers_vote_weight(state, {requesting_kingdom_id})
     if own * 100 <= threshold_percent * world_total:
         share = own * 100 // world_total  # never shown as "55%" when 55% was not passed
+        counted = "votes" if state.super_ak else "tax base"
         return (
-            f"this Kingdom holds {share}% of the world's tax base, and more than {threshold_percent}% is needed "
+            f"this Kingdom holds {share}% of the world's {counted}, and more than {threshold_percent}% is needed "
             "among all the Kings who call"
         )
     return None
@@ -643,10 +647,10 @@ def _caller_percent(state: GameState, requesting_kingdom_ids: set[int]) -> int:
     (``can_request_election()``), truncated so that it never reads as the threshold when the threshold was not passed.
     """
 
-    world_total = _world_tax_base(state)
+    world_total = _world_vote_weight(state)
     if world_total <= 0:
         return 0
-    return _callers_tax_base(state, requesting_kingdom_ids) * 100 // world_total
+    return _callers_vote_weight(state, requesting_kingdom_ids) * 100 // world_total
 
 
 def evaluate_election_call(

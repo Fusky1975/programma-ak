@@ -1472,6 +1472,7 @@ class ElectionCompose:
     # for vote is always allowed -- it lets the Kings count themselves, and the report says how much of the world called -- but
     # without the share needed no vote is held. ``None`` when the call would be enough.
     call_hint: str | None = None
+    super_ak: bool = False  # what counts in the call and in the vote: tax base only, or also Offices, Titles and magic items
 
 
 def election_compose_context(state: GameState, kingdom_id: int) -> ElectionCompose:
@@ -1491,7 +1492,7 @@ def election_compose_context(state: GameState, kingdom_id: int) -> ElectionCompo
         king = next((leader for leader in state.leaders.values() if leader.kingdom_id == other_id and leader.is_king), None)
         label = f"{other.name}" + (f" -- King {king.name}" if king is not None else "")
         candidates.append((other_id, label))
-    return ElectionCompose(vote_this_turn, blocker is None, blocker, candidates, hint)
+    return ElectionCompose(vote_this_turn, blocker is None, blocker, candidates, hint, state.super_ak)
 
 
 def parse_election_orders(form: dict[str, str], state: GameState, kingdom_id: int) -> int:

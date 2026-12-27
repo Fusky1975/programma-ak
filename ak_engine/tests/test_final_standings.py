@@ -297,6 +297,7 @@ def test_compose_final_standings_report_matches_the_individual_functions():
 
 def test_the_item_a_valhalla_visitor_brought_counts_for_nothing():
     state = GameState()
+    state.super_ak = True  # magic items add votes in a Super AK election only
     state.add_kingdom(KingdomState(1, "Testland", Race.HUMAN, Alignment.NEUTRAL, HexCoord(0, 0)))
     state.add_leader(LeaderState(1, 1, "Aldric", HexCoord(0, 0), is_king=True))
     state.add_leader(LeaderState(199, 1, "Visitor", HexCoord(0, 0)))

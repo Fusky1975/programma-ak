@@ -41393,3 +41393,16 @@ nello stesso turno (anche se non alleati tra loro): questo sostituisce la lettur
 2026-11-18. Nel turno 6 del playtest il Re 6 da solo ha il 20% e nessun voto viene fissato. La percentuale è troncata, non
 arrotondata. La riga "The X alignment now controls N% of the world's votes" (dall'originale) è solo informativa: lo
 spoglio conta soltanto la scheda di ogni Re.
+
+### 2026-12-27 — Partite Super AK: nell'elezione contano anche cariche, titoli e oggetti magici
+
+Regola dell'utente: al momento del voto contano solo le tasse; la formula tasse + 5 × punti di cariche e titoli + 5 per
+oggetto leggendario vale solo per le partite Super AK ([12.1] punto 2 del regolamento, che la applica anche alla soglia del
+55% per chiamare l'elezione).
+
+- Nuova casella **Super AK game** nella creazione della partita (`GameState.super_ak`), correggibile poi in World Header.
+- `kingdom_election_vote_weight()` dà la sola tassazione in una partita normale e la formula completa in Super AK; chiamata,
+  voto, percentuali nei report e Compose Moves usano lo stesso valore. Nelle partite normali la riga sull'allineamento non
+  scrive più "(taxbase + (5 x office/treasure points))".
+- Le altre regole Super AK (20-32 giocatori, mappa 30x15, voto automatico quando un allineamento ha il 55%) non cambiano
+  con questa casella.

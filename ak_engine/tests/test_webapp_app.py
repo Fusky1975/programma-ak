@@ -67,6 +67,22 @@ def test_create_game_via_form_persists_it(tmp_path):
     assert b"New Game" in response.data
 
 
+def test_super_ak_is_chosen_when_the_game_is_created_and_can_be_corrected_in_the_world_header(tmp_path):
+    client = _client(tmp_path)
+    client.post("/games", data={"name": "Big One", "super_ak": "on"})
+    client.post("/games", data={"name": "Small One"})
+    slugs = {game.name: game.slug for game in list_games(tmp_path)}
+
+    assert open_game(tmp_path, slugs["Big One"])[1].super_ak is True
+    assert open_game(tmp_path, slugs["Small One"])[1].super_ak is False
+    assert b'name="super_ak"' in client.get("/").data
+
+    client.post(f"/games/{slugs['Big One']}/world/header", data={"game_number": "1"})
+    assert open_game(tmp_path, slugs["Big One"])[1].super_ak is False
+    client.post(f"/games/{slugs['Big One']}/world/header", data={"game_number": "1", "super_ak": "on"})
+    assert open_game(tmp_path, slugs["Big One"])[1].super_ak is True
+
+
 def test_create_game_with_blank_name_shows_an_error_not_a_crash(tmp_path):
     client = _client(tmp_path)
 
