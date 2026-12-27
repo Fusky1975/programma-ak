@@ -1618,6 +1618,17 @@ class ProvinceState:
 
         return self.explored_percent_by_kingdom.get(kingdom_id, 0) >= KNOWN_PROVINCE_MIN_PERCENT
 
+    def explored_percent_for(self, kingdom_id: int) -> int:
+        """The exploration percentage this Kingdom reads on its map, province table and XK file: its own count only
+        (the original keeps one exploration map per Kingdom, ``kmapbyte``). The shared ``explored_percent`` adds up
+        every Kingdom's explorations, so it answers only for a province with no per-Kingdom data at all (a state
+        bridged from a single-value snapshot).
+        """
+
+        if not self.explored_percent_by_kingdom:
+            return self.explored_percent
+        return self.explored_percent_by_kingdom.get(kingdom_id, 0)
+
 
 # "Known provinces" (Phase 623) -- the flat exploration-percent floor a
 # province is revealed at when a Kingdom merely learns it exists (e.g.

@@ -22514,3 +22514,14 @@ def test_characters_report_names_the_university_of_each_sage_in_their_own_provin
 
     assert "SUPER SAGE I, University of Mongu (#1403): plus 5% probability when researching there" in text
     assert "SUPER SAGE I, University of Chirfa (#1504): plus 5% probability when researching there" in text
+
+
+def test_describe_provinces_report_does_not_show_what_another_kingdom_explored():
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Testland", Race.HUMAN, Alignment.NEUTRAL, HexCoord(0, 0)))
+    state.add_province(
+        ProvinceState(HexCoord(0, 0), Terrain.FOREST, Race.HUMAN, owner_kingdom_id=1, name="Capital City", explored_percent=63)
+    )
+    state.provinces[HexCoord(0, 0)].explored_percent_by_kingdom = {1: 1, 6: 63}
+
+    assert _province_row("Capital City", "Human", "Forest", 1) in describe_provinces_report(state, 1)

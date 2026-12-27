@@ -1284,3 +1284,18 @@ def test_render_cell_ignores_a_kings_army_in_a_neutral_province():
     cell = render_cell(state, province, viewing_kingdom_id=2)
 
     assert "Unowned" in cell[1]
+
+
+def test_cell_shows_the_viewers_own_exploration_not_another_kingdoms():
+    state = _state()
+    province = _province(5, 8, "Starhaven", Terrain.PLAINS, Race.HUMAN, owner=4, tax=5, t1=None, t2=None, expl=100)
+    province.explored_percent_by_kingdom = {4: 100, 2: 1}
+    assert render_cell(state, province, viewing_kingdom_id=2)[5] == "____1%_Expl.____"
+    assert province.explored_percent_for(2) == 1
+    assert province.explored_percent_for(4) == 100
+    assert province.explored_percent_for(3) == 0
+
+
+def test_a_province_with_no_per_kingdom_count_keeps_its_single_value():
+    province = _province(5, 8, "Starhaven", Terrain.PLAINS, Race.HUMAN, owner=4, tax=5, t1=None, t2=None, expl=62)
+    assert province.explored_percent_for(2) == 62
