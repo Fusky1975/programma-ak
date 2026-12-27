@@ -41289,3 +41289,10 @@ si combatte sono risolte nell'ordine in cui sono state invase (l'originale scorr
 il primo conquistatore è Neutrale ([8.1]) torna indietro senza pagare punti movimento.
 
 `GameState.defenders_this_phase` non serve più: resta solo perché le partite salvate con quel campo si carichino.
+
+### 2026-12-27 — La peste si racconta nella stagione in cui colpisce
+
+- **Segnalazione (turno 6):** la peste arrivata a Takla Maklan era raccontata in fondo al rapporto, dopo tutte le stagioni. L'effetto era già nella stagione giusta: sbagliato era solo il racconto. Il contagio perdeva il numero della fase e tutte le notizie della peste (anche del lancio diretto) venivano accodate alla storia del turno.
+- **Ora:** «… was hit by a plague.» e le unità colpite aprono la stagione in cui la peste colpisce, nell'ACTION REPORT del Re. Le unità comandate da un eroe sono raccontate nella lettera dell'eroe, in quella stagione, come nei rapporti originali. Anche il GENERAL INTELLIGENCE REPORT indica la stagione del contagio.
+- Dentro la stagione la notizia viene prima delle azioni del personaggio, anche quando il lancio avviene dopo per iniziativa.
+- `GameState.plague_news` sostituisce `plague_victim_notices_by_kingdom` (rimasto solo per caricare le partite già salvate).

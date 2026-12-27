@@ -23960,18 +23960,18 @@ def record_spell_world_events(
                     downgraded_by_kingdom.setdefault(army.kingdom_id, []).append(army)
                 victims_told = {*destroyed_by_kingdom, *downgraded_by_kingdom}
                 for victim_kingdom_id in victims_told:
-                    victim_lines = []
-                    for army in destroyed_by_kingdom.get(victim_kingdom_id, []):
-                        name = f"{make_army_ordinal(army.army_id)} {ARMY_TYPE_NAME[army.army_type]}"
-                        victim_lines.append(render(PLAGUE_DESTROYED_TEMPLATE, {"=": name, "@": province_name}, rng=rng))
-                    for army in downgraded_by_kingdom.get(victim_kingdom_id, []):
-                        name = f"{make_army_ordinal(army.army_id)} {ARMY_TYPE_NAME[army.army_type]}"
-                        victim_lines.append(render_quality_downgrade_notice(Spell.PLAGUE, name, province_name, rng))
-                    notice = prefix + hit_line + "".join(victim_lines)
-                    state.plague_victim_notices_by_kingdom.setdefault(victim_kingdom_id, []).append(notice)
+                    _record_plague_news(
+                        state, victim_kingdom_id, entry.phase_label, hit_line, province_name,
+                        destroyed_by_kingdom.get(victim_kingdom_id, []), downgraded_by_kingdom.get(victim_kingdom_id, []), rng,
+                    )
             # The owner of the province (``_SPlague``, S_Comm) is told too, unless the notice above already tells them.
-            if province.owner_kingdom_id not in victims_told:
-                _tell_province_owner(state, entry, province, prefix + hit_line)
+            owner_id = province.owner_kingdom_id
+            if (
+                owner_id is not None
+                and owner_id not in victims_told
+                and owner_id != _acting_kingdom_id(entry, state.leaders.get(entry.leader_id))
+            ):
+                _record_plague_news(state, owner_id, entry.phase_label, hit_line, province_name, [], [], rng)
         elif request.spell is Spell.ILLUS_TERRAIN and isinstance(request.terrain, Terrain):
             # The terrain the caster chose comes from the request, not from ``province.illusory_terrain``: the illusion's
             # 15% end-of-turn dissolve has already run by the time the reports are written, and an illusion that melted
@@ -24146,6 +24146,37 @@ def _tell_province_owner(state: GameState, entry: PhaseDispatchResult, province:
     state.own_province_spell_notices_by_kingdom.setdefault(owner_id, []).append(line)
 
 
+def _record_plague_news(
+    state: GameState,
+    kingdom_id: int,
+    phase_label: str,
+    hit_line: str,
+    province_name: str,
+    destroyed: list[ArmyState],
+    downgraded: list[ArmyState],
+    rng: random.Random,
+) -> None:
+    """What ``kingdom_id`` hears of one Plague exposure, filed under the season it struck (see ``GameState.plague_news``)."""
+
+    king_leader_id = _king_leader_id(state, kingdom_id)
+    king_lines = state.plague_news.setdefault((kingdom_id, None, phase_label), [])
+    king_lines.append(hit_line)
+
+    def tell(army: ArmyState, line: str) -> None:
+        commander = army.commanded_by
+        if commander is None or commander == king_leader_id:
+            king_lines.append(line)
+        else:
+            state.plague_news.setdefault((kingdom_id, commander, phase_label), []).append(line)
+
+    for army in destroyed:
+        name = f"{make_army_ordinal(army.army_id)} {ARMY_TYPE_NAME[army.army_type]}"
+        tell(army, render(PLAGUE_DESTROYED_TEMPLATE, {"=": name, "@": province_name}, rng=rng))
+    for army in downgraded:
+        name = f"{make_army_ordinal(army.army_id)} {ARMY_TYPE_NAME[army.army_type]}"
+        tell(army, render_quality_downgrade_notice(Spell.PLAGUE, name, province_name, rng))
+
+
 def record_plague_spread_world_events(state: GameState, results: list[PhaseDispatchResult], rng: random.Random) -> None:
     """Populates ``state.world_events`` (Phase 234) from every province
     Plague newly reached this turn via ``turn/plague_spread.py resolve_
@@ -24181,28 +24212,20 @@ def record_plague_spread_world_events(state: GameState, results: list[PhaseDispa
         coord = entry.result
         province_name = _province_label(state, coord)
         hit_line = render_plague_world_event(province_name, rng)
-        state.record_world_event(coord, [hit_line])
+        phase_label = state.plague_spread_phases.get(coord, "")
+        state.record_world_event(coord, [_season_phrase_for_phase_label(phase_label) + hit_line], phase=phase_label)
         # The armies the spread destroyed or weakened were silent until now: each owning Kingdom is told, as for a cast
         # (``_APDestr``/``_APSick``, S_AA), and so is the owner of the province itself (``_SPlague``, S_Comm).
         destroyed, downgraded = state.plague_spread_effects.get(coord, ([], []))
-        lines_by_kingdom: dict[int, list[str]] = {}
-        for army in destroyed:
-            if army.kingdom_id is not None:
-                name = f"{make_army_ordinal(army.army_id)} {ARMY_TYPE_NAME[army.army_type]}"
-                lines_by_kingdom.setdefault(army.kingdom_id, []).append(
-                    render(PLAGUE_DESTROYED_TEMPLATE, {"=": name, "@": province_name}, rng=rng)
-                )
-        for army in downgraded:
-            if army.kingdom_id is not None:
-                name = f"{make_army_ordinal(army.army_id)} {ARMY_TYPE_NAME[army.army_type]}"
-                lines_by_kingdom.setdefault(army.kingdom_id, []).append(
-                    render_quality_downgrade_notice(Spell.PLAGUE, name, province_name, rng)
-                )
-        for kingdom_id, victim_lines in lines_by_kingdom.items():
-            state.plague_victim_notices_by_kingdom.setdefault(kingdom_id, []).append(hit_line + "".join(victim_lines))
+        victims = list(dict.fromkeys(a.kingdom_id for a in (*destroyed, *downgraded) if a.kingdom_id is not None))
         province = state.provinces.get(coord)
-        if province is not None and province.owner_kingdom_id is not None and province.owner_kingdom_id not in lines_by_kingdom:
-            state.own_province_spell_notices_by_kingdom.setdefault(province.owner_kingdom_id, []).append(hit_line)
+        if province is not None and province.owner_kingdom_id is not None and province.owner_kingdom_id not in victims:
+            victims.append(province.owner_kingdom_id)
+        for kingdom_id in victims:
+            _record_plague_news(
+                state, kingdom_id, phase_label, hit_line, province_name,
+                [a for a in destroyed if a.kingdom_id == kingdom_id], [a for a in downgraded if a.kingdom_id == kingdom_id], rng,
+            )
 
 
 # HostAK/TP/SAY.PAS `_LFly` (Phase 257) -- a single, real, hardcoded
@@ -26026,6 +26049,7 @@ def _letter_paragraphs(
     board_width: int | None,
     narrator: "Callable[[list[PhaseDispatchResult]], list[str]] | None" = None,
     battle_blocks: list[BattleBlock] | None = None,
+    opening_notices: dict[int, list[str]] | None = None,
 ) -> list[str]:
     by_phase: dict[int, list[PhaseDispatchResult]] = {}
     unphased: list[PhaseDispatchResult] = []
@@ -26070,9 +26094,13 @@ def _letter_paragraphs(
         # A squire tells it in the third person: never the roster's "I".
         return block.attacker_lines_third_person or block.attacker_lines
 
-    for index in sorted(by_phase):
+    opening_notices = opening_notices or {}
+    for index in sorted(set(by_phase) | set(opening_notices)):
+        news = list(opening_notices.get(index, []))
         if battle_blocks:
-            segments = _story_segments(by_phase[index], narrate, take_block)
+            segments = _story_segments(by_phase.get(index, []), narrate, take_block)
+            if news:
+                segments.insert(0, ("prose", news))
             paragraphs.extend(
                 _emit_segments(
                     index, segments, "I" if first_person else leader_name, "my" if first_person else pronoun, units,
@@ -26080,7 +26108,7 @@ def _letter_paragraphs(
                 )
             )
             continue
-        sentences = narrate(by_phase[index])
+        sentences = news + (narrate(by_phase[index]) if index in by_phase else [])
         if sentences:
             paragraphs.extend(
                 _phase_paragraph(
@@ -26097,6 +26125,18 @@ def _letter_paragraphs(
         if sentences:
             paragraphs.extend(flow_sentences(sentences, units=units))
     return paragraphs
+
+
+def _plague_news_by_phase(
+    state: GameState, kingdom_id: int, *leader_ids: int | None
+) -> dict[int | None, list[str]]:
+    """The Plague sentences filed for those narrators (``None`` is the King), by phase index."""
+
+    by_phase: dict[int | None, list[str]] = {}
+    for (news_kingdom, leader_id, phase_label), lines in state.plague_news.items():
+        if news_kingdom == kingdom_id and leader_id in leader_ids:
+            by_phase.setdefault(_phase_index(phase_label), []).extend(lines)
+    return by_phase
 
 
 def _pascal_letter_reports(
@@ -26121,7 +26161,8 @@ def _pascal_letter_reports(
     for leader_id in other_leader_ids:
         leader = state.leaders.get(leader_id) or state.dead_leaders.get(leader_id)
         leader_results = [entry for entry in results if entry.leader_id == leader_id]
-        if leader is None or not leader_results:
+        opening_notices = _plague_news_by_phase(state, kingdom_id, leader_id)
+        if leader is None or not (leader_results or opening_notices):
             continue
         layout_rng = _layout_rng(state, kingdom_id, leader_id)
         squire = layout_rng.random() < SQUIRE_LETTER_PROBABILITY
@@ -26137,6 +26178,7 @@ def _pascal_letter_reports(
             ability_names=ability_names,
             board_width=board_width,
             battle_blocks=state.battle_blocks,
+            opening_notices=opening_notices,
         )
         if not paragraphs:
             continue
@@ -26677,6 +26719,7 @@ def _pascal_action_report_body(
     trailing_notice_lines: list[str],
     end_notice_lines: list[str] | None = None,
     finance_sentences: list[str],
+    opening_notices: dict[int, list[str]] | None = None,
 ) -> list[str]:
     """The ACTION REPORT body in the original program's shape (see the
     comment block above ``ACTION_REPORT_INTRO``)."""
@@ -26734,8 +26777,11 @@ def _pascal_action_report_body(
         else:
             continue
         bystander_blocks.setdefault(_phase_index(block.phase_label), []).append(lines)
-    for index in sorted(set(by_phase) | {i for i in bystander_blocks if i is not None}):
+    opening_notices = opening_notices or {}  # what happened to him as a season began (the Plague spreading)
+    for index in sorted(set(by_phase) | set(opening_notices) | {i for i in bystander_blocks if i is not None}):
         segments = _story_segments(by_phase.get(index, []), narrate, take_block)
+        if index in opening_notices:
+            segments.insert(0, ("prose", list(opening_notices[index])))
         segments.extend(("battle", lines) for lines in bystander_blocks.get(index, []))
         body.extend(_emit_segments(index, segments, king_name, pronoun, units, layout_rng, possessives))
     for lines in bystander_blocks.get(None, []):
@@ -27340,9 +27386,21 @@ def _compose_letter_report(
     # already fully rendered at record time, same placement reasoning as
     # every other per-kingdom notice list above.
     story_lines = story_lines + state.tornado_victim_notices_by_kingdom.get(kingdom_id, [])
-    # Phase 947: Plague's own real S_AA victim-kingdom notice, the same
-    # placement reasoning as Tornado's own sibling list right above.
-    story_lines = story_lines + state.plague_victim_notices_by_kingdom.get(kingdom_id, [])
+    # Plague: each notice opens the season it struck in. The losses of a commander with no letter of his own are the
+    # King's to tell.
+    narrators_without_letter = set()
+    wrote_for_us = {entry.leader_id for entry in results if entry.served_kingdom_id == kingdom_id}  # since dismissed
+    for news_kingdom, leader_id, _phase in state.plague_news:
+        if news_kingdom != kingdom_id or leader_id is None:
+            continue
+        leader = state.leaders.get(leader_id) or state.dead_leaders.get(leader_id)
+        if not pascal_layout or leader is None or (leader.kingdom_id != kingdom_id and leader_id not in wrote_for_us):
+            narrators_without_letter.add(leader_id)
+    plague_news = _plague_news_by_phase(state, kingdom_id, None, *narrators_without_letter)
+    if not pascal_layout:
+        for index, lines in sorted(plague_news.items(), key=lambda item: -1 if item[0] is None else item[0]):
+            prefix = "" if index is None else _season_phrase_for_phase_label(f"P{index}")
+            story_lines = story_lines + [prefix + lines[0], *lines[1:]]
     story_lines = story_lines + state.own_province_spell_notices_by_kingdom.get(kingdom_id, [])
     story_lines = story_lines + state.spell_victim_notices_by_kingdom.get(kingdom_id, [])
     story_lines = story_lines + describe_skeletal_graves(state, kingdom_id, rng)
@@ -27364,7 +27422,8 @@ def _compose_letter_report(
             ability_names=ability_names,
             board_width=board_width,
             valhalla_lines=valhalla_lines,
-            extra_story_lines=story_lines,
+            extra_story_lines=story_lines + plague_news.pop(None, []),
+            opening_notices=plague_news,
             trailing_notice_lines=diplomacy_notices,
             end_notice_lines=diplomacy_end_notices,
             finance_sentences=finance_sentences,

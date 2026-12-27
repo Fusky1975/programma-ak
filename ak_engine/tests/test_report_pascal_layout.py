@@ -486,7 +486,7 @@ def test_reset_turn_report_scratch_empties_every_per_turn_list():
     state.battle_narratives_by_kingdom[1] = ["stale battle"]
     state.blackmail_narratives_by_kingdom[1] = ["stale"]
     state.tornado_victim_notices_by_kingdom[1] = ["stale"]
-    state.plague_victim_notices_by_kingdom[1] = ["stale"]
+    state.plague_news[(1, None, "P0")] = ["stale"]
     state.illusory_terrain_reveals_by_kingdom[1] = ["stale"]
 
     state.reset_turn_report_scratch()
@@ -495,7 +495,7 @@ def test_reset_turn_report_scratch_empties_every_per_turn_list():
     assert state.battle_narratives_by_kingdom == {}
     assert state.blackmail_narratives_by_kingdom == {}
     assert state.tornado_victim_notices_by_kingdom == {}
-    assert state.plague_victim_notices_by_kingdom == {}
+    assert state.plague_news == {}
     assert state.illusory_terrain_reveals_by_kingdom == {}
 
 
