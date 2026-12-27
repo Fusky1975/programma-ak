@@ -17329,10 +17329,12 @@ def test_record_spell_world_events_plague_notifies_a_victim_kingdom():
 
     record_spell_world_events(state, results, ScriptedRandom([]), board_width=board_width)
 
-    notices = state.plague_victim_notices_by_kingdom[9]
-    assert notices == [
-        "In spring, Border Fort was hit by a plague.The plague struck the 96th Bowmen in Border Fort and destroyed them."
-    ]
+    assert state.plague_news == {
+        (9, None, "P0"): [
+            "Border Fort was hit by a plague.",
+            "The plague struck the 96th Bowmen in Border Fort and destroyed them.",
+        ]
+    }
 
 
 def test_record_spell_world_events_plague_groups_multiple_destroyed_armies_for_one_victim():
@@ -17352,11 +17354,10 @@ def test_record_spell_world_events_plague_groups_multiple_destroyed_armies_for_o
 
     record_spell_world_events(state, results, ScriptedRandom([]), board_width=board_width)
 
-    notices = state.plague_victim_notices_by_kingdom[9]
-    assert notices == [
-        "In spring, Border Fort was hit by a plague."
-        "The plague struck the 96th Bowmen in Border Fort and destroyed them."
-        "The plague struck the 269th Bowmen in Border Fort and destroyed them."
+    assert state.plague_news[(9, None, "P0")] == [
+        "Border Fort was hit by a plague.",
+        "The plague struck the 96th Bowmen in Border Fort and destroyed them.",
+        "The plague struck the 269th Bowmen in Border Fort and destroyed them.",
     ]
 
 
@@ -17381,11 +17382,10 @@ def test_record_spell_world_events_plague_notifies_a_victim_kingdom_of_a_quality
 
     record_spell_world_events(state, results, ScriptedRandom([]), board_width=board_width)
 
-    notices = state.plague_victim_notices_by_kingdom[9]
-    assert notices == [
-        "In spring, Border Fort was hit by a plague."
-        "The plague struck the 109th Heavy Cavalry in Border Fort and destroyed them."
-        "The Plague spell struck the 209th Warg Riders in Border Fort and reduced them by one quality level."
+    assert state.plague_news[(9, None, "P0")] == [
+        "Border Fort was hit by a plague.",
+        "The plague struck the 109th Heavy Cavalry in Border Fort and destroyed them.",
+        "The Plague spell struck the 209th Warg Riders in Border Fort and reduced them by one quality level.",
     ]
 
 
@@ -17406,7 +17406,7 @@ def test_record_spell_world_events_plague_excludes_the_casters_own_kingdom():
 
     record_spell_world_events(state, results, ScriptedRandom([]), board_width=board_width)
 
-    assert state.plague_victim_notices_by_kingdom == {}
+    assert state.plague_news == {}
 
 
 def test_record_spell_world_events_plague_skips_an_unowned_destroyed_army():
@@ -17422,20 +17422,20 @@ def test_record_spell_world_events_plague_skips_an_unowned_destroyed_army():
 
     record_spell_world_events(state, results, ScriptedRandom([]), board_width=board_width)
 
-    assert state.plague_victim_notices_by_kingdom == {}
+    assert state.plague_news == {}
 
 
 def test_compose_letter_report_includes_plague_victim_notice_for_the_affected_kingdom():
-    # Phase 947: state.plague_victim_notices_by_kingdom is set up
+    # Phase 947: state.plague_news is set up
     # directly here, isolating compose_letter_report()'s own reading/
     # folding behavior from record_spell_world_events()'s own rendering,
     # tested separately.
     state = GameState()
     state.add_kingdom(KingdomState(3, "Watchia", Race.HUMAN, Alignment.NEUTRAL, HexCoord(2, 2)))
     state.add_leader(LeaderState(3, 3, "Cedric", HexCoord(2, 2), is_king=True))
-    state.plague_victim_notices_by_kingdom[3] = [
-        "In spring, Tebessa was hit by a plague."
-        "The plague struck the 96th Bowmen in Tebessa and destroyed them."
+    state.plague_news[(3, None, "P0")] = [
+        "Tebessa was hit by a plague.",
+        "The plague struck the 96th Bowmen in Tebessa and destroyed them.",
     ]
 
     lines_for_kingdom_3 = compose_letter_report([], state, 3, ScriptedRandom([]))
@@ -17443,8 +17443,9 @@ def test_compose_letter_report_includes_plague_victim_notice_for_the_affected_ki
     assert "ACTION REPORT" in lines_for_kingdom_3
     assert (
         "In spring, Tebessa was hit by a plague."
-        "The plague struck the 96th Bowmen in Tebessa and destroyed them."
-    ) in lines_for_kingdom_3
+        in lines_for_kingdom_3
+    )
+    assert "The plague struck the 96th Bowmen in Tebessa and destroyed them." in lines_for_kingdom_3
 
 
 # -- Phase 722: render_scar_terrain_cast_notice() / render_scar_terrain_zero() /

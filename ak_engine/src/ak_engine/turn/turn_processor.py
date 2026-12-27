@@ -717,6 +717,7 @@ def _run_turn_inner(
         }
         if phase_index > 0:
             newly_infected = resolve_plague_spread(state, rng, bounds)
+            state.plague_spread_phases.update(dict.fromkeys(newly_infected, label))  # told in this season
             results.extend(
                 PhaseDispatchResult(
                     leader_id=0, segment_index=-1, phase_label="plague-spread", action=None, result=coord, error=None

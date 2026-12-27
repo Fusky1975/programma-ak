@@ -197,7 +197,8 @@ def test_no_order_of_a_real_turn_stays_mute(turn):
 
 # Notices that the turn writes into the game state for a report to tell: if a new one is added and no report code reads
 # it, it would stay mute. ``spy_force_reports`` is internal bookkeeping (who already spied where), not something to tell.
-_NOT_FOR_THE_REPORT = {"spy_force_reports"}
+# ``plague_victim_notices_by_kingdom`` is no longer written (the news is in ``plague_news``): it only lets old saves load.
+_NOT_FOR_THE_REPORT = {"spy_force_reports", "plague_victim_notices_by_kingdom"}
 
 
 def test_every_notice_the_turn_records_is_read_by_some_report():

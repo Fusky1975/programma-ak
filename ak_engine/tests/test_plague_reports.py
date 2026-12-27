@@ -12,10 +12,15 @@ from _helpers import ScriptedRandom
 from ak_engine.models.alignment import Alignment
 from ak_engine.models.army_type import ArmyType
 from ak_engine.models.enums import ActionCode, Ability, Spell
-from ak_engine.models.game_state import ArmyState, KingdomState, ProvinceState
+from ak_engine.models.game_state import ArmyState, KingdomState, LeaderState, ProvinceState
 from ak_engine.models.map import HexCoord, Terrain
 from ak_engine.models.race import Race
-from ak_engine.report.turn_report import record_plague_spread_world_events, record_spell_world_events
+from ak_engine.report.turn_report import (
+    _record_plague_news,
+    compose_letter_report,
+    record_plague_spread_world_events,
+    record_spell_world_events,
+)
 from ak_engine.turn.cast_decode import CastRequest
 from ak_engine.turn.cast_execution import execute_cast
 from ak_engine.turn.combat import Quality
@@ -46,13 +51,13 @@ def _cast(state):
 def test_the_owner_of_a_plagued_province_without_armies_is_told():
     state = _state()
     _cast(state)
-    assert any("Ironvale was hit by a plague." in line for line in state.own_province_spell_notices_by_kingdom.get(2, []))
+    assert state.plague_news[(2, None, "P0")] == ["Ironvale was hit by a plague."]
 
 
 def test_the_casters_own_province_is_not_told_twice():
     state = _state(owner=1)
     _cast(state)
-    assert 1 not in state.own_province_spell_notices_by_kingdom
+    assert state.plague_news == {}
 
 
 def test_an_owner_whose_army_died_gets_one_notice_not_two():
@@ -60,8 +65,7 @@ def test_an_owner_whose_army_died_gets_one_notice_not_two():
     state.add_army(ArmyState(7, 2, ArmyType.BOWMEN, Quality.AVERAGE, LOCATION))
     result = _cast(state)
     assert [a.army_id for a in result.plague_destroyed] == [7]
-    assert 2 not in state.own_province_spell_notices_by_kingdom
-    assert len(state.plague_victim_notices_by_kingdom.get(2, [])) == 1
+    assert len(state.plague_news[(2, None, "P0")]) == 2  # "was hit" once, then the army
 
 
 def test_a_plague_that_spreads_kills_armies_and_their_owners_are_told():
@@ -78,8 +82,33 @@ def test_a_plague_that_spreads_kills_armies_and_their_owners_are_told():
     assert [a.army_id for a in destroyed] == [9]
 
     entry = PhaseDispatchResult(leader_id=0, segment_index=-1, phase_label="plague-spread", action=None, result=infected, error=None)
+    state.plague_spread_phases[infected] = "P2"
     record_plague_spread_world_events(state, [entry], random.Random(1))
 
-    notice = " ".join(state.plague_victim_notices_by_kingdom[2])
+    notice = " ".join(state.plague_news[(2, None, "P2")])
     assert "Lowmarsh was hit by a plague." in notice and "destroyed them." in notice
-    assert any("Lowmarsh was hit by a plague." in line for line in state.own_province_spell_notices_by_kingdom.get(3, []))
+    assert state.plague_news[(3, None, "P2")] == ["Lowmarsh was hit by a plague."]
+    assert state.world_events[-1].lines == ["In late summer, Lowmarsh was hit by a plague."]
+
+
+def test_the_report_tells_the_plague_in_the_season_it_struck_and_a_commander_in_his_own_letter():
+    """Real reports (SE3__T9.K9): the King's own losses open that season in the ACTION REPORT, a Hero's are in his letter."""
+
+    state = build_state()
+    state.add_leader(LeaderState(30, 1, "Captain", LOCATION))
+    state.add_province(ProvinceState(LOCATION, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=1, name="Ironvale"))
+    state.add_army(ArmyState(7, 1, ArmyType.BOWMEN, Quality.AVERAGE, LOCATION))
+    state.add_army(ArmyState(8, 1, ArmyType.PHALANX, Quality.AVERAGE, LOCATION, commanded_by=30))
+    for army in list(state.armies.values()):
+        _record_plague_news(
+            state, 1, "P4", "Ironvale was hit by a plague.", "Ironvale", [army], [], random.Random(1)
+        )
+    report = " ".join(compose_letter_report([], state, 1, random.Random(1), pascal_layout=True))
+    report = " ".join(report.split())
+
+    action, letters = report.split("LETTER REPORTS")[:2]
+    letters = letters.split("Thy humble servant")[0]
+    assert "early winter" in action and "Ironvale was hit by a plague." in action
+    assert "7th Bowmen" in action and "8th Phalanx" not in action
+    assert action.index("7th Bowmen") < action.index("Thus endeth")
+    assert "Captain" in letters and "8th Phalanx in Ironvale" in letters and "7th Bowmen" not in letters
