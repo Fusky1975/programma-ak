@@ -41225,3 +41225,9 @@ Confronto di forza, velocità, terreni, nemesi e bonus di razza con regolamento 
 - Cavalleria (leggera, pesante, carri): il regolamento conta le Aquile tra le Bestie; il programma no.
 - Guarnigione: il regolamento non le dà nemesi; il programma le dà i Dinosauri.
 - Razza Rohan (solo se il GM la assegna): il programma dà +1 alla cavalleria e +1 in Pianura; il progetto no.
+
+### 2026-12-27 — Dinosauri: Druidismo 5 a chi li comanda
+
+- **Nemesi (certo)**: Phalanx, come dice il testo dell'abilità; era già così (ora c'è un test).
+- **Corretto**: "For full quality, Druid level 5 is required" valeva solo per chi li reclutava (l'armata nasceva Green). Nel programma originale è una penalità di comando come per le altre razze non umane: la routine della Tabella dei Druidi (AK.EXE 0x42E82) calcola, per la razza Saurian, 5 meno il livello di Druidismo del comandante. Ora la razza Saurian è nella tabella con livello 5: chi li guida con meno perde un grado di qualità per livello mancante (e sul report ci sono le frasi NODRU.X), e in battaglia i Dinosauri sono trattenuti in prima linea come Draghi e Aquile. Vale anche per le armate senza comandante (conta il Re della provincia).
+- **Di conseguenza** la recluta non nasce più Green: ha la qualità normale, altrimenti la penalità sarebbe contata due volte.

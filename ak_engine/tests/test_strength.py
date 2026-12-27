@@ -159,10 +159,10 @@ def test_compute_druidic_shortfall_zero_when_skill_meets_or_exceeds_requirement(
 
 
 def test_compute_druidic_shortfall_race_absent_from_table_requires_nothing():
-    # NO_RACE/SAURIAN/VAMPISH/ROHAN aren't in the rulebook's Druid Table
-    # text available to this project -- treated as requiring 0, not guessed.
-    assert Race.SAURIAN not in DRUID_TABLE
-    assert compute_druidic_shortfall(Race.HUMAN, Race.SAURIAN, 0) == 0
+    # NO_RACE/VAMPISH/ROHAN aren't in the rulebook's Druid Table text
+    # available to this project -- treated as requiring 0, not guessed.
+    assert Race.VAMPISH not in DRUID_TABLE
+    assert compute_druidic_shortfall(Race.HUMAN, Race.VAMPISH, 0) == 0
 
 
 def test_modified_quality_druidic_shortfall_reduces_and_clamps_at_floor():
