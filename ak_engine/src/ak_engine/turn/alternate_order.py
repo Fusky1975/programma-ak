@@ -55,16 +55,24 @@ def alternate_word(state: GameState, leader_id: int, label: str, action: ActionC
 def move_could_not_be_carried_out(error: Exception | None, result: object | None) -> bool:
     """A Move the original refuses with an ILLMOVE sentence the character then practices instead of ("it is illegal to
     move ... from one non-sea province to another", "a non-adjacent province", "had no transport", "further than his army
-    could move", "owned by a Neutral player-King"). Not the move from a contested province: that leader stays to fight for it.
+    could move", "owned by a Neutral player-King").
+
+    The Move cancelled to fight for a province joined them on 2026-12-27: every such line of the real reports is followed
+    by the substitute Practice ("Kahn cancelled his move to the Angel Sea in order to fight for the province of Ravenwood.
+    So, Kahn worked on his Tactics", SE3__T10.K6, and others).
 
     "Further than his army could move" (no movement points left) joined on 2026-12-22 (user report): in the real reports
     it is always followed by the substitute Practice ("... So, he worked hard on his Tactics", SE3__T9.K1 and five more)."""
 
+    from ak_engine.turn.contested_province import IllegalMoveFromContestedError
     from ak_engine.turn.move_execution import MovementExhaustedError, TransportIllegalMoveError
     from ak_engine.turn.movement import NonAdjacentMoveError
 
     if error is not None:
-        return isinstance(error, (NonAdjacentMoveError, TransportIllegalMoveError, MovementExhaustedError))
+        return isinstance(
+            error,
+            (NonAdjacentMoveError, TransportIllegalMoveError, MovementExhaustedError, IllegalMoveFromContestedError),
+        )
     return bool(getattr(result, "blocked_by_neutral_relations", False))
 
 

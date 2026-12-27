@@ -331,6 +331,7 @@ from ak_engine.turn.move_execution import (
     MovementExhaustedError,
     TransportIllegalMoveError,
     _unclaimed_flat_movement_bonus,
+    province_to_fight_for,
     _classify_hex_ownership,
     apply_pending_mercenary_follows,
     award_move_experience,
@@ -695,6 +696,7 @@ def _run_turn_inner(
         # docstring and commit_pending_skill_advancements()'s.
         commit_pending_skill_advancements(state, PHASE_LABELS[phase_index - 1] if phase_index > 0 else None)
 
+        state.defenders_this_phase.clear()  # a defence cancels only the Move of the phase it is fought in
         if phase_index > 0:
             rebattles = _dispatch_contested_rebattles(state, rng)
             for rebattle in rebattles:
@@ -4026,6 +4028,14 @@ def _dispatch_multi_attacker_lmove(
             target_owner_is_enemy = target_province.owner_kingdom_id is not None and not state.is_allied(
                 target_province.owner_kingdom_id, tl.kingdom_id
             )
+            fight_for = province_to_fight_for(
+                state, tl.kingdom_id, tl.leader.leader_id, origin, has_armies=bool(armies)
+            )
+            if fight_for is not None:
+                raise IllegalMoveFromContestedError(
+                    "move cancelled: the leader stays to fight for the province he is defending",
+                    origin_coord=fight_for, destination_coord=target,
+                )
             if is_illegal_move_from_contested(origin_contested_by_mover, target_owner_is_enemy):
                 raise IllegalMoveFromContestedError(
                     "illegal to move from a contested province to an adjacent enemy province",

@@ -3217,3 +3217,37 @@ def test_execute_move_reports_the_neighbors_it_revealed_and_not_the_ones_already
     state.leaders[1].location = ORIGIN
     second = execute_move(state, kingdom_id=1, army_ids=[101], target=TARGET, leader_id=1, explorer_skill=1)
     assert second.revealed_provinces == ()  # nothing new to describe the second time
+
+
+def _invaded_home_state() -> GameState:
+    state = base_state()
+    state.add_leader(LeaderState(10, kingdom_id=1, name="D", location=ORIGIN))
+    state.armies[101].commanded_by = 10
+    state.provinces[ORIGIN].contested_by_kingdom_id = 2
+    state.add_army(ArmyState(201, 2, ArmyType.BOWMEN, Quality.AVERAGE, ORIGIN, movement_points=0))
+    return state
+
+
+def test_a_defender_cannot_march_out_of_his_own_province_while_the_invader_is_there():
+    with pytest.raises(IllegalMoveFromContestedError) as excinfo:
+        execute_move(_invaded_home_state(), 1, [101], TARGET, leader_id=10)
+
+    assert (excinfo.value.origin_coord, excinfo.value.destination_coord) == (ORIGIN, TARGET)
+
+
+def test_a_defender_is_free_to_march_once_the_invader_is_gone():
+    state = _invaded_home_state()
+    del state.armies[201]
+
+    execute_move(state, 1, [101], TARGET, leader_id=10)
+
+    assert state.armies[101].location == TARGET
+
+
+def test_a_leader_with_no_armies_may_leave_an_invaded_province():
+    state = _invaded_home_state()
+    state.armies[101].commanded_by = None
+
+    execute_move(state, 1, [], TARGET, leader_id=10)
+
+    assert state.leaders[10].location == TARGET
