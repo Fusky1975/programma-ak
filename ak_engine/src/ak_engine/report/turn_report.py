@@ -7477,6 +7477,38 @@ def render_cast_no_treasure(character_name: str, spell_name: str, rng: random.Ra
     return render(variant, values, rng=rng, is_sea=is_sea)
 
 
+# SANOTE.X2 notes 34/40/46/52/58 (White, Necromantic, Elemental, Psychic, Illusory Magic), told by the routine that works
+# out the chance of a cast (AK.OVR 0xD12F for the Action spells, 0xFDD6 in an encounter) whether the spell then succeeds
+# or not. It ends in a comma: it leads into the sentence of the cast. `>` the caster's "his"/"her", `&` the feature.
+_PLACE_OF_POWER_TEMPLATE = "> powers/Rmagic enhanced/Rmagnified by the &, {school} Place of Power,_"
+_PLACE_OF_POWER_SCHOOL = {
+    Ability.WHITE: "a White Magic",
+    Ability.NECROMANCY: "a Necromantic",
+    Ability.ELEMENTAL: "an Elemental",
+    Ability.PSYCHIC: "a Psychic",
+    Ability.ILLUSION: "an Illusory Magic",
+}
+# The words a cast sentence may open with that lose their capital after the note.
+_OPENERS_AFTER_A_COMMA = frozenset(
+    "A An By Casting Chanting Gesturing Incanting Lifting Raising The Using Uttering Waving Weaving With".split()
+)
+
+
+def render_places_note(place: tuple, possessive: str, rng: random.Random) -> str:
+    """"His powers magnified by the Tower, a Psychic Place of Power, " for ``place`` = (feature type, talent)."""
+
+    feature, ability = place
+    template = _PLACE_OF_POWER_TEMPLATE.replace("{school}", _PLACE_OF_POWER_SCHOOL[ability])
+    return _capitalized(render(template, {">": possessive, "&": FEATURE_TYPE_NAMES[feature]}, rng=rng))
+
+
+def _lead_with_places_note(note: str, sentence: str) -> str:
+    first = sentence.split(" ", 1)[0].rstrip(",")
+    if first in _OPENERS_AFTER_A_COMMA:
+        sentence = sentence[:1].lower() + sentence[1:]
+    return note.rstrip() + " " + sentence
+
+
 # The two Personal-Combat spells that simply hurt: real reports tell their cast as the opening (CCAST.X) and the hit
 # ("Garin let fly a Fireball spell and scored 11 damage points on the Giant Eagle.").
 _DAMAGE_COMBAT_SPELLS = frozenset({Spell.FIREBALL, Spell.TELEK_STORM})
@@ -13153,6 +13185,14 @@ def describe_turn_results(
     pending_notes = list(state.experience_notes) if state is not None else []
     pending_grants = list(state.ability_grant_notes) if state is not None else []
     previous_entry = None
+    # (where the lines of an Action Cast begin, the note of the Place of Power that helped it).
+    place_note: list[tuple[int, str]] = []
+
+    def _tell_place_note() -> None:
+        while place_note:
+            index, note = place_note.pop()
+            if index < len(lines):
+                lines[index] = _lead_with_places_note(note, lines[index])
 
     def _flush_experience(done) -> None:
         # Skills/aptitudes that rose from what a phase did, told right after that phase's own narration.
@@ -13179,6 +13219,7 @@ def describe_turn_results(
             lines.extend(describe_advanced_ability_congratulations(note[2], note[3], note[4], rng))
 
     for entry in results:
+        _tell_place_note()
         _flush_experience(previous_entry)
         previous_entry = entry
         if entry.error is not None:
@@ -13370,6 +13411,9 @@ def describe_turn_results(
         elif entry.action in (ActionCode.CAST, ActionCode.TRADE) and isinstance(entry.result, CastExecutionResult):
             # ActionCode.TRADE: a self-targeted Give of a secret spell's number is read as a Cast (DEF2.PAS R_HPlan).
             spell = entry.result.request.spell
+            if entry.result.place_of_power is not None:
+                own = "my" if caster_name == "I" else _possessive_for(state, entry.leader_id)
+                place_note.append((len(lines), render_places_note(entry.result.place_of_power, own, rng)))
             refused = None
             if not entry.result.applied:
                 refused = _refused_cast_line(entry.result, state, caster_name, entry.leader_id, board_width)
@@ -14267,6 +14311,7 @@ def describe_turn_results(
         if line is not None:
             lines.append(line)
 
+    _tell_place_note()
     _flush_experience(previous_entry)
 
     if board_width is not None:
@@ -18068,6 +18113,24 @@ def _describe_search_lines(
                 lines.append(render_sneak_detected(character_name, foe, _STEAL_CAPTURE_RANGE_SUFFIX[caught_range], rng))
         done['steal'] = max(done['steal'], stop)
 
+    # (where the lines of a cast begin, the note of the Place of Power that helped it): put in front once all is told.
+    place_notes: list[tuple[int, str]] = []
+    # A Hand of Death that took hold has no line of its own among the casts: its note goes in front of the first line of
+    # its story (the squeeze, or how it came off), which may be told before the record of the cast.
+    squeeze_note = ""
+    squeeze_fallbacks: list[int] = []  # where the cast was recorded, should no story of it follow
+    for event in result.cast_events:
+        if event.spell is Spell.HAND_OF_DEATH and event.succeeded and event.place_of_power is not None:
+            own = "my" if character_name == "I" else (_possessive_for(state, leader_id) if state is not None else "his")
+            squeeze_note = render_places_note(event.place_of_power, own, rng)
+            break
+
+    def _lead_squeeze(first_line: int) -> None:
+        nonlocal squeeze_note
+        if squeeze_note and first_line < len(lines):
+            lines[first_line] = _lead_with_places_note(squeeze_note, lines[first_line])
+            squeeze_note = ""
+
     def _tell_casts(upto: int) -> None:
         if result.cast_events:
             # Every spell tried, in order: a fizzle (SBUNGLE.X) or what the spell did (CCAST.X + SPNOTE.X2 / the hit).
@@ -18075,6 +18138,11 @@ def _describe_search_lines(
                 caster_name, target_name = (
                     (character_name, foe) if event.caster_name == "leader" else (foe, character_name)
                 )
+                if getattr(event, "place_of_power", None) is not None and event.spell is Spell.HAND_OF_DEATH and event.succeeded:
+                    squeeze_fallbacks.append(len(lines))
+                elif getattr(event, "place_of_power", None) is not None:
+                    own = "my" if character_name == "I" else (_possessive_for(state, leader_id) if state is not None else "his")
+                    place_notes.append((len(lines), render_places_note(event.place_of_power, own, rng)))
                 if getattr(event, "wand", None) is not None:
                     lines.append(render_wand_invoked(caster_name, event.wand, rng))  # `_LUse`
                 if getattr(event, "detail", "") == "wand_only":
@@ -18122,6 +18190,7 @@ def _describe_search_lines(
         for entry in result.hand_of_death_aborts[done['abort']:stop]:
             side, hits, interrupt_damage = entry[:3]
             caster_name, target_name = (character_name, foe) if side == "leader" else (foe, character_name)
+            first_line = len(lines)
             missed = {
                 "counter_misses": entry[4] if len(entry) > 4 else (),
                 "victim_monster": result.guardian_monster if side == "leader" else None,
@@ -18138,6 +18207,8 @@ def _describe_search_lines(
                         ending=entry[3] if len(entry) > 3 else "", **missed,
                     )
                 )
+            if side == "leader":
+                _lead_squeeze(first_line)
         done['abort'] = max(done['abort'], stop)
 
 
@@ -18166,12 +18237,15 @@ def _describe_search_lines(
         squeeze_attacker, squeeze_defender = (
             (foe, character_name) if result.winner == "monster" else (character_name, foe)
         )
+        first_line = len(lines)
         lines.extend(
             _squeeze_lines(
                 squeeze_attacker, squeeze_defender, result.squeeze_hits, result.squeeze_misses, rng,
                 victim_monster=result.guardian_monster if squeeze_defender == foe else None, is_sea=is_sea,
             )
         )
+        if squeeze_attacker == character_name:
+            _lead_squeeze(first_line)
 
 
     def _tell_swing(swing) -> None:
@@ -18461,6 +18535,11 @@ def _describe_search_lines(
             discovery = outcome.revealed_discoveries[0]
             learned = render(_PLACE_SAGE_DISC_LEARNED, {"<": character_name, "!": DISCOVERY_NAME[discovery]}, rng=rng)
             lines.append(f"{learned} {discovery_effect_description(discovery)}")
+    for index in squeeze_fallbacks:
+        _lead_squeeze(index)
+    for index, note in reversed(place_notes):
+        if index < len(lines):
+            lines[index] = _lead_with_places_note(note, lines[index])
     # The prose files write "power.NOW, begone!" with no space between sentences: space them and open each line in capital.
     for index in range(first_power_line, len(lines)):
         spaced = _space_after_stops(lines[index])
@@ -25610,10 +25689,16 @@ _WRITER_POSSESSIVE = re.compile(
 # with his arms"): every possessive of the clause that has "I" for subject is the writer's own, "my" (the real reports tell "I
 # gestured with my hands").
 _CAST_OPENING_POSSESSIVE = re.compile(
-    r"(?:^|(?<=[.!?] ))(?:[Ww]eaving|[Cc]hanting|Uttering|[Rr]aising|[Ll]ifting|[Gg]esturing with|[Ww]aving|[Ii]ncanting|[Cc]asting)"
+    r"(?:^|(?<=[.!?] ))(?:[Ww]eaving|[Cc]hanting|[Uu]ttering|[Rr]aising|[Ll]ifting|[Gg]esturing with|[Ww]aving|[Ii]ncanting|[Cc]asting)"
     r"[^.!?]*?, I (?:waved|gestured|cast|let|directed|incanted|chanted|orchestrated|juxtaposed)\b[^.!?]*"
 )
 _WRITER_EXPERIENCE = re.compile(r"\b([Mm]y (?:experience|efforts) (?:raised|improved) )(?:his|her|their) (?=(?:skill|prowess|aptitude)\b)")
+# The Place of Power note in front of a cast (``render_places_note()``), in the writer's own letter: "My powers ...", and
+# what follows it is converted like a sentence of its own.
+_PLACE_NOTE = re.compile(r"(?:His|Her|Their) (?=(?:powers|magic) (?:enhanced|magnified) by the [^.!?]+? Place of Power, )")
+_PLACE_NOTE_END = "Place of Power, "
+# Hand of Death's squeeze (_LSquee): "I clenched his fist" -> "I clenched my fist".
+_WRITER_SQUEEZE = re.compile(r"(\bI (?:curled|wrapped|clenched|brought) )(?:his|her|their) (?=(?:phantasmal hand|fist|hands)\b)")
 _FIRST_PERSON_VERBS = ((re.compile(r"\bI has\b"), "I have"), (re.compile(r"\bI is\b"), "I am"), (re.compile(r"\bI does\b"), "I do"), (re.compile(r"\bI doesn't\b"), "I don't"))
 
 
@@ -25626,6 +25711,15 @@ def _to_first_person(sentence: str, name: str, units: Iterable[str] = ()) -> str
 
     if name not in sentence:
         return sentence
+    note = _PLACE_NOTE.search(sentence)
+    if note is not None:
+        end = sentence.index(_PLACE_NOTE_END, note.start()) + len(_PLACE_NOTE_END)
+        tail = sentence[end:]
+        if name in tail:
+            told = _to_first_person(tail, name, units)
+            if told.startswith("My "):
+                told = "my " + told[3:]
+            return _to_first_person(sentence[: note.start()], name, units) + "My " + sentence[note.end() : end] + told
     if sentence.startswith(f'Sayeth {name}, "'):
         # The words between the quotes are the player's own: only who says them changes person.
         return "Sayeth I" + sentence[len(f"Sayeth {name}"):]
@@ -25668,6 +25762,7 @@ def _to_first_person(sentence: str, name: str, units: Iterable[str] = ()) -> str
     for pattern, replacement in _FIRST_PERSON_VERBS:
         sentence = pattern.sub(replacement, sentence)
     sentence = _first_person_verbs(sentence)
+    sentence = _WRITER_SQUEEZE.sub(r"\1my ", sentence)
     # The pronoun of a template's ``>`` ("gathered her courage", "met her tragic end") is the writer's own: "my" in his letter.
     while True:
         sentence, replaced = _WRITER_POSSESSIVE.subn(r"\1my \2", sentence)

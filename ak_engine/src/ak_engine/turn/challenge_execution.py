@@ -2351,6 +2351,8 @@ class CombatCastEvent:
     # caster's own "his"/"her"/"their".
     ability: Ability | None = None
     possessive: str = "his"
+    # The Place of Power that raised the chance of this cast (Search only): (the feature's type, the spell's talent).
+    place_of_power: tuple | None = None
 
 
 # Why a character may not try a spell of the Encounter Plan: no skill in its talent, the same spell already tried in this

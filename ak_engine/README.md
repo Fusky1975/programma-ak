@@ -41172,3 +41172,9 @@ in una partita si ottiene solo dall'editor.
 - **Locate Object**: usato il testo originale (nota 50) al posto della frase del progetto.
 - **Sense Danger**: un mostro evitato col Talento ora è spiegato nel report (apertura originale, nota 53).
 - Raffica Psichica contro la Lead-Lined Helmet, e Fireball contro l'Asbestos Clothing: aggiunta la frase `_SComRed` sulla riduzione dovuta alla scoperta.
+
+### 2026-12-27 — Luoghi di Potere nel report
+
+Quando un Luogo di Potere alza la probabilità di un incantesimo, il report ora lo dice («His powers enhanced by the Tower, a Psychic Place of Power, …»), per tutte le cinque scuole: note 34, 40, 46, 52 e 58 di SANOTE.X2. Come nell'originale (AK.OVR 0xD12F per gli incantesimi d'Azione, 0xFDD6 negli incontri) la nota precede la frase del lancio e compare sia che l'incantesimo riesca sia che fallisca. Vale dove il bonus già si applicava: Search del luogo, e incantesimo d'Azione in una provincia con il luogo libero.
+
+Corrette anche, nelle lettere in prima persona, «I clenched his fist» (Hand of Death) e «uttering his words».

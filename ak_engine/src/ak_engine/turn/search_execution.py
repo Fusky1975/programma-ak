@@ -3139,6 +3139,8 @@ def _resolve_search_encounter_body(
                 and places_ability in leader.advanced_abilities
                 and feature.kind in PLACES_FEATURE_TYPES[places_ability]
             )
+            if places_bonus:
+                cast_place[0] = (feature.kind, ability)
             # Kill Enemy [4.25.2]: "la possibilita' di riuscita e'
             # ridotta alla metà in un incontro in un Luogo Speciale o
             # contro un Eroe che comanda unità militari" -- a Search
@@ -3969,9 +3971,12 @@ def _resolve_search_encounter_body(
         COMBAT_CAST_DETAIL.set("")
         COMBAT_CAST_ILLUSION_LOG.set(())
         COMBAT_CAST_ITEMS.set(())
+        outer_place, cast_place[0] = cast_place[0], None  # a wand used while another spell is channelled nests here
         outcome = _resolve_cast_tactic_inner(
             tactic, caster_is_leader=caster_is_leader, is_first_tactic=is_first_tactic, forced_level=forced_level,
         )
+        place, cast_place[0] = cast_place[0], outer_place
+        events_before = len(cast_events)
         side, other = ("leader", "monster") if caster_is_leader else ("monster", "leader")
         if len(cast_success_spells) > successes_before:
             if outcome is None:
@@ -4017,6 +4022,8 @@ def _resolve_search_encounter_body(
                 cast_events.append(CombatCastEvent(side, other, Spell(tactic.sub_object), False, detail="no_effect"))
             except (ValueError, TypeError):
                 pass
+        if place is not None and len(cast_events) > events_before:
+            cast_events[-1] = replace(cast_events[-1], place_of_power=place)
         if outcome is not None:
             outcome.cast_events = tuple(cast_events)  # a spell that ended the encounter hands back its own result
             outcome.round_markers = tuple(round_markers)
@@ -4446,6 +4453,8 @@ def _resolve_search_encounter_body(
     fizzled_spells: list[tuple[str, Spell]] = []
     cast_success_spells: list[Spell] = []
     cast_events: list[CombatCastEvent] = []
+    # The Place of Power the current cast's roll drew on, as (feature type, talent) -- see ``CombatCastEvent``.
+    cast_place: list[tuple | None] = [None]
     hand_of_death_aborts: list[tuple] = []
     round_markers: list[tuple] = []
     round_number = 0
