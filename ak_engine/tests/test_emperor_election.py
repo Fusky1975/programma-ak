@@ -60,7 +60,7 @@ def test_can_request_election_single_king_above_threshold():
     give_tax(state, 2, HexCoord(1, 1), 22)
     give_tax(state, 3, HexCoord(2, 2), 22)
 
-    assert can_request_election(state, 1, current_turn=5) is True
+    assert can_request_election(state, {1}, current_turn=5) is True
 
 
 def test_can_request_election_single_king_below_threshold():
@@ -69,7 +69,7 @@ def test_can_request_election_single_king_below_threshold():
     give_tax(state, 2, HexCoord(1, 1), 25)
     give_tax(state, 3, HexCoord(2, 2), 25)
 
-    assert can_request_election(state, 1, current_turn=5) is False
+    assert can_request_election(state, {1}, current_turn=5) is False
 
 
 def test_can_request_election_exactly_at_threshold_is_not_enough():
@@ -78,51 +78,39 @@ def test_can_request_election_exactly_at_threshold_is_not_enough():
     give_tax(state, 1, HexCoord(0, 0), 55)
     give_tax(state, 2, HexCoord(1, 1), 45)
 
-    assert can_request_election(state, 1, current_turn=5) is False
+    assert can_request_election(state, {1}, current_turn=5) is False
 
 
-def test_can_request_election_via_alliance_combined_total():
-    # Bug fix: "neither ally alone clears the threshold" used to be
-    # checked as `30 * 100 <= ELECTION_REQUEST_THRESHOLD_PERCENT * 100`
-    # -- pure constant arithmetic (3000 <= 5500) with no call into
-    # can_request_election()/state at all, true unconditionally
-    # regardless of its actual behavior. Replaced with a real control:
-    # an unallied variant of this same tax distribution, where kingdom
-    # 1's and kingdom 2's own 30% each really do fail the threshold
-    # alone, proving the True result above genuinely comes from the
-    # alliance combining them (60%), not from some other path.
+def test_can_request_election_counts_the_callers_only():
+    # User ruling 2026-12-27: each calling King counts his own provinces; allies who do not call count for nothing
     state = make_state()
     state.allied_kingdoms.add(frozenset({1, 2}))
+    state.allied_kingdoms.add(frozenset({2, 3}))
     give_tax(state, 1, HexCoord(0, 0), 30)
     give_tax(state, 2, HexCoord(1, 1), 30)
     give_tax(state, 3, HexCoord(2, 2), 40)
 
-    assert can_request_election(state, 1, current_turn=5) is True
-
-    unallied_state = make_state()
-    give_tax(unallied_state, 1, HexCoord(0, 0), 30)
-    give_tax(unallied_state, 2, HexCoord(1, 1), 30)
-    give_tax(unallied_state, 3, HexCoord(2, 2), 40)
-    assert can_request_election(unallied_state, 1, current_turn=5) is False
-    assert can_request_election(unallied_state, 2, current_turn=5) is False
+    assert can_request_election(state, {1}, current_turn=5) is False
+    assert can_request_election(state, {2}, current_turn=5) is False
+    assert can_request_election(state, {1, 2}, current_turn=5) is True
 
 
-def test_can_request_election_alliance_is_transitive():
+def test_call_percentage_is_never_rounded_up_to_the_threshold():
     state = make_state()
-    state.allied_kingdoms.add(frozenset({1, 2}))
-    state.allied_kingdoms.add(frozenset({2, 3}))
-    give_tax(state, 1, HexCoord(0, 0), 20)
-    give_tax(state, 2, HexCoord(1, 1), 20)
-    give_tax(state, 3, HexCoord(2, 2), 20)
+    give_tax(state, 1, HexCoord(0, 0), 227)
+    give_tax(state, 2, HexCoord(1, 1), 189)  # King 1 holds 54.6%
 
-    # 1-2-3 form one connected alliance component -- 60/60 = 100% > 55%.
-    assert can_request_election(state, 1, current_turn=5) is True
+    outcome = process_election_turn(state, {1: _header(VOTE_TURN_SENTINEL), 2: _header()}, current_turn=5)
+
+    assert outcome.election_scheduled_next_turn is False
+    assert outcome.caller_percent == 54
+    assert "holds 54% of the world's tax base" in election_call_blocker(state, 1, 5)
 
 
 def test_can_request_election_false_with_zero_world_tax_base():
     state = make_state()
 
-    assert can_request_election(state, 1, current_turn=5) is False
+    assert can_request_election(state, {1}, current_turn=5) is False
 
 
 def test_can_request_election_blocked_by_consecutive_turn_ban():
@@ -132,9 +120,9 @@ def test_can_request_election_blocked_by_consecutive_turn_ban():
     state.last_emperor_vote_turn = 4
 
     # A request at turn 4 would schedule a vote at turn 5 == last+1 -- banned.
-    assert can_request_election(state, 1, current_turn=4) is False
+    assert can_request_election(state, {1}, current_turn=4) is False
     # A request at turn 5 schedules a vote at turn 6 -- allowed.
-    assert can_request_election(state, 1, current_turn=5) is True
+    assert can_request_election(state, {1}, current_turn=5) is True
 
 
 # -- election_threshold_percent (Phase 377) ------------------------------
@@ -168,8 +156,8 @@ def test_can_request_election_uses_the_eroded_threshold_at_a_late_turn():
     give_tax(state, 1, HexCoord(0, 0), 40)
     give_tax(state, 2, HexCoord(1, 1), 60)
 
-    assert can_request_election(state, 1, current_turn=5) is False
-    assert can_request_election(state, 1, current_turn=30) is True
+    assert can_request_election(state, {1}, current_turn=5) is False
+    assert can_request_election(state, {1}, current_turn=30) is True
 
 
 # -- kingdom_election_vote_weight (Phase 450: real vote weight) ----------
@@ -651,15 +639,14 @@ def test_process_election_turn_scheduling_branch_reports_the_caller_percentage()
 
     outcome = process_election_turn(state, headers, current_turn=5)
 
-    # two Kings who are not allies: each is judged alone (30%), and 30% is what the note reports -- the same share of the
-    # world's tax base the call is judged on
+    # the two callers together, the third King's share left out
     assert isinstance(outcome, ElectionCallOutcome)
-    assert outcome.caller_percent == 30
+    assert outcome.caller_percent == 60
 
-    state.allied_kingdoms.add(frozenset({1, 2}))
+    state.allied_kingdoms.add(frozenset({1, 3}))
     outcome = process_election_turn(state, headers, current_turn=5)
 
-    assert outcome.caller_percent == 60  # allies count together
+    assert outcome.caller_percent == 60  # an ally who does not call adds nothing
 
 
 def test_process_election_turn_tally_carries_forward_the_scheduling_turns_caller_percentage():
@@ -753,13 +740,8 @@ def test_process_election_turn_a_qualifying_request_schedules_next_turns_vote():
     assert state.election_pending_alignment_trigger is None
 
 
-def test_process_election_turn_two_unallied_under_threshold_requesters_do_not_combine():
-    # 2026-11-18 bug fix, user-confirmed: the rulebook's own "un singolo
-    # Re, o un'alleanza di Re" means each requester's own real alliance
-    # coalition must individually clear 55% -- two unallied Kings who
-    # both happen to request a vote the same turn must NOT have their
-    # unrelated tax bases summed together, unlike this project's own
-    # now-unwired SS13.4 reading (evaluate_election_call()).
+def test_process_election_turn_adds_up_every_king_who_calls():
+    # User ruling 2026-12-27: no alliance is needed for two callers to count together
     state = make_state()
     give_tax(state, 1, HexCoord(0, 0), 30)
     give_tax(state, 2, HexCoord(1, 1), 30)
@@ -769,8 +751,8 @@ def test_process_election_turn_two_unallied_under_threshold_requesters_do_not_co
     outcome = process_election_turn(state, headers, current_turn=5)
 
     assert isinstance(outcome, ElectionCallOutcome)
-    assert outcome.election_scheduled_next_turn is False
-    assert state.election_pending_turn is None
+    assert outcome.election_scheduled_next_turn is True
+    assert state.election_pending_turn == 6
 
 
 def test_process_election_turn_never_auto_triggers_on_an_alignment_bloc_alone():
