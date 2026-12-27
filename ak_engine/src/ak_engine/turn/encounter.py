@@ -927,18 +927,8 @@ gates whether *any* of their already-modeled effects apply at all.
 
 `PERSONAL_COMBAT_SPELL_CAST_BASE_CHANCE = 0.30`,
 `PERSONAL_COMBAT_SPELL_CAST_CHANCE_PER_LEVEL = 0.15`,
-`PERSONAL_COMBAT_SPELL_CAST_CHANCE_CAP` -- **corrected to `1.00` at
-Phase 467**: originally set to the same 0.95 ceiling `turn/cast_
-execution.py`'s own `ACTION_SPELL_CHANCE_CAP` uses for Action-Cast
-spells, on the assumption both caps were "one shared universal rule."
-`AKGEN_reverse_engineering_report (2).md` SS21.1 now gives the real
-compiled Personal-Combat-spell formula (`AK.OVR 0x18A75`,
-`clamp_0^100(30+15*L_c+10*P)`) and its own worked table showing a
-level-4 Pagan caster reaching exactly 100%, not 95% -- so the "shared
-rule" assumption was wrong for this side specifically (`ACTION_SPELL_
-CHANCE_CAP`'s own 95% is untouched: the disassembly evidence here only
-covers the Personal-Combat branch, not Action-Cast, so "no source, no
-guess" leaves that constant as-is). `personal_combat_spell_cast_chance(
+`PERSONAL_COMBAT_SPELL_CAST_CHANCE_CAP = 0.95`: the same 95% ceiling as the Action spells (rulebook and
+AK.OVR; an earlier reading of 100% was wrong, see the constant's own comment). `personal_combat_spell_cast_chance(
 skill_level, *, caster_is_pagan=False)` computes the base+per-level
 chance, adds `PERSONAL_COMBAT_PAGAN_MAGE_ORDER_BONUS` (0.10) when
 `caster_is_pagan`, and clamps at the cap.
@@ -2614,23 +2604,11 @@ def control_undead_anti_holy_resist_chance(hit_points: int) -> float:
 # Phase 192 addendum -- Regolamento AK.txt [3.10], retroactively
 # confirmed for all ten Personal-Combat spells.
 #
-# **Phase 467 correction**: the rulebook prose above claims a 95% cap
-# ("Le probabilità di successo... non possono mai superare il 95%"), but
-# `AKGEN_reverse_engineering_report (2).md` SS21.1 gives the real
-# compiled formula from `AK.OVR 0x18A75` directly: `P_cast = clamp_0^100
-# (30 + 15*L_c + 10*P)`, `L_c = min(level, 4)`, `P = 1` for a Pagan
-# caster. At level 4 a Pagan caster's own chance is exactly `30 + 60 +
-# 10 = 100`, not 95 -- the report's own worked table ("Ai livelli 1-4...
-# per un Pagan diventano 55%, 70%, 85%, 100%") confirms the clamp is
-# genuinely `100`, not the rulebook prose's own `95`. The cap is kept as
-# its own named constant (not simply removed) since `clamp_0^100` is
-# still a real ceiling, just a different number than first quoted.
 PERSONAL_COMBAT_SPELL_CAST_BASE_CHANCE = 0.30
 PERSONAL_COMBAT_SPELL_CAST_CHANCE_PER_LEVEL = 0.15
-# **Corrected again (original code run in an emulator, 2026-12-06)**: the success routine of AK.OVR (0x027B) takes
-# ``Min(95, 30 + 15 x Min(4, level) + 20 x places + 10 x Pagan)`` and succeeds when that is above a 0-99 roll, so the
-# ceiling really is 95% -- the rulebook was right, and the AKGEN report's "100%" for a Pagan of level 4 (checked: the
-# routine gives 55/70/85/95%) was a misreading.
+# The success routine of AK.OVR (0x027B, run in an emulator, 2026-12-06) takes
+# ``Min(95, 30 + 15 x Min(4, level) + 20 x places + 10 x Pagan)`` and succeeds when that is above a 0-99 roll: the
+# ceiling is the rulebook's 95%. A Pagan's levels 1-4 give 55/70/85/95%.
 PERSONAL_COMBAT_SPELL_CAST_CHANCE_CAP = 0.95
 
 # "I Reami Pagani... un modificatore +10%... fuorché quelli di Magia
@@ -2683,32 +2661,13 @@ def personal_combat_spell_cast_chance(
 ) -> float:
     """"Gli Incantesimi di Combattimento Individuale hanno una
     probabilità di riuscita del 30% più 15% per livello," capped at
-    ``PERSONAL_COMBAT_SPELL_CAST_CHANCE_CAP`` -- **100%, corrected at
-    Phase 467** from the rulebook's own claimed 95%; see
-    ``AKGEN_reverse_engineering_report (2).md`` SS21.1 and this
-    constant's own module-level citation. Adds
+    ``PERSONAL_COMBAT_SPELL_CAST_CHANCE_CAP`` (95%). Adds
     ``PERSONAL_COMBAT_PAGAN_MAGE_ORDER_BONUS`` when ``caster_is_pagan``
     -- the caller must already have excluded White Magic spells from
     setting this flag (see module docstring's Phase 192 addendum).
 
-    **Bug fix (this phase)**: SS21.1's own real compiled formula is
-    ``P_cast = clamp_0^100(30 + 15*L_c + 10*P)``, ``L_c = min(level,
-    4)`` -- the per-level term's own ``level`` is itself capped at
-    ``PERSONAL_COMBAT_SPELL_LEVEL_CAP`` (4), the exact same cap every
-    individual Personal-Combat spell *effect* in this module already
-    applies (``holy_symbol_hit_chance()``, ``roll_fireball_damage()``,
-    etc. -- Phase 181's own "come tutti" ["like all of them"] rule).
-    This function's own implementation previously fed the raw,
-    uncapped ``skill_level`` straight into the per-level term and only
-    clamped the *final* percentage at 100% -- for a non-Pagan caster at
-    skill level 5+ (a real, reachable value: ``MAX_SKILL_LEVEL`` is 9),
-    this silently gave 100% instead of the correct, capped 90%
-    (``30 + 15*4``). Both real production call sites (`turn/challenge_
-    execution.py`/`turn/search_execution.py`) pass an uncapped
-    ``effective_skill_level()`` result straight through, so this was a
-    real, live discrepancy, not just a theoretical one -- fixed by
-    capping ``skill_level`` here, matching every sibling formula in
-    this same module.
+    The level counts up to ``PERSONAL_COMBAT_SPELL_LEVEL_CAP`` (4), like every Personal-Combat spell effect in
+    this module; both engines pass the caster's uncapped level.
 
     Phase 617: ``damp_magic`` (``Power.DAMP_MAGIC``, ``Special
     Features.md`` section 5.2, user-supplied 2026-08-22: "dimezza la
