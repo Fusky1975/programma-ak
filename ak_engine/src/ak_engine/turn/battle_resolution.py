@@ -183,6 +183,13 @@ def _apply_fanaticism_in_front_line(columns: list[Column]) -> None:
                 unit.is_fanatical = False
 
 
+def _mixed_lines(column: Column) -> bool:
+    """Combined arms: the front army and the one behind it (the flankers have left the column) are of different types."""
+
+    behind = [unit for unit in column[1:] if not unit.outflanking]
+    return bool(behind) and behind[0].army_type != column[0].army_type
+
+
 def _apply_duellist_bonus(columns: list[Column], strengths: list[float], rng: random.Random) -> None:
     """Duellist / "Captain of the Musketeers" (Phase 471, AKGEN_reverse_
     engineering_report (2).md SS17.7): "una sua unità casuale della
@@ -353,24 +360,21 @@ def resolve_battle(
     defender_numerically_superior = len(defender_units) > len(attacker_units)
     attacker_outflank_eligible = attacker_numerically_superior and line_shorter_than_terrain_allows
     defender_outflank_eligible = defender_numerically_superior and line_shorter_than_terrain_allows
-    # Only the armies at the two ends of the second line go round the enemy.
+    # Only the armies at the two ends of the second line go round the enemy, and each needs room beside the front line
+    # (original, AK.OVR 0x9923-0x9A11: "width < cap" on one flank, "width + 1 < cap" on the other).
     for eligible, side_columns in (
         (attacker_outflank_eligible, attacker_columns), (defender_outflank_eligible, defender_columns)
     ):
-        for column_index in flank_columns(side_columns) if eligible else ():
+        if not eligible:
+            continue
+        room = terrain_line_length_cap - line_length
+        for column_index in sorted(flank_columns(side_columns))[:room]:
             side_columns[column_index][1] = replace(side_columns[column_index][1], outflanking=True)
-        # A front of one army has both flanks open but only one army in its second line: the one behind it takes the other
-        # flank, if the terrain has room for two more (original, AK.OVR 0x999A-0x9A11: "width + 1 < cap").
-        if eligible and line_length == 1 and line_length + 1 < terrain_line_length_cap and len(side_columns[0]) >= 3:
+        # A front of one army has both flanks open but only one army in its second line: the one behind it takes the other.
+        if line_length == 1 and room >= 2 and len(side_columns[0]) >= 3:
             side_columns[0][2] = replace(side_columns[0][2], outflanking=True)
 
-    apply_nemesis_penalties(
-        attacker_columns,
-        defender_columns,
-        rng,
-        attacker_outflank_eligible=attacker_outflank_eligible,
-        defender_outflank_eligible=defender_outflank_eligible,
-    )
+    apply_nemesis_penalties(attacker_columns, defender_columns, rng)
 
     # Non-humanoid rear-targeting (Phase 39, rulebook [7.2]): an opposing
     # overflight unit boosts this column's own ordinary second-line unit
@@ -379,22 +383,14 @@ def resolve_battle(
     attacker_strengths = [
         column_strength(
             a_col,
-            outflank_second_line=(
-                (len(a_col) >= 2 and a_col[1].outflanking)
-                or column_has_overflight_unit(d_col)
-                or (attacker_combined_arms and len(a_col) >= 2 and a_col[0].army_type != a_col[1].army_type)
-            ),
+            outflank_second_line=column_has_overflight_unit(d_col) or (attacker_combined_arms and _mixed_lines(a_col)),
         )
         for a_col, d_col in zip(attacker_columns, defender_columns)
     ]
     defender_strengths = [
         column_strength(
             d_col,
-            outflank_second_line=(
-                (len(d_col) >= 2 and d_col[1].outflanking)
-                or column_has_overflight_unit(a_col)
-                or (defender_combined_arms and len(d_col) >= 2 and d_col[0].army_type != d_col[1].army_type)
-            ),
+            outflank_second_line=column_has_overflight_unit(a_col) or (defender_combined_arms and _mixed_lines(d_col)),
         )
         for a_col, d_col in zip(attacker_columns, defender_columns)
     ]

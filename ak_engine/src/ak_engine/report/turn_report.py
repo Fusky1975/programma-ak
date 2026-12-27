@@ -3543,7 +3543,8 @@ def _column_support_sentences(
     # [7.2]: behind the enemy's first line the flyers attack the army just behind it -- the second line, the one the
     # strength rule counts at 100% -- not the army at the very back (a column can reach into the reserve); a column of one
     # has only its front army to fly over.
-    target_unit = enemy[1] if len(enemy) > 1 else enemy[0] if enemy else None
+    behind = [unit for unit in enemy[1:] if not unit.outflanking] or enemy[1:]
+    target_unit = behind[0] if behind else enemy[0] if enemy else None
     if target_unit is None or target_unit.source_id not in names:
         return []
     target = names[target_unit.source_id]
