@@ -24,7 +24,7 @@ from flask import Flask, Response, jsonify, redirect, render_template, request, 
 
 from ak_engine.models.advanced_ability import ADVANCED_ABILITY_NAME, AdvancedAbility
 from ak_engine.models.alignment import Alignment
-from ak_engine.models.army_type import ARMY_TABLE, ARMY_TYPE_NAME, ArmyType
+from ak_engine.models.army_type import ARMY_TYPE_NAME, ArmyType, army_speed
 from ak_engine.models.discovery import DISCOVERY_NAME, Discovery, sorted_kingdom_discoveries
 from ak_engine.models.enums import ABILITY_NAME, Ability, ActionCode, Maneuver, Spell
 from ak_engine.models.feature import FEATURE_TYPE_NAMES, Feature, FeatureType
@@ -2811,7 +2811,7 @@ def create_app(games_root: Path | None = None) -> Flask:
                 army_type=army_type,
                 quality=quality,
                 location=HexCoord(x, y),
-                movement_points=ARMY_TABLE[army_type].speed,
+                movement_points=army_speed(army_type),
                 race=army_race,
             )
         )

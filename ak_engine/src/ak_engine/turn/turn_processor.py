@@ -266,7 +266,7 @@ from dataclasses import dataclass, field
 
 from ak_engine.turn.army_race import record_native_army_races
 from ak_engine.models.advanced_ability import AdvancedAbility
-from ak_engine.models.army_type import ARMY_TABLE, BASE_STRENGTH, GARRISON_DEFENSE_STRENGTH, ArmyType, overflight_group
+from ak_engine.models.army_type import BASE_STRENGTH, GARRISON_DEFENSE_STRENGTH, ArmyType, army_speed, overflight_group
 from ak_engine.models.enums import Ability, ActionCode, Spell
 from ak_engine.models.game_state import DiplomaticRelation, GameState
 from ak_engine.turn.illusory_terrain import illusions_seen
@@ -1762,16 +1762,13 @@ def _replenish_turn_scoped_state(state: GameState) -> None:
     fixed once for real (Phase 799, ``build_initial_armies()``'s own
     missing ``BASE_STRENGTH`` entry for Elephants), and the exact same
     known gap ``_boarding_priority_tier()`` (this module) already
-    handles safely via ``ARMY_TABLE.get(...)``. Fixed the same way: an
-    army whose own type has no ``ARMY_TABLE`` entry keeps whatever
-    ``movement_points`` it already had -- no invented value, matching
-    this project's own "no source, no guess" convention, and no crash.
+    handles safely via ``ARMY_TABLE.get(...)``. Since 2026-12-27 those
+    types are refreshed with the original's own speed (``models/army_type.py
+    army_speed()``).
     """
 
     for army in state.armies.values():
-        stats = ARMY_TABLE.get(army.army_type)
-        if stats is not None:
-            army.movement_points = stats.speed
+        army.movement_points = army_speed(army.army_type)
         army.march_bonus_applied_this_turn = False
         army.naval_bonus_applied_this_turn = False
         army.march_table_bonus_applied_this_turn = False

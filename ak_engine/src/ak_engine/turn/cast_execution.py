@@ -708,13 +708,13 @@ from dataclasses import dataclass, field
 from ak_engine.models.advanced_ability import AdvancedAbility, knows_spell
 from ak_engine.models.alignment import ALIGNMENT_BY_ORDINAL, ALIGNMENT_ORDINAL, Alignment
 from ak_engine.models.army_type import (
-    ARMY_TABLE,
     MONSTROUS_ARMY_RACE,
     OVERFLIGHT_AIR,
     OVERFLIGHT_SEA,
     SEA_ARMY_TYPES,
     ArmyType,
     is_land_army,
+    army_speed,
 )
 from ak_engine.models.discovery import Discovery
 from ak_engine.models.enums import Ability, Spell
@@ -3813,7 +3813,7 @@ def _execute_skeletal_army(
             is_skeletal=True,
             # "L'Esercito di Scheletri è in tutto e per tutto identico all'esercito morto e ha tutti
             # i suoi punti movimento": the full allowance of its army type.
-            movement_points=ARMY_TABLE[entry.army_type].speed,
+            movement_points=army_speed(entry.army_type),
             # It fights as the race of the dead army: a Human leading ex-Orc skeletons falls under the
             # Druidism rules ("i comandanti sono soggetti alle regole del Druidismo"), not the caster's own race.
             race=entry.race,

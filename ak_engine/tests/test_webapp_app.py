@@ -5615,6 +5615,25 @@ def test_armies_create_adds_a_new_army_with_real_movement_points(tmp_path):
     assert army.movement_points == ARMY_TABLE[ArmyType.LEGION].speed
 
 
+def test_armies_create_accepts_a_type_the_rulebook_table_does_not_list(tmp_path):
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+    _, state = open_game(tmp_path, meta.slug)
+    before_ids = set(state.armies)
+
+    response = client.post(
+        f"/games/{meta.slug}/armies/new",
+        data={"army_type": "VAMPIRES", "quality": "AVERAGE", "kingdom_id": "", "location_x": "3", "location_y": "2"},
+        follow_redirects=True,
+    )
+
+    assert response.status_code == 200
+    _, state = open_game(tmp_path, meta.slug)
+    new_ids = set(state.armies) - before_ids
+    assert len(new_ids) == 1
+    assert state.armies[next(iter(new_ids))].movement_points == 4
+
+
 def test_armies_create_as_unowned_mercenary(tmp_path):
     client = _client(tmp_path)
     meta = _game_with_world(tmp_path, client)
