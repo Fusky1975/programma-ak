@@ -1390,11 +1390,12 @@ def test_dispatch_leave_in_allied_province_transfers_kingdom_ownership():
 # leader-based) Kingdom-transfer trigger. ----------------------------
 
 
-def test_dispatch_leave_specific_army_not_commanded_by_acting_leader_is_skipped():
+def test_dispatch_leave_specific_army_elsewhere_and_not_led_is_skipped():
     location = HexCoord(3, 9)
     state, army_id = _state_with_army(location, {})
     state.add_leader(LeaderState(2, 1, "Other Leader", location))
     state.armies[army_id].commanded_by = 2  # not this leader's own army
+    state.armies[army_id].location = HexCoord(5, 9)  # and not in his province
     phase = PlanPhase(label="P3", action=ActionCode.LEAVE, obj=0, extra=[255, army_id, -1])
 
     result = dispatch_phase(phase, state, kingdom_id=1, leader_id=LEADER_ID, board_width=BOARD_WIDTH)
@@ -3565,6 +3566,25 @@ def test_dispatch_leave_says_why_each_army_was_not_left():
         61: ARMY_ORDER_OTHER_PROVINCE_NOT_LED,
         999: ARMY_ORDER_NO_SUCH_ARMY,
     }
+
+
+def test_dispatch_leave_passes_on_an_army_another_character_leads_in_the_same_province():
+    state = _army_order_state()
+    location = HexCoord(3, 9)
+    state.add_leader(LeaderState(51, 1, "Another", location, is_king=False))
+    state.add_army(ArmyState(62, 1, ArmyType.BOWMEN, Quality.AVERAGE, location, commanded_by=51))
+    state.add_army(ArmyState(63, 1, ArmyType.BOWMEN, Quality.AVERAGE, location, commanded_by=51))
+
+    named = PlanPhase(label="P1", action=ActionCode.LEAVE, obj=0, extra=[50, 62, -1])
+    result = dispatch_phase(named, state, kingdom_id=1, leader_id=50, army_ids=[], board_width=BOARD_WIDTH)
+
+    assert result.succeeded == [62] and state.armies[62].commanded_by == 50
+
+    # "Leave All" still takes only what the leader leads (and the garrison's), never another commander's units
+    everything = PlanPhase(label="P2", action=ActionCode.LEAVE, obj=0, extra=[255, 255, -1])
+    dispatch_phase(everything, state, kingdom_id=1, leader_id=50, army_ids=[], board_width=BOARD_WIDTH)
+
+    assert state.armies[63].commanded_by == 51
 
 
 def test_dispatch_leave_to_a_hostile_commander_is_refused_for_every_army():

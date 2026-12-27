@@ -2273,15 +2273,16 @@ def test_leave_army_target_options_excludes_a_noncolocated_garrison_commanded_ar
     assert "50" not in values
 
 
-def test_leave_army_target_options_excludes_an_army_commanded_by_someone_else():
+def test_leave_army_target_options_lists_a_colocated_army_led_by_someone_else():
     state = _state()
     state.add_leader(LeaderState(leader_id=2, kingdom_id=1, name="Bram", location=HOME))
     state.add_army(ArmyState(50, 1, ArmyType.BOWMEN, Quality.AVERAGE, HOME, commanded_by=2))
+    state.add_army(ArmyState(51, 1, ArmyType.BOWMEN, Quality.AVERAGE, HexCoord(3, 2), commanded_by=2))
 
     options = leave_army_target_options(state, KING_ID, slot=1)
 
     values = [value for value, _label in options]
-    assert "50" not in values
+    assert "50" in values and "51" not in values
 
 
 def test_leave_army_target_options_slot_zero_offers_leave_all():

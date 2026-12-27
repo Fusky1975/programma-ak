@@ -2155,17 +2155,9 @@ def leave_target_options(state: GameState, leader_id: int) -> list[tuple[str, st
 
 
 def leave_army_target_options(state: GameState, leader_id: int, *, slot: int) -> list[tuple[str, str]]:
-    """Every army this leader could actually Leave post-fix, as
-    ``(value, label)`` pairs for a Leave phase's own repeated
-    army-target dropdowns -- the same eligibility rule and
-    ``_disband_army_label()`` display shape ``disband_target_options()``
-    already uses, since ``turn/plan_dispatch.py _dispatch_leave()``'s
-    own new ownership check is identical to Disband's: every army
-    commanded by this leader, plus (the rulebook's own "novità")
-    any Garrison-commanded (``commanded_by is None``) army of this
-    leader's own Kingdom that's co-located with him -- this is the
-    one real difference from Disband's own dropdown, which never
-    offers a Garrison-commanded army at all for a non-King Hero.
+    """Every army this leader could actually Leave, as ``(value, label)`` pairs for a Leave phase's own repeated
+    army-target dropdowns: the ones he commands, plus every army of his Kingdom in his province, whoever leads it
+    ([3.8] "Transferring units with the Leave command"; ``turn/plan_dispatch.py _dispatch_leave()``).
 
     ``slot`` controls whether the list's own dedicated ``LEAVE_ALL_
     VALUE`` pseudo-option ("ALL", shortened from "Leave ALL I command"
@@ -2184,7 +2176,7 @@ def leave_army_target_options(state: GameState, leader_id: int, *, slot: int) ->
     for army in sorted(state.armies.values(), key=lambda army: army.army_id):
         if army.kingdom_id != leader.kingdom_id:
             continue
-        if army.commanded_by != leader_id and not (army.commanded_by is None and army.location == leader.location):
+        if army.commanded_by != leader_id and army.location != leader.location:
             continue
         options.append((str(army.army_id), _disband_army_label(state, army)))
     return options

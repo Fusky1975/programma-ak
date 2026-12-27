@@ -41371,3 +41371,14 @@ Regole decise dall'utente. Sostituiscono la chiusura della peste a fine turno.
   la protezione dalla Necromanzia la dimezza come prima. La mortalità delle unità non cambia.
 
 Le partite in corso non hanno pesti da trascinare: con il codice precedente a fine turno si spegnevano tutte.
+
+### 2026-12-27 — Leave: si possono passare anche le unità guidate da un altro nella stessa provincia
+
+Dal turno 6 del playtest (Re 3): Ishtar non ha potuto passare al Re tre unità guidate da Lakes, che era nella sua
+stessa provincia. Il regolamento ufficiale lo permette ([3.8] "Transferring units with the Leave command", `ADDEND.AK`;
+`RQ.TXT`: "Yes, it's legal"), e il messaggio originale di rifiuto dice "in a different province, **and** weren't led
+by". Il programma accettava solo le unità guidate da chi dà l'ordine o quelle del comandante di guarnigione.
+
+Ora un'unità indicata per numero passa se è guidata da chi dà l'ordine **oppure** è nella sua provincia. "Leave All"
+non cambia: non prende le unità degli altri comandanti. Il menu della pagina Compose Moves elenca anche queste unità.
+Lo stesso turno conteneva un secondo ordine bloccato allo stesso modo (Magnus, un'unità passata a Isis).
