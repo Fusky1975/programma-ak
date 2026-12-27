@@ -41382,3 +41382,14 @@ by". Il programma accettava solo le unità guidate da chi dà l'ordine o quelle 
 Ora un'unità indicata per numero passa se è guidata da chi dà l'ordine **oppure** è nella sua provincia. "Leave All"
 non cambia: non prende le unità degli altri comandanti. Il menu della pagina Compose Moves elenca anche queste unità.
 Lo stesso turno conteneva un secondo ordine bloccato allo stesso modo (Magnus, un'unità passata a Isis).
+
+### 2026-12-27 — Elezione: contano solo i Re che la chiamano
+
+Playtest, turno 6: il solo Re 6 ha chiamato l'elezione e il report diceva "Kings owning 89% of the world's tax base
+called for an election": al Re 6 venivano sommati gli alleati, e gli alleati degli alleati (anche un Re con cui era in
+guerra). Regola dell'utente: ogni Re che chiama l'elezione conta per la rendita in tasse delle sue province; le alleanze
+non contano e nessuno vota o conta per gli altri del proprio allineamento. Serve più del 55% tra tutti i Re che chiamano
+nello stesso turno (anche se non alleati tra loro): questo sostituisce la lettura "un singolo Re o un'alleanza di Re" del
+2026-11-18. Nel turno 6 del playtest il Re 6 da solo ha il 20% e nessun voto viene fissato. La percentuale è troncata, non
+arrotondata. La riga "The X alignment now controls N% of the world's votes" (dall'originale) è solo informativa: lo
+spoglio conta soltanto la scheda di ogni Re.

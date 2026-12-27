@@ -69,12 +69,10 @@ computing `requesting_kingdom_ids` once, up front, and reusing it in both
 branches instead of only the scheduling one.
 
 ## Requesting a vote
-`can_request_election()` -- a single King or an "alleanza di Re" (read
-here as one connected component of `GameState.allied_kingdoms`, the same
-mutual-alliance-network reading this project's other alliance-scoped
-mechanics already use) qualifies once their *combined* `Tax_Base` (Phase
-225's `compute_tax_base()`) exceeds 55% of every kingdom's `Tax_Base`
-summed together. The "due turni consecutivi" ban is enforced via
+`can_request_election()` -- the Kings who call for a vote in the same turn
+must together hold more than 55% of the world's `Tax_Base` (Phase 225's
+`compute_tax_base()`), each counting his own provinces only: alliances and
+alignments do not count (user ruling 2026-12-27). The "due turni consecutivi" ban is enforced via
 `GameState.last_emperor_vote_turn`: a request is rejected if it would
 schedule a vote on the turn immediately after the last one actually
 held.
@@ -218,24 +216,11 @@ def _world_tax_base(state: GameState) -> int:
     return sum(compute_tax_base(state, kingdom_id) for kingdom_id in state.kingdoms)
 
 
-def _alliance_component(state: GameState, kingdom_id: int) -> set[int]:
-    """Every kingdom transitively reachable from ``kingdom_id`` via
-    ``GameState.allied_kingdoms`` -- one connected component of the
-    alliance graph, this module's own reading of "un'alleanza di Re"
-    (see module docstring).
-    """
+def _callers_tax_base(state: GameState, requesting_kingdom_ids: set[int]) -> int:
+    """The tax base of the Kingdoms that call for a vote, each counting its own provinces only -- user ruling 2026-12-27:
+    alliances do not count, and nobody counts for the other Kings of his own alignment."""
 
-    component = {kingdom_id}
-    frontier = [kingdom_id]
-    while frontier:
-        current = frontier.pop()
-        for pair in state.allied_kingdoms:
-            if current in pair:
-                other = next(iter(pair - {current}))
-                if other not in component:
-                    component.add(other)
-                    frontier.append(other)
-    return component
+    return sum(compute_tax_base(state, kingdom_id) for kingdom_id in set(requesting_kingdom_ids) if kingdom_id in state.kingdoms)
 
 
 def _kingdom_office_vote_points(state: GameState, kingdom_id: int) -> int:
@@ -343,25 +328,18 @@ def election_threshold_percent(current_turn: int) -> int:
     return max(25, ELECTION_REQUEST_THRESHOLD_PERCENT - erosion)
 
 
-def can_request_election(state: GameState, requesting_kingdom_id: int, current_turn: int) -> bool:
-    """Whether ``requesting_kingdom_id`` (together with its own allied
-    "alleanza") can call for an Emperor vote this turn -- see module
-    docstring for the 55% threshold and the "not two turns in a row" ban,
-    and `election_threshold_percent()`'s own docstring (Phase 377) for
-    why that 55% erodes turn-by-turn from turn 25 onward instead of
-    staying flat for the whole game. ``current_turn`` is the turn the
-    request is made in; the resulting vote would be held on
-    ``current_turn + 1``.
+def can_request_election(state: GameState, requesting_kingdom_ids: set[int], current_turn: int) -> bool:
+    """Whether the Kings who call for a vote this turn (``requesting_kingdom_ids``) get one: together they must hold more
+    than the threshold of the world's tax base (``_callers_tax_base()``; see `election_threshold_percent()`, Phase 377, for
+    why the 55% erodes from turn 25 on), and two votes cannot be held in consecutive turns. ``current_turn`` is the turn the
+    call is made in; the vote would be held on ``current_turn + 1``.
     """
 
     world_total = _world_tax_base(state)
     if world_total <= 0:
         return False
 
-    coalition = _alliance_component(state, requesting_kingdom_id)
-    coalition_total = sum(compute_tax_base(state, kingdom_id) for kingdom_id in coalition)
-    threshold_percent = election_threshold_percent(current_turn)
-    if coalition_total * 100 <= threshold_percent * world_total:
+    if _callers_tax_base(state, requesting_kingdom_ids) * 100 <= election_threshold_percent(current_turn) * world_total:
         return False
 
     vote_turn = current_turn + 1
@@ -372,8 +350,9 @@ def can_request_election(state: GameState, requesting_kingdom_id: int, current_t
 
 
 def election_call_blocker(state: GameState, requesting_kingdom_id: int, current_turn: int) -> str | None:
-    """Why ``requesting_kingdom_id`` cannot call for an Emperor vote this turn, in plain English -- ``None`` when it can
-    (exactly ``can_request_election()``'s own verdict, with the reason spelled out for the GM's compose page)."""
+    """Why a call by ``requesting_kingdom_id`` alone would bring no election this turn, in plain English -- ``None`` when
+    it would (``can_request_election()`` for this King only), for the GM's compose page. Other Kings who call in the same
+    turn add their own tax base, so the share alone is a warning, not a refusal."""
 
     if state.emperor_kingdom_id is not None:
         return "an Emperor already reigns"
@@ -382,16 +361,17 @@ def election_call_blocker(state: GameState, requesting_kingdom_id: int, current_
     world_total = _world_tax_base(state)
     if world_total <= 0:
         return "the world has no tax base yet"
-    coalition = _alliance_component(state, requesting_kingdom_id)
-    coalition_total = sum(compute_tax_base(state, kingdom_id) for kingdom_id in coalition)
-    threshold_percent = election_threshold_percent(current_turn)
-    if coalition_total * 100 <= threshold_percent * world_total:
-        share = round(100 * coalition_total / world_total)
-        who = "this Kingdom and its allies hold" if len(coalition) > 1 else "this Kingdom holds"
-        return f"{who} {share}% of the world's tax base, and more than {threshold_percent}% is needed"
     vote_turn = current_turn + 1
     if state.last_emperor_vote_turn is not None and vote_turn == state.last_emperor_vote_turn + 1:
         return "a vote was held last turn, and two votes cannot follow each other"
+    threshold_percent = election_threshold_percent(current_turn)
+    own = _callers_tax_base(state, {requesting_kingdom_id})
+    if own * 100 <= threshold_percent * world_total:
+        share = own * 100 // world_total  # never shown as "55%" when 55% was not passed
+        return (
+            f"this Kingdom holds {share}% of the world's tax base, and more than {threshold_percent}% is needed "
+            "among all the Kings who call"
+        )
     return None
 
 
@@ -659,24 +639,14 @@ class ElectionCallOutcome:
 def _caller_percent(state: GameState, requesting_kingdom_ids: set[int]) -> int:
     """REPORTS.PAS:1937-1944's own `vote_perc` -- "Note: Kings owning X% of the world's tax base called for an election."
 
-    The share of the world's tax base held by the callers, measured the way the call itself is judged
-    (``can_request_election()``: a King and his allies together, ``_alliance_component()``, over every Kingdom's
-    ``compute_tax_base()``); with several callers, the strongest such alliance. Until 2026-12-09 this was the callers' share of
-    the *vote weights* (tax base plus 5 x office/treasure points, the figure of the vote itself): the note said "tax base" and
-    gave a larger number than the tax base the call was judged on (81% against 75% in a test game), so a GM could not tell why
-    a call at 78% was refused.
+    The share of the world's tax base held by the callers, the same figure the call is judged on
+    (``can_request_election()``), truncated so that it never reads as the threshold when the threshold was not passed.
     """
 
     world_total = _world_tax_base(state)
     if world_total <= 0:
         return 0
-    best = 0
-    for kingdom_id in requesting_kingdom_ids:
-        if kingdom_id not in state.kingdoms:
-            continue
-        coalition_total = sum(compute_tax_base(state, member) for member in _alliance_component(state, kingdom_id))
-        best = max(best, coalition_total)
-    return round(best * 100 / world_total)
+    return _callers_tax_base(state, requesting_kingdom_ids) * 100 // world_total
 
 
 def evaluate_election_call(
@@ -865,15 +835,13 @@ def process_election_turn(
     # esiste nel regolamento e nella mia esperienza non l'ho mai
     # incontrata.") -- confirmed explicitly, overriding that function's
     # own "disassembly-sourced" citation. The rulebook-literal
-    # mechanism (`can_request_election()` -- a King/alliance requests a
+    # mechanism (`can_request_election()` -- the calling Kings get a
     # vote once their own combined tax base alone exceeds 55% of the
     # world's, held the *next* turn, never two turns in a row) is the
     # real one and is what's wired here now; `evaluate_election_call()`
     # itself is kept, unchanged, for the record, but is no longer
     # called from this live per-turn path.
-    callers_qualify = any(
-        can_request_election(state, kingdom_id, current_turn) for kingdom_id in requesting_kingdom_ids
-    )
+    callers_qualify = can_request_election(state, requesting_kingdom_ids, current_turn)
     caller_percent = _caller_percent(state, requesting_kingdom_ids)
     outcome = ElectionCallOutcome(
         world_total=_world_vote_weight(state),
