@@ -3437,16 +3437,20 @@ def _resolve_search_encounter_body(
             opponent_has_infrared_goggles = (
                 target_kingdom is not None and Discovery.INFRARED_GOGGLES in target_kingdom.discoveries
             )
-            if not opponent_has_witchsight and not opponent_sees_through_illusion:
-                multiplier = (
-                    INFRARED_GOGGLES_HIT_CHANCE_MULTIPLIER
-                    if opponent_has_infrared_goggles
-                    else INVISIBILITY_HIT_CHANCE_MULTIPLIER
-                )
-                caster.defensive_hit_multiplier *= multiplier
-                caster.invisibility_spell_multiplier = multiplier
-            else:
-                caster.invisibility_spell_multiplier = 1.0
+            # AK.OVR 0x1862B/0x186A5/0x186D0, as in turn/challenge_execution.py: amulet or Witchsight, and the caster
+            # is not invisible at all; Infrared Goggles only weaken the protection.
+            if opponent_sees_through_illusion:
+                COMBAT_CAST_DETAIL.set("warded")
+                return None
+            if opponent_has_witchsight:
+                COMBAT_CAST_DETAIL.set("witchsight")
+                return None
+            multiplier = INVISIBILITY_HIT_CHANCE_MULTIPLIER
+            if opponent_has_infrared_goggles:
+                multiplier = INFRARED_GOGGLES_HIT_CHANCE_MULTIPLIER
+                COMBAT_CAST_DETAIL.set("reduced_goggles")
+            caster.defensive_hit_multiplier *= multiplier
+            caster.invisibility_spell_multiplier = multiplier
             caster.is_invisible = True
             return None
 
@@ -4320,6 +4324,7 @@ def _resolve_search_encounter_body(
                     has_air_elemental_familiar=_has_air_elemental_familiar(state, leader_id),
                 )
                 if rng.random() < chance:
+                    _note_improved_invisibility()
                     return "fled"
                 _mark("flee_failed")
                 return "busy"
@@ -4465,7 +4470,15 @@ def _resolve_search_encounter_body(
             round_markers=lambda: round_markers, hand_of_death_aborts=lambda: hand_of_death_aborts,
         )
 
+    def _note_improved_invisibility() -> None:
+        """_SANote 55, told in front of the theft or the flight of an Illusionist with Improved Invisibility."""
+
+        if leader_combatant.is_invisible and AdvancedAbility.ENHANCED_INVISIBILITY in leader.advanced_abilities:
+            _mark("improved_invisibility", "a")
+
     def _mark(kind: str, side: str | None = None, to_range: CombatRange | None = None) -> None:
+        if kind in ("flee_failed", "steal"):
+            _note_improved_invisibility()
         round_markers.append(
             (kind, side, to_range, len(cast_events), len(fire_arrow_shots), len(melee_swings), 0)
         )
@@ -5702,6 +5715,7 @@ def _resolve_search_encounter_body(
             if monster_unaware:
                 return _flee_outcome()  # nobody noticed him: he just walks away
             if stunned_opponent_rounds > 0 or rng.random() < flee_chance:
+                _note_improved_invisibility()
                 return _flee_outcome()  # a stunned guardian cannot stop him: the Flee works automatically
             flee_failures.append(len(round_markers))
             _mark("flee_failed")  # FLEEFAIL.X: told here, where the attempt was made

@@ -1747,16 +1747,21 @@ def _resolve_personal_combat_cast_inner(
         opponent_has_infrared_goggles = (
             opponent_kingdom is not None and Discovery.INFRARED_GOGGLES in opponent_kingdom.discoveries
         )
-        if not opponent_has_witchsight and not opponent_sees_through_illusion:
-            multiplier = (
-                INFRARED_GOGGLES_HIT_CHANCE_MULTIPLIER
-                if opponent_has_infrared_goggles
-                else INVISIBILITY_HIT_CHANCE_MULTIPLIER
-            )
-            caster.defensive_hit_multiplier *= multiplier
-            caster.invisibility_spell_multiplier = multiplier
-        else:
-            caster.invisibility_spell_multiplier = 1.0
+        # AK.OVR 0x1862B/0x186A5: the amulet stops the spell (_SFizz) and Witchsight laughs at it (_SANote 41); either
+        # way the caster is not invisible at all -- no protection, and no bonus to Steal or Flee. The Infrared Goggles
+        # (0x186D0, _SComRed) only weaken the protection.
+        if opponent_sees_through_illusion:
+            COMBAT_CAST_DETAIL.set("warded")
+            return None
+        if opponent_has_witchsight:
+            COMBAT_CAST_DETAIL.set("witchsight")
+            return None
+        multiplier = INVISIBILITY_HIT_CHANCE_MULTIPLIER
+        if opponent_has_infrared_goggles:
+            multiplier = INFRARED_GOGGLES_HIT_CHANCE_MULTIPLIER
+            COMBAT_CAST_DETAIL.set("reduced_goggles")
+        caster.defensive_hit_multiplier *= multiplier
+        caster.invisibility_spell_multiplier = multiplier
         caster.is_invisible = True
         return None
 
@@ -2942,6 +2947,14 @@ def resolve_challenge_combat(
         _mark("wield", side, weapon)
 
     def _mark(kind: str, side: str | None = None, to_range: CombatRange | None = None) -> None:
+        if kind in ("fled", "flee_failed", "steal"):
+            runner, runner_leader = (caster, caster_leader) if side == "a" else (target, target_leader)
+            if (
+                runner.is_invisible
+                and runner_leader is not None
+                and AdvancedAbility.ENHANCED_INVISIBILITY in runner_leader.advanced_abilities
+            ):
+                _mark("improved_invisibility", side)  # _SANote 55: told in front of the theft or the flight
         round_markers.append(
             (kind, side, to_range, len(cast_events), len(fire_arrow_shots), len(melee_swings), len(hand_of_death_channels))
         )

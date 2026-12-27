@@ -41178,3 +41178,18 @@ in una partita si ottiene solo dall'editor.
 Quando un Luogo di Potere alza la probabilità di un incantesimo, il report ora lo dice («His powers enhanced by the Tower, a Psychic Place of Power, …»), per tutte le cinque scuole: note 34, 40, 46, 52 e 58 di SANOTE.X2. Come nell'originale (AK.OVR 0xD12F per gli incantesimi d'Azione, 0xFDD6 negli incontri) la nota precede la frase del lancio e compare sia che l'incantesimo riesca sia che fallisca. Vale dove il bonus già si applicava: Search del luogo, e incantesimo d'Azione in una provincia con il luogo libero.
 
 Corrette anche, nelle lettere in prima persona, «I clenched his fist» (Hand of Death) e «uttering his words».
+
+### 2026-12-27 — Magia illusionistica: chi vede attraverso l'Invisibility e le note dell'Illusionista
+
+Controllo degli incantesimi illusionistici di combattimento (AK.OVR, routine dell'Invisibility a 0x18610):
+
+- **Witchsight** nell'avversario: il report dice «But … just laughed at the Invisibility spell, seemingly unaffected by it»
+  (SANote 41) e il lanciatore **non risulta invisibile** (prima manteneva il bonus a furto e fuga).
+- **Crystal of True Seeing**: l'incantesimo non ha effetto ed è raccontato così (`_SFizz`); niente bonus a furto e fuga.
+- **Infrared Goggles**: detta la riduzione dovuta alla scoperta (`_SComRed`), come per Asbestos Clothing.
+- **Improved Invisibility**: la nota (SANote 55) precede il furto o la fuga tentati da invisibile.
+- **Detect Illusions**: la nota (SANote 59) precede il «non crede all'illusione» di Mirror-Image e Illusory Hero.
+- Corretto anche: contro un mostro errante una **fuga fallita** non veniva raccontata affatto.
+
+Test in `tests/test_illusion_magic_audit.py`.
+

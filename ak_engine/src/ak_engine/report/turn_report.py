@@ -6680,10 +6680,13 @@ def describe_illusion_log(
                     lines.append(proc_line)
             continue
         reason = entry[1]
-        if reason == "disbelieved":
-            lines.append(capitalized(render(_LMDISB_TEMPLATE, {"<": target_name, "[": illusion()}, rng=rng)))
-        elif reason == "caster_disbelieved":
-            lines.append(capitalized(render(_LMDISB_TEMPLATE, {"<": caster_name, "[": illusion()}, rng=rng)))
+        if reason in ("disbelieved", "caster_disbelieved"):
+            disbeliever = target_name if reason == "disbelieved" else caster_name
+            told = capitalized(render(_LMDISB_TEMPLATE, {"<": disbeliever, "[": illusion()}, rng=rng))
+            if len(entry) > 2:  # Detect Illusions
+                note = _render_illusion_note(_DETECT_ILLUSIONS_NOTE, disbeliever, rng)
+                told = _lead_with_illusion_note(note, told, (disbeliever,))
+            lines.append(told)
         elif reason == "illusion_destroyed":
             lines.append(capitalized(render(_LMDISS_TEMPLATE, {}, rng=rng)))
         elif reason == "opponent_down":
@@ -7502,6 +7505,27 @@ def render_places_note(place: tuple, possessive: str, rng: random.Random) -> str
     return _capitalized(render(template, {">": possessive, "&": FEATURE_TYPE_NAMES[feature]}, rng=rng))
 
 
+# SANOTE.X2 notes 55 and 59, in front of what the Illusionist's talent helps (AK.OVR 0x1AA49/0x1CB7F: a theft or a flight
+# while invisible; 0x1E2FE: a disbelief), and note 41, Witchsight's answer to an Invisibility spell (0x186A5).
+_IMPROVED_INVISIBILITY_NOTE = "using/Rtaking_advantage_of > special/Radvanced Illusory power/Rability of Improved Invisibility,_"
+_DETECT_ILLUSIONS_NOTE = (
+    "Using/Rcalling_upon > marvelous/Rspecial Illusionist Talent of detecting/Rdiscerning illusions/Rillusory_images,_"
+)
+_SPELL_LAUGHED_AT_TEMPLATE = "But [1 just laughed at the ~ spell, seemingly unaffected by it."
+
+
+def _render_illusion_note(template: str, name: str, rng: random.Random) -> str:
+    return _capitalized(render(template, {">": _own(name)}, rng=rng))
+
+
+def _lead_with_illusion_note(note: str, sentence: str, names: tuple[str, ...]) -> str:
+    """``note`` in front of ``sentence``, which keeps its capital only when it opens with one of the ``names``."""
+
+    if not sentence.startswith(names):
+        sentence = sentence[:1].lower() + sentence[1:]
+    return note.rstrip() + " " + sentence
+
+
 def _lead_with_places_note(note: str, sentence: str) -> str:
     first = sentence.split(" ", 1)[0].rstrip(",")
     if first in _OPENERS_AFTER_A_COMMA:
@@ -7516,6 +7540,7 @@ _DAMAGE_COMBAT_SPELLS = frozenset({Spell.FIREBALL, Spell.TELEK_STORM})
 _REDUCING_DISCOVERIES = {
     "reduced_asbestos": Discovery.ASBESTOS_CLOTHING,
     "reduced_helmet": Discovery.LEAD_LINED_HELMET,
+    "reduced_goggles": Discovery.INFRARED_GOGGLES,
 }
 # The spells whose SPNOTE.X2 text speaks about the caster himself ("[" is the caster). None: Mirror Image makes an image of the
 # OPPONENT ("a second illusion of Isis sprang into existence", SE3__T6.K6: the illusion of the victim, not of the caster).
@@ -7725,6 +7750,10 @@ def render_combat_spell_cast(
     if detail == "nullified":
         # AK.OVR 0x8F86/0x90BB/0x9248, _LM2Diss: a summons cast against one already fighting dissolves both.
         return opening + _SUMMONS_DISSIPATED
+    if spell is Spell.INVISIBILITY and detail == "witchsight":
+        told = render_combat_spell_cast(caster_name, target_name, spell, damage_dealt, rng, is_sea=is_sea, outcome=outcome)
+        laughed = render(_SPELL_LAUGHED_AT_TEMPLATE, {"[1": target_name, "~": SPELL_NAME[spell]}, rng=rng)
+        return told + "  " + laughed
     if spell is Spell.INVISIBILITY and detail == "sword_invisible":
         return opening + f", but the spell had no effect, for the Invisible Sword already kept {caster_name} invisible."
     if spell is Spell.INVISIBILITY and detail == "already_invisible":
@@ -11442,6 +11471,8 @@ def _describe_encounter_combat_lines(
                 told_demon_swings.add(id(swing))
                 _tell_swing(swing)
 
+    # (where a theft or a flight helped by Improved Invisibility is told, the note): put in front once it is written.
+    illusion_notes: list[tuple[int, str]] = []
     if markers:
         for kind, side, to_range, casts, shots, swings, channels in markers:
             _tell_swings(swings)
@@ -11467,6 +11498,9 @@ def _describe_encounter_combat_lines(
                 lines.append(render_no_arrows_left(a_name if side == "a" else b_name))
             elif kind == "dry":
                 lines.append(render_no_arrow_flew(a_name if side == "a" else b_name))
+            elif kind == "improved_invisibility":
+                # The next marker is the theft or the flight: its line is the next one written.
+                illusion_notes.append((len(lines), _render_illusion_note(_IMPROVED_INVISIBILITY_NOTE, a_name if side == "a" else b_name, rng)))
             elif kind == "steal":
                 _tell_steal()
             elif kind == "wield":  # Use Item: ``to_range`` carries the weapon taken up
@@ -11480,6 +11514,9 @@ def _describe_encounter_combat_lines(
                 speaker, other = (a_name, b_name) if side == "a" else (b_name, a_name)
                 lines.append(_exchange_marker_line(kind, to_range, speaker, other, rng))
         _tell_steal()
+        for index, note in illusion_notes:
+            if index < len(lines):
+                lines[index] = _lead_with_illusion_note(note, lines[index], (a_name, b_name))
         _tell_swings(len(result.melee_swings))
         _tell_casts(len(cast_events))
         _tell_channels(len(result.hand_of_death_channels))
@@ -11673,6 +11710,7 @@ def describe_random_encounter_combat(
         done["channel"] = max(done["channel"], upto)
 
     markers = tuple(getattr(result, "round_markers", ()))
+    flight_note: str | None = None  # Improved Invisibility, waiting for the flight it helps
     if markers:
         # Told in the order it happened: what was done between two markers (a reactive swing first, then the spells
         # and the arrows), and each closing in or refused shot as a line of its own.
@@ -11704,6 +11742,14 @@ def describe_random_encounter_combat(
                 lines.append(render_no_archery_skill(shooter, other))
             elif kind == "no_arrows":
                 lines.append(render_no_arrows_left(character_name if side == "a" else opponent_name))
+            elif kind == "improved_invisibility":
+                flight_note = _render_illusion_note(_IMPROVED_INVISIBILITY_NOTE, character_name, rng)
+            elif kind == "flee_failed":
+                start = len(lines)
+                lines.append(_capitalized(render_flee_failure(character_name, opponent_name, rng, is_sea=is_sea)))  # FLEEFAIL.X
+                if flight_note is not None:
+                    lines[start] = _lead_with_illusion_note(flight_note, lines[start], (character_name,))
+                    flight_note = None
             elif kind in _EXCHANGE_MARKERS:
                 speaker, other = (
                     (character_name, opponent_name) if side == "a" else (opponent_name, character_name)
@@ -11735,7 +11781,10 @@ def describe_random_encounter_combat(
             lines.append(render_monster_fled(opponent_name, character_name, rng))
         elif getattr(result, "hero_fled", False) and not _opponent_charmed_away(result.cast_events):
             # The hero's Flee worked: he left the monster behind and nothing was settled (user report SE0__T3.K1, Presto).
-            lines.append(render_character_fled(character_name, rng))
+            fled_line = render_character_fled(character_name, rng)
+            if flight_note is not None:
+                fled_line = _lead_with_illusion_note(flight_note, fled_line, (character_name,))
+            lines.append(fled_line)
         elif result.winner == "a":
             # The wandering monster fell ("The Chimera dropped to the ground, fatally pierced.").
             if opponent_name in lava_victims:
@@ -18113,6 +18162,12 @@ def _describe_search_lines(
                 lines.append(render_sneak_detected(character_name, foe, _STEAL_CAPTURE_RANGE_SUFFIX[caught_range], rng))
         done['steal'] = max(done['steal'], stop)
 
+    illusion_notes: list[str] = []  # Improved Invisibility, waiting for the theft or the flight it helps
+
+    def _lead_illusion(start: int) -> None:
+        if illusion_notes and len(lines) > start:
+            lines[start] = _lead_with_illusion_note(illusion_notes.pop(), lines[start], (character_name,))
+
     # (where the lines of a cast begin, the note of the Place of Power that helped it): put in front once all is told.
     place_notes: list[tuple[int, str]] = []
     # A Hand of Death that took hold has no line of its own among the casts: its note goes in front of the first line of
@@ -18326,10 +18381,16 @@ def _describe_search_lines(
                 lines.extend(parley_lines)
             if kind == "channel":
                 _tell_aborts(done['abort'] + 1)
+            elif kind == "improved_invisibility":
+                illusion_notes[:] = [_render_illusion_note(_IMPROVED_INVISIBILITY_NOTE, character_name, rng)]
             elif kind == "steal":
+                start = len(lines)
                 _tell_steals(done['steal'] + 1)
+                _lead_illusion(start)
             elif kind == "flee_failed":
+                start = len(lines)
                 lines.append(render_flee_failure(character_name, foe, rng, is_sea=is_sea))
+                _lead_illusion(start)
             elif kind in ("beg_mercy", "beg_refused"):
                 lines.extend(render_begging(character_name, foe, kind == "beg_mercy", rng))
             elif kind == "close":
@@ -18404,7 +18465,9 @@ def _describe_search_lines(
         if not (result.theft_succeeded and not any(kind == "caught" for kind, _ in steal_attempts)) and not (
             _opponent_charmed_away(result.cast_events)
         ):
+            start = len(lines)
             lines.append(render_character_fled(character_name, rng))
+            _lead_illusion(start)
     if (
         result.theft_succeeded and not result.combat_resolved and not result.monster_fled
         and not any(kind == "caught" for kind, _ in steal_attempts)
@@ -25697,6 +25760,11 @@ _WRITER_EXPERIENCE = re.compile(r"\b([Mm]y (?:experience|efforts) (?:raised|impr
 # what follows it is converted like a sentence of its own.
 _PLACE_NOTE = re.compile(r"(?:His|Her|Their) (?=(?:powers|magic) (?:enhanced|magnified) by the [^.!?]+? Place of Power, )")
 _PLACE_NOTE_END = "Place of Power, "
+# The Illusionist's notes in front of what he did: "Using my special Illusory power of Improved Invisibility, I ...".
+_ILLUSION_NOTE_POSSESSIVE = re.compile(
+    r"\b((?:[Uu]sing|[Tt]aking advantage of|[Cc]alling upon) )(?:his|her|their) "
+    r"(?=(?:special|advanced|marvelous)(?: special)? (?:Illusory|Illusionist) [^.!?]*?, I\b)"
+)
 # Hand of Death's squeeze (_LSquee): "I clenched his fist" -> "I clenched my fist".
 _WRITER_SQUEEZE = re.compile(r"(\bI (?:curled|wrapped|clenched|brought) )(?:his|her|their) (?=(?:phantasmal hand|fist|hands)\b)")
 _FIRST_PERSON_VERBS = ((re.compile(r"\bI has\b"), "I have"), (re.compile(r"\bI is\b"), "I am"), (re.compile(r"\bI does\b"), "I do"), (re.compile(r"\bI doesn't\b"), "I don't"))
@@ -25763,6 +25831,7 @@ def _to_first_person(sentence: str, name: str, units: Iterable[str] = ()) -> str
         sentence = pattern.sub(replacement, sentence)
     sentence = _first_person_verbs(sentence)
     sentence = _WRITER_SQUEEZE.sub(r"\1my ", sentence)
+    sentence = _ILLUSION_NOTE_POSSESSIVE.sub(r"\1my ", sentence)
     # The pronoun of a template's ``>`` ("gathered her courage", "met her tragic end") is the writer's own: "my" in his letter.
     while True:
         sentence, replaced = _WRITER_POSSESSIVE.subn(r"\1my \2", sentence)
