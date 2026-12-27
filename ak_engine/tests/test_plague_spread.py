@@ -231,7 +231,7 @@ def test_after_the_turn_of_the_cast_the_chance_drops_to_10_percent(turns_later, 
     assert resolve_plague_spread(state, ScriptedRandom([roll]), BOUNDS) == ([N1] if spreads else [])
 
 
-def test_the_plague_reaching_a_province_at_the_end_of_a_turn_goes_on_in_the_next():
+def test_the_plague_reaching_a_province_in_the_last_phase_goes_on_in_the_next_turn():
     import random
 
     from ak_engine.turn.turn_processor import run_turn
@@ -240,7 +240,7 @@ def test_the_plague_reaching_a_province_at_the_end_of_a_turn_goes_on_in_the_next
         def random(self):
             return 0.0
 
-    # A line of provinces longer than one turn (each next to the one before only): the wave moves one step per phase.
+    # A line of provinces longer than one turn (each next to the one before only): the wave moves one step at the start of each phase.
     chain = [HOME]
     while len(chain) < 8:
         chain.append(next(
@@ -261,4 +261,4 @@ def test_the_plague_reaching_a_province_at_the_end_of_a_turn_goes_on_in_the_next
     second = run_turn([], state, board_width=NORMAL_MAP_BOUNDS[0], rng=AlwaysSpreads())
 
     assert [r.result for r in second if r.phase_label == "plague-spread"] == chain[6:]
-    assert not any(state.provinces[c].plague_active for c in chain[:-1])
+    assert not any(state.provinces[c].plague_active for c in chain)

@@ -41360,10 +41360,9 @@ chi cerca non cambia.
 
 Regole decise dall'utente. Sostituiscono la chiusura della peste a fine turno.
 
-- **Fine di ogni fase**: la propagazione si tira anche alla fine dell'ultima (prima una peste dell'ultima fase non si
-  propagava mai). Come nel codice originale, a fine turno si spengono solo le province che hanno già tentato: quelle
-  raggiunte alla fine del turno tentano alla fine della prima fase del turno dopo, e l'ondata prosegue finché trova
-  province da contagiare.
+- **Ultima fase**: una peste lanciata nell'ultima fase (o arrivata su una provincia subito prima) si propaga nel turno
+  successivo, prima della prima fase, e si legge nel report di quella stagione. A fine turno si spengono solo le province
+  che hanno già tentato; l'ondata prosegue finché trova province da contagiare.
 - **Mai due volte la stessa peste**: ogni lancio ha un numero (`ProvinceState.plague_id`, `plagues_suffered`) e non torna
   su una provincia che ha già colpito. Una peste diversa può colpirla.
 - **Niente mare**: non si propaga verso una provincia di mare né da una provincia di mare. Conta il terreno effettivo,

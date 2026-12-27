@@ -31,8 +31,8 @@ guessed rate-limit.
 "base 10%, no caster level" design choice): the plague keeps a level (``ProvinceState.plague_level``) and a province reached by the
 spread is exposed with 10% + 10% per level, as the cast was. A province also spreads only once (``plague_spent``).
 
-**Called by ``turn/turn_processor.py`` at the end of every phase**, the last one included: a province reached then has not
-tried yet and carries the Plague into the next turn.
+**Called by ``turn/turn_processor.py`` at the start of every phase.** A Plague cast in the last phase of a turn, or
+reaching a province just before it, spreads in the next turn (user ruling 2026-12-27).
 
 **User rulings 2026-12-27**: the same Plague never returns to a province it has hit (``plagues_suffered``); it does not
 spread into or out of a sea province (Flood and Part Sea count, through ``effective_terrain()``); in the turns after the

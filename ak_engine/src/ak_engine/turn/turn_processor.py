@@ -167,10 +167,10 @@ calls ``step_toward_non_adjacent_target()`` at all, so extending chase
 persistence there is a separate, unattempted question.
 
 **PLAGUE SPREAD rule (Phase 233, extended Phase 234)**: ``turn/plague_
-spread.py resolve_plague_spread()`` runs at the end of every phase
-(``_spread_plague()``), the last one included: a province reached then
-has not tried yet and carries the Plague into the next turn (user ruling
-2026-12-27). Each newly-infected coordinate it returns
+spread.py resolve_plague_spread()`` runs at the start of every phase
+(``_spread_plague()``): what a turn's last phase leaves waiting spreads
+in the next turn, before its first phase (user ruling 2026-12-27). Each
+newly-infected coordinate it returns
 is wrapped into its own ``PhaseDispatchResult`` (``leader_id=0``,
 ``segment_index=-1``, ``phase_label="plague-spread"``, ``action=None``,
 ``result=<the HexCoord itself>``) -- the same "not tied to any leader's
@@ -726,8 +726,8 @@ def _run_turn_inner(
         contested_at_start = {
             coord for coord, province in state.provinces.items() if province.contested_by_kingdom_id is not None
         }
-        if phase_index > 0:
-            _spread_plague(state, rng, bounds, label, results)  # the spread at the end of the phase before
+        # The spread of the phase after: before P0 it is the one owed by the last phase of the turn before.
+        _spread_plague(state, rng, bounds, label, results)
 
         entries = _collect_phase_entries(turn_leaders, label, state, board_width, valhalla_budget)
 
@@ -1220,9 +1220,6 @@ def _run_turn_inner(
         # 3` in this existing loop -- no new calendar concept needed.
         if phase_index >= 3:
             age_all_feature_guardians(state, rng)
-
-    # The Plague spreads at the end of the last phase too: what it reaches now tries again in the next turn.
-    _spread_plague(state, rng, bounds, PHASE_LABELS[-1], results)
 
     # Leader id 199 is shared by every Valhalla visitor: the one who served this turn leaves (and another, of another Kingdom,
     # takes the id) in the tail below, so his phases are stamped now with the Kingdom they belong to.

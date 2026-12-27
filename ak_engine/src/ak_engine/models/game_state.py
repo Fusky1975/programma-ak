@@ -1521,8 +1521,9 @@ class ProvinceState:
     # or by `turn/plague_spread.py resolve_plague_spread()` itself
     # reaching this province from a neighbor. Cleared at the end of the turn
     # (`turn/turn_processor.py _replenish_turn_scoped_state()`), except where
-    # it arrived too late to have tried to spread: that carries into the next
-    # turn (user ruling 2026-12-27, as in the original).
+    # it arrived too late to have tried to spread (cast in the last phase, or
+    # reaching it just before): that spreads in the next turn (user ruling
+    # 2026-12-27).
     # Also doubles as the "casting more than one Plague spell does not
     # have a cumulative effect" guard: a recast on an already-`True`
     # province is a no-op beyond confirming `applied=True`.
