@@ -24592,6 +24592,9 @@ def _gir_name(state: GameState, leader_id: int, announced: set[int]) -> str | No
     return f"{leader.name} (#{leader.leader_id})"
 
 
+_EXPLORED_NEWS = "< explored @."
+
+
 def record_ordinary_move_world_events(
     state: GameState, results: list[PhaseDispatchResult], rng: random.Random, announced: set[int] | None = None
 ) -> None:
@@ -24639,95 +24642,31 @@ def record_ordinary_move_world_events(
             leader_id=entry.leader_id, section_kingdom_ids=(_acting_kingdom_id(entry, leader),),
             severity=_SEVERITY_ADMIN if armies else _SEVERITY_ADV, under_cover=hidden,
         )
-        # A Special Place the Move turned up is news too.
-        for feature in getattr(result, "discovered_features", ()):
-            state.record_world_event(
-                feature.coord,
-                [_feature_discovery_news(feature, leader.name, _province_label(state, feature.coord), rng)],
-                phase=entry.phase_label, seasonal=True, leader_id=entry.leader_id,
-                section_kingdom_ids=(_acting_kingdom_id(entry, leader),) if _acting_kingdom_id(entry, leader) is not None else (),
-                under_cover=hidden,
-            )
-
-
-def _feature_discovery_news(feature: Feature, character_name: str, province_name: str, rng: random.Random) -> str:
-    """FINDFEAT.X as the GENERAL INTELLIGENCE REPORT tells it (SE3__T9.K1: "Saladin located a previously unknown
-    Catacombs in Mare Tarkium, inhabited by the Black Dragon.", "... informed by some peasants of a perilous
-    feature in Mare Tarkium previously unknown to us, an Ancient Megaliths where dwells the Werewolf."): the
-    feature by name, without its number, and without the guardian's description."""
-
-    name = FEATURE_TYPE_NAMES[feature.kind]
-    article = "an" if name[:1].upper() in "AEIOU" else "a"
-    values = {
-        "<": character_name,
-        "@": province_name,
-        "&": f"{article} {name}",
-        "+": MONSTER_NAMES[feature.guardian_monster],
-    }
-    variant = pick_variant(_FINDFEAT_TEMPLATES, rng).replace("§", name)
-    # (a template whose optional parts were left out may leave two spaces inside the sentence: "Bam Yanga:  an Ancient")
-    return re.sub(r" {2,}", " ", _tidy_sentences(render(variant, values, rng=rng)))
-
-
-def _record_feature_news(state: GameState, entry: PhaseDispatchResult, features: list, rng: random.Random) -> None:
-    """The Special Places a Pursue, a Trail or a Defend march turned up on the way, as news (like those of a Move)."""
-
-    leader = state.leaders.get(entry.leader_id)
-    if leader is None:
-        return
-    hidden = acted_unnoticed(state, entry.leader_id, entry.phase_label)
-    for feature in features:
-        state.record_world_event(
-            feature.coord,
-            [_feature_discovery_news(feature, leader.name, _province_label(state, feature.coord), rng)],
-            phase=entry.phase_label, seasonal=True, leader_id=entry.leader_id,
-            section_kingdom_ids=(_acting_kingdom_id(entry, leader),) if _acting_kingdom_id(entry, leader) is not None else (),
-            under_cover=hidden,
-        )
 
 
 def record_exploration_world_events(
     state: GameState, results: list[PhaseDispatchResult], rng: random.Random, announced: set[int] | None = None
 ) -> None:
-    """Explorations as news ("In early winter, Saladin explored Mare Tarkium carefully, leaving no stone
-    unturned.", "Saladin located a previously unknown Catacombs in Mare Tarkium, inhabited by the Black
-    Dragon.") -- in the real GIRs for every foreign explorer working inside the reader's borders."""
+    """Explorations as news: only who explored which province ("In early winter, Saladin (#14) explored Mare
+    Tarkium."). The percentage reached and the Special Places turned up belong to the explorer's Kingdom: neither is
+    told to the others (user ruling 2026-12-27; the original's GIR carried both)."""
 
     announced = announced if announced is not None else set()
     for entry in results:
         result = entry.result
-        passing = getattr(result, "passing", None)
-        # (two characters who sought each other share one result: the news is the initiator's, once)
-        initiator_id = getattr(result, "mutual_initiator_id", None)
-        if passing is not None and passing.discovered_features and initiator_id in (None, entry.leader_id):
-            _record_feature_news(state, entry, passing.discovered_features, rng)
         if entry.action is not ActionCode.EXPLORE or not isinstance(result, ExploreResult):
             continue
         coord = result.new_location or _leader_location(state, entry.leader_id)
         leader = state.leaders.get(entry.leader_id)
         if coord is None or leader is None:
             continue
-        province = state.provinces.get(coord)
-        is_sea = province is not None and province.terrain_for_report() is Terrain.SEA
         hidden = acted_unnoticed(state, entry.leader_id, entry.phase_label)
         name = _gir_name(state, entry.leader_id, set(announced) if hidden else announced)
-        province_name = _province_label(state, coord)
-        prefix = _season_phrase_for_phase_label(entry.phase_label)
-        if result.fully_explored and result.delta_applied == 0:
-            sentence = render_explore_already_maxed(name, province_name, rng)
-        else:
-            sentence = render_explore_progress(name, province_name, result.new_percent, rng, is_sea=is_sea)
+        sentence = render(_EXPLORED_NEWS, {"<": name, "@": _province_label(state, coord)}, rng=rng)
         state.record_world_event(
-            coord, [prefix + sentence], phase=entry.phase_label, leader_id=entry.leader_id, under_cover=hidden
+            coord, [_season_phrase_for_phase_label(entry.phase_label) + sentence], phase=entry.phase_label,
+            leader_id=entry.leader_id, under_cover=hidden,
         )
-        for feature in result.discovered_features:
-            state.record_world_event(
-                feature.coord,
-                [_feature_discovery_news(feature, leader.name, _province_label(state, feature.coord), rng)],
-                phase=entry.phase_label, seasonal=True, leader_id=entry.leader_id,
-                section_kingdom_ids=(_acting_kingdom_id(entry, leader),) if _acting_kingdom_id(entry, leader) is not None else (),
-                under_cover=hidden,
-            )
 
 
 def record_encounter_world_events(
@@ -25394,7 +25333,7 @@ def describe_general_intelligence_report(
     (``record_diplomacy_world_events()``, filed under the Kingdom that made them, whatever province), (b) the
     ordinary Moves of foreign leaders inside the reader's borders ("Samantha travelled to Ngara.",
     ``record_ordinary_move_world_events()`` -- the earlier "the ordinary march stays private" reading did not hold
-    against the real reports), (c) explorations and the Special Places they turn up
+    against the real reports), (c) explorations, told as the bare fact
     (``record_exploration_world_events()``) and (d) recruitments (``record_recruit_world_events()``). The Kingdoms
     are listed by number, a blank line between them, and a character is named with his "(#id)" the first time in
     the turn only. A battle is told as the invasion paragraph (under the attacker and under the defender, not to

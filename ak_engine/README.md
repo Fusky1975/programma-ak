@@ -41341,3 +41341,10 @@ L'originale tiene una mappa di esplorazione per Regno (`kmapbyte` in `CTBOTH.PAS
 `ProvinceState.explored_percent_for()`: solo il conteggio di chi legge. Il valore comune resta per le province senza
 alcun conteggio per Regno (stati importati). I dati salvati non erano sbagliati: i prossimi report escono corretti.
 Il bonus in battaglia usava già il conteggio per Regno.
+
+### 2026-12-27 — GENERAL INTELLIGENCE REPORT: delle esplorazioni altrui si sa solo chi e dove
+
+Regola decisa dall'utente. Il GIR non riporta più la percentuale raggiunta dagli eroi degli altri Regni né i luoghi
+speciali che scoprono (con Explore, Move, Pursue, Trail o Defend). Resta solo, per l'ordine Explore: "In early winter,
+Thorus (#45) explored Arrak." L'originale raccontava anche percentuale e scoperte. Il report di chi esplora non cambia.
+Le Search di un luogo speciale restano raccontate come prima.
