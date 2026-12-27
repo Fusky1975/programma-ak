@@ -1494,6 +1494,10 @@ def _dispatch_leave(
     the full mechanism (Initiative-based base ordering plus this same
     "waits for" override, covering Leave/Recruit/Give/a character-
     targeted Cast alike, not just Leave).
+
+    **2026-12-27, playtest**: rule (1) left out [3.8] "Transferring units with the Leave command" (ADDEND.AK; RQ.TXT
+    calls the order legal): a named army in the leader's own province may be passed on even when another character
+    leads it. "ALL" is unchanged: it never takes another commander's units.
     """
 
     request = decode_army_list_phase(phase)
@@ -1538,10 +1542,9 @@ def _dispatch_leave(
         if army.kingdom_id != acting_leader.kingdom_id:
             _refuse_army(result, army_id, ARMY_ORDER_OTHER_KINGDOM)
             continue
-        if not (
-            army.commanded_by == leader_id
-            or (army.commanded_by is None and army.location == acting_leader.location)
-        ):
+        # [3.8] "Transferring units with the Leave command": an army in the leader's province may be passed on even if
+        # somebody else leads it; refused only when it is elsewhere and not his (ILLEG.X2).
+        if army.commanded_by != leader_id and army.location != acting_leader.location:
             _refuse_army(result, army_id, ARMY_ORDER_OTHER_PROVINCE_NOT_LED)
             continue
         if target_leader is not None and target_leader.location != army.location:
