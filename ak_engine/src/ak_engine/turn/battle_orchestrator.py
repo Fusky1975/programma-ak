@@ -266,6 +266,7 @@ from ak_engine.turn.merit_points import battle_quality_points
 from ak_engine.turn.movement import MapBounds, neighbors
 from ak_engine.turn.multiple_contingents import Attacker, group_attackers_into_battles, is_march_immune_party
 from ak_engine.turn.office_holder import cached_office_holder_leader_id, resolve_office_holder
+from ak_engine.turn.phase_battles import armies_out_of_battle, current_phase_battles
 from ak_engine.turn.pursuit import resolve_pursuit
 from ak_engine.turn.race_titles import RACE_TITLE_OFFICE
 from ak_engine.turn.retreat import find_retreat_destination, retreat_candidates
@@ -1682,11 +1683,16 @@ def _plan_retreat_destinations(
             friendly_cache[kingdom_id] = state.friendly_provinces_for(kingdom_id)
         return friendly_cache[kingdom_id]
 
+    battles = current_phase_battles()
+
     def invaded_from(army: ArmyState) -> HexCoord | None:
-        # An attacker's army still stands in its own province of origin during the battle.
-        if attacker_origin is None:
-            return None
-        return army.location if army.location != province_coord else attacker_origin
+        # An attacker's army still stands in its own province of origin during the battle; at the end of a phase
+        # (turn/phase_battles.py) it is already on the battlefield and its origin is the one noted when it moved.
+        if army.location != province_coord:
+            return None if attacker_origin is None else army.location
+        if attacker_origin is not None and battles is not None and army.army_id in battles.origin_of:
+            return battles.origin_of[army.army_id]
+        return attacker_origin
 
     def reaches(army: ArmyState, candidate: HexCoord) -> bool:
         return candidate in friendly(army.kingdom_id) and _retreat_hop_is_legal(state, army, province_coord, candidate)
@@ -3531,6 +3537,7 @@ def fight_battle(
     province = state.provinces[province_coord]
 
     attacker_armies = [state.armies[army_id] for army_id in attacker_army_ids]
+    out_of_battle = armies_out_of_battle()
     # 2026-11-19 bug fix, user-confirmed -- see turn/move_execution.py's
     # own matching 2026-11-19 addendum: `army.kingdom_id is not None` is
     # not the right proxy for "a real combatant" (an independent Hero's
@@ -3543,6 +3550,7 @@ def fight_battle(
         army
         for army in state.armies_at(province_coord)
         if army.army_id not in attacker_army_ids
+        and army.army_id not in out_of_battle
         and not army.is_mercenary
         and is_attackable_at(state, army.kingdom_id, attacker_kingdom_id, province)
     ]
@@ -3564,8 +3572,6 @@ def fight_battle(
     # no separate wiring needed there.
     attacker_commander_ids = {army.commanded_by for army in attacker_armies if army.commanded_by is not None}
     defender_commander_ids = {army.commanded_by for army in defender_armies if army.commanded_by is not None}
-    for leader_id in defender_commander_ids:  # he stays to fight: no Move of his own in this phase
-        state.defenders_this_phase[leader_id] = province_coord
     attacker_commanding_leader_ids = sorted(attacker_commander_ids)
     defender_commanding_leader_ids = sorted(defender_commander_ids)
 
@@ -4267,6 +4273,9 @@ def fight_battle(
     report.werebeast_bites = [(biter, bitten) for biter, bitten in report.werebeast_bites if bitten in state.armies]
     state.werebeast_bitten_army_ids &= set(state.armies) | {a.army_id for a in report.regenerated_troll_armies}
     _restore_regenerated_trolls(state, report)
+    battles = current_phase_battles()
+    if battles is not None:
+        battles.retreated.update(report.retreated_army_ids)
     return report
 
 
@@ -4480,7 +4489,15 @@ def fight_multi_attacker_battle(
         groups = sorted(groups, key=_group_priority_key)
 
     reports = []
-    for group in groups:
+    battles = current_phase_battles()
+    for position, group in enumerate(groups):
+        if battles is not None:  # the groups still to fight are already in the province
+            battles.waiting = {
+                army_id
+                for later in groups[position + 1 :]
+                for member in later
+                for army_id in parties_by_leader[member.leader_id].army_ids
+            }
         combined_army_ids = [
             army_id for member in group for army_id in parties_by_leader[member.leader_id].army_ids
         ]
@@ -4521,6 +4538,7 @@ def fight_multi_attacker_battle(
 
         defenders_present = any(
             army.army_id not in combined_army_ids
+            and army.army_id not in armies_out_of_battle()
             and not army.is_mercenary
             and (
                 is_attackable_at(state, army.kingdom_id, claiming_kingdom_id, target_province)
@@ -4607,6 +4625,8 @@ def fight_multi_attacker_battle(
             )
         )
 
+    if battles is not None:
+        battles.waiting = set()
     return reports
 
 

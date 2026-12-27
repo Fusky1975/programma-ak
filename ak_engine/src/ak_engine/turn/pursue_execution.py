@@ -186,7 +186,13 @@ from ak_engine.models.office import Office
 from ak_engine.models.race import HUMANOID_RACES
 from ak_engine.models.temper import Temper
 from ak_engine.turn.move_execution import PassingExploration, explore_in_passing
-from ak_engine.turn.battle_orchestrator import BattleReport, fight_battle, snapshot_army_types
+from ak_engine.turn.battle_orchestrator import (
+    BattleReport,
+    MultiAttackerBattle,
+    MultiAttackerParty,
+    fight_battle,
+    snapshot_army_types,
+)
 from ak_engine.turn.diplomacy import is_attackable_at
 from ak_engine.turn.sea_transport import apply_battle_carrier_destruction
 from ak_engine.turn.challenge_execution import (
@@ -230,6 +236,8 @@ from ak_engine.turn.encounter import (
     weapon_melee_damage_bonus,
     weapon_offensive_hit_multiplier,
 )
+from ak_engine.turn.experience_ledger import XP_PHASE
+from ak_engine.turn.phase_battles import PendingAttack, PhaseBattles, current_phase_battles
 from ak_engine.turn.experience import add_experience
 from ak_engine.turn.movement import MapBounds, hex_distance, neighbors
 from ak_engine.turn.office_holder import cached_office_holder_leader_id
@@ -464,6 +472,12 @@ def _fight_army_pursuit_battle(
     if before_battle is not None:
         before_battle(target.location)
 
+    battles = current_phase_battles()
+    if battles is not None:
+        return _wait_for_the_end_of_the_phase(
+            battles, state, pursuer, target.location, pursuer_army_ids, origin, rng
+        )
+
     army_types_before_battle = snapshot_army_types(state)
     battle_report = fight_battle(
         state,
@@ -490,6 +504,41 @@ def _fight_army_pursuit_battle(
             army_types_before_battle=army_types_before_battle,
         )
     return PursueExecutionResult(caught_up=True, combat_occurred=True, battle_report=battle_report)
+
+
+def _wait_for_the_end_of_the_phase(
+    battles: PhaseBattles,
+    state: GameState,
+    pursuer: LeaderState,
+    coord: HexCoord,
+    army_ids: list[int],
+    origin: HexCoord,
+    rng: random.Random,
+) -> PursueExecutionResult:
+    """[7]: the pursuer has caught up; the battle is fought once every character has acted (turn/phase_battles.py)."""
+
+    result = PursueExecutionResult(caught_up=True, combat_occurred=True)
+
+    def settle(battle: MultiAttackerBattle | None) -> None:
+        if battle is not None and battle.fought:
+            result.battle_report = battle.report
+        else:  # one of the two sides had gone before the battle could be fought
+            result.combat_occurred = False
+            result.reason = "no army left to fight"
+
+    for army_id in army_ids:
+        battles.origin_of[army_id] = origin
+    battles.attacks.append(
+        PendingAttack(
+            province=coord,
+            party=MultiAttackerParty(
+                leader_id=pursuer.leader_id, kingdom_id=pursuer.kingdom_id, army_ids=list(army_ids), origin_province=origin
+            ),
+            settle=settle,
+            label=XP_PHASE.get(),
+        )
+    )
+    return result
 
 
 def execute_pursue(

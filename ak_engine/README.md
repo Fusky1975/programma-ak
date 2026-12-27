@@ -41261,3 +41261,30 @@ Mandimba in order to fight for the province of Takla Maklan") e al suo posto il 
 - Chi non comanda armate si muove normalmente. Il divieto [7.6] per l'attaccante resta, e ora anche lì segue la
   pratica sostitutiva (report vero SE3__T9.K5).
 - La difesa annulla solo il Move della fase in cui avviene (`GameState.defenders_this_phase`, svuotato a ogni fase).
+
+### 2026-12-27 — Le battaglie si combattono alla fine della fase
+
+Decisione dell'utente ("Sì, a fine fase"), che sostituisce quella del 2026-12-18 ("la battaglia di un Move si svolge
+subito") e completa il primo passo del 2026-12-24. Come nel regolamento ([7]) e nel programma originale (`AK.EXE` fa
+agire tutti i personaggi e solo dopo chiama la routine delle battaglie di `AK.OVR`, provincia per provincia):
+
+- al proprio turno di iniziativa l'esercito **entra** nella provincia; battaglia, conquista (anche di una provincia
+  senza difensori), punti movimento in più, esperienza, mercenari al seguito e ritirate si decidono a fine fase
+  (`turn/phase_battles.py`, `turn_processor._resolve_phase_battles`);
+- chi arriva dopo l'attaccante, o viene reclutato / lasciato / raccolto nella stessa fase, combatte nella stessa
+  battaglia;
+- la battaglia forzata di una provincia contesa ([7.6]) si combatte a fine fase e si unisce a quella dei nuovi arrivati
+  dello stesso Regno;
+- chi si è ritirato da una battaglia non partecipa ad altre nella stessa fase ("non può aiutare a difendere questa
+  provincia nella stessa fase"; l'originale marca le armate allo stesso modo);
+- chi ha armate in una provincia propria o alleata dove si trova un nemico non può uscirne (controllo del movimento di
+  `AK.EXE`); il difensore più veloce che parte **prima** dell'arrivo dell'invasore invece se ne va;
+- vale per Move (anche a più eserciti uniti e marce di più fasi), Pursue di un esercito e scheletri evocati;
+- tolto il riordino del 2026-12-24 (gli ordini del difensore anticipati): ognuno agisce al proprio turno.
+
+Deduzione mia, non letta con certezza nell'originale: anche la conquista di una provincia indifesa aspetta la fine della
+fase (serve perché il padrone che rientra nella stessa fase possa difenderla). Le province in cui si combatte sono
+risolte nell'ordine in cui sono state invase (l'originale scorre la mappa). Chi entra in una provincia di un Regno con cui
+il primo conquistatore è Neutrale ([8.1]) torna indietro senza pagare punti movimento.
+
+`GameState.defenders_this_phase` non serve più: resta solo perché le partite salvate con quel campo si carichino.

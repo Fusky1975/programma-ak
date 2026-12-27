@@ -293,12 +293,20 @@ from ak_engine.models.map import HexCoord, Terrain
 from ak_engine.models.office import Office
 from ak_engine.models.treasure import Treasure
 from ak_engine.parser.gw_world import DiplomaticRelation
-from ak_engine.turn.battle_orchestrator import BattleReport, fight_battle, mystic_winds_active_for, snapshot_army_types
+from ak_engine.turn.battle_orchestrator import (
+    BattleReport,
+    MultiAttackerBattle,
+    MultiAttackerParty,
+    fight_battle,
+    mystic_winds_active_for,
+    snapshot_army_types,
+)
 from ak_engine.turn.cast_execution import ILLUSORY_FOG_EXTRA_MOVEMENT_COST, is_illusory_fog_affected_air_unit
-from ak_engine.turn.conquest import movement_cost_for_move
+from ak_engine.turn.conquest import BASE_MOVE_COST, movement_cost_for_move
 from ak_engine.turn.contested_province import IllegalMoveFromContestedError, is_illegal_move_from_contested
 from ak_engine.turn.diplomacy import is_attackable_at
 from ak_engine.turn.experience import add_experience
+from ak_engine.turn.experience_ledger import XP_PHASE
 from ak_engine.turn.discovery_effects import effective_skill_level
 from ak_engine.turn.exploration import (
     EXPLORATION_CAP,
@@ -317,6 +325,7 @@ from ak_engine.turn.sea_transport import (
     cargo_aboard,
     disembark_army,
 )
+from ak_engine.turn.phase_battles import PendingAttack, current_phase_battles
 from ak_engine.turn.movement import (
     AlreadyThereMoveError,
     HexOwnershipTier,
@@ -1327,25 +1336,20 @@ def province_to_fight_for(
 ) -> HexCoord | None:
     """The province a defender must stay and fight for, which cancels the Move he was ordered to make this phase
     (``ILLMOVE`` choice 5, "< cancelled > move to @ in order to fight for the province of ..."); ``None`` when he is
-    free to go. User ruling 2026-12-27, after the original:
-
-    - a leader whose armies defended a province in this phase (``GameState.defenders_this_phase``), however the
-      battle ended -- the real reports cancel the Move even when the invader was beaten off (SE3__T11.K7);
-    - a leader at the head of armies in his own (or an ally's) province while an invader is still contesting it
-      (``AK.EXE``'s movement check: hostile armies in the province of departure).
+    free to go. The battles are fought at the end of the phase, so (``AK.EXE``'s movement check) a leader at the head of
+    armies in his own (or an ally's) province cannot leave it while hostile armies stand there: an invader who moved in
+    before him this phase, or one still contesting it.
 
     The invader's own restriction is the rulebook's [7.6] one (``is_illegal_move_from_contested``)."""
 
-    fought = state.defenders_this_phase.get(leader_id)
-    if fought is not None:
-        return fought
     province = state.provinces.get(origin)
-    if not has_armies or province is None or province.contested_by_kingdom_id is None:
+    if not has_armies or province is None or province.owner_kingdom_id is None:
         return None
-    if not state.is_allied(province.owner_kingdom_id, kingdom_id):
+    if not (province.owner_kingdom_id == kingdom_id or state.is_allied(province.owner_kingdom_id, kingdom_id)):
         return None
     invader_present = any(
-        not army.is_mercenary and army.kingdom_id is not None and not state.is_allied(army.kingdom_id, kingdom_id)
+        not army.is_mercenary and army.kingdom_id is not None and army.kingdom_id != kingdom_id
+        and not state.is_allied(army.kingdom_id, kingdom_id)
         for army in state.armies_at(origin)
     )
     return origin if invader_present else None
@@ -2393,10 +2397,20 @@ def execute_move(
                     reveal_adjacent_provinces(state, further_province, kingdom_id, bounds)
                     break
 
+    # [7]: in a turn being played the battle (or the conquest) waits for the end of the phase (turn/phase_battles.py):
+    # the armies only move in now. Whoever enters a province of his own side where invaders stand simply joins them that
+    # defend it at the end of the phase.
+    phase_battles = current_phase_battles()
+    own_side_province = target_province.owner_kingdom_id is not None and (
+        target_province.owner_kingdom_id == kingdom_id or state.is_allied(target_province.owner_kingdom_id, kingdom_id)
+    )
+    attack_waits = phase_battles is not None and bool(armies) and not own_side_province
     battle_report = None
     conquered = False
     previous_owner_kingdom_id = target_province.owner_kingdom_id
-    if occupied_by_enemy:
+    if attack_waits:
+        moved = True
+    elif occupied_by_enemy:
         army_types_before_battle = snapshot_army_types(state)
         battle_report = fight_battle(
             state,
@@ -2446,8 +2460,10 @@ def execute_move(
     # nothing beyond the ordinary point (``battle_occurred`` still covers a
     # defended one).
     uncontested_sea_entry = conquered and not occupied_by_enemy and target_province.effective_terrain() is Terrain.SEA
+    # With the outcome still to come only the ordinary point is paid now; the rest at the end of the phase.
+    fought_now = occupied_by_enemy and not attack_waits
     cost = movement_cost_for_move(
-        battle_occurred=occupied_by_enemy,
+        battle_occurred=fought_now,
         conquered=conquered and not uncontested_sea_entry,
     )
 
@@ -2478,8 +2494,9 @@ def execute_move(
     # [11.1]: "Le Flotte devono spendere questo Punto Movimento solo quando combattono una battaglia
     # nella provincia" -- a Fleet (and Mermen, who "muovono come le Flotte") owes the extra point for a
     # battle only, never for taking an undefended province, land or sea.
-    battle_only_cost = movement_cost_for_move(battle_occurred=occupied_by_enemy, conquered=False)
+    battle_only_cost = movement_cost_for_move(battle_occurred=fought_now, conquered=False)
 
+    paying_army_ids: list[int] = []  # not carried: they owe the extra point of a battle or a conquest
     for army_id in army_ids:
         army = state.armies.get(army_id)
         if army is None:
@@ -2491,6 +2508,7 @@ def execute_move(
         # transported... in the same turn" -- only its carrier pays.
         carried_this_move = army.transported_by is not None and army.transported_by in army_ids
         if not carried_this_move:
+            paying_army_ids.append(army_id)
             grant_movement_bonuses(
                 army,
                 march_skill_level=march_skill_level,
@@ -2507,6 +2525,8 @@ def execute_move(
             if flood_affected_move and is_land_army(army.army_type):
                 army.movement_points -= MARCH_THROUGH_FLOODS_EXTRA_MOVEMENT_COST
         if moved and army.location == current:
+            if attack_waits:
+                phase_battles.origin_of[army_id] = current
             army.location = actual_target
 
     if leader_id is not None and moved:
@@ -2546,6 +2566,7 @@ def execute_move(
     followed_mercenary_army_ids: list[int] = []
     if (
         moved
+        and not attack_waits
         and leader_id is not None
         and army_ids
         and any(state.armies[aid].movement_points > 0 for aid in army_ids if aid in state.armies)
@@ -2567,6 +2588,7 @@ def execute_move(
     # not a real additional restriction to reproduce.
     entered_foreign_illusory_fog = bool(
         moved
+        and not attack_waits
         and leader_id is not None
         and target_owner_before_move is not None
         and target_owner_before_move != kingdom_id
@@ -2590,12 +2612,12 @@ def execute_move(
     # caller that omits it.
     naval_advanced_ability_granted: AdvancedAbility | None = None
     march_advanced_ability_granted: AdvancedAbility | None = None
-    if moved and leader_id is not None and armies:
+    if moved and not attack_waits and leader_id is not None and armies:
         naval_advanced_ability_granted, march_advanced_ability_granted = award_move_experience(
             state, leader_id, armies, origin_province, target_province, rng
         )
 
-    return MoveExecutionResult(
+    result = MoveExecutionResult(
         moved=moved,
         battle_report=battle_report,
         exploration=move_result.exploration,
@@ -2626,3 +2648,103 @@ def execute_move(
         naval_advanced_ability_granted=naval_advanced_ability_granted,
         march_advanced_ability_granted=march_advanced_ability_granted,
     )
+
+    def all_pay_for_battles_only() -> bool:
+        return bool(army_ids) and all(
+            army_id in state.armies and state.armies[army_id].army_type in _EXTRA_POINT_ON_BATTLE_ONLY for army_id in army_ids
+        )
+
+    def pay_extra_points(*, battle: bool, conquest: bool) -> None:
+        extra = movement_cost_for_move(battle_occurred=battle, conquered=conquest) - BASE_MOVE_COST
+        battle_extra = movement_cost_for_move(battle_occurred=battle) - BASE_MOVE_COST
+        for army_id in paying_army_ids:
+            army = state.armies.get(army_id)
+            if army is not None:
+                army.movement_points -= battle_extra if army.army_type in _EXTRA_POINT_ON_BATTLE_ONLY else extra
+        result.movement_points_spent += battle_extra if all_pay_for_battles_only() else extra
+
+    def send_back() -> None:
+        for army_id in army_ids:
+            army = state.armies.get(army_id)
+            if army is not None and not army.is_mercenary and army.location == actual_target:
+                army.location = current
+
+    def settle_attack(battle: MultiAttackerBattle | None) -> None:
+        """The end of the phase: what the attack came to."""
+
+        leader = state.leaders.get(leader_id) if leader_id is not None else None
+        if battle is not None and battle.blocked_owner_kingdom_id is not None:
+            # [8.1]: the province has been taken meanwhile by a Kingdom he is Neutral with: he does not go in after all.
+            send_back()
+            for army_id in paying_army_ids:
+                army = state.armies.get(army_id)
+                if army is not None:
+                    army.movement_points += BASE_MOVE_COST
+            if leader is not None and leader.location == actual_target:
+                leader.location = current
+            result.moved, result.new_location, result.movement_points_spent = False, None, 0
+            result.reached_target, result.stopped_chasing = False, True
+            result.blocked_by_neutral_relations = True
+            result.blocked_destination, result.blocked_owner_kingdom_id = actual_target, battle.blocked_owner_kingdom_id
+            return
+        report = battle.report if battle is not None and battle.fought else None
+        won = battle is not None and battle.report.conquered
+        contested_by = target_province.contested_by_kingdom_id
+        owner = target_province.owner_kingdom_id
+        stays = (
+            battle is None  # none of the armies was left to fight: nobody sends him back
+            or won
+            or battle.walked_in
+            or (contested_by is not None and (contested_by == kingdom_id or state.is_allied(contested_by, kingdom_id)))
+            or (report is not None and report.stayed_side == "attacker" and state.is_allied(owner, kingdom_id))
+        )
+        pay_extra_points(
+            battle=report is not None,
+            conquest=won and not (report is None and target_province.effective_terrain() is Terrain.SEA),
+        )
+        result.battle_report = report
+        result.conquered = won
+        result.previous_owner_kingdom_id = previous_owner_kingdom_id if won else None
+        result.conquering_kingdom_id = kingdom_id if won else None
+        result.moved = stays
+        result.new_location = actual_target if stays else None
+        if not stays:
+            # Beaten with nowhere to retreat to: what is left of the contingent is back where it came from.
+            send_back()
+            retreated_to = report.leader_retreat_destination_coord if report is not None else {}
+            if leader is not None and leader.location == actual_target and leader_id not in retreated_to:
+                leader.location = current
+            return
+        if leader_id is None:
+            return
+        present = [state.armies[army_id] for army_id in army_ids if army_id in state.armies]
+        if any(army.movement_points > 0 for army in present):
+            result.followed_mercenary_army_ids = resolve_wandering_mercenary_following(
+                state, current, actual_target, origin_province, target_province
+            )
+        result.entered_foreign_illusory_fog = bool(
+            target_owner_before_move is not None
+            and target_owner_before_move != kingdom_id
+            and target_province.illusory_fog_active
+        )
+        if present:
+            result.naval_advanced_ability_granted, result.march_advanced_ability_granted = award_move_experience(
+                state, leader_id, present, origin_province, target_province, rng
+            )
+
+    if attack_waits:
+        phase_battles.attacks.append(
+            PendingAttack(
+                province=actual_target,
+                party=MultiAttackerParty(
+                    leader_id=leader_id if leader_id is not None else -army_ids[0],
+                    kingdom_id=kingdom_id,
+                    army_ids=list(army_ids),
+                    origin_province=current,
+                ),
+                settle=settle_attack,
+                label=XP_PHASE.get(),
+                loser_retreats=loser_retreats,
+            )
+        )
+    return result

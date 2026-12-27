@@ -17,9 +17,12 @@ resolve:
   ``execute_practice_group``) -- 2+ co-located characters practicing
   the same ability in the same phase. Wired in as of Phase 46.
 - **``contested_province.py``'s forced-rebattle** "in the next phase"
-  rule ([7.6]) -- needs to run at every phase *boundary*, independent of
-  any leader's own order that phase. Wired in as of Phase 55, see
+  rule ([7.6]) -- fought at the end of that phase, independent of any
+  leader's own order in it. Wired in as of Phase 55, see
   ``_dispatch_contested_rebattles``'s own docstring.
+- **Battles at the end of the phase** ([7]): during a phase the orders
+  only bring the armies in; ``_resolve_phase_battles()`` fights
+  afterwards, one province at a time (``turn/phase_battles.py``).
 
 A fourth mechanic needs the same same-phase, cross-leader visibility,
 flagged when Challenge/Pursue execution itself was wired into
@@ -263,6 +266,7 @@ from __future__ import annotations
 import random
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import partial
 
 from ak_engine.turn.army_race import record_native_army_races
 from ak_engine.models.advanced_ability import AdvancedAbility
@@ -306,7 +310,7 @@ from ak_engine.turn.trade_decode import decode_trade_phase
 from ak_engine.turn.use_mi_decode import decode_use_mi_phase
 from ak_engine.turn.battle_line import estimate_win_probability
 from ak_engine.turn.challenge_pursue_decode import PursueRequest, decode_challenge_phase, decode_pursue_phase
-from ak_engine.turn.conquest import movement_cost_for_move
+from ak_engine.turn.conquest import BASE_MOVE_COST, movement_cost_for_move
 from ak_engine.turn.defend_execution import (
     DefendCoverage,
     DefendReinforcement,
@@ -324,6 +328,14 @@ from ak_engine.turn.contested_province import (
 )
 from ak_engine.turn.hex_numbering import decode_hex_number, encode_hex_number
 from ak_engine.turn.movement import hex_distance
+from ak_engine.turn.phase_battles import (
+    PendingAttack,
+    PhaseBattles,
+    after_the_battles,
+    armies_out_of_battle,
+    battles_at_phase_end,
+    current_phase_battles,
+)
 from ak_engine.turn.plague_spread import resolve_plague_spread
 from ak_engine.turn.missed_deadline import build_missed_deadline_plan
 from ak_engine.turn.move_execution import (
@@ -449,7 +461,7 @@ class _ActiveMoveChase:
 @dataclass(slots=True)
 class MultiAttackerMoveResult:
     moved: bool
-    battle: MultiAttackerBattle
+    battle: MultiAttackerBattle | None  # ``None`` until the battle at the end of the phase (and if it never came)
     movement_points_spent: int
     new_location: HexCoord | None
     # The mover's own partial exploration of the invaded province ([3.1]: half an Explore), exactly as a lone Move
@@ -496,9 +508,10 @@ def run_turn(
     phase_token = XP_PHASE.set(None)
     rulers_token = PHASE_START_RULERS.set(frozenset())
     try:
-        return _run_turn_inner(
-            turn_leaders, state, board_width=board_width, explorer_skill=explorer_skill, rng=rng
-        )
+        with battles_at_phase_end():
+            return _run_turn_inner(
+                turn_leaders, state, board_width=board_width, explorer_skill=explorer_skill, rng=rng
+            )
     finally:
         state.office_titles_frozen = False
         XP_LEDGER.reset(ledger_token)
@@ -696,13 +709,13 @@ def _run_turn_inner(
         # docstring and commit_pending_skill_advancements()'s.
         commit_pending_skill_advancements(state, PHASE_LABELS[phase_index - 1] if phase_index > 0 else None)
 
-        state.defenders_this_phase.clear()  # a defence cancels only the Move of the phase it is fought in
+        battles = current_phase_battles()
+        battles.clear()
+        # [7.6]: an invader still in a province at the start of the phase forces another battle at its end.
+        contested_at_start = {
+            coord for coord, province in state.provinces.items() if province.contested_by_kingdom_id is not None
+        }
         if phase_index > 0:
-            rebattles = _dispatch_contested_rebattles(state, rng)
-            for rebattle in rebattles:
-                if hasattr(rebattle.result, "rebattle_after_phase"):
-                    rebattle.result.rebattle_after_phase = phase_index - 1
-            results.extend(rebattles)
             newly_infected = resolve_plague_spread(state, rng, bounds)
             results.extend(
                 PhaseDispatchResult(
@@ -1010,6 +1023,21 @@ def _run_turn_inner(
         def _still_in_service(indices: list[int]) -> list[int]:
             return [i for i in indices if entries[i][0].leader.leader_id not in released]
 
+        invasion_results: dict[HexCoord, list[PhaseDispatchResult]] = {}  # the Moves into each province of this phase
+
+        def _settle_the_defences() -> None:
+            # [3.15]: a general beaten while defending, or one who now chases the invader he beat or goes back home.
+            for target, moves in invasion_results.items():
+                _apply_defend_battle_loss(defeated_while_defending, reinforced_by_target, target, moves)
+                _apply_defend_battle_win(active_pursuits, reinforced_by_target, target, moves)
+                _mark_defend_return_pending(
+                    state, active_defends, active_pursuits, defeated_while_defending, reinforced, pending_returns,
+                    reinforced_by_target, target,
+                )
+
+        def _after_an_invasion(target: HexCoord, moves: list[PhaseDispatchResult]) -> None:
+            invasion_results.setdefault(target, []).extend(moves)
+
         def _run_multi_attacker_group(target: HexCoord, indices: list[int]) -> None:
             movers = [entries[i] for i in _still_in_service(indices)]
             # Phase 1041 bug fix -- unlike every ordinary single-leader
@@ -1028,11 +1056,7 @@ def _run_turn_inner(
                     for tl, segment_index, phase in movers
                 ]
             results.extend(group_results)
-            _apply_defend_battle_loss(defeated_while_defending, reinforced_by_target, target, group_results)
-            _apply_defend_battle_win(active_pursuits, reinforced_by_target, target, group_results)
-            _mark_defend_return_pending(
-                state, active_defends, active_pursuits, defeated_while_defending, reinforced, pending_returns, reinforced_by_target, target
-            )
+            _after_an_invasion(target, group_results)
 
         def _run_multi_practice_group(ability: Ability | int, indices: list[int]) -> None:
             if len(_still_in_service(indices)) < 2:
@@ -1119,18 +1143,7 @@ def _run_turn_inner(
             if phase.action is ActionCode.LMOVE:
                 target = move_targets.get(index)
                 if target is not None:
-                    _apply_defend_battle_loss(defeated_while_defending, reinforced_by_target, target, dispatch_results)
-                    _apply_defend_battle_win(active_pursuits, reinforced_by_target, target, dispatch_results)
-                    _mark_defend_return_pending(
-                        state,
-                        active_defends,
-                        active_pursuits,
-                        defeated_while_defending,
-                        reinforced,
-                        pending_returns,
-                        reinforced_by_target,
-                        target,
-                    )
+                    _after_an_invasion(target, dispatch_results)
                     _register_move_chase_continuation(
                         active_move_chases, tl.leader.leader_id, tl.kingdom_id, target, dispatch_results
                     )
@@ -1170,8 +1183,6 @@ def _run_turn_inner(
                 beneficiary = _same_phase_beneficiary_leader_id(tl, phase, state, {chaser_id}, {})
                 if beneficiary == chaser_id and phase.action is not ActionCode.CHALLENGE:
                     edges.setdefault(index, set()).add(virtual_index)
-        invasions = _invasions_of_the_phase(state, entries, active_move_chases, chase_indices, board_width)
-        _play_defenders_before_the_invasion(units, edges, entries, invasions, state)
         for unit in _order_phase_units(units, edges):
             unit()
             # The Valhalla visitor leaves as soon as he has made his last action (before the characters who act after him in
@@ -1183,6 +1194,14 @@ def _run_turn_inner(
             ):
                 depart_valhalla_visitor(state, state.leaders[VALHALLA_VISITOR_LEADER_ID], board_width=board_width)
 
+
+        after_the_battles(_settle_the_defences)
+        battle_results = _resolve_phase_battles(state, battles, rng, contested_at_start)
+        for battle_result in battle_results:
+            if hasattr(battle_result.result, "rebattle_after_phase"):
+                battle_result.result.rebattle_after_phase = phase_index
+        results.extend(battle_results)
+        state.bury_orphaned_skeletal_armies()  # skeletons whose commander was lost in one of those battles
 
         _tell_same_phase_reaction_after_the_order(results, phase_results_mark, label)
 
@@ -2405,7 +2424,7 @@ def _extract_battle_report(result: object):
     if isinstance(result, MoveExecutionResult):
         return result.battle_report
     if isinstance(result, MultiAttackerMoveResult):
-        return result.battle.report
+        return result.battle.report if result.battle is not None else None
     return None
 
 
@@ -2919,14 +2938,20 @@ def _dispatch_mutual_encounter(
     ]
 
 
-def _dispatch_contested_rebattles(state: GameState, rng: random.Random) -> list[PhaseDispatchResult]:
+def _dispatch_contested_rebattles(
+    state: GameState,
+    rng: random.Random,
+    *,
+    only: set[HexCoord] | None = None,
+) -> list[PhaseDispatchResult]:
     """Rulebook [7.6]: "If the attackers still have at least 1 movement point for
     each army, they will be used to force another battle in the next
     phase... your armies will use up a movement point to fight a battle...
     If the province is conquered, the attacker uses another movement
-    point." Runs once per phase boundary (before every phase after the
-    first), scanning every province this ``GameState`` already knows to
-    be contested (``ProvinceState.contested_by_kingdom_id``, set by an
+    point." Runs at the end of every phase with the other battles
+    (``_resolve_phase_battles()``), for the provinces ``only`` names --
+    those already contested when the phase began and that no newcomer
+    entered -- among those this ``GameState`` knows to be contested (``ProvinceState.contested_by_kingdom_id``, set by an
     earlier mixed-result ``fight_battle`` call -- possibly from an
     earlier phase in this same ``run_turn()``, or already contested in
     the state the caller passed in).
@@ -2948,13 +2973,14 @@ def _dispatch_contested_rebattles(state: GameState, rng: random.Random) -> list[
     results: list[PhaseDispatchResult] = []
     for coord, province in list(state.provinces.items()):
         attacker_kingdom_id = province.contested_by_kingdom_id
-        if attacker_kingdom_id is None:
+        if attacker_kingdom_id is None or (only is not None and coord not in only):
             continue
 
-        armies_here = state.armies_at(coord)
+        out_of_battle = armies_out_of_battle()
+        armies_here = [army for army in state.armies_at(coord) if army.army_id not in out_of_battle]
         attacker_armies = [army for army in armies_here if army.kingdom_id == attacker_kingdom_id]
         movement_by_army = {army.army_id: army.movement_points for army in attacker_armies}
-        if not attacker_can_force_rebattle(movement_by_army):
+        if not attacker_armies or not attacker_can_force_rebattle(movement_by_army):
             continue  # "both armies will encamp" -- no more auto-rebattles this turn
 
         # Phase 1192 bug fix: this used to be a bare `not state.is_allied(...)`
@@ -3058,6 +3084,151 @@ def _dispatch_contested_rebattles(state: GameState, rng: random.Random) -> list[
             )
         )
     return results
+
+
+def _resolve_phase_battles(
+    state: GameState, battles: PhaseBattles, rng: random.Random, contested_at_start: set[HexCoord]
+) -> list[PhaseDispatchResult]:
+    """[7]: every character has acted: now the battles of the phase are fought, one province at a time (see
+    ``turn/phase_battles.py``). ``contested_at_start`` are the provinces whose invader was already there when the phase
+    began: he forces another battle now if his armies can still move ([7.6])."""
+
+    attacks, battles.attacks = battles.attacks, []
+    by_province: dict[HexCoord, list[PendingAttack]] = {}
+    for attack in attacks:
+        by_province.setdefault(attack.province, []).append(attack)
+
+    results: list[PhaseDispatchResult] = []
+    for coord, pending in by_province.items():
+        try:
+            results.extend(_fight_for_province(state, battles, coord, pending, contested_at_start, rng))
+        except Exception as exc:  # noqa: BLE001 -- one province must not take the whole turn with it
+            results.append(PhaseDispatchResult(0, -1, "forced-rebattle", None, None, exc))
+
+    results.extend(_dispatch_contested_rebattles(state, rng, only=contested_at_start - by_province.keys()))
+    for action in battles.after:
+        action()
+    return results
+
+
+def _fight_for_province(
+    state: GameState,
+    battles: PhaseBattles,
+    coord: HexCoord,
+    pending: list[PendingAttack],
+    contested_at_start: set[HexCoord],
+    rng: random.Random,
+) -> list[PhaseDispatchResult]:
+    """The contingents that came into ``coord`` this phase, with the invaders already there, against its defenders."""
+
+    province = state.provinces[coord]
+    owner = province.owner_kingdom_id
+    parties: list[MultiAttackerParty] = []
+    arrivals: list[tuple[PendingAttack, MultiAttackerParty | None]] = []
+    for attack in pending:
+        army_ids = [
+            army_id
+            for army_id in attack.party.army_ids
+            if army_id in state.armies and state.armies[army_id].location == coord and army_id not in battles.retreated
+        ]
+        party = next((p for p in parties if p.leader_id == attack.party.leader_id), None)
+        if party is None and army_ids:
+            party = MultiAttackerParty(attack.party.leader_id, attack.party.kingdom_id, [], attack.party.origin_province)
+            parties.append(party)
+        if party is not None:
+            party.army_ids.extend(army_id for army_id in army_ids if army_id not in party.army_ids)
+        arrivals.append((attack, party if army_ids else None))
+
+    # The other armies of the invaders already in the province: with their own side's newcomers, or on their own when
+    # they were contesting it and can still move.
+    counted = {army_id for party in parties for army_id in party.army_ids}
+    standing: dict[int, list] = {}
+    for army in state.armies_at(coord):
+        if (
+            army.army_id in counted
+            or army.army_id in battles.retreated
+            or army.is_mercenary
+            or army.kingdom_id is None
+            or (owner is not None and (army.kingdom_id == owner or state.is_allied(owner, army.kingdom_id)))
+        ):
+            continue
+        party = next((p for p in parties if p.kingdom_id == army.kingdom_id), None)
+        if party is not None:
+            party.army_ids.append(army.army_id)
+        else:
+            standing.setdefault(army.kingdom_id, []).append(army)
+    standing_parties: list[MultiAttackerParty] = []
+    contester = province.contested_by_kingdom_id
+    if parties and coord in contested_at_start and contester in standing:
+        armies = standing[contester]
+        if attacker_can_force_rebattle({army.army_id: army.movement_points for army in armies}):
+            leader_id = next((army.commanded_by for army in armies if army.commanded_by is not None), None)
+            party = MultiAttackerParty(
+                leader_id=leader_id if leader_id is not None else -armies[0].army_id,
+                kingdom_id=contester,
+                army_ids=[army.army_id for army in armies],
+                origin_province=province.contested_from_coord or coord,
+            )
+            standing_parties.append(party)
+            parties.append(party)
+    if not parties:
+        for attack, _party in arrivals:
+            attack.settle(None)
+        return []
+
+    label = pending[0].label  # the phase the newcomers arrived in
+    standing_reports: list[tuple[MultiAttackerParty, object]] = []
+    told_by_arrivals: set[int] = set()
+    with record_experience() as experience_log, record_ability_grants() as ability_grants:
+        fights = fight_multi_attacker_battle(
+            state,
+            coord,
+            parties,
+            loser_retreats=all(attack.loser_retreats for attack in pending),
+            apply_fanaticism=True,
+            use_real_duel_combat=True,
+            rng=rng,
+        )
+        battle_by_leader = {leader_id: battle for battle in fights for leader_id in battle.leader_ids}
+        for attack, party in arrivals:
+            battle = battle_by_leader[party.leader_id] if party is not None else None
+            if battle is not None and battle.fought:
+                told_by_arrivals.add(id(battle.report))
+            attack.settle(battle)
+        for party in standing_parties:
+            battle = battle_by_leader[party.leader_id]
+            if battle.fought:
+                cost = movement_cost_for_move(conquered=battle.report.conquered)
+                for army_id in party.army_ids:
+                    army = state.armies.get(army_id)
+                    if army is not None:
+                        army.movement_points -= cost
+                standing_reports.append((party, battle.report))
+    note_experience_of_phase(state, label, experience_log, ability_grants)
+
+    # A battle the newcomers took part in is told with their Move; one the older invaders fought alone, on its own.
+    return [
+        PhaseDispatchResult(
+            leader_id=party.leader_id if party.leader_id >= 0 else 0,
+            segment_index=-1,
+            phase_label="forced-rebattle",
+            action=None,
+            result=report,
+            error=None,
+        )
+        for party, report in standing_reports
+        if id(report) not in told_by_arrivals
+    ]
+
+
+def _blocked_at_the_border(target: HexCoord, owner_kingdom_id: int) -> MoveExecutionResult:
+    """[8.1]: the same answer a lone Move gets at a Neutral Kingdom's border."""
+
+    return MoveExecutionResult(
+        moved=False, battle_report=None, exploration=None, movement_points_spent=0, new_location=None,
+        reached_target=False, stopped_chasing=True, blocked_by_neutral_relations=True, blocked_destination=target,
+        blocked_owner_kingdom_id=owner_kingdom_id,
+    )
 
 
 def _dispatch_multi_practice(
@@ -3415,131 +3586,6 @@ def _march_step(state: GameState, kingdom_id: int, start: HexCoord, destination:
     return step_toward_non_adjacent_target(
         start, destination, bounds, lambda coord: _classify_hex_ownership(state, kingdom_id, coord)
     )
-
-
-# [7]: the battles are fought at the end of the phase, after every character has acted. This engine fights an invasion's
-# battle as soon as the invader arrives, so these orders of whoever stands in the invaded province are played first.
-# A partial reading of the rule (user ruling 2026-12-24); the README note of that date lists what is still missing.
-_PLAYED_BEFORE_AN_INVASION = frozenset(
-    {ActionCode.RECRUIT, ActionCode.PICK_UP, ActionCode.LEAVE, ActionCode.CAST, ActionCode.TRADE}
-)
-# Except the spells against the invaders: played before they arrive these would miss them, or shut them out, so they keep
-# their Initiative turn (user ruling 2026-12-24).
-_SPELLS_AGAINST_THE_INVADERS = frozenset(
-    {Spell.KILL_ENEMY, Spell.CHARM, Spell.TORNADO, Spell.PLAGUE, Spell.FLOOD, Spell.PART_SEA, Spell.ILLUS_FOG}
-)
-
-
-def _played_before_an_invasion(phase: PlanPhase) -> bool:
-    if phase.action not in _PLAYED_BEFORE_AN_INVASION:
-        return False
-    return phase.action is not ActionCode.CAST or decode_cast_phase(phase).spell not in _SPELLS_AGAINST_THE_INVADERS
-
-
-def _receives_armies(leader_id: int, entries: list[tuple[TurnLeader, int, PlanPhase]]) -> bool:
-    """Whether a Recruit or a Leave of this phase is for ``leader_id``."""
-
-    for _tl, _segment_index, phase in entries:
-        if phase.action is ActionCode.RECRUIT and decode_recruit_phase(phase).leader_id == leader_id:
-            return True
-        if phase.action is ActionCode.LEAVE and decode_army_list_phase(phase).target_leader_id == leader_id:
-            return True
-    return False
-
-
-def _invaded_province(
-    state: GameState, kingdom_id: int, leader_id: int, destination: HexCoord, entries: list[tuple[TurnLeader, int, PlanPhase]]
-) -> HexCoord | None:
-    """The province an army led by ``leader_id`` invades this phase on its way to ``destination``, if it does: one of
-    another side, or with an army he would fight."""
-
-    leader = state.leaders.get(leader_id)
-    if leader is None or not (state.armies_commanded_by(leader_id) or _receives_armies(leader_id, entries)):
-        return None
-    step = _march_step(state, kingdom_id, leader.location, destination, MapBounds(state.board_width, state.board_height))
-    province = state.provinces.get(step) if step is not None else None
-    if province is None:
-        return None
-    owner = province.owner_kingdom_id
-    if owner is None or not _same_side(state, kingdom_id, owner):
-        return step
-    hostile = any(
-        not army.is_mercenary and is_attackable_at(state, army.kingdom_id, kingdom_id, province)
-        for army in state.armies_at(step)
-    )
-    return step if hostile else None
-
-
-def _invasions_of_the_phase(
-    state: GameState,
-    entries: list[tuple[TurnLeader, int, PlanPhase]],
-    active_move_chases: dict[int, "_ActiveMoveChase"],
-    chase_indices: dict[int, int],
-    board_width: int,
-) -> list[tuple[int, int, HexCoord]]:
-    """``(member index of the invading unit, invader's Kingdom, invaded province)``: a Move, a Pursue of an army from the
-    next province, or the step of a march already under way (``chase_indices``: leader id -> its index among the units)."""
-
-    bounds = MapBounds(board_width, state.board_height)
-    invasions: list[tuple[int, int, HexCoord]] = []
-    for index, (tl, _segment_index, phase) in enumerate(entries):
-        leader_id = tl.leader.leader_id
-        destination = None
-        if phase.action is ActionCode.LMOVE:
-            try:
-                destination = decode_hex_number(phase.obj, board_width)
-            except ValueError:
-                pass
-        elif phase.action is ActionCode.PURSUE and phase.obj != leader_id:
-            chased, pursuer = state.leaders.get(phase.obj), state.leaders.get(leader_id)
-            if (
-                chased is not None
-                and pursuer is not None
-                and state.armies_commanded_by(chased.leader_id)
-                and is_adjacent(pursuer.location, chased.location, bounds)
-            ):
-                destination = chased.location
-        if destination is not None:
-            province = _invaded_province(state, tl.kingdom_id, leader_id, destination, entries)
-            if province is not None:
-                invasions.append((index, tl.kingdom_id, province))
-    for leader_id, index in chase_indices.items():
-        march = active_move_chases.get(leader_id)
-        if march is not None:
-            province = _invaded_province(state, march.kingdom_id, leader_id, march.target, entries)
-            if province is not None:
-                invasions.append((index, march.kingdom_id, province))
-    return invasions
-
-
-def _play_defenders_before_the_invasion(
-    units: list[tuple[tuple[int, ...], list[int], Callable[[], None]]],
-    edges: dict[int, set[int]],
-    entries: list[tuple[TurnLeader, int, PlanPhase]],
-    invasions: list[tuple[int, int, HexCoord]],
-    state: GameState,
-) -> None:
-    """Moves the orders (``_played_before_an_invasion()``) of whoever stands in an invaded province (not on the invader's
-    side) to just before the invasion, keeping their order among themselves. Changes ``units`` and ``edges`` in place; a
-    defender already faster than the invader stays where he is, and nobody else changes place."""
-
-    unit_of_index = {index: u for u, (_rank, indices, _run) in enumerate(units) for index in indices}
-    for invader_index, kingdom_id, province in invasions:
-        for index, (tl, _segment_index, phase) in enumerate(entries):
-            leader = state.leaders.get(tl.leader.leader_id)
-            if (
-                not _played_before_an_invasion(phase)
-                or leader is None
-                or leader.location != province
-                or _same_side(state, kingdom_id, tl.kingdom_id)
-            ):
-                continue
-            edges.setdefault(index, set()).add(invader_index)
-            defender, invader = unit_of_index[index], unit_of_index[invader_index]
-            rank, members, run = units[defender]
-            earlier = (units[invader][0][0], -2, *rank)
-            if earlier < rank:
-                units[defender] = (earlier, members, run)
 
 
 def _order_phase_units(
@@ -4154,20 +4200,35 @@ def _dispatch_multi_attacker_lmove(
             state, tl.kingdom_id, revealed_by_leader[tl.leader.leader_id]
         )
 
-    battles = fight_multi_attacker_battle(state, target, parties, apply_fanaticism=True, use_real_duel_combat=True, rng=rng)
-    battle_by_leader = {leader_id: battle for battle in battles for leader_id in battle.leader_ids}
+    queue = current_phase_battles()
+    battle_by_leader: dict[int, MultiAttackerBattle] = {}
+    if queue is None:
+        fights = fight_multi_attacker_battle(state, target, parties, apply_fanaticism=True, use_real_duel_combat=True, rng=rng)
+        battle_by_leader = {leader_id: battle for battle in fights for leader_id in battle.leader_ids}
 
-    for tl, segment_index, phase, army_ids, origin, _exploration_new_percent in valid:
-        battle = battle_by_leader[tl.leader.leader_id]
-        if battle.blocked_owner_kingdom_id is not None:
-            # [8.1]: the same answer a lone Move gets at a Neutral Kingdom's border.
-            blocked = MoveExecutionResult(
-                moved=False, battle_report=None, exploration=None, movement_points_spent=0, new_location=None,
-                reached_target=False, stopped_chasing=True, blocked_by_neutral_relations=True, blocked_destination=target,
-                blocked_owner_kingdom_id=battle.blocked_owner_kingdom_id,
-            )
-            results.append(PhaseDispatchResult(tl.leader.leader_id, segment_index, phase.label, phase.action, blocked, None))
-            continue
+    def settle(
+        leader_id: int, kingdom_id: int, army_ids: list[int], origin: HexCoord, entry: PhaseDispatchResult,
+        battle: MultiAttackerBattle | None,
+    ) -> None:
+        """The outcome for one mover. ``battle`` is ``None`` when none of his armies was left at the end of the phase."""
+
+        if battle is None:
+            return
+        result = entry.result
+        if queue is not None and battle.blocked_owner_kingdom_id is not None:
+            # [8.1]: the province has been taken meanwhile by a Kingdom he is Neutral with: he does not go in after all.
+            for army_id in army_ids:
+                army = state.armies.get(army_id)
+                if army is not None:
+                    army.movement_points += BASE_MOVE_COST
+                    if army.location == target:
+                        army.location = origin
+            leader_state = state.leaders.get(leader_id)
+            if leader_state is not None and leader_state.location == target:
+                leader_state.location = origin
+            entry.result = _blocked_at_the_border(target, battle.blocked_owner_kingdom_id)
+            return
+        result.battle = battle
         conquered = battle.report.conquered
         cost = movement_cost_for_move(
             battle_occurred=battle.fought,
@@ -4178,47 +4239,105 @@ def _dispatch_multi_attacker_lmove(
         moved = (
             conquered
             or battle.walked_in
-            or (contested_by is not None and (contested_by == tl.kingdom_id or state.is_allied(contested_by, tl.kingdom_id)))
+            or (contested_by is not None and (contested_by == kingdom_id or state.is_allied(contested_by, kingdom_id)))
             # it held its ground and a friendly group then took the province
-            or (battle.report.stayed_side == "attacker" and state.is_allied(target_province.owner_kingdom_id, tl.kingdom_id))
+            or (battle.report.stayed_side == "attacker" and state.is_allied(target_province.owner_kingdom_id, kingdom_id))
         )
 
-        bonus_kwargs = _movement_bonus_kwargs(state, state.leaders.get(tl.leader.leader_id))
+        bonus_kwargs = _movement_bonus_kwargs(state, state.leaders.get(leader_id))
         for army_id in army_ids:
             army = state.armies.get(army_id)
             if army is None:
                 continue  # destroyed in the battle
-            # [6.2]: the March/Naval movement bonuses are computed when the armies move -- united
-            # invasions get them like a lone invader does.
-            grant_movement_bonuses(army, **bonus_kwargs)
-            army.movement_points -= cost
-            if moved and not battle.stationed and army.location == origin:
-                army.location = target
+            if queue is None:
+                # [6.2]: the March/Naval movement bonuses are computed when the armies move -- united
+                # invasions get them like a lone invader does.
+                grant_movement_bonuses(army, **bonus_kwargs)
+                army.movement_points -= cost
+                if moved and not battle.stationed and army.location == origin:
+                    army.location = target
+            else:  # already there, the ordinary point paid
+                army.movement_points -= cost - BASE_MOVE_COST
+                if not moved and not army.is_mercenary and army.location == target:
+                    army.location = origin
+
+        leader_state = state.leaders.get(leader_id)
+        if leader_state is not None:
+            if queue is None:
+                if moved and not battle.stationed and leader_state.location == origin:
+                    leader_state.location = target
+            elif (
+                not moved
+                and leader_state.location == target
+                and leader_id not in battle.report.leader_retreat_destination_coord
+            ):
+                leader_state.location = origin
 
         if moved:
             # [3.13] "Muovere ... 10% Marcia/Navale": the same Move experience (and Advanced Ability
             # grant) an ordinary LMOVE gives.
             award_move_experience(
                 state,
-                tl.leader.leader_id,
+                leader_id,
                 [state.armies[army_id] for army_id in army_ids if army_id in state.armies],
                 state.provinces.get(origin),
                 target_province,
                 rng,
             )
+        result.moved = moved
+        result.movement_points_spent = cost
+        result.new_location = target if moved else None
 
-        leader_state = state.leaders.get(tl.leader.leader_id)
-        if moved and not battle.stationed and leader_state is not None and leader_state.location == origin:
-            leader_state.location = target
+    for tl, segment_index, phase, army_ids, origin, _exploration_new_percent in valid:
+        leader_id = tl.leader.leader_id
+        battle = battle_by_leader.get(leader_id)
+        owner = target_province.owner_kingdom_id
+        neutral_owner = (
+            owner
+            if queue is not None
+            and owner is not None
+            and owner != tl.kingdom_id
+            and state.diplomatic_relations.get(frozenset({owner, tl.kingdom_id})) is DiplomaticRelation.NEUTRAL
+            else (battle.blocked_owner_kingdom_id if battle is not None else None)
+        )
+        if neutral_owner is not None:
+            blocked = _blocked_at_the_border(target, neutral_owner)
+            results.append(PhaseDispatchResult(leader_id, segment_index, phase.label, phase.action, blocked, None))
+            continue
 
-        exploration = explorations.get(tl.leader.leader_id)
+        exploration = explorations.get(leader_id)
         result = MultiAttackerMoveResult(
-            moved=moved, battle=battle, movement_points_spent=cost, new_location=target if moved else None,
+            moved=True, battle=None, movement_points_spent=BASE_MOVE_COST, new_location=target,
             discovered_features=list(exploration.discovered_features) if exploration is not None else [],
             kingdom_explored_percent=exploration.new_percent if exploration is not None and exploration.explored else None,
-            revealed_provinces=revealed_by_leader.get(tl.leader.leader_id, ()),
-            revealed_illusions=illusions_by_leader.get(tl.leader.leader_id, {}),
+            revealed_provinces=revealed_by_leader.get(leader_id, ()),
+            revealed_illusions=illusions_by_leader.get(leader_id, {}),
         )
-        results.append(PhaseDispatchResult(tl.leader.leader_id, segment_index, phase.label, phase.action, result, None))
+        entry = PhaseDispatchResult(leader_id, segment_index, phase.label, phase.action, result, None)
+        results.append(entry)
+        if queue is None:
+            settle(leader_id, tl.kingdom_id, army_ids, origin, entry, battle)
+            continue
+
+        bonus_kwargs = _movement_bonus_kwargs(state, state.leaders.get(leader_id))
+        for army_id in army_ids:
+            army = state.armies.get(army_id)
+            if army is not None:
+                grant_movement_bonuses(army, **bonus_kwargs)
+                army.movement_points -= BASE_MOVE_COST
+                queue.origin_of[army_id] = origin
+                if army.location == origin:
+                    army.location = target
+        leader_state = state.leaders.get(leader_id)
+        if leader_state is not None and leader_state.location == origin:
+            leader_state.location = target
+        queue.attacks.append(
+            PendingAttack(
+                province=target,
+                party=MultiAttackerParty(leader_id=leader_id, kingdom_id=tl.kingdom_id, army_ids=army_ids, origin_province=origin),
+                settle=partial(settle, leader_id, tl.kingdom_id, army_ids, origin, entry),
+                label=phase.label,
+            )
+        )
 
     return results
