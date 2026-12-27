@@ -17839,7 +17839,6 @@ def describe_search(
     rng: random.Random,
     is_sea: bool = False,
     leader_id: int | None = None,
-    summary_only: bool = False,
 ) -> list[str]:
     """``_describe_search_lines`` with the pronouns of the duel with the guardian ("The Succubus assailed Hokuto but
     her sword whiffed"): the character's by ``leader_id``, the monster's by its species."""
@@ -17849,7 +17848,7 @@ def describe_search(
     with combat_pronouns(_combat_possessives(state, leader_id, character_name, monster, f"the {monster_name}", rng)):
         return _describe_search_lines(
             result, state=state, character_name=character_name, feature_name=feature_name, rng=rng, is_sea=is_sea,
-            leader_id=leader_id, summary_only=summary_only,
+            leader_id=leader_id,
         )
 
 
@@ -17883,7 +17882,6 @@ def _describe_search_lines(
     rng: random.Random,
     is_sea: bool = False,
     leader_id: int | None = None,
-    summary_only: bool = False,
 ) -> list[str]:
     """Assembles Search's own turn-report lines from an already-computed
     ``SearchExecutionResult`` (``turn/search_execution.py
@@ -18007,7 +18005,7 @@ def _describe_search_lines(
     if not result.scouted_dead_guardian_feature and result.guardian_monster is not None:
         # After the opening the real reports say what the hero drew ("I drew out my Holy Sword.") and that he met the
         # guardian (ENCO.X, "I encountered the Troll.").
-        if result.wielded_weapon is not None and not summary_only:
+        if result.wielded_weapon is not None:
             lines.append(render_weapon_wielded(character_name, result.wielded_weapon, rng))
         # ENCO.X has a single, fixed sentence: no variant is drawn for it.
         lines.append(
@@ -18017,10 +18015,6 @@ def _describe_search_lines(
                 rng=rng,
             )
         )
-    if summary_only:
-        # GENERAL INTELLIGENCE REPORT of the others: that the place was approached and who guarded it, not the blows,
-        # the spells, the loot (user ruling 2026-12-20).
-        return lines
     parley_start = len(lines)
     if result.quest_fulfilled not in (None, MonsterTalkReply.R_WISH) and result.quest_treasure is None:
         lines.extend(
@@ -24672,43 +24666,24 @@ def record_exploration_world_events(
 def record_encounter_world_events(
     state: GameState, results: list[PhaseDispatchResult], rng: random.Random, announced: set[int] | None = None
 ) -> None:
-    """The encounters of the turn as news: a random encounter on the road ("During his travels, a Renegade
-    Necromancer unexpectedly came at Saladin like a bolt from the blue.  But Saladin hailed the Renegade Necromancer
-    with respectful words, and a fight was avoided.") and the whole account of a Search of a Special Place ("Kurator
-    unsheathed his weapon and entered the Tomb warily. ...") -- the real GENERAL INTELLIGENCE REPORTs carry both,
-    blow by blow, for every foreign character working inside the reader's borders."""
+    """The random encounters of the turn as news ("During his travels, a Renegade Necromancer unexpectedly came at
+    Saladin like a bolt from the blue."): only the meeting, never the blows. A Search of a Special Place is not told
+    at all, so the others do not learn that the place is there (user ruling 2026-12-27; the original's GIR carried
+    both, blow by blow)."""
 
     announced = announced if announced is not None else set()
     for entry in results:
         result = entry.result
-        leader = state.leaders.get(entry.leader_id)
-        hidden = acted_unnoticed(state, entry.leader_id, entry.phase_label)
-        told = set(announced) if hidden else announced
-        if isinstance(result, RandomEncounterResult):
-            coord = result.coord
-            name = _gir_name(state, entry.leader_id, told)
-            if name is None:
-                continue
-            lines = describe_random_encounter(result, state, name, rng, summary_only=True)
-        elif entry.action is ActionCode.SEARCH and isinstance(result, SearchExecutionResult):
-            request = result.request
-            feature = state.features.get(request.feature_id) if request is not None else None
-            if feature is None or result.reason == "feature not found":
-                continue  # a place hidden from the leader's Kingdom (Hide Feature) is no news to the others either
-            coord = feature.coord
-            name = _gir_name(state, entry.leader_id, told)
-            if name is None:
-                continue
-            province = state.provinces.get(coord)
-            is_sea = province is not None and province.terrain_for_report() is Terrain.SEA
-            lines = describe_search(
-                result, state=state, character_name=name, feature_name=FEATURE_TYPE_NAMES[feature.kind], rng=rng,
-                is_sea=is_sea, leader_id=entry.leader_id, summary_only=True,
-            )
-        else:
+        if not isinstance(result, RandomEncounterResult):
             continue
+        hidden = acted_unnoticed(state, entry.leader_id, entry.phase_label)
+        coord = result.coord
+        name = _gir_name(state, entry.leader_id, set(announced) if hidden else announced)
+        if name is None:
+            continue
+        lines = describe_random_encounter(result, state, name, rng, summary_only=True)
         lines = [line for line in lines if line]
-        if not lines or leader is None and name is None:
+        if not lines:
             continue
         prefix = _season_phrase_for_phase_label(entry.phase_label)
         lines[0] = prefix + (lines[0][:1].lower() + lines[0][1:] if prefix and lines[0].split(" ", 1)[0] in _LOWERCASE_AFTER_PREFIX else lines[0])

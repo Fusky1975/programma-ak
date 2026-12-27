@@ -41348,3 +41348,10 @@ Regola decisa dall'utente. Il GIR non riporta più la percentuale raggiunta dagl
 speciali che scoprono (con Explore, Move, Pursue, Trail o Defend). Resta solo, per l'ordine Explore: "In early winter,
 Thorus (#45) explored Arrak." L'originale raccontava anche percentuale e scoperte. Il report di chi esplora non cambia.
 Le Search di un luogo speciale restano raccontate come prima.
+
+### 2026-12-27 — GENERAL INTELLIGENCE REPORT: le ricerche degli altri nei luoghi speciali non si raccontano
+
+Regola decisa dall'utente, che supera in parte quella del 2026-12-20. La Search di un eroe di un altro Regno non
+compare più nel GIR: né l'avvicinamento ("Cork approached the Tomb…") né il guardiano. Gli altri Re non vengono così
+a sapere che il luogo esiste. Gli incontri casuali restano una notizia (solo l'incontro, senza i colpi). Il report di
+chi cerca non cambia.

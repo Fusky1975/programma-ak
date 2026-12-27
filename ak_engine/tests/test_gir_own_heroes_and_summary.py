@@ -1,4 +1,4 @@
-"""GENERAL INTELLIGENCE REPORT: own heroes are not news, other heroes' fights are only told as actions (2026-12-20)."""
+"""GENERAL INTELLIGENCE REPORT: own heroes are not news, other heroes' fights are only told as actions (2026-12-20), Searches not at all (2026-12-27)."""
 
 from __future__ import annotations
 
@@ -11,10 +11,17 @@ from ak_engine.models.map import HexCoord, Terrain
 from ak_engine.models.monster import Monster
 from ak_engine.models.race import Race
 from ak_engine.report.layout import flow_prose_in_lines, looks_like_prose
-from ak_engine.report.turn_report import describe_general_intelligence_report, describe_random_encounter, describe_search
+from ak_engine.report.turn_report import (
+    describe_general_intelligence_report,
+    describe_random_encounter,
+    record_encounter_world_events,
+)
 from ak_engine.turn.challenge_execution import CombatCastEvent
-from ak_engine.models.enums import Spell
+from ak_engine.models.enums import ActionCode, Spell
+from ak_engine.models.feature import Feature, FeatureType
+from ak_engine.turn.turn_processor import PhaseDispatchResult
 from ak_engine.turn.random_encounter_execution import RandomEncounterResult
+from ak_engine.turn.search_decode import SearchRequest
 from ak_engine.turn.search_execution import SearchExecutionResult
 
 MINE = HexCoord(5, 4)
@@ -45,15 +52,18 @@ def test_a_hero_of_the_reader_working_in_a_foreign_province_is_not_news_to_him()
     assert "Foreigner" in text
 
 
-def test_the_search_is_told_only_as_approach_and_encounter():
+def test_another_kingdoms_search_of_a_special_place_is_not_news():
+    state = _state()
+    state.add_feature(Feature(feature_id=1, kind=FeatureType.MAZE, coord=THEIRS, guardian_monster=Monster.ELE_MAGE))
     result = SearchExecutionResult(
         accepted=True, guardian_monster=Monster.ELE_MAGE, winner="a", gold_found=15,
+        request=SearchRequest(feature_id=1, unconfirmed_extra0=0),
     )
-    lines = describe_search(
-        result, state=_state(), character_name="Cork (#2)", feature_name="Maze", rng=random.Random(3), summary_only=True
-    )
-    assert len(lines) == 2
-    assert "Maze" in lines[0] and "encountered the Elemental Sorceror" in lines[1]
+    entry = PhaseDispatchResult(77, 0, "P0", ActionCode.SEARCH, result, None)
+
+    record_encounter_world_events(state, [entry], random.Random(3))
+
+    assert state.world_events == []
 
 
 def test_the_random_encounter_is_told_only_as_the_meeting_and_a_missing_monster_not_at_all():
