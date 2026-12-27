@@ -152,7 +152,7 @@ def test_a_looted_special_place_is_told_with_its_guardian_already_dead():
     assert lines[1] == "The Black Dragon has already been killed; the Cavern, sacked and looted."
 
 
-def test_pursue_tells_the_special_place_found_in_the_report_and_in_the_news():
+def test_pursue_tells_the_special_place_found_in_the_report_but_not_in_the_news():
     state = _state()
     _hero(state, 10, "Ann", HERE)
     _hero(state, 11, "Bob", THERE)
@@ -169,7 +169,7 @@ def test_pursue_tells_the_special_place_found_in_the_report_and_in_the_news():
     record_exploration_world_events(state, results, random.Random(3), set())
 
     assert _mentioning(describe_turn_results(results, state, rng=random.Random(2), board_width=WIDTH), "Cavern")
-    assert len([event for event in state.world_events if "Cavern" in " ".join(event.lines)]) == 1
+    assert not [event for event in state.world_events if "Cavern" in " ".join(event.lines)]
 
 
 def test_exploring_again_finds_only_in_the_newly_explored_ground():

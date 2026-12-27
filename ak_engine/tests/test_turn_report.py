@@ -20366,9 +20366,8 @@ def test_a_furor_is_news_for_the_kings_who_met_them():
     assert "a diplomatic furor erupted between the Realms of" in text and "(whose alliances are too incompatible)" in text
 
 
-def test_exploration_and_discoveries_are_news_for_the_gir():
-    # SE3__T9.K1: "Saladin explored Mare Tarkium carefully, leaving no stone unturned." / "Saladin located a
-    # previously unknown Catacombs in Mare Tarkium, inhabited by the Black Dragon."
+def test_an_exploration_is_news_without_its_percentage_or_discoveries():
+    # User ruling 2026-12-27: the others only hear who explored the province.
     from ak_engine.models.feature import Feature, FeatureType
     from ak_engine.report.turn_report import record_exploration_world_events
     from ak_engine.turn.exploration import ExploreResult
@@ -20386,8 +20385,8 @@ def test_exploration_and_discoveries_are_news_for_the_gir():
     record_exploration_world_events(state, results, ScriptedRandom([0.1] * 30, choice_indices=[0] * 30))
 
     text = " ".join(line for event in state.world_events for line in event.lines)
-    assert "Saladin (#1)" in text and "(#75)" not in text  # named with his id once; the feature without its number
-    assert "Renegade Swordsman" in text or "Swordsman" in text
+    assert "Saladin (#1) explored " in text and len(state.world_events) == 1
+    assert "%" not in text and "Crypt" not in text and "Swordsman" not in text
 
 
 # ---- NODRU.X: the armies the commander's Druidic skill is too low to lead -------------------------------------------
