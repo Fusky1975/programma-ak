@@ -637,8 +637,10 @@ def test_run_turn_multi_attacker_lmove_reports_illegal_move_from_contested():
         [TurnLeader(leader_a, 1), TurnLeader(leader_b, 1)], state, board_width=BOARD_WIDTH, rng=random.Random(0)
     )
 
-    assert len(results) == 2
-    assert all(isinstance(r.error, IllegalMoveFromContestedError) for r in results)
+    refused = [r for r in results if r.action is ActionCode.LMOVE]
+    assert len(refused) == 2
+    assert all(isinstance(r.error, IllegalMoveFromContestedError) for r in refused)
+    assert [r.action for r in results if r not in refused] == [ActionCode.PRACTICE] * 2  # SE3__T9.K5
 
 
 def test_run_turn_multi_attacker_lmove_reports_transport_illegal_move():
@@ -727,6 +729,7 @@ def test_run_turn_multi_attacker_lmove_result_carries_each_movers_own_exploratio
     assert all(isinstance(r.discovered_features, list) for r in multi)
 
 
+@patch("ak_engine.turn.battle_orchestrator._resolve_duel_death", new=lambda *args, **kwargs: None)  # incidental duel: keep A alive
 def test_run_turn_multi_attacker_lmove_collapsing_to_one_survivor_credits_exploration_once():
     # Bug fix: when a candidate multi-attacker group collapses to fewer
     # than 2 surviving parties (here, leader B's own move is illegal from
@@ -755,7 +758,7 @@ def test_run_turn_multi_attacker_lmove_collapsing_to_one_survivor_credits_explor
         [TurnLeader(leader_a, 1), TurnLeader(leader_b, 1)], state, board_width=BOARD_WIDTH, rng=random.Random(0)
     )
 
-    assert len(results) == 2
+    assert len([r for r in results if r.action is ActionCode.LMOVE]) == 2
     assert any(isinstance(r.error, IllegalMoveFromContestedError) for r in results)
     # Credited exactly once, via leader A's own single real execute_move()
     # call -- not twice (once from the abandoned preview, once for real).
@@ -860,7 +863,7 @@ def test_run_turn_excludes_an_illegal_contested_mover_but_still_groups_the_rest(
         rng=random.Random(0),
     )
 
-    by_leader = {r.leader_id: r for r in results}
+    by_leader = {r.leader_id: r for r in results if r.action is ActionCode.LMOVE}
     assert by_leader[10].error is not None
     assert by_leader[10].result is None
     assert isinstance(by_leader[20].result, MultiAttackerMoveResult)
@@ -3125,7 +3128,7 @@ def test_run_turn_defend_battle_loss_blocks_a_later_redeclaration():
         rng=random.Random(1),
     )
 
-    by_label = {(r.leader_id, r.phase_label): r for r in results}
+    by_label = {(r.leader_id, r.phase_label): r for r in results if r.action is not ActionCode.PRACTICE}
     assert by_label[(200, "P1")].result.battle_report.battle_result.winner == "attacker"  # defender lost
 
     # P2's Defend re-declaration never re-arms coverage -- reinforcement
@@ -3247,6 +3250,7 @@ def test_run_turn_defend_battle_loss_blocks_a_later_redeclaration_with_a_leading
     second_wave = _defend_loss_attacker(250, 905, DL_FIRST_ATTACKER_ORIGIN, DL_FIRST_COVERED, "P1")
     second_attacker = _defend_loss_attacker(300, 903, DL_SECOND_ATTACKER_ORIGIN, DL_SECOND_COVERED, "P3")
 
+    # seed 2: the refused mover now practices, which shifts the dice; here the two waves still unite
     results = run_turn(
         [
             TurnLeader(defender, 2),
@@ -3257,10 +3261,10 @@ def test_run_turn_defend_battle_loss_blocks_a_later_redeclaration_with_a_leading
         ],
         state,
         board_width=BOARD_WIDTH,
-        rng=random.Random(1),
+        rng=random.Random(2),
     )
 
-    by_leader = {r.leader_id: r for r in results}
+    by_leader = {r.leader_id: r for r in results if r.action is not ActionCode.PRACTICE}
     assert by_leader[400].error is not None
     assert by_leader[400].result is None
     assert isinstance(by_leader[200].result, MultiAttackerMoveResult)
@@ -4541,3 +4545,67 @@ def test_a_character_resurrected_during_the_turn_gets_his_special_encounter_plan
             assert state.leaders[20].special_encounter_plan == (SearchTactic(Maneuver.FLEE),)
             return
     raise AssertionError("the Resurrection never succeeded in 60 seeds")
+
+
+def _defender_with_a_move_state(defender_quality: Quality, *, attacker_count: int = 1) -> GameState:
+    state = _base_state()
+    state.add_province(ProvinceState(HexCoord(2, 0), Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=2))
+    del state.armies[201]
+    march_4 = _skills_with(Ability.MARCH, 4, 9)
+    state.add_leader(LeaderState(10, kingdom_id=1, name="A", location=ORIGIN, skills=march_4))
+    state.add_leader(LeaderState(20, kingdom_id=2, name="D", location=TARGET, skills=march_4))
+    for index in range(attacker_count):
+        state.add_army(
+            ArmyState(101 + index, 1, ArmyType.HVY_CAVALRY, Quality.ELITE, ORIGIN, movement_points=5, commanded_by=10)
+        )
+    state.add_army(ArmyState(201, 2, ArmyType.HVY_CAVALRY, defender_quality, TARGET, movement_points=5, commanded_by=20))
+    return state
+
+
+def test_a_leader_who_had_to_defend_loses_his_move_of_that_phase_and_practices():
+    # User ruling 2026-12-27 after the original: "< cancelled > move to @ in order to fight for the province of ..."
+    state = _defender_with_a_move_state(Quality.ELITE, attacker_count=2)
+    attacker = _leader_with_phase(10, "A", "P0", _lmove_phase("P0", TARGET))
+    defender = _leader_with_phase(20, "D", "P0", _lmove_phase("P0", HexCoord(2, 0)))
+
+    results = run_turn(
+        [TurnLeader(attacker, 1), TurnLeader(defender, 2)], state, board_width=BOARD_WIDTH, rng=random.Random(0)
+    )
+
+    mine = [r for r in results if r.leader_id == 20]
+    assert isinstance(mine[0].error, IllegalMoveFromContestedError)
+    assert (mine[0].error.origin_coord, mine[0].error.destination_coord) == (TARGET, HexCoord(2, 0))
+    assert mine[1].action is ActionCode.PRACTICE and mine[1].error is None
+
+
+def test_the_cancelled_move_is_cancelled_even_when_the_invader_was_beaten_off():
+    # SE3__T11.K7: the invader of Maplehaven turned back and the defender's Move was cancelled all the same
+    state = _defender_with_a_move_state(Quality.ELITE)
+    state.armies[101].quality = Quality.GREEN
+    state.armies[101].army_type = ArmyType.GARRISON
+    attacker = _leader_with_phase(10, "A", "P0", _lmove_phase("P0", TARGET))
+    defender = _leader_with_phase(20, "D", "P0", _lmove_phase("P0", HexCoord(2, 0)))
+
+    results = run_turn(
+        [TurnLeader(attacker, 1), TurnLeader(defender, 2)], state, board_width=BOARD_WIDTH, rng=random.Random(0)
+    )
+
+    mine = [r for r in results if r.leader_id == 20]
+    assert isinstance(mine[0].error, IllegalMoveFromContestedError)
+    assert state.leaders[20].location == TARGET
+
+
+def test_a_defence_does_not_cancel_the_move_of_a_later_phase():
+    state = _defender_with_a_move_state(Quality.ELITE)
+    state.armies[101].quality = Quality.GREEN
+    state.armies[101].army_type = ArmyType.GARRISON
+    attacker = _leader_with_phase(10, "A", "P0", _lmove_phase("P0", TARGET))
+    defender = _leader_with_phase(20, "D", "P1", _lmove_phase("P1", HexCoord(2, 0)))
+
+    results = run_turn(
+        [TurnLeader(attacker, 1), TurnLeader(defender, 2)], state, board_width=BOARD_WIDTH, rng=random.Random(0)
+    )
+
+    mine = [r for r in results if r.leader_id == 20 and r.action is ActionCode.LMOVE]
+    assert mine[0].error is None
+    assert state.leaders[20].location == HexCoord(2, 0)

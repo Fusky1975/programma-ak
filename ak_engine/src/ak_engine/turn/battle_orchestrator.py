@@ -3564,6 +3564,8 @@ def fight_battle(
     # no separate wiring needed there.
     attacker_commander_ids = {army.commanded_by for army in attacker_armies if army.commanded_by is not None}
     defender_commander_ids = {army.commanded_by for army in defender_armies if army.commanded_by is not None}
+    for leader_id in defender_commander_ids:  # he stays to fight: no Move of his own in this phase
+        state.defenders_this_phase[leader_id] = province_coord
     attacker_commanding_leader_ids = sorted(attacker_commander_ids)
     defender_commanding_leader_ids = sorted(defender_commander_ids)
 

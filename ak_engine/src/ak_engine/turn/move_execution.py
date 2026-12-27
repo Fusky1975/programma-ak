@@ -1322,6 +1322,35 @@ TransportIllegalMoveReason = Literal[
 ]
 
 
+def province_to_fight_for(
+    state: GameState, kingdom_id: int, leader_id: int, origin: HexCoord, *, has_armies: bool
+) -> HexCoord | None:
+    """The province a defender must stay and fight for, which cancels the Move he was ordered to make this phase
+    (``ILLMOVE`` choice 5, "< cancelled > move to @ in order to fight for the province of ..."); ``None`` when he is
+    free to go. User ruling 2026-12-27, after the original:
+
+    - a leader whose armies defended a province in this phase (``GameState.defenders_this_phase``), however the
+      battle ended -- the real reports cancel the Move even when the invader was beaten off (SE3__T11.K7);
+    - a leader at the head of armies in his own (or an ally's) province while an invader is still contesting it
+      (``AK.EXE``'s movement check: hostile armies in the province of departure).
+
+    The invader's own restriction is the rulebook's [7.6] one (``is_illegal_move_from_contested``)."""
+
+    fought = state.defenders_this_phase.get(leader_id)
+    if fought is not None:
+        return fought
+    province = state.provinces.get(origin)
+    if not has_armies or province is None or province.contested_by_kingdom_id is None:
+        return None
+    if not state.is_allied(province.owner_kingdom_id, kingdom_id):
+        return None
+    invader_present = any(
+        not army.is_mercenary and army.kingdom_id is not None and not state.is_allied(army.kingdom_id, kingdom_id)
+        for army in state.armies_at(origin)
+    )
+    return origin if invader_present else None
+
+
 class MovementExhaustedError(ValueError):
     """Raised when an army ordered to move has no movement points left this gameturn: told in the report as ILLMOVE.X's choice 3,
     "< was ordered to move from X to @, further than his army could move." (the real game 3 report SE3__T9: "Belladonna to
@@ -1978,6 +2007,13 @@ def execute_move(
         current = state.leaders[leader_id].location
     if current == target:
         raise AlreadyThereMoveError(current)
+    if leader_id is not None:
+        fight_for = province_to_fight_for(state, kingdom_id, leader_id, current, has_armies=bool(armies))
+        if fight_for is not None:
+            raise IllegalMoveFromContestedError(
+                "move cancelled: the leader stays to fight for the province he is defending",
+                origin_coord=fight_for, destination_coord=target,
+            )
 
     # Phase 715 -- an army moving without its own current carrier (the
     # carrier's own id isn't part of this same move) naturally leaves

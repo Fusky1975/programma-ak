@@ -41247,3 +41247,17 @@ Segnalazione da una partita (giungla, fronte 1 contro 1 solo difensore): la terz
 - **Il secondo fianco** richiede posto per due armate in più: con un solo posto libero aggira solo un estremo.
 - **Invariato** (scelta del GM): aggirano la prima e l'ultima colonna con una seconda linea; nell'originale il posto in linea è in parte casuale.
 - Promozioni, declassamenti, disegno della battaglia e frase "in reserve" usano ancora la posizione fisica.
+
+### 2026-12-27 — Chi si deve difendere perde il Move della fase (battaglia di troppo, turno 6)
+
+Segnalazione dell'utente: Stokaz era stato attaccato a Takla Maklan e nella stessa fase partiva comunque per
+Mandimba, dando una battaglia in più. Ora, come nell'originale, l'ordine si annulla ("Stokaz cancelled his move to
+Mandimba in order to fight for the province of Takla Maklan") e al suo posto il personaggio fa pratica.
+
+- Vale per chi comanda armate che si sono difese in quella fase (anche nel nuovo scontro di una provincia
+  contestata), qualunque sia l'esito, anche se l'invasore è stato respinto (report vero SE3__T11.K7).
+- Vale anche per chi ha armate nella propria provincia (o di un alleato) mentre un invasore la contesta ancora
+  (controllo del movimento di `AK.EXE`: armate nemiche nella provincia di partenza).
+- Chi non comanda armate si muove normalmente. Il divieto [7.6] per l'attaccante resta, e ora anche lì segue la
+  pratica sostitutiva (report vero SE3__T9.K5).
+- La difesa annulla solo il Move della fase in cui avviene (`GameState.defenders_this_phase`, svuotato a ogni fase).
