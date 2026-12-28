@@ -41485,3 +41485,7 @@ Corretto anche un difetto preesistente: l'ordine di un personaggio ucciso prima 
 ### 2026-12-28 — Nelle voci il luogo speciale non ha il numero
 
 Una voce ora dice «a Pyramid», non «a Pyramid (#37)», come nei report veri: il numero si scopre andandoci. Le scoperte fatte sul posto continuano a mostrarlo. Dopo il nome della provincia la voce ne dà invece il numero («in Starhaven (#0701)»).
+
+### 2026-12-28 — La nemesi non si perde per un'unità che aggira
+
+Quando più unità nemiche potevano essere la nemesi (fronte, volo, aggiramento) si tirava a sorte tra tutte, anche tra quelle di un altro tipo: Aquile davanti ad Arcieri con una Flotta che aggirava subivano la penalità solo metà delle volte. Ora si sceglie solo tra le unità che sono davvero nemesi: se ce n'è una, la penalità di 1/3 scatta sempre (e resta una sola).

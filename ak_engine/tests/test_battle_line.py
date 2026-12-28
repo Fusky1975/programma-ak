@@ -396,17 +396,17 @@ def test_apply_nemesis_penalties_overflight_rear_unit_widens_eligibility_but_not
     assert attacker_columns[0][1].effective_strength == pytest.approx(8 * 2 / 3)  # rear: penalized
 
 
-def test_apply_nemesis_penalties_random_choice_can_land_on_the_non_overflight_candidate():
-    # Same setup as above, but rng.choice picks index 0 (the non-nemesis
-    # Garrison front line) instead -- proving this is a genuine random
-    # pick among eligible candidates, not "overflight always wins".
-    attacker_columns = [[unit(ArmyType.ENTS, 10), unit(ArmyType.ENTS, 8)]]
-    defender_columns = [[unit(ArmyType.GARRISON, 5), unit(ArmyType.DRAGON_WING, 6)]]
-    rng = ScriptedRandom([], choice_indices=[0])
+def test_apply_nemesis_penalties_outflanker_of_another_type_does_not_take_the_nemesis_place():
+    # 2026-12-28 (user): the 254th Eagles faced the 102nd Bowmen, with the 103rd Fleet outflanking behind them. The
+    # Fleet is not a nemesis of the Eagles, so there is nothing to draw: the Bowmen penalise them every time.
+    attacker_columns = [[unit(ArmyType.EAGLE_WING, 9)]]
+    defender_columns = [[unit(ArmyType.BOWMEN, 4), replace(unit(ArmyType.FLEET, 4), outflanking=True)]]
+    rng = ScriptedRandom([], choice_indices=[])  # must not be consumed
 
     apply_nemesis_penalties(attacker_columns, defender_columns, rng)
 
-    assert attacker_columns[0][1].effective_strength == 8  # rear: unaffected this time
+    assert attacker_columns[0][0].effective_strength == pytest.approx(9 * 2 / 3)
+    assert attacker_columns[0][0].nemesis_inflictor_type is ArmyType.BOWMEN
 
 
 def test_apply_nemesis_penalties_druidic_blocked_overflight_unit_does_not_widen_eligibility():
