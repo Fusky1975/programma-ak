@@ -71,7 +71,7 @@ from dataclasses import dataclass, replace
 from ak_engine.models.alignment import Alignment
 from ak_engine.models.race import Race
 from ak_engine.models.treasure import Treasure
-from ak_engine.models.army_type import BEASTS, ArmyType, is_overflight_unit, overflight_group
+from ak_engine.models.army_type import BEASTS, ArmyType, is_nemesis_of, is_overflight_unit, overflight_group
 from ak_engine.models.map import TERRAIN_LINE_LENGTH_RANGE, Terrain
 from ak_engine.turn.combat import Quality, apply_nemesis_penalty, line_contribution, win_probability
 
@@ -337,11 +337,13 @@ def apply_nemesis_penalties(
        Bowmen backed by an outflanking Legion takes the penalty; a second
        Legion never doubles a penalty the front-line one already inflicts.
 
-    When the resulting eligible set has more than one member, one is
-    chosen via ``rng.choice`` -- "chosen at random" -- before the
-    nemesis-type check runs against just that one, so penalties never
-    stack. ``rng`` defaults to a fresh ``random.Random()`` and is only
-    called in a genuinely ambiguous case.
+    Only the eligible units that really are a nemesis of the victim count
+    ("eligible to be a nemesis"): an outflanking or flying army of another
+    type never takes the place of the enemy's nemesis (2026-12-28, user:
+    Eagles facing Bowmen with an outflanking Fleet behind them take the
+    penalty). When more than one is left, one is chosen via ``rng.choice``
+    -- "chosen at random" -- so penalties never stack. ``rng`` defaults to
+    a fresh ``random.Random()`` and is only called in that case.
 
     **History -- Phase 904's disassembly-based "not modeled" conclusion,
     superseded by Phase 905's direct user confirmation.** A byte-level
@@ -411,14 +413,17 @@ def _eligible_nemesis_inflictors(opposing_column: Column, own_depth: int) -> lis
 
 def _apply_nemesis_to_column(own_column: Column, opposing_column: Column, rng: random.Random) -> None:
     for index, unit in enumerate(own_column):
-        candidates = _eligible_nemesis_inflictors(opposing_column, index)
+        # Phase 696: AdvancedAbility.DRUIDIC_HORSE_CONTROL -- exempted
+        # specifically from the Beasts nemesis (Chariots stays real).
+        candidates = [
+            enemy
+            for enemy in _eligible_nemesis_inflictors(opposing_column, index)
+            if is_nemesis_of(unit.army_type, enemy.army_type)
+            and not (unit.has_druidic_horse_control and enemy.army_type in BEASTS)
+        ]
         if not candidates:
             continue
         inflictor = candidates[0] if len(candidates) == 1 else rng.choice(candidates)
-        # Phase 696: AdvancedAbility.DRUIDIC_HORSE_CONTROL -- exempted
-        # specifically from the Beasts nemesis (Chariots stays real).
-        if unit.has_druidic_horse_control and inflictor.army_type in BEASTS:
-            continue
         adjusted_strength = apply_nemesis_penalty(unit.effective_strength, unit.army_type, inflictor.army_type)
         if adjusted_strength != unit.effective_strength:
             # Bug fix (this phase): a bare `BattleUnit(army_type, strength,
