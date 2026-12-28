@@ -2093,9 +2093,8 @@ def _side_special_encounter_plan(state: GameState, commander: Commander) -> list
 def _commander_challenges(state: GameState, commander: Commander, sep: list[SearchTactic]) -> bool:
     """Whether this commander volunteers a duel ([5.10]): "Se uno dei due ha un Piano Speciale
     d'Incontro che contiene un'azione aggressiva e nessun ordine Fuggire, allora quel comandante
-    sfiderà l'altro a duello." The anonymous garrison commander never challenges (user ruling
-    2026-11-25: he accepts a challenge but never issues one), and neither does a Hero governing a
-    neutral province ("non sfidano mai a duello")."""
+    sfiderà l'altro a duello." The anonymous garrison commander never challenges, and neither does a
+    Hero governing a neutral province ("non sfidano mai a duello")."""
 
     if commander.leader_id is None:
         return False
@@ -2109,8 +2108,8 @@ def _challenged_commander_flees(
 ) -> tuple[bool, bool]:
     """How a challenged commander answers. Returns ``(flees, may_bluff)``:
 
-    * the garrison commander always accepts, and so does a Hero governing a neutral province unless
-      he is Cowardly ([5.10]);
+    * a Hero governing a neutral province always accepts unless he is Cowardly ([5.10]) (the garrison
+      commander is never challenged at all, see ``_maybe_fight_duel()``);
     * a Flee as the FIRST tactic of the plan refuses the challenge ("per evitare di essere sfidati a
       duello ... mettere la tattica Fuggire al primo posto"); Flee anywhere later means he fights
       it out first;
@@ -2181,9 +2180,9 @@ def _maybe_fight_duel(
     them early now, for the strength bonus too -- see the module
     docstring) rather than re-deriving them, so there's one single source
     of truth for "who commands this side." No-op (and no rng consumed)
-    unless both sides have a real commander -- attackers have no
-    garrison-style fallback, so this is skipped whenever no attacking
-    army is led.
+    unless both sides are led by a character: nobody duels when no
+    attacking army is led, and the defenders' garrison commander cannot
+    be challenged (see the check below).
 
     **``use_real_duel_combat`` (Phase 49, default ``False``)**: the
     duel's own outcome is still approximated via
@@ -2393,6 +2392,11 @@ def _maybe_fight_duel(
 
     if attacker_commander is None or defender_commander is None:
         return _DuelOutcome(None, None, None)
+    # The anonymous garrison (or acting) commander cannot be challenged to a duel, in any province (user ruling
+    # 2026-12-28, which widens the one of 2026-11-25 about independent provinces): no challenge, no fight and nobody
+    # loses the 25%. The attacker's own id is kept for the Marshal/Admiral merit.
+    if defender_commander.leader_id is None:
+        return _DuelOutcome(attacker_commander.leader_id, None, None)
 
     attacker_sep: list[SearchTactic] = []
     defender_sep: list[SearchTactic] = []
@@ -2411,12 +2415,6 @@ def _maybe_fight_duel(
         return _DuelOutcome(attacker_commander.leader_id, defender_commander.leader_id, side, loser_fled=True)
 
     if state is not None:
-        # An anonymous garrison commander defending an *independent* province cannot be challenged at
-        # all: no duel, so his troops lose nothing (user ruling 2026-11-25).
-        if defender_commander.leader_id is None and defender_armies:
-            defended_province = state.provinces.get(defender_armies[0].location)
-            if defended_province is not None and defended_province.owner_kingdom_id is None:
-                return _DuelOutcome(attacker_commander.leader_id, defender_commander.leader_id, None)
         attacker_sep = _side_special_encounter_plan(state, attacker_commander)
         defender_sep = _side_special_encounter_plan(state, defender_commander)
         # Phase 675: the attacker's own real Special Encounter Plan is the default `duel_maneuvers`

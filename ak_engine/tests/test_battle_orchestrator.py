@@ -2995,27 +2995,24 @@ def test_fight_battle_reads_a_led_attackers_real_tactical_skill_end_to_end():
     # attached via ArmyState.commanded_by, is what fight_battle() itself
     # now picks up as the attacker's Supreme Commander -- not just the
     # unit-level _build_battle_units/_select_side_commander helpers.
-    # Giving the attacker a commander also means the defender's unled
-    # army now faces a real Duel (garrison-commander fallback), so this
-    # scripts one extra leading roll for that (attacker wins the duel,
-    # consistent with the otherwise-overwhelming attacker).
+    # The defender's unled army is under the garrison commander, who
+    # cannot be challenged: no duel and no duel roll.
     state = build_state()
     state.add_leader(LeaderState(1, 1, "Skilled Commander", FIELD, skills=SkillTable(raw_values=[5] * 30 + [0])))
     state.armies[101].commanded_by = 1
-    # Phase 296: extra 0.9 right after the duel roll accounts for the new
-    # terrain-line-length-cap roll (consumed after the duel, before the
+    # Phase 296: the first 0.9 is the terrain-line-length-cap roll (consumed before the
     # 3 luck rolls) -- see no_luck_overwhelming_attacker_rng()'s own note.
     # Phase 906: this is build_state()'s own exact deterministic pursuit-
     # destroy matchup (see that helper's own Phase 906 note) -- three
     # placeholder draws (r01, pursuer/target multipliers) plus one
     # .choice() draw for the sole retreating target.
-    rng = ScriptedRandom([0.05, 0.9, 0.9, 0.9, 0.9, 0.1, 0.5, 0.5, 0.5, 0.99], choice_indices=[0])
+    rng = ScriptedRandom([0.9, 0.9, 0.9, 0.9, 0.1, 0.5, 0.5, 0.5, 0.99], choice_indices=[0])
 
     report = fight_battle(state, attacker_kingdom_id=1, province_coord=FIELD, attacker_army_ids=[101], rng=rng)
 
     assert report.attacker_commander_leader_id == 1
-    assert report.duel_loser_side == "defender"
-    assert report.duel_loser_fled is False  # Phase 739: threaded end-to-end onto BattleReport
+    assert report.duel_loser_side is None
+    assert report.duel_challenger_side is None
     assert report.conquered is True
 
 
@@ -3467,32 +3464,31 @@ def test_maybe_fight_duel_a_king_never_refuses_by_temper():
     assert outcome.loser_died is True
 
 
-def test_maybe_fight_duel_the_garrison_commander_never_challenges_but_always_accepts():
+@pytest.mark.parametrize("owner", [2, None])
+def test_maybe_fight_duel_the_garrison_commander_cannot_be_challenged(owner):
+    # User ruling 2026-12-28, as the original (AK.OVR 0x7D40 leaves at once when the defender's commander is
+    # "noleader"): no duel, in a King's province as in an independent one, whatever the attacker's plan.
     state = _duel_gate_state()
     del state.leaders[502]
+    state.provinces[FIELD].owner_kingdom_id = owner
+    state.leaders[501].special_encounter_plan = (SearchTactic(Maneuver.MELEE),)
     attacker_armies, _defender_armies, attacker_units, defender_units, attacker_commander, _dc = _duel_gate_armies_and_units()
     garrison_armies = [ArmyState(201, 2, ArmyType.GARRISON, Quality.GREEN, FIELD)]
-    garrison_commander = Commander(leader_id=None, contingent_size=1, tactical_ability=0)
 
-    # The attacker's own plan is FLEE-first: nobody challenges (the garrison commander never does).
-    state.leaders[501].special_encounter_plan = (SearchTactic(Maneuver.FLEE),)
-    outcome = _maybe_fight_duel(
-        attacker_commander, garrison_commander, attacker_armies, garrison_armies, attacker_units, defender_units,
-        ScriptedRandom([]), state=state,
-    )
-    assert outcome.loser_side is None
+    with patch("ak_engine.turn.battle_orchestrator.resolve_challenge_combat") as mock_resolve, patch(
+        "ak_engine.turn.battle_orchestrator.add_experience"
+    ) as mock_add_experience:
+        outcome = _maybe_fight_duel(
+            attacker_commander, provincial_garrison_commander(contingent_size=1), attacker_armies, garrison_armies,
+            attacker_units, defender_units, ScriptedRandom([]), state=state, use_real_duel_combat=True,
+        )
+
+    assert not mock_resolve.called and not mock_add_experience.called
+    assert outcome.attacker_commander_leader_id == 501
+    assert outcome.defender_commander_leader_id is None
+    assert outcome.challenger_side is None and outcome.loser_side is None and not outcome.loser_died
     assert attacker_units[0].effective_strength == 100.0
-
-    # An aggressive attacker challenges; the garrison commander accepts and, losing, is "killed":
-    # his troops lose 25%.
-    state.leaders[501].special_encounter_plan = (SearchTactic(Maneuver.MELEE),)
-    outcome = _maybe_fight_duel(
-        attacker_commander, garrison_commander, attacker_armies, garrison_armies, attacker_units, defender_units,
-        ScriptedRandom([0.01]), state=state,
-    )
-    assert outcome.loser_side == "defender"
-    assert outcome.loser_died is True
-    assert defender_units[0].effective_strength == 10.0 * 0.75
+    assert defender_units[0].effective_strength == 10.0
 
 
 def test_maybe_fight_duel_neutral_province_hero_never_challenges():
@@ -4080,29 +4076,6 @@ def test_maybe_fight_duel_real_combat_decisive_winner_demoralizes_loser_not_kill
     assert 502 in state.leaders
 
 
-def test_maybe_fight_duel_real_combat_works_with_a_garrison_commander_defender():
-    state = GameState()
-    state.add_kingdom(KingdomState(1, "Attackia", Race.HUMAN, Alignment.GOOD, FIELD))
-    state.add_leader(
-        LeaderState(501, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.MELEE, 3, 9))
-    )
-    attacker_armies = [ArmyState(101, 1, ArmyType.HVY_CAVALRY, Quality.ELITE, FIELD, commanded_by=501)]
-    defender_armies = [ArmyState(201, 2, ArmyType.GARRISON, Quality.GREEN, FIELD)]  # unled
-    attacker_units = [BattleUnit(ArmyType.HVY_CAVALRY, 100.0, source_id=101)]
-    defender_units = [BattleUnit(ArmyType.GARRISON, 10.0, source_id=201)]
-    attacker_commander = Commander(leader_id=501, contingent_size=1, tactical_ability=0)
-    defender_commander = provincial_garrison_commander(contingent_size=1)
-    rng = ScriptedRandom([0.1, 0.5, 0.9] * 15)
-
-    outcome = _maybe_fight_duel(
-        attacker_commander, defender_commander, attacker_armies, defender_armies, attacker_units, defender_units, rng,
-        state=state, use_real_duel_combat=True,
-    )
-
-    assert outcome.loser_side == "defender"
-    assert defender_units[0].effective_strength == 10.0 * 0.75
-
-
 # -- Phase 686: Melee/Archery combat-experience wiring (dormant today --
 # use_real_duel_combat defaults False for every production caller) --
 
@@ -4162,35 +4135,6 @@ def test_maybe_fight_duel_all_miss_credits_nothing():
         _maybe_fight_duel(ac, dc, aa, da, au, du, ScriptedRandom([]), state=state, use_real_duel_combat=True)
 
     mock_add_experience.assert_not_called()
-
-
-def test_maybe_fight_duel_garrison_commander_side_is_never_credited():
-    state = GameState()
-    state.add_kingdom(KingdomState(1, "Attackia", Race.HUMAN, Alignment.GOOD, FIELD))
-    state.add_leader(LeaderState(501, kingdom_id=1, name="A", location=FIELD))
-    attacker_armies = [ArmyState(101, 1, ArmyType.HVY_CAVALRY, Quality.ELITE, FIELD, commanded_by=501)]
-    defender_armies = [ArmyState(201, 2, ArmyType.GARRISON, Quality.GREEN, FIELD)]  # unled
-    attacker_units = [BattleUnit(ArmyType.HVY_CAVALRY, 100.0, source_id=101)]
-    defender_units = [BattleUnit(ArmyType.GARRISON, 10.0, source_id=201)]
-    attacker_commander = Commander(leader_id=501, contingent_size=1, tactical_ability=0)
-    defender_commander = provincial_garrison_commander(contingent_size=1)
-
-    with patch("ak_engine.turn.battle_orchestrator.resolve_challenge_combat") as mock_resolve, patch(
-        "ak_engine.turn.battle_orchestrator.add_experience"
-    ) as mock_add_experience:
-        # Both sides "land a hit" -- only the real leader (attacker) should
-        # ever be credited; the garrison commander has no LeaderState.
-        mock_resolve.return_value = ChallengeCombatOutcome(
-            winner="a",
-            melee_swings=(MeleeSwing(attacker="a", hit=True, damage=3), MeleeSwing(attacker="b", hit=True, damage=1)),
-        )
-        _maybe_fight_duel(
-            attacker_commander, defender_commander, attacker_armies, defender_armies, attacker_units, defender_units,
-            ScriptedRandom([]), state=state, use_real_duel_combat=True,
-        )
-
-    mock_add_experience.assert_any_call(state.leaders[501], Ability.MELEE, 10, ANY)
-    assert mock_add_experience.call_count == 1
 
 
 def test_maybe_fight_duel_real_combat_requires_state_or_falls_back_to_approximation():
@@ -4410,35 +4354,6 @@ def test_maybe_fight_duel_cast_fireball_kill_demoralizes_the_loser():
     assert outcome.challenger_side == "attacker"
     assert outcome.combat is not None and outcome.combat.winner == "a"
     assert outcome.combat.cast_successes == ((501, Ability.ELEMENTAL),)
-
-
-def test_maybe_fight_duel_cast_control_undead_ineligible_against_a_garrison_commander_target():
-    # The defender is the provincial garrison commander -- no real
-    # LeaderState exists for it, so `target_leader` is None. Control
-    # Undead's own eligibility check must treat that as "not eligible"
-    # rather than crash, and the walk falls through to Melee.
-    state = GameState()
-    state.add_kingdom(KingdomState(1, "Attackia", Race.HUMAN, Alignment.GOOD, FIELD))
-    state.add_leader(
-        LeaderState(501, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.MELEE, 3, 9))
-    )
-    attacker_armies = [ArmyState(101, 1, ArmyType.HVY_CAVALRY, Quality.ELITE, FIELD, commanded_by=501)]
-    defender_armies = [ArmyState(201, 2, ArmyType.GARRISON, Quality.GREEN, FIELD)]  # unled
-    attacker_units = [BattleUnit(ArmyType.HVY_CAVALRY, 100.0, source_id=101)]
-    defender_units = [BattleUnit(ArmyType.GARRISON, 10.0, source_id=201)]
-    attacker_commander = Commander(leader_id=501, contingent_size=1, tactical_ability=0)
-    defender_commander = provincial_garrison_commander(contingent_size=1)
-    rng = ScriptedRandom([0.1, 0.5, 0.9] * 15)  # A always hits, B always misses, once Melee starts
-
-    with patch("ak_engine.turn.challenge_execution.resolve_personal_combat_spell_cast") as mock_roll:
-        outcome = _maybe_fight_duel(
-            attacker_commander, defender_commander, attacker_armies, defender_armies, attacker_units, defender_units,
-            rng, state=state, use_real_duel_combat=True,
-            duel_maneuvers=[SearchTactic(Maneuver.CAST, Spell.CONTROL_UNDEAD.value), Maneuver.MELEE],
-        )
-
-    assert not mock_roll.called
-    assert outcome.loser_side == "defender"
 
 
 def test_maybe_fight_duel_cast_from_a_leaderless_attacker_is_a_silent_no_op():

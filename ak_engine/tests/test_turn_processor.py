@@ -4505,8 +4505,7 @@ def test_what_the_commander_learns_in_a_forced_rebattle_is_filed_and_told_after_
         state.add_leader(
             LeaderState(10, 1, "Calabrimbor", TARGET, is_king=True, skills=_skills_with(Ability.TACTICAL, 1, 9))
         )
-        state.leaders[10].skills.set_pair_for_ability(Ability.MELEE, 9, 9)  # wins the duel before the armies clash
-        state.leaders[10].experience_credit = 84
+        state.leaders[10].experience_credit = 95  # the battle's own Tactics award crosses 100
         state.add_army(ArmyState(101, 1, ArmyType.HVY_CAVALRY, Quality.ELITE, TARGET, movement_points=3, commanded_by=10))
         entries = _dispatch_contested_rebattles(state, random.Random(seed))
         if not entries or entries[0].error is not None:

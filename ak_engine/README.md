@@ -41463,3 +41463,13 @@ Controllo di Flotte, Balene e Tritoni con turni completi.
 - **Difesa** (decisione dell'utente): per una Flotta che difende in terra il mare deve essere di un Regno amico ([7.4]).
   Senza quella ritirata si scioglie, qualunque sia la qualità (o viene distrutta nell'inseguimento); se apparteneva a una
   provincia indipendente diventa mercenaria.
+
+### 2026-12-28 — Il comandante della guarnigione non si sfida a duello
+
+Segnalazione dell'utente, confermata nel codice originale compilato.
+
+- Nessun duello se la difesa non è guidata da un personaggio: niente sfida, niente morte del generale attaccante e
+  nessuna penalità del 25%, in qualunque provincia (prima succedeva solo nelle province indipendenti, deciso il
+  2026-11-25; nelle province di un Re il comandante accettava la sfida).
+- Originale: in `AK.OVR` la routine che avvia il duello di battaglia (0x7D40) esce subito se il comandante del secondo
+  lato, il difensore, è 255 (`noleader`, `CTBOTH.PAS`).
