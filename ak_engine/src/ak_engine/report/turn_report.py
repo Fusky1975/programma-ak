@@ -17828,6 +17828,9 @@ def render_character_fled(character_name: str, rng: random.Random) -> str:
 
 # A place with no monster at all (user ruling 2026-12-25; no original text covers it).
 _EMPTY_PLACE_TEMPLATE = "< found the & empty: there was no one there."
+# The guardian is beaten and the place holds no treasure (stolen or given away earlier): asked for by the user
+# 2026-12-28, the original has no sentence of its own for it.
+_NO_TREASURE_TEMPLATE = "< searched the & but found nothing there."
 
 
 def describe_search(
@@ -18544,6 +18547,13 @@ def _describe_search_lines(
                 )
                 lines.extend(describe_treasure_examined(character_name, treasure))
 
+    if (
+        result.winner == "leader" and result.feature_looted and not result.leader_killed
+        and not result.scouted_dead_guardian_feature and result.quest_fulfilled is None
+        and not result.treasures_taken and not result.gold_found and not result.theft_succeeded
+    ):
+        lines.append(render(_NO_TREASURE_TEMPLATE, {"<": character_name, "&": feature_name}, rng=rng))
+
     if result.gold_found > 0:
         lines.append(render_gold_spoils(character_name, foe, result.gold_found, rng))
 
@@ -18575,6 +18585,7 @@ def _describe_search_lines(
     # outcome below -- "found a magic item (or not)" precedes "here's
     # what using it did/needs" in narrative order.
     lines.extend(render_character_says(character_name, text) for text in getattr(result, "last_words", ()))
+    first_scout_line = len(lines)
     if result.magic_feature_discovered is not None:
         lines.append(
             render_magic_feature_discovery(
@@ -18634,6 +18645,16 @@ def _describe_search_lines(
             discovery = outcome.revealed_discoveries[0]
             learned = render(_PLACE_SAGE_DISC_LEARNED, {"<": character_name, "!": DISCOVERY_NAME[discovery]}, rng=rng)
             lines.append(f"{learned} {discovery_effect_description(discovery)}")
+    if result.scouted_location is not None and len(lines) == first_scout_line:
+        lines.append(
+            render_magic_feature_discovery(
+                result.scouted_location,
+                feature_name,
+                character_name,
+                feature_id=result.request.feature_id if result.request is not None else None,
+                is_sea=is_sea,
+            )
+        )
     for index in squeeze_fallbacks:
         _lead_squeeze(index)
     for index, note in reversed(place_notes):

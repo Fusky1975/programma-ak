@@ -9680,7 +9680,8 @@ def test_describe_search_leader_won_tells_the_guardians_death_after_the_opening_
     lines = describe_search(result, character_name="Aldric", feature_name="Ancient Ruins", rng=rng)
 
     assert lines[0] == "Aldric approached the Ancient Ruins, intending to root out its mysteries."
-    assert len(lines) == 2 and lines[1][0].isupper()
+    assert len(lines) == 3 and lines[1][0].isupper()
+    assert lines[2] == "Aldric searched the Ancient Ruins but found nothing there."
 
 
 def test_describe_search_inconclusive_combat_renders_only_the_opening_line():
@@ -22528,3 +22529,24 @@ def test_describe_provinces_report_does_not_show_what_another_kingdom_explored()
     state.provinces[HexCoord(0, 0)].explored_percent_by_kingdom = {1: 1, 6: 63}
 
     assert _province_row("Capital City", "Human", "Forest", 1) in describe_provinces_report(state, 1)
+
+
+def test_a_beaten_guardian_with_no_treasure_left_is_told_and_so_is_a_scout_that_finds_nothing():
+    from ak_engine.models.magic_feature import MagicFeature
+    from ak_engine.report.turn_report import describe_search
+    from ak_engine.turn.search_execution import SearchExecutionResult
+
+    def told(**fields):
+        result = SearchExecutionResult(accepted=True, **fields)
+        return " ".join(describe_search(result, character_name="Arthur", feature_name="Cave", rng=random.Random(1)))
+
+    beaten = dict(combat_resolved=True, winner="leader", feature_looted=True)
+    text = told(**beaten, scout_orders_given=1, scouted_location=MagicFeature.NONE)
+    assert "Arthur searched the Cave but found nothing there." in text
+    assert text.endswith("Arthur saw nothing special while scouting out the Cave.")
+
+    # something was taken: no "found nothing"; no Scout order: nothing about scouting
+    assert "found nothing there" not in told(**beaten, gold_found=5)
+    assert "scouting" not in told(**beaten)
+    # a magical thing already known is named again rather than called "nothing special"
+    assert "seemed to be of a magical nature" in told(scout_orders_given=1, scouted_location=MagicFeature.POOL)

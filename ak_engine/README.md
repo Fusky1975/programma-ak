@@ -41416,3 +41416,10 @@ quelle dei Re che chiamano.
 
 Le partite Super AK accettano ora fino a 32 Re (le normali restano a 12) e la mappa proposta è 30x15. Il minimo resta 2.
 Non sono applicate le regole su quattro Re per allineamento, sulla loro disposizione iniziale e sullo scambio di mappe.
+
+### 2026-12-28 — Luogo senza tesoro e Scout senza risultato
+
+Segnalato dal playtest: vinto il mostro di un luogo già derubato, il report non diceva nulla del tesoro, e lo Scout di un luogo senza poteri già conosciuto era muto.
+
+- Se il guardiano è sconfitto e non c'è né tesoro né oro: "X searched the Cave but found nothing there." (frase nostra, l'originale non ne ha una).
+- Uno Scout che non ha altro da dire usa le frasi di `MAGFEAT.X2`: "X saw nothing special while scouting out the Cave.", oppure nomina di nuovo l'oggetto magico già noto.
