@@ -7166,7 +7166,7 @@ def test_describe_rumor_shows_the_real_name_for_a_province_this_kingdom_already_
 
     line = describe_rumor(rumor, state, "Aldric", board_width=10, rng=rng)
 
-    assert line == "Aldric heard of a feature in  Thornwood:  a Dungeon inhabited by the Renegade Archer."
+    assert line == "Aldric heard of a feature in  Thornwood (#0909):  a Dungeon inhabited by the Renegade Archer."
     assert "$" not in line
 
 
@@ -7192,7 +7192,7 @@ def test_describe_rumor_names_a_province_this_kingdom_has_never_visited_too():
     line = describe_rumor(rumor, state, "Aldric", board_width=10, rng=rng)
 
     # The real reports always name the province of a rumor, visited or not -- never "$99".
-    assert line == "Aldric heard of a feature in  Thornwood:  a Dungeon inhabited by the Renegade Archer."
+    assert line == "Aldric heard of a feature in  Thornwood (#0909):  a Dungeon inhabited by the Renegade Archer."
     assert "$" not in line
 
 
@@ -7218,7 +7218,7 @@ def test_describe_rumor_names_the_province_whoever_knows_it():
 
     line = describe_rumor(rumor, state, "Aldric", board_width=10, rng=rng)
 
-    assert line == "Aldric heard of a feature in  Thornwood:  a Dungeon inhabited by the Renegade Archer."
+    assert line == "Aldric heard of a feature in  Thornwood (#0909):  a Dungeon inhabited by the Renegade Archer."
 
 
 def test_describe_rumor_picks_the_selected_variant():

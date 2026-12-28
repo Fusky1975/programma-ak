@@ -17156,11 +17156,11 @@ def describe_rumor(rumor: Rumor, state: GameState, character_name: str, board_wi
 
     # 2026-11-27 (user): the real reports always name the province of a rumor ("a feature in Kalabo: a Maze"), even
     # one the Kingdom has never visited -- never "$51". The raw hex code is only a last resort for a province with
-    # no name at all.
+    # no name at all. After the name comes the province number, as in every real rumor ("in Starhaven (#701): a Maze").
     described_province = state.provinces.get(rumor.described_coord)
     if described_province is not None and described_province.name is not None:
         variant = variant.replace("$#", "@")
-        values["@"] = described_province.name
+        values["@"] = f"{described_province.name} (#{real_province_number(rumor.described_coord)})"
     else:
         values["#"] = str(encode_hex_number(rumor.described_coord, board_width))
     return render(variant.replace("§", feature_name), values, rng=rng)
