@@ -3276,7 +3276,11 @@ def _duel_gate_state() -> GameState:
     state.add_kingdom(KingdomState(2, "Defendia", Race.HUMAN, Alignment.NEUTRAL, DEFENDER_HOME))
     state.add_province(ProvinceState(FIELD, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=1))
     state.add_province(ProvinceState(DEFENDER_HOME, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=2))
-    state.add_leader(LeaderState(501, kingdom_id=1, name="Attacker", location=FIELD))
+    # The attacker has a plan that fights: without a written one nobody challenges to a duel.
+    state.add_leader(
+        LeaderState(501, kingdom_id=1, name="Attacker", location=FIELD,
+                    special_encounter_plan=(SearchTactic(Maneuver.MELEE),))
+    )
     state.add_leader(LeaderState(502, kingdom_id=2, name="Defender", location=FIELD))
     return state
 
@@ -3291,22 +3295,25 @@ def _duel_gate_armies_and_units():
     return attacker_armies, defender_armies, attacker_units, defender_units, attacker_commander, defender_commander
 
 
-def test_maybe_fight_duel_no_sep_recorded_still_duels_with_state_given():
-    # An unset SEP (the default for every leader run_turn() never
-    # populated) reproduces the pre-Phase-669 always-duel default even
-    # when `state` is now actually passed.
+def test_maybe_fight_duel_nobody_challenges_without_a_written_plan():
+    # AK.OVR 0x7D40: a commander with no Special Encounter Plan (nil ``septr``) never challenges, so two such
+    # commanders fight their battle without a duel and nothing is rolled.
     state = _duel_gate_state()
+    state.leaders[501].special_encounter_plan = ()
     attacker_armies, defender_armies, attacker_units, defender_units, attacker_commander, defender_commander = (
         _duel_gate_armies_and_units()
     )
-    rng = ScriptedRandom([0.01])  # attacker's huge strength edge -> wins the duel
+    strengths = [u.effective_strength for u in attacker_units + defender_units]
 
     outcome = _maybe_fight_duel(
-        attacker_commander, defender_commander, attacker_armies, defender_armies, attacker_units, defender_units, rng,
-        state=state,
+        attacker_commander, defender_commander, attacker_armies, defender_armies, attacker_units, defender_units,
+        ScriptedRandom([]), state=state,
     )
 
-    assert outcome.loser_side == "defender"
+    assert (outcome.attacker_commander_leader_id, outcome.defender_commander_leader_id, outcome.loser_side) == (
+        attacker_commander.leader_id, defender_commander.leader_id, None,
+    )
+    assert [u.effective_strength for u in attacker_units + defender_units] == strengths
 
 
 def test_maybe_fight_duel_attacker_aggressive_sep_challenges_and_defender_accepts():
@@ -3396,6 +3403,7 @@ def test_maybe_fight_duel_defender_flee_first_refuses_the_challenge_and_its_troo
 def test_maybe_fight_duel_attacker_flee_first_refuses_a_defenders_challenge():
     state = _duel_gate_state()
     state.leaders[501].special_encounter_plan = (SearchTactic(Maneuver.FLEE),)
+    state.leaders[502].special_encounter_plan = (SearchTactic(Maneuver.MELEE),)
     attacker_armies, defender_armies, attacker_units, defender_units, attacker_commander, defender_commander = (
         _duel_gate_armies_and_units()
     )
@@ -4046,7 +4054,8 @@ def test_maybe_fight_duel_real_combat_decisive_winner_demoralizes_loser_not_kill
     state.add_kingdom(KingdomState(1, "Attackia", Race.HUMAN, Alignment.GOOD, FIELD))
     state.add_kingdom(KingdomState(2, "Defendia", Race.HUMAN, Alignment.GOOD, FIELD))
     state.add_leader(
-        LeaderState(501, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.MELEE, 3, 9))
+        LeaderState(501, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.MELEE, 3, 9),
+                    special_encounter_plan=(SearchTactic(Maneuver.MELEE),))
     )
     state.add_leader(
         LeaderState(502, kingdom_id=2, name="B", location=FIELD, skills=_skills_with(Ability.MELEE, 0, 9))
@@ -4084,7 +4093,7 @@ def _duel_setup():
     state = GameState()
     state.add_kingdom(KingdomState(1, "Attackia", Race.HUMAN, Alignment.GOOD, FIELD))
     state.add_kingdom(KingdomState(2, "Defendia", Race.HUMAN, Alignment.GOOD, FIELD))
-    state.add_leader(LeaderState(501, kingdom_id=1, name="A", location=FIELD))
+    state.add_leader(LeaderState(501, kingdom_id=1, name="A", location=FIELD, special_encounter_plan=(SearchTactic(Maneuver.MELEE),)))
     state.add_leader(LeaderState(502, kingdom_id=2, name="B", location=FIELD))
     attacker_armies = [ArmyState(101, 1, ArmyType.HVY_CAVALRY, Quality.ELITE, FIELD, commanded_by=501)]
     defender_armies = [ArmyState(201, 2, ArmyType.GARRISON, Quality.GREEN, FIELD, commanded_by=502)]
@@ -4365,7 +4374,8 @@ def test_maybe_fight_duel_cast_from_a_leaderless_attacker_is_a_silent_no_op():
     state = GameState()
     state.add_kingdom(KingdomState(2, "Defendia", Race.HUMAN, Alignment.GOOD, FIELD))
     state.add_leader(
-        LeaderState(502, kingdom_id=2, name="B", location=FIELD, skills=_skills_with(Ability.MELEE, 0, 9))
+        LeaderState(502, kingdom_id=2, name="B", location=FIELD, skills=_skills_with(Ability.MELEE, 0, 9),
+                    special_encounter_plan=(SearchTactic(Maneuver.MELEE),))
     )
     attacker_armies = [ArmyState(101, 1, ArmyType.HVY_CAVALRY, Quality.ELITE, FIELD)]  # unled
     defender_armies = [ArmyState(201, 2, ArmyType.GARRISON, Quality.GREEN, FIELD, commanded_by=502)]
@@ -4394,7 +4404,8 @@ def test_fight_battle_with_real_duel_combat_reports_a_loser_side():
     state.armies[101].commanded_by = 501
     state.armies[201].commanded_by = 502
     state.add_leader(
-        LeaderState(501, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.MELEE, 3, 9))
+        LeaderState(501, kingdom_id=1, name="A", location=FIELD, skills=_skills_with(Ability.MELEE, 3, 9),
+                    special_encounter_plan=(SearchTactic(Maneuver.MELEE),))
     )
     state.add_leader(
         LeaderState(502, kingdom_id=2, name="B", location=FIELD, skills=_skills_with(Ability.MELEE, 0, 9))
@@ -4568,6 +4579,7 @@ def test_fight_battle_reports_duel_commanders_and_demoralizes_loser():
     state = build_state()
     state.armies[101].commanded_by = 501
     state.armies[201].commanded_by = 502
+    state.add_leader(LeaderState(501, kingdom_id=1, name="A", location=FIELD, special_encounter_plan=(SearchTactic(Maneuver.MELEE),)))
     # duel roll (0.01, attacker wins), then the usual no-luck-overwhelming
     # sequence. Phase 296: extra 0.9 right after the duel roll accounts
     # for the new terrain-line-length-cap roll. Phase 906: build_state()'s

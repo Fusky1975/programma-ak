@@ -217,6 +217,10 @@ def sep_is_aggressive(tactics: list[SearchTactic], state: GameState | None = Non
     weighted tactic -- see module docstring).
     """
 
+    # No written plan, no challenge: AK.OVR 0x7D40 looks at Plan_Intent only when the commander has a plan at
+    # all (``septr`` not nil), although Plan_Intent alone would read an empty one as Melee.
+    if not tactics:
+        return False
     return plan_intent(tactics, state) is Maneuver.MELEE and not any(t.maneuver is Maneuver.FLEE for t in tactics)
 
 

@@ -38,6 +38,7 @@ from ak_engine.turn.random_encounter_execution import RandomEncounterResult
 from ak_engine.turn.search_decode import SearchTactic
 from ak_engine.turn.defend_execution import DefendCoverage, defend_coverage_area
 from ak_engine.turn.challenge_pursue_decode import PursueRequest
+from ak_engine.turn import turn_processor as turn_processor_module
 from ak_engine.turn.turn_processor import (
     MultiAttackerMoveResult,
     TurnLeader,
@@ -1911,7 +1912,10 @@ def _defend_state() -> GameState:
 
 
 def _attacker(leader_id: int, army_id: int, origin: HexCoord, target: HexCoord, label: str) -> Leader:
-    return _leader_with_phase(leader_id, "Attacker", label, _lmove_phase(label, target))
+    # With a plan that fights: without a written one he would not challenge the defending general to a duel.
+    return _leader_with_phase_and_sep(
+        leader_id, "Attacker", label, _lmove_phase(label, target), (int(Maneuver.MELEE), -1)
+    )
 
 
 @patch("ak_engine.turn.battle_orchestrator._resolve_duel_death", new=lambda *args, **kwargs: None)  # incidental duel: keep the commander alive
@@ -3100,7 +3104,10 @@ def _defend_loss_state() -> GameState:
 
 
 def _defend_loss_attacker(leader_id: int, army_id: int, origin: HexCoord, target: HexCoord, label: str) -> Leader:
-    return _leader_with_phase(leader_id, "Attacker", label, _lmove_phase(label, target))
+    # With a plan that fights, so that he challenges the defending general to a duel.
+    return _leader_with_phase_and_sep(
+        leader_id, "Attacker", label, _lmove_phase(label, target), (int(Maneuver.MELEE), -1)
+    )
 
 
 def test_run_turn_defend_battle_loss_blocks_a_later_redeclaration():
@@ -4608,3 +4615,24 @@ def test_a_defence_does_not_cancel_the_move_of_a_later_phase():
     mine = [r for r in results if r.leader_id == 20 and r.action is ActionCode.LMOVE]
     assert mine[0].error is None
     assert state.leaders[20].location == HexCoord(2, 0)
+
+
+def test_run_turn_a_character_killed_earlier_in_the_same_phase_does_not_act():
+    # His own order was already queued when the phase began: it is not carried out, and nothing fails.
+    state = _ordering_state({10: 5, 11: 1})
+    turn_leaders = _turn_leaders((10, 1, "P0", _wait_phase("P0")), (11, 2, "P0", _wait_phase("P0")))
+    original = turn_processor_module._dispatch_single
+    carried_out = []
+
+    def _kill_11_when_10_acts(tl, *args, **kwargs):
+        carried_out.append(tl.leader.leader_id)
+        results = original(tl, *args, **kwargs)
+        if tl.leader.leader_id == 10:
+            state.remove_leader(11)
+        return results
+
+    with patch.object(turn_processor_module, "_dispatch_single", _kill_11_when_10_acts):
+        results = run_turn(turn_leaders, state, board_width=BOARD_WIDTH)
+
+    assert carried_out == [10]
+    assert not [r for r in results if r.error is not None]
