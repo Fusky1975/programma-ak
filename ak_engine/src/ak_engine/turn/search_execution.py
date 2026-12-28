@@ -1240,6 +1240,9 @@ class SearchExecutionResult:
     guardian_has_nothing: bool = False
     # A place with no monster at all.
     feature_empty: bool = False
+    # What a Scout has in front of it, whenever one was resolved: the report falls back on it when there is nothing
+    # else to tell ("saw nothing special", or the magical thing already known), so a Scout order is never silent.
+    scouted_location: MagicFeature | None = None
     guardian_talk_coord: HexCoord | None = None
 
 
@@ -1669,6 +1672,7 @@ def _apply_scout(
         new_level = max(current_level, SCOUT_PARTIAL_DISCOVERY_LEVEL)
     feature.discovered_by_kingdom[leader.kingdom_id] = new_level
     discovered = outcome != SCOUT_OUTCOME_PARTIAL
+    result.scouted_location = resolve_visible_location(feature.kind, feature.feature_id, feature.coord.x)
 
     # Phase 749 (`Desktop/SE+SC.md` SS25/12.1, CERTO): the same two
     # routines that promote `fdisc` in the real engine (`0x114FF` for
