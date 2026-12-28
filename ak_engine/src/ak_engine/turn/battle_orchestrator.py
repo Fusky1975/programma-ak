@@ -203,6 +203,7 @@ from ak_engine.models.army_type import (
     is_overflight_unit,
     overflight_group,
     army_speed,
+    SEA_ARMY_TYPES,
 )
 from ak_engine.models.discovery import Discovery
 from ak_engine.models.enums import Ability, Maneuver
@@ -269,7 +270,7 @@ from ak_engine.turn.office_holder import cached_office_holder_leader_id, resolve
 from ak_engine.turn.phase_battles import armies_out_of_battle, current_phase_battles
 from ak_engine.turn.pursuit import resolve_pursuit
 from ak_engine.turn.race_titles import RACE_TITLE_OFFICE
-from ak_engine.turn.retreat import find_retreat_destination, retreat_candidates
+from ak_engine.turn.retreat import attacker_retreat_candidates, find_retreat_destination, retreat_candidates
 from ak_engine.turn.sea_transport import (
     apply_battle_carrier_destruction,
     board_army,
@@ -1361,8 +1362,12 @@ def _retreat_or_disband(
     destination: HexCoord | None,
     avoid_elimination: bool = False,
     formation_divisor: int = FORMATION_DIVISOR["front"],
+    beached_defender: bool = False,
 ) -> None:
-    """``avoid_elimination`` (Phase 38): the caller's way of saying this army must not be
+    """``beached_defender`` (user ruling 2026-12-28): a defending Fleet beaten on land. With no sea to retreat to
+    it is lost whatever its quality -- only the Fleet of an independent province turns mercenary.
+
+    ``avoid_elimination`` (Phase 38): the caller's way of saying this army must not be
     removed from ``state`` even if it would otherwise disband -- see
     ``_fleet_avoids_elimination``. Only changes the GREEN/DEPLETED
     "no retreat destination" branch, since that's the only branch here
@@ -1389,17 +1394,23 @@ def _retreat_or_disband(
         report.retreat_destination_coord[army.army_id] = destination
         return
 
+    if beached_defender and army.kingdom_id is not None:
+        report.disbanded_army_ids.append(army.army_id)
+        state.remove_army(army.army_id)
+        return
+
     # User ruling 2026-12-17: of the beaten armies of an independent province that could not retreat and were not
     # destroyed, half are paroled into the population and half become mercenary bands (until then all of them became
     # mercenaries). Green and Depleted ones are paroled in any case, as for every other side.
     independent_paroled = (
-        army.kingdom_id is None
+        not beached_defender
+        and army.kingdom_id is None
         and not army.is_mercenary
         and not army.is_skeletal
         and army.quality not in (Quality.GREEN, Quality.DEPLETED)
         and rng.random() < INDEPENDENT_PAROLE_CHANCE
     )
-    if army.quality in (Quality.GREEN, Quality.DEPLETED) or independent_paroled:
+    if (army.quality in (Quality.GREEN, Quality.DEPLETED) and not beached_defender) or independent_paroled:
         if avoid_elimination:
             old_quality = army.quality
             army.quality = Quality.DEPLETED
@@ -1685,6 +1696,27 @@ def _plan_retreat_destinations(
 
     battles = current_phase_battles()
 
+    def open_water(army: ArmyState, candidate: HexCoord) -> bool:
+        """[7.4]: a beaten attacker goes back to "the same province they invaded from, or a province adjacent to" it.
+        For his ships that is very often a sea which belongs to nobody, and so is in no list of friendly provinces."""
+
+        origin = invaded_from(army)
+        if origin is None or army.army_type not in SEA_ARMY_TYPES:
+            return False
+        target = state.provinces.get(candidate)
+        if target is None or target.owner_kingdom_id is not None or target.effective_terrain() is not Terrain.SEA:
+            return False
+        if candidate not in attacker_retreat_candidates(origin, bounds):
+            return False
+        strangers = [
+            other for other in state.armies_at(candidate)
+            if other.kingdom_id != army.kingdom_id
+            and not (other.kingdom_id is not None and state.is_allied(other.kingdom_id, army.kingdom_id))
+        ]
+        if candidate == origin:  # he sailed out from among the creatures that live there
+            strangers = [other for other in strangers if other.kingdom_id is not None]
+        return not strangers
+
     def invaded_from(army: ArmyState) -> HexCoord | None:
         # An attacker's army still stands in its own province of origin during the battle; at the end of a phase
         # (turn/phase_battles.py) it is already on the battlefield and its origin is the one noted when it moved.
@@ -1695,7 +1727,10 @@ def _plan_retreat_destinations(
         return attacker_origin
 
     def reaches(army: ArmyState, candidate: HexCoord) -> bool:
-        return candidate in friendly(army.kingdom_id) and _retreat_hop_is_legal(state, army, province_coord, candidate)
+        return (
+            (candidate in friendly(army.kingdom_id) or open_water(army, candidate))
+            and _retreat_hop_is_legal(state, army, province_coord, candidate)
+        )
 
     contingents: dict[int, list[ArmyState]] = {}
     alone: list[ArmyState] = []
@@ -1757,7 +1792,11 @@ def _plan_retreat_destinations(
         leader_friendly = friendly(leader.kingdom_id) if leader.kingdom_id is not None else None
         best: tuple[int, HexCoord, list[ArmyState], dict[int, int]] | None = None
         for candidate in retreat_candidates(province_coord, bounds, invaded_from(members[0])):
-            if leader_friendly is not None and candidate not in leader_friendly:
+            if (
+                leader_friendly is not None
+                and candidate not in leader_friendly
+                and not any(open_water(army, candidate) for army in members)
+            ):
                 continue
             followers, riders = followers_at(members, candidate)
             target = state.provinces.get(candidate)
@@ -1797,11 +1836,14 @@ def _plan_retreat_destinations(
                 plan.commander_after[army.army_id] = None
         plan.leader_destinations[leader_id] = destination
 
-    for army in alone:
+    for army in sorted(alone, key=lambda a: a.transported_by is not None):  # the ships first, then who is aboard
         plan.commander_after.setdefault(army.army_id, None)
-        plan.destinations[army.army_id] = next(
-            (c for c in retreat_candidates(province_coord, bounds, invaded_from(army)) if reaches(army, c)), None
-        )
+        destination = plan.destinations.get(army.transported_by) if army.transported_by is not None else None
+        if destination is None:
+            destination = next(
+                (c for c in retreat_candidates(province_coord, bounds, invaded_from(army)) if reaches(army, c)), None
+            )
+        plan.destinations[army.army_id] = destination
     return plan
 
 
@@ -3807,6 +3849,9 @@ def fight_battle(
         explorer_find_water=defender_find_water,
         race_fanatic_units=defender_race_fanatic_units,
     )
+    if terrain is not Terrain.SEA:
+        for unit in (*attacker_units, *defender_units):
+            unit.is_marines = unit.army_type is ArmyType.FLEET
 
     # Phase 393: Dragon/Eagle/Whale summoning-item aid, checked for both
     # sides right after their own real units are built (so the aiding
@@ -4226,6 +4271,7 @@ def fight_battle(
             _retreat_or_disband(
                 army, state, report, rng, destination=destination,
                 formation_divisor=formation_divisor,
+                beached_defender=_fleet_avoids_elimination(army, terrain),
             )
             _settle_retreated_command(army, destination, defender_retreat_plan)
         elif defender_clean_swept and _fleet_avoids_elimination(army, terrain):

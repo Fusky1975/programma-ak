@@ -827,26 +827,29 @@ def test_fleet_retreats_normally_when_a_destination_exists():
     assert state.armies[201].location == DEFENDER_HOME
 
 
-def test_fleet_at_average_quality_still_becomes_mercenary_when_no_retreat_destination():
-    # Becoming a mercenary already isn't "elimination" -- unaffected by
-    # the Depleted-instead-of-eliminated exception.
+@pytest.mark.parametrize("quality", [Quality.GREEN, Quality.AVERAGE, Quality.ELITE])
+@pytest.mark.parametrize("kingdom_id", [2, None])
+def test_a_beaten_defending_fleet_with_no_sea_is_lost_and_only_an_independent_one_turns_mercenary(quality, kingdom_id):
+    # User ruling 2026-12-28.
     state = GameState()
     state.add_kingdom(KingdomState(1, "Attackia", Race.HUMAN, Alignment.GOOD, HexCoord(0, 0)))
     state.add_kingdom(KingdomState(2, "Defendia", Race.HUMAN, Alignment.NEUTRAL, FIELD))
-    state.add_province(ProvinceState(FIELD, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=2))
+    state.add_province(ProvinceState(FIELD, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=kingdom_id))
     state.add_army(ArmyState(101, 1, ArmyType.HVY_CAVALRY, Quality.ELITE, FIELD))
-    state.add_army(ArmyState(201, 2, ArmyType.FLEET, Quality.AVERAGE, FIELD))
+    state.add_army(ArmyState(201, kingdom_id, ArmyType.FLEET, quality, FIELD))
     # Phase 906: force r01()=0 so this Fleet escapes pursuit (see
     # test_fleet_retreats_normally_when_a_destination_exists's own note)
-    # and actually reaches the become-a-mercenary path this test is about.
+    # and actually reaches the no-retreat path this test is about.
     rng = ScriptedRandom([0.9, 0.9, 0.9, 0.9, 0.1, 0.0, 0.99, 0.99], choice_indices=[0])
 
     report = fight_battle(state, attacker_kingdom_id=1, province_coord=FIELD, attacker_army_ids=[101], rng=rng)
 
-    assert 201 in report.mercenary_army_ids
-    assert state.armies[201].kingdom_id is None
-    assert state.armies[201].is_mercenary is True  # a real, listed mercenary band (ARMIES report, Recruit)
-    assert state.armies[201].quality == Quality.AVERAGE  # untouched, not forced to Depleted
+    if kingdom_id is None:
+        assert 201 in report.mercenary_army_ids
+        assert state.armies[201].is_mercenary is True
+    else:
+        assert 201 in report.disbanded_army_ids
+        assert 201 not in state.armies
 
 
 def test_fleet_in_a_sea_battle_follows_ordinary_elimination_rules():

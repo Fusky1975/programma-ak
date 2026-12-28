@@ -3150,7 +3150,7 @@ def _battle_diagram_name_cell(unit: BattleUnit | None) -> str:
 def _battle_diagram_type_cell(unit: BattleUnit | None) -> str:
     if unit is None or unit.source_id is None:
         return _battle_diagram_cell("")
-    return _battle_diagram_cell(ARMY_TYPE_DESIGNATION[unit.army_type])
+    return _battle_diagram_cell("Marines" if unit.is_marines else ARMY_TYPE_DESIGNATION[unit.army_type])
 
 
 def _battle_diagram_number_cell(unit: BattleUnit | None) -> str:
@@ -3256,10 +3256,17 @@ _BATTLE_RESERVE_TEMPLATE = {
 }
 
 
+def _battle_type_name(unit: BattleUnit) -> str:
+    """The type as the battle prose names it: a Fleet fighting on land is "Marines" (``SAY.PAS`` line 181, and the
+    user's ruling of 2026-12-28)."""
+
+    return "Marines" if unit.is_marines else ARMY_TYPE_NAME[unit.army_type]
+
+
 def _battle_reserve_unit_name(unit: BattleUnit) -> str | None:
     if unit.source_id is None:
         return None
-    type_name = ARMY_TYPE_NAME[unit.army_type]
+    type_name = _battle_type_name(unit)
     ordinal = make_army_ordinal(unit.source_id)
     if unit.is_skeletal:
         return f"the {ordinal} Skeletal {type_name}"
@@ -3490,7 +3497,7 @@ def _narrative_army_name(base: str, unit: BattleUnit | None, *, quality: bool = 
 
     if unit is not None and unit.source_id is not None:
         # The real reports name an army by ordinal and type alone ("the 240th Skeletal Bowmen"), whatever its race.
-        base = f"{make_army_ordinal(unit.source_id)} {'Skeletal ' if unit.is_skeletal else ''}{ARMY_TYPE_NAME[unit.army_type]}"
+        base = f"{make_army_ordinal(unit.source_id)} {'Skeletal ' if unit.is_skeletal else ''}{_battle_type_name(unit)}"
         adjective = _QUALITY_ADJECTIVE[_reported_quality(unit)] if quality else ""
         if adjective:
             return f"the {adjective} {base}"

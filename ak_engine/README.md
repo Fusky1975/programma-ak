@@ -41445,3 +41445,21 @@ I file XK dei turni già elaborati restano com'erano.
 ### 2026-12-28 — Tesori dei luoghi: regola dell'originale
 
 Il report nominava il tesoro di un luogo nel 33% dei casi, a caso. Ora segue `REPORTS.PAS Desc_Adventure`: finché non c'è un Imperatore lo nomina solo per i luoghi di numero dispari (per gli altri "Guarding unknown riches"), poi per tutti. Il file XK segue la stessa regola, che nei 17 originali regge in 195 casi su 196.
+
+### 2026-12-28 — Marines, ritirata e carico delle Flotte
+
+Controllo di Flotte, Balene e Tritoni con turni completi.
+
+- **Marines** (richiesta dell'utente): una Flotta che combatte in una provincia non di mare, in attacco o in difesa, si
+  chiama "Marines" nello schema di battaglia, nel racconto e nella frase delle riserve (`BattleUnit.is_marines`; come
+  `SAY.PAS` riga 181). Cambia solo il nome: per ogni regola resta una Flotta. In mare resta "Fleet".
+- **Ritirata**: una Flotta attaccante sconfitta non aveva quasi mai dove andare, perché il mare di solito non è di nessuno
+  e la ritirata chiedeva una provincia amica: diventava mercenaria o si scioglieva. Ora navi (Flotte, Balene, Tritoni)
+  dell'attaccante possono tornare nel mare libero da cui sono partite o in uno confinante con quello ([7.4]), purché non
+  vi siano armate di altri (quelle indipendenti del mare di partenza non contano).
+- **Carico**: se la Flotta spariva in una battaglia a terra, le unità sbarcate (che avevano combattuto) "affondavano" con
+  lei. Ora affondano solo in mare. Se il comandante è morto, chi è a bordo segue la nave in ritirata invece di restare a
+  terra.
+- **Difesa** (decisione dell'utente): per una Flotta che difende in terra il mare deve essere di un Regno amico ([7.4]).
+  Senza quella ritirata si scioglie, qualunque sia la qualità (o viene distrutta nell'inseguimento); se apparteneva a una
+  provincia indipendente diventa mercenaria.
