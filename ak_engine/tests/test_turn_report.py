@@ -22546,3 +22546,25 @@ def test_a_beaten_guardian_with_no_treasure_left_is_told_and_so_is_a_scout_that_
     assert "scouting" not in told(**beaten)
     # a magical thing already known is named again rather than called "nothing special"
     assert "seemed to be of a magical nature" in told(scout_orders_given=1, scouted_location=MagicFeature.POOL)
+
+
+@pytest.mark.parametrize("verb", ["led", "commanded"])
+@pytest.mark.parametrize("complaint", ["intolerance of", "poor relations with"])
+def test_the_penalty_of_a_poor_druid_reads_i_and_me_in_the_commanders_own_letter(verb, complaint):
+    # SE0__T6.K3, Isis: "The Eagles me led were rendered worthless by their intolerance of Isis."
+    from ak_engine.report.turn_report import _first_person_battle
+
+    told = f"the Eagles Isis {verb} were rendered worthless by their {complaint} Isis."
+
+    assert _first_person_battle([told], "Isis", []) == [
+        f"The Eagles I {verb} were rendered worthless by their {complaint} me."
+    ]
+
+
+def test_the_forces_of_the_writer_keep_his_name_in_his_own_letter():
+    from ak_engine.report.turn_report import _first_person_battle
+
+    told = "The forces of Isis broke through and were victorious."
+
+    assert _first_person_battle([told], "Isis", []) == [told]
+

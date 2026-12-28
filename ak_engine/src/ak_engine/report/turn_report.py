@@ -25834,8 +25834,8 @@ def _to_first_person(sentence: str, name: str, units: Iterable[str] = ()) -> str
     )
     # "Guerin, responsible for the defense of X, learned of ..." (_LHearInv, _LHearPat): the writer is the subject, "I, responsible".
     sentence = re.sub(rf"(^|[.!?] {{0,2}}){standalone}(?=, [a-z])", lambda m: m.group(1) + "I", sentence)
-    # NODRU.X: "The Eagles Isis led were rendered worthless" is "The Eagles I led", the writer being the subject.
-    sentence = re.sub(rf"(\b[Tt]he [A-Z][\w -]*? ){standalone}(?= led\b)", lambda m: m.group(1) + "I", sentence)
+    # NODRU.X: "The Eagles Isis led/commanded were rendered worthless" is "The Eagles I led", the writer being the subject.
+    sentence = re.sub(rf"(\b[Tt]he [A-Z][\w -]*? ){standalone}(?= (?:led|commanded)\b)", lambda m: m.group(1) + "I", sentence)
     sentence = re.sub(standalone, "me", sentence)
     sentence = re.sub(r"\bhimself\b|\bherself\b", "myself", sentence)
     for pattern, replacement in _FIRST_PERSON_VERBS:
@@ -25895,10 +25895,11 @@ _ARMY_NOUNS = "men|soldiers|host|forces|armies|army|fleet|armada|navy|campaign|w
 
 def _first_person_battle(lines: list[str], name: str, units: Iterable[str]) -> list[str]:
     """A battle block as the commander tells it in his letter: his own name becomes "I", "me" or "my" -- except where
-    the real letters keep it: "the forces of Teleko", "Teleko's men, ill-supplied in the desert, ..."."""
+    the real letters keep it: "the forces of Teleko", "Teleko's men, ill-supplied in the desert, ...". Not in
+    NODRU.X's "their intolerance of me", the twin of the real "their poor relations with me"."""
 
     keep = re.compile(
-        rf"(?<![\w-])of {re.escape(name)}(?![\w'-])|(?<![\w-]){re.escape(name)}(?='s (?:{_ARMY_NOUNS})\b)"
+        rf"(?<![\w-])(?<!intolerance )of {re.escape(name)}(?![\w'-])|(?<![\w-]){re.escape(name)}(?='s (?:{_ARMY_NOUNS})\b)"
     )
 
     def convert(sentence: str) -> str:
