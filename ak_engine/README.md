@@ -41481,3 +41481,7 @@ Come nell'originale (`AK.OVR` 0x7D40): un comandante sfida a duello solo se ha u
 Nella pagina delle mosse il piano lasciato vuoto ora vale «nessun piano» (`SP: -1`), non più «Fuggire». Il piano resta di turno in turno: la pagina lo mostra già compilato e si può cambiare o togliere. Nelle partite già in corso, i personaggi salvati con la vecchia pagina mostrano «Flee»: va tolto a mano se devono restare a combattere.
 
 Corretto anche un difetto preesistente: l'ordine di un personaggio ucciso prima nella stessa fase non viene più eseguito (prima una sua mossa in coda dava errore).
+
+### 2026-12-28 — Nelle voci il luogo speciale non ha il numero
+
+Una voce ora dice «a Pyramid», non «a Pyramid (#37)», come nei report veri: il numero si scopre andandoci. Le scoperte fatte sul posto continuano a mostrarlo. Dopo il nome della provincia la voce ne dà invece il numero («in Starhaven (#0701)»).
