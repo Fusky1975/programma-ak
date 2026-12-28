@@ -1362,8 +1362,12 @@ def _retreat_or_disband(
     destination: HexCoord | None,
     avoid_elimination: bool = False,
     formation_divisor: int = FORMATION_DIVISOR["front"],
+    beached_defender: bool = False,
 ) -> None:
-    """``avoid_elimination`` (Phase 38): the caller's way of saying this army must not be
+    """``beached_defender`` (user ruling 2026-12-28): a defending Fleet beaten on land. With no sea to retreat to
+    it is lost whatever its quality -- only the Fleet of an independent province turns mercenary.
+
+    ``avoid_elimination`` (Phase 38): the caller's way of saying this army must not be
     removed from ``state`` even if it would otherwise disband -- see
     ``_fleet_avoids_elimination``. Only changes the GREEN/DEPLETED
     "no retreat destination" branch, since that's the only branch here
@@ -1390,17 +1394,23 @@ def _retreat_or_disband(
         report.retreat_destination_coord[army.army_id] = destination
         return
 
+    if beached_defender and army.kingdom_id is not None:
+        report.disbanded_army_ids.append(army.army_id)
+        state.remove_army(army.army_id)
+        return
+
     # User ruling 2026-12-17: of the beaten armies of an independent province that could not retreat and were not
     # destroyed, half are paroled into the population and half become mercenary bands (until then all of them became
     # mercenaries). Green and Depleted ones are paroled in any case, as for every other side.
     independent_paroled = (
-        army.kingdom_id is None
+        not beached_defender
+        and army.kingdom_id is None
         and not army.is_mercenary
         and not army.is_skeletal
         and army.quality not in (Quality.GREEN, Quality.DEPLETED)
         and rng.random() < INDEPENDENT_PAROLE_CHANCE
     )
-    if army.quality in (Quality.GREEN, Quality.DEPLETED) or independent_paroled:
+    if (army.quality in (Quality.GREEN, Quality.DEPLETED) and not beached_defender) or independent_paroled:
         if avoid_elimination:
             old_quality = army.quality
             army.quality = Quality.DEPLETED
@@ -3840,7 +3850,7 @@ def fight_battle(
         race_fanatic_units=defender_race_fanatic_units,
     )
     if terrain is not Terrain.SEA:
-        for unit in attacker_units:
+        for unit in (*attacker_units, *defender_units):
             unit.is_marines = unit.army_type is ArmyType.FLEET
 
     # Phase 393: Dragon/Eagle/Whale summoning-item aid, checked for both
@@ -4261,6 +4271,7 @@ def fight_battle(
             _retreat_or_disband(
                 army, state, report, rng, destination=destination,
                 formation_divisor=formation_divisor,
+                beached_defender=_fleet_avoids_elimination(army, terrain),
             )
             _settle_retreated_command(army, destination, defender_retreat_plan)
         elif defender_clean_swept and _fleet_avoids_elimination(army, terrain):

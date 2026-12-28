@@ -1,4 +1,4 @@
-"""Fleets attacking a land province (user request of 2026-12-28): they are told as "Marines", their passengers do not
+"""Fleets fighting in a land province (user request of 2026-12-28): they are told as "Marines", their passengers do not
 sink on dry land, and a beaten attacker's ships go back to the open sea they came from ([7.4])."""
 
 from __future__ import annotations
@@ -69,10 +69,10 @@ def test_a_fleet_fighting_at_sea_is_still_a_fleet():
     assert _narrative_army_name("101st Fleet", unit) == "the 101st Fleet"
 
 
-def test_a_fleet_defending_on_land_keeps_its_name():
+def test_a_fleet_defending_on_land_is_called_marines_too():
     unit = _battle(Terrain.PLAINS, defenders=ArmyType.FLEET).battle_result.columns[0].defender_units[0]
 
-    assert _narrative_army_name("201st Fleet", unit) == "the 201st Fleet"
+    assert _narrative_army_name("201st Fleet", unit) == "the 201st Marines"
 
 
 def test_marines_in_reserve_are_called_marines():

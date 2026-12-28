@@ -41450,10 +41450,9 @@ Il report nominava il tesoro di un luogo nel 33% dei casi, a caso. Ora segue `RE
 
 Controllo di Flotte, Balene e Tritoni con turni completi.
 
-- **Marines** (richiesta dell'utente): una Flotta che **attacca** una provincia non di mare si chiama "Marines" nello schema
-  di battaglia, nel racconto e nella frase delle riserve (`BattleUnit.is_marines`). Cambia solo il nome: per ogni regola
-  resta una Flotta. In mare, e quando difende, resta "Fleet" (l'originale, `SAY.PAS` riga 181, usa "Marines" anche per
-  chi difende in terra).
+- **Marines** (richiesta dell'utente): una Flotta che combatte in una provincia non di mare, in attacco o in difesa, si
+  chiama "Marines" nello schema di battaglia, nel racconto e nella frase delle riserve (`BattleUnit.is_marines`; come
+  `SAY.PAS` riga 181). Cambia solo il nome: per ogni regola resta una Flotta. In mare resta "Fleet".
 - **Ritirata**: una Flotta attaccante sconfitta non aveva quasi mai dove andare, perché il mare di solito non è di nessuno
   e la ritirata chiedeva una provincia amica: diventava mercenaria o si scioglieva. Ora navi (Flotte, Balene, Tritoni)
   dell'attaccante possono tornare nel mare libero da cui sono partite o in uno confinante con quello ([7.4]), purché non
@@ -41461,5 +41460,6 @@ Controllo di Flotte, Balene e Tritoni con turni completi.
 - **Carico**: se la Flotta spariva in una battaglia a terra, le unità sbarcate (che avevano combattuto) "affondavano" con
   lei. Ora affondano solo in mare. Se il comandante è morto, chi è a bordo segue la nave in ritirata invece di restare a
   terra.
-- **Da decidere**: per una Flotta che **difende** in terra il mare deve ancora essere di un Regno amico ([7.4], "provincia
-  amica"): accanto a un mare di nessuno non ha ritirata.
+- **Difesa** (decisione dell'utente): per una Flotta che difende in terra il mare deve essere di un Regno amico ([7.4]).
+  Senza quella ritirata si scioglie, qualunque sia la qualità (o viene distrutta nell'inseguimento); se apparteneva a una
+  provincia indipendente diventa mercenaria.

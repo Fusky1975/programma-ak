@@ -3257,7 +3257,7 @@ _BATTLE_RESERVE_TEMPLATE = {
 
 
 def _battle_type_name(unit: BattleUnit) -> str:
-    """The type as the battle prose names it: a Fleet attacking on land is "Marines" (``SAY.PAS`` line 181, and the
+    """The type as the battle prose names it: a Fleet fighting on land is "Marines" (``SAY.PAS`` line 181, and the
     user's ruling of 2026-12-28)."""
 
     return "Marines" if unit.is_marines else ARMY_TYPE_NAME[unit.army_type]

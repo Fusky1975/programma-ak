@@ -206,8 +206,8 @@ class BattleUnit:
     commanded_by: int | None = None
     # [7.2]: this second-line army stands on one of the two flanks and goes round the enemy (set by ``resolve_battle()``).
     outflanking: bool = False
-    # User ruling 2026-12-28: a Fleet attacking a land province is called "Marines" in the account of the battle. Only
-    # the name changes: for every rule it is still a Fleet (``army_type``).
+    # User ruling 2026-12-28: a Fleet fighting in a land province, attacking or defending, is called "Marines" in the
+    # account of the battle. Only the name changes: for every rule it is still a Fleet (``army_type``).
     is_marines: bool = False
 
 
