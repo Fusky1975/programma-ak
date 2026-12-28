@@ -176,6 +176,39 @@ def test_build_army_status_distinguishes_a_real_mercenary_from_an_unowned_native
     assert garrison_record.status is MonsterEngagementState.HIRED
 
 
+def test_only_own_provinces_carry_tax_and_recruit_types():
+    # 17 original files: another King's province names that King, an independent one the independent Hero standing
+    # there, and neither shows tax or recruit types.
+    state = _realistic_state()
+    for coord in (HexCoord(0, 0), HexCoord(5, 5), HexCoord(1, 1), HexCoord(2, 2)):
+        state.provinces[coord].explored_percent_by_kingdom[1] = 100
+        state.provinces[coord].recruit_type_1 = ArmyType.BOWMEN
+    state.add_leader(LeaderState(30, None, "Hero Alone", HexCoord(1, 1)))
+
+    world = build_xk_world_for_kingdom(state, 1)
+    records = {(p.coord.x, p.coord.y): p for p in world.provinces}
+    own, foreign, governed, empty = (records[c] for c in ((0, 0), (5, 5), (1, 1), (2, 2)))
+
+    assert (own.owner_kingdom_id, own.tax, own.recruit_type_1) == (1, 5, ArmyType.BOWMEN)
+    for record, shown in ((foreign, 2), (governed, 30), (empty, None)):
+        assert (record.owner_kingdom_id, record.tax, record.recruit_type_1) == (None, None, None)
+        assert record.visible_owner_leader_id == shown
+        assert not record.no_ownership_info
+
+
+def test_army_race_is_the_armys_own_and_an_independent_garrisons_quality_is_hidden():
+    state = _realistic_state()
+    state.armies[101].race = Race.ELVEN  # a Human Kingdom's unit levied from Elves
+    state.add_army(ArmyState(104, None, ArmyType.PHALANX, Quality.ELITE, HexCoord(3, 3), race=Race.DWARVEN))
+
+    armies = build_xk_world_for_kingdom(state, 1).armies  # in army-id order: 101, 102, 103, 104
+
+    assert [a.race for a in armies] == [Race.ELVEN, Race.HUMAN, Race.HUMAN, Race.DWARVEN]
+    assert armies[3].quality_or_mask == 0
+    state.armies[104].is_mercenary = True
+    assert build_xk_world_for_kingdom(state, 1).armies[3].quality_or_mask == Quality.ELITE.value
+
+
 def test_account_number_and_treasury_are_read_from_kingdom_state():
     state = _realistic_state()
     state.kingdoms[1].account_number = 42

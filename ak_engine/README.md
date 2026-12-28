@@ -41423,3 +41423,13 @@ Segnalato dal playtest: vinto il mostro di un luogo già derubato, il report non
 
 - Se il guardiano è sconfitto e non c'è né tesoro né oro: "X searched the Cave but found nothing there." (frase nostra, l'originale non ne ha una).
 - Uno Scout che non ha altro da dire usa le frasi di `MAGFEAT.X2`: "X saw nothing special while scouting out the Cave.", oppure nomina di nuovo l'oggetto magico già noto.
+
+### 2026-12-28 — File XK: razza delle armate e dati nascosti
+
+Confrontando i file generati con i 17 XK originali della partita 3:
+
+- la razza delle armate era quella del Regno (o Human); ora è quella dell'armata, come nel report di testo;
+- la qualità delle guarnigioni indipendenti era visibile; ora resta nascosta (le bande mercenarie non cambiano);
+- le province degli altri Re avevano proprietario, tasse e tipi reclutabili; ora, come nell'originale, solo le proprie li hanno. Per quelle altrui si indica il Re, per quelle indipendenti l'eroe indipendente presente, se c'è.
+
+I file XK dei turni già elaborati restano com'erano.

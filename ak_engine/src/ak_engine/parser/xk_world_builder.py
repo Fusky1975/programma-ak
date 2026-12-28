@@ -96,6 +96,7 @@ from ak_engine.parser.xk_world import (
     XKTreasureRecord,
     XKWorld,
 )
+from ak_engine.turn.army_race import derive_army_race
 from ak_engine.turn.leader_visibility import known_mercenary, leader_location_known_to_kingdom
 
 # Phase 1011 (see parser/xk_world.py XKSecondaryAbilityTable's own
@@ -248,21 +249,35 @@ def _build_leader_card(leader: LeaderState) -> XKLeaderCard:
 def _build_province(state: GameState, province: ProvinceState, kingdom_id: int) -> XKProvinceRecord | None:
     if not province.known_to_kingdom(kingdom_id):
         return None
-    owner_kingdom_id = province.owner_kingdom_id
-    no_ownership_info = owner_kingdom_id is None
+    # The original files (G3 corpus) carry tax and recruit types only for the Kingdom's own provinces. For another
+    # King's province they name that King; for an independent one, the independent Hero standing there, if any.
+    own = province.owner_kingdom_id == kingdom_id
+    if own:
+        visible_owner = None
+    elif province.owner_kingdom_id is not None:
+        visible_owner = _representable_leader_id(province.owner_kingdom_id)  # a King's leader id is his Kingdom's
+    else:
+        visible_owner = _representable_leader_id(
+            min(
+                (
+                    leader.leader_id for leader in state.leaders.values()
+                    if leader.kingdom_id is None and leader.location == province.coord and leader.leader_id >= 0
+                ),
+                default=None,
+            )
+        )
     return XKProvinceRecord(
         coord=province.coord,
         name=province.name if province.name is not None else "",
         terrain=province.effective_terrain(),
         race=province.race,
         exploration_percent=province.explored_percent_for(kingdom_id),
-        owner_kingdom_id=owner_kingdom_id,
-        visible_owner_leader_id=None,
-        tax=province.tax if owner_kingdom_id is not None else None,
-        recruit_type_1=province.recruit_type_1 if owner_kingdom_id is not None else None,
-        recruit_type_2=province.recruit_type_2 if owner_kingdom_id is not None else None,
+        owner_kingdom_id=kingdom_id if own else None,
+        visible_owner_leader_id=visible_owner,
+        tax=province.tax if own else None,
+        recruit_type_1=province.recruit_type_1 if own else None,
+        recruit_type_2=province.recruit_type_2 if own else None,
         effects_bitmask=_province_effects_bitmask(province),
-        no_ownership_info=no_ownership_info,
     )
 
 
@@ -438,11 +453,9 @@ def _representable_leader_id(leader_id: int | None) -> int | None:
 
 
 def _army_race(state: GameState, army: ArmyState) -> Race:
-    if army.kingdom_id is not None:
-        kingdom = state.kingdoms.get(army.kingdom_id)
-        if kingdom is not None:
-            return kingdom.race
-    return Race.HUMAN
+    """The army's own race, the same one the text report prints (``turn/army_race.py``), not its owner's."""
+
+    return derive_army_race(state, army) or Race.HUMAN
 
 
 def _army_is_revealed_to_kingdom(state: GameState, army: ArmyState, kingdom_id: int) -> bool:
@@ -452,7 +465,8 @@ def _army_is_revealed_to_kingdom(state: GameState, army: ArmyState, kingdom_id: 
     leader), or (leaderless) it sits in one of its own provinces. The one
     confirmed exception (a leaderless Mercenary-state army) has no known
     single-field rule -- resolved to the documented majority default
-    (reveal), isolated here in one place.
+    (reveal), isolated here in one place. Any other army no Kingdom owns
+    (the garrison of an independent province) stays hidden.
     """
 
     commander = state.leaders.get(army.commanded_by) if army.commanded_by is not None else None
@@ -463,7 +477,7 @@ def _army_is_revealed_to_kingdom(state: GameState, army: ArmyState, kingdom_id: 
     province = state.provinces.get(army.location)
     if province is not None and province.owner_kingdom_id == kingdom_id:
         return True
-    return _MERCENARY_LEADERLESS_QUALITY_MASK_REVEAL_DEFAULT
+    return army.is_mercenary and _MERCENARY_LEADERLESS_QUALITY_MASK_REVEAL_DEFAULT
 
 
 def _build_recruitment_map(state: GameState, kingdom_id: int) -> list[XKRecruitmentMapCell]:
