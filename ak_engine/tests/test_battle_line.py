@@ -544,3 +544,28 @@ def test_apply_tactical_switches_defenders_decision_uses_the_attackers_post_swit
 def test_column_strength_a_flanker_leaves_its_place_to_the_army_behind():
     column = [unit(ArmyType.LEGION, 10), replace(unit(ArmyType.LEGION, 10), outflanking=True), unit(ArmyType.LEGION, 10)]
     assert column_strength(column) == pytest.approx(10 + 10 + 10 * 0.5)
+
+
+
+def test_apply_nemesis_penalties_swimmers_attacking_a_lone_front_army_are_its_nemesis():
+    # SE0__T6.K3, Mare Dalium: 199th Fleet in front, 222nd Fleet outflanking, 235th Mermen third, against the Whales
+    # alone. The Mermen "swam underwater and attacked" the Whales themselves, there being nothing behind them.
+    attacker_columns = [
+        [unit(ArmyType.FLEET, 5), replace(unit(ArmyType.FLEET, 3), outflanking=True), unit(ArmyType.MERMEN, 2)]
+    ]
+    defender_columns = [[unit(ArmyType.WHALES, 6)]]
+
+    apply_nemesis_penalties(attacker_columns, defender_columns, ScriptedRandom([], choice_indices=[]))
+
+    assert defender_columns[0][0].effective_strength == pytest.approx(6 * 2 / 3)
+    assert defender_columns[0][0].nemesis_inflictor_type is ArmyType.MERMEN
+
+
+def test_apply_nemesis_penalties_swimmers_attacking_the_rear_army_leave_the_front_one_alone():
+    attacker_columns = [[unit(ArmyType.FLEET, 5), unit(ArmyType.MERMEN, 2)]]
+    defender_columns = [[unit(ArmyType.WHALES, 6), unit(ArmyType.FLEET, 3)]]
+
+    apply_nemesis_penalties(attacker_columns, defender_columns, ScriptedRandom([], choice_indices=[]))
+
+    assert defender_columns[0][0].effective_strength == 6
+

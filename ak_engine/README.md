@@ -41493,3 +41493,7 @@ Quando più unità nemiche potevano essere la nemesi (fronte, volo, aggiramento)
 ### 2026-12-28 — Il visitatore del Valhalla non compare prima di arrivare
 
 Il numero 199 passa da un visitatore all'altro. Le voci del turno fuori dal suo piano (il controllo dei mostri erranti di una marcia, un inseguimento che continua, una pattuglia, il ritorno da un Defend) non venivano assegnate al Regno che aveva servito, e finivano nel report del Regno del visitatore nuovo («Squire to Mike ... Mike encountered no marauding monster» prima che Mike fosse arrivato). Ora vanno al Regno giusto, come pure le congratulazioni per un'abilità avanzata guadagnata.
+
+### 2026-12-28 — Chi vola o nuota sotto contro un'armata sola è la sua nemesi
+
+Un'unità aerea o di mare attacca l'armata dietro il fronte; se dietro non c'è nessuno attacca quella davanti. In questo caso ora conta anche come sua nemesi. A Mare Dalium i Tritoni, in terza linea dietro due Flotte, attaccavano le Balene rimaste sole senza togliere loro 1/3 della forza.

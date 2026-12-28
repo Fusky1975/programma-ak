@@ -394,7 +394,9 @@ def apply_nemesis_penalties(
         _apply_nemesis_to_column(defender_column, attacker_column, rng)
 
 
-def _eligible_nemesis_inflictors(opposing_column: Column, own_depth: int) -> list[BattleUnit]:
+def _eligible_nemesis_inflictors(
+    opposing_column: Column, own_depth: int, *, front_exposed: bool = False
+) -> list[BattleUnit]:
     """The opposing units eligible to inflict a nemesis check on one of ``own_column``'s
     units at ``own_depth`` -- see ``apply_nemesis_penalties``'s own docstring.
     """
@@ -403,7 +405,10 @@ def _eligible_nemesis_inflictors(opposing_column: Column, own_depth: int) -> lis
         return []
 
     eligible_indices = {0}
-    if own_depth >= 1:
+    # [7.2]: a flyer or swimmer attacks the army behind the front; with nothing behind it, the front one itself
+    # (``front_exposed``) -- and is then its nemesis too (2026-12-28, user, SE0__T6.K3: Mermen behind two Fleets
+    # against Whales alone).
+    if own_depth >= 1 or front_exposed:
         eligible_indices.update(
             index for index, unit in enumerate(opposing_column) if index > 0 and _is_effective_overflight(unit)
         )
@@ -417,7 +422,7 @@ def _apply_nemesis_to_column(own_column: Column, opposing_column: Column, rng: r
         # specifically from the Beasts nemesis (Chariots stays real).
         candidates = [
             enemy
-            for enemy in _eligible_nemesis_inflictors(opposing_column, index)
+            for enemy in _eligible_nemesis_inflictors(opposing_column, index, front_exposed=len(own_column) == 1)
             if is_nemesis_of(unit.army_type, enemy.army_type)
             and not (unit.has_druidic_horse_control and enemy.army_type in BEASTS)
         ]
