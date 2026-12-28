@@ -121,7 +121,7 @@ def test_a_commander_let_go_after_begging_demoralizes_his_troops_like_one_who_fl
     state = GameState()
     state.add_kingdom(KingdomState(1, "Attackia", Race.HUMAN, Alignment.GOOD, FIELD))
     state.add_kingdom(KingdomState(2, "Defendia", Race.HUMAN, Alignment.GOOD, FIELD))
-    state.add_leader(LeaderState(501, 1, "Aldric", FIELD))
+    state.add_leader(LeaderState(501, 1, "Aldric", FIELD, special_encounter_plan=(SearchTactic(Maneuver.MELEE),)))
     state.add_leader(LeaderState(502, 2, "Borin", FIELD))
     attacker_armies = [ArmyState(101, 1, ArmyType.HVY_CAVALRY, Quality.ELITE, FIELD, commanded_by=501)]
     defender_armies = [ArmyState(201, 2, ArmyType.HVY_CAVALRY, Quality.ELITE, FIELD, commanded_by=502)]
@@ -147,7 +147,7 @@ def test_a_defending_commander_who_flees_from_his_plan_demoralizes_his_troops():
     state = GameState()
     state.add_kingdom(KingdomState(1, "Attackia", Race.HUMAN, Alignment.GOOD, FIELD))
     state.add_kingdom(KingdomState(2, "Defendia", Race.HUMAN, Alignment.GOOD, FIELD))
-    state.add_leader(LeaderState(501, 1, "Aldric", FIELD))
+    state.add_leader(LeaderState(501, 1, "Aldric", FIELD, special_encounter_plan=(SearchTactic(Maneuver.MELEE),)))
     state.add_leader(LeaderState(502, 2, "Borin", FIELD))
     attacker_armies = [ArmyState(101, 1, ArmyType.HVY_CAVALRY, Quality.ELITE, FIELD, commanded_by=501)]
     defender_armies = [ArmyState(201, 2, ArmyType.HVY_CAVALRY, Quality.ELITE, FIELD, commanded_by=502)]

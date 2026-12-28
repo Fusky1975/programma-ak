@@ -1099,13 +1099,10 @@ every phase's own Encounter Plan already uses (``field_prefix=
 SEP tactic, see that function's own docstring), minus the leading
 ``tl``/``extra0`` slot every phase's own ``extra`` carries (``turn/
 sep_decode.py``'s own confirmed wire format: SP: is a pure tactic
-list, nothing else). Leaving every slot empty still composes the real
-``DEFAULT_SP`` (``(10, -1)``, decoding to a lone Flee tactic) -- not a
-placeholder kept around for this round, but the one real value every
-sample file already showed, now reachable by simply not touching the
-new table at all, same "the UI's own idle state already matches the
-engine's own real default" property every other dropdown on this page
-already has.
+list, nothing else). Leaving every slot empty composes
+``DEFAULT_SP`` (``(-1,)``): no plan at all, so a commander who wrote
+none never challenges to a duel. The page fills in the character's
+standing plan, which therefore stays from turn to turn.
 
 **Nested Plan Richness** (2026-11-02) -- a newly-(re)joined character's
 own orders (after Hire, a Charm/Resurrection Cast, or a wand-cast
@@ -1431,15 +1428,9 @@ def _spell_display_name(spell: Spell) -> str:
         return override
     return SPELL_NAME.get(spell, spell.name.replace("_", " ").title())
 
-# "Nothing special configured" -- the one Special Encounter Plan value
-# every leader in this project's own real sample files shows (sourced
-# directly: no sample has ever shown a different SP: value). Every
-# real roster leader's own SP: is now composable (see this module's
-# own docstring's Special Encounter Plan section) -- this default
-# stays in use for a hero's own *nested* plan, where composing a real
-# SP: is deliberately out of scope (see the Nested Plan Richness
-# section's own closing paragraph).
-DEFAULT_SP: tuple[int, ...] = (10, -1)
+# No Special Encounter Plan: what an empty table composes, the original's nil ``septr`` (it never challenges to a
+# duel, accepts a challenge and stands its ground in an encounter). Real move files carry both this and a lone Flee.
+DEFAULT_SP: tuple[int, ...] = (-1,)
 
 # A safe, real-sample-matched default for the move file's own header
 # line -- confirmed unused by turn processing (turn/kingdom_bridge.py
@@ -4966,24 +4957,10 @@ def _parse_special_encounter_plan(form: dict[str, str], leader_id: int, *, state
     module, this function's return value is used as ``PlanSegment.sp``
     completely unprefixed.
 
-    A hired/charmed/resurrected character's own *nested* plan still
-    gets the plain ``DEFAULT_SP`` placeholder (``_parse_nested_plan()``)
-    -- composing a newly-joined character's own standing SEP is
-    deliberately out of this round's scope, deferred alongside that
-    function's own still-generic Object/Extra nested-order fields.
-
-    **Leaving every slot untouched must still compose ``DEFAULT_SP``,
-    not a genuinely empty plan** -- ``_parse_search_tactics()``'s own
-    real "nothing filled in" result is the bare terminator ``[-1]``,
-    which ``turn/sep_decode.py plan_intent()`` reads as *aggressive*
-    Melee intent (`Plan_Intent`'s own "IF int = CNone THEN int:=
-    CMelee" fallback), not Flee -- silently flipping every already-
-    composed Kingdom's own leaders from the safe default every real
-    sample shows to an aggressive one the moment this table first
-    renders, with nobody having touched it. Special-cased back to
-    ``DEFAULT_SP`` below so the new table's own idle state keeps
-    matching the engine's real pre-existing default, the same property
-    this function's own docstring above claims.
+    Leaving every slot empty composes ``DEFAULT_SP``: no plan at all.
+    The page shows the character's standing plan already filled in
+    (``standing_plan_rows()``), so it stays from turn to turn unless
+    the GM changes or removes it.
     """
 
     tactics = _parse_search_tactics(
@@ -4996,9 +4973,39 @@ def _parse_special_encounter_plan(form: dict[str, str], leader_id: int, *, state
         passive=True,
         slot_count=EXPANDABLE_TACTIC_SLOT_COUNT,
     )
-    if tactics == [-1]:
-        return DEFAULT_SP
     return tuple(tactics)
+
+
+def standing_plan_rows(state: GameState, leader: LeaderState) -> tuple[list[dict[str, str]], list[str]]:
+    """The character's standing Special Encounter Plan as the values of the compose table's own fields, one row per
+    tactic, plus the names of the tactics the table can't hold (an item no longer owned, a Talk from an uploaded
+    file...), so the page can say what saving would drop.
+    """
+
+    spells = {value for value, _ in spell_options(state, leader.leader_id)}
+    items = {str(value) for value, _ in item_options(state, leader.leader_id)}
+    rows: list[dict[str, str]] = []
+    dropped: list[str] = []
+    for tactic in leader.special_encounter_plan:
+        maneuver, sub_object = tactic.maneuver, tactic.sub_object
+        row = {"tactic": str(int(maneuver)), "say": "", "spell": "", "item": ""}
+        fits = len(rows) < EXPANDABLE_TACTIC_SLOT_COUNT and int(maneuver) in {
+            value for value, _ in tactic_options(len(rows), passive=True)
+        }
+        if maneuver is Maneuver.SAY:
+            row["say"] = (tactic.say_text or "").strip()
+            fits = fits and 0 < len(row["say"]) <= SAY_TEXT_MAX_LENGTH
+        elif maneuver is Maneuver.CAST:
+            row["spell"] = str(sub_object)
+            fits = fits and sub_object in spells
+        elif maneuver is Maneuver.USE_MI:
+            row["item"] = str(sub_object)
+            fits = fits and row["item"] in items
+        if fits:
+            rows.append(row)
+        else:
+            dropped.append(Maneuver(maneuver).name.replace("_", " ").title() if maneuver in set(Maneuver) else str(maneuver))
+    return rows, dropped
 
 
 def _parse_phase_at(

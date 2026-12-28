@@ -8947,7 +8947,7 @@ def test_turns_compose_shows_a_special_encounter_plan_table_for_each_leader(tmp_
     assert b"sep_tactic_give_item_" in response.data
 
 
-def test_turns_compose_save_without_touching_special_encounter_plan_defaults_to_flee(tmp_path):
+def test_turns_compose_save_without_touching_special_encounter_plan_writes_no_plan(tmp_path):
     from ak_engine.parser.k1_moves import parse_k1_moves_file
     from ak_engine.webapp.moves_compose import DEFAULT_SP
 
@@ -8968,6 +8968,31 @@ def test_turns_compose_save_without_touching_special_encounter_plan_defaults_to_
     kingdom = parse_k1_moves_file(saved)
     king_block = next(leader for leader in kingdom.leaders if leader.leader_id == king.leader_id)
     assert king_block.plan.segments[0].sp == DEFAULT_SP
+
+
+def test_turns_compose_shows_the_standing_special_encounter_plan_but_not_over_modify(tmp_path):
+    from ak_engine.turn.search_decode import SearchTactic
+
+    client = _client(tmp_path)
+    meta = _game_with_world(tmp_path, client)
+    _, state = open_game(tmp_path, meta.slug)
+    king = next(leader for leader in state.leaders.values() if leader.kingdom_id == 1 and leader.is_king)
+    # Longer than the rows the table comes with: all of it is shown.
+    king.special_encounter_plan = (SearchTactic(Maneuver.SAY, say_text="Yield!"),) + (SearchTactic(Maneuver.MELEE),) * 6
+    save_game(tmp_path, meta.slug, state)
+    melee = f'<option value="{int(Maneuver.MELEE)}" selected>'
+
+    page = client.get(f"/games/{meta.slug}/turns/1/compose").data.decode()
+
+    assert page.count(melee) == 6
+    assert 'value="Yield!"' in page
+    assert f'name="sep_tactic_{king.leader_id}_0_6"' in page
+
+    roster_ids = [leader.leader_id for leader in kingdom_leaders_for_compose(state, 1)]
+    client.post(f"/games/{meta.slug}/turns/1/compose", data=_compose_form(roster_ids), follow_redirects=True)
+    modify = client.get(f"/games/{meta.slug}/turns/1/compose?modify=1").data.decode()
+
+    assert melee not in modify  # the saved (empty) table is what "Modify" puts back
 
 
 def test_turns_compose_save_a_composed_special_encounter_plan(tmp_path):

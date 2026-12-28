@@ -41473,3 +41473,11 @@ Segnalazione dell'utente, confermata nel codice originale compilato.
   2026-11-25; nelle province di un Re il comandante accettava la sfida).
 - Originale: in `AK.OVR` la routine che avvia il duello di battaglia (0x7D40) esce subito se il comandante del secondo
   lato, il difensore, è 255 (`noleader`, `CTBOTH.PAS`).
+
+### 2026-12-28 — Senza Piano d'Incontro non si sfida a duello
+
+Come nell'originale (`AK.OVR` 0x7D40): un comandante sfida a duello solo se ha un Piano Speciale d'Incontro scritto, che combatte e non contiene Fuggire. Chi non ha un piano accetta la sfida (salvo il temperamento). Se nessuno dei due generali ha un piano, la battaglia si combatte senza duello.
+
+Nella pagina delle mosse il piano lasciato vuoto ora vale «nessun piano» (`SP: -1`), non più «Fuggire». Il piano resta di turno in turno: la pagina lo mostra già compilato e si può cambiare o togliere. Nelle partite già in corso, i personaggi salvati con la vecchia pagina mostrano «Flee»: va tolto a mano se devono restare a combattere.
+
+Corretto anche un difetto preesistente: l'ordine di un personaggio ucciso prima nella stessa fase non viene più eseguito (prima una sua mossa in coda dava errore).

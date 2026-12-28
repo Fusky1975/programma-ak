@@ -188,6 +188,13 @@ def test_plan_intent_use_mi_without_state_falls_back_to_aggressive():
 # -- sep_is_aggressive() / sep_accepts_challenge() --
 
 
+def test_sep_is_aggressive_false_for_no_plan_at_all():
+    # AK.OVR 0x7D40 never challenges with a nil plan, although Plan_Intent alone reads it as Melee.
+    assert plan_intent([]) is Maneuver.MELEE
+    assert sep_is_aggressive([]) is False
+    assert sep_accepts_challenge([]) is True
+
+
 def test_sep_is_aggressive_true_for_a_real_offensive_plan():
     tactics = [SearchTactic(Maneuver.CAST, sub_object=int(Spell.GATE_DEMON)), SearchTactic(Maneuver.MELEE)]
     assert sep_is_aggressive(tactics) is True

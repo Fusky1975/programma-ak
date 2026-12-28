@@ -48,6 +48,7 @@ from ak_engine.parser.k1_moves_writer import write_k1_moves_file
 from ak_engine.turn.army_list_decode import ALL_ARMIES_SENTINEL
 from ak_engine.turn.combat import Quality
 from ak_engine.turn.hex_numbering import decode_hex_number, encode_hex_number
+from ak_engine.turn.search_decode import SearchTactic, decode_tactic_tokens
 from ak_engine.webapp.moves_compose import (
     CAST_ACTION_SPELLS,
     CAST_CHARACTER_TARGET_SPELLS,
@@ -55,6 +56,7 @@ from ak_engine.webapp.moves_compose import (
     CAST_NO_TARGET_SPELLS,
     CAST_PROVINCE_TARGET_SPELLS,
     DEFAULT_SP,
+    standing_plan_rows,
     DISBAND_ALL_VALUE,
     EMPTY_SEARCH_EXTRA,
     ENCOUNTER_PLAN_CASTABLE_SPELLS,
@@ -5022,22 +5024,47 @@ def test_build_composed_kingdom_round_trips_a_use_mi_book_order():
     assert phase0.extra == []
 
 
-def test_special_encounter_plan_defaults_to_flee_when_left_untouched():
-    # Sourced directly from the user (2026-11-02): the Special Encounter
-    # Plan table's own idle state (no sep_tactic_* fields posted at all)
-    # must still compose the real DEFAULT_SP every sample file already
-    # shows, not a genuinely empty plan -- an empty plan reads as
-    # aggressive Melee intent per turn/sep_decode.py's own Plan_Intent()
-    # port, which would silently flip every leader's own default posture
-    # the moment this table first renders.
+def test_special_encounter_plan_left_untouched_composes_no_plan():
+    # As in the original: nothing written is no plan at all (``-1``), which never challenges to a duel.
     state = _state()
     form = _all_defend_form(KING_ID)
-    # No sep_tactic_* fields posted at all -- the same "field simply
-    # never submitted" shape a real browser gives for an untouched table.
 
     kingdom = build_composed_kingdom(state, game_label="Testia", turn_number=1, kingdom_id=1, form=form)
 
-    assert kingdom.leaders[0].plan.segments[0].sp == DEFAULT_SP
+    assert kingdom.leaders[0].plan.segments[0].sp == DEFAULT_SP == (-1,)
+
+
+def test_standing_plan_rows_give_the_plan_back_to_the_compose_table():
+    state = _state()
+    king = state.leaders[KING_ID]
+    king.special_encounter_plan = (
+        SearchTactic(Maneuver.SAY, say_text="Yield!"), SearchTactic(Maneuver.MELEE), SearchTactic(Maneuver.FLEE),
+    )
+
+    rows, dropped = standing_plan_rows(state, king)
+
+    assert dropped == []
+    form = _all_defend_form(KING_ID)
+    for slot, row in enumerate(rows):
+        form[f"sep_tactic_{KING_ID}_0_{slot}"] = row["tactic"]
+        form[f"sep_tactic_say_{KING_ID}_0_{slot}"] = row["say"]
+    kingdom = build_composed_kingdom(state, game_label="Testia", turn_number=1, kingdom_id=1, form=form)
+    sp = kingdom.leaders[0].plan.segments[0].sp
+    assert decode_tactic_tokens(list(sp)) == list(king.special_encounter_plan)
+
+
+def test_standing_plan_rows_name_what_the_table_cannot_hold():
+    # A Talk (from an uploaded file) and an item he no longer holds can't be composed: named, not silently lost.
+    state = _state()
+    king = state.leaders[KING_ID]
+    king.special_encounter_plan = (
+        SearchTactic(Maneuver.TALK), SearchTactic(Maneuver.USE_MI, sub_object=999_999), SearchTactic(Maneuver.MELEE),
+    )
+
+    rows, dropped = standing_plan_rows(state, king)
+
+    assert [row["tactic"] for row in rows] == [str(int(Maneuver.MELEE))]
+    assert dropped == ["Talk", "Use Mi"]
 
 
 def test_special_encounter_plan_reads_a_composed_tactic():

@@ -136,31 +136,37 @@
       <p class="hex-map-legend-note">
         Special Encounter Plan [5.10] -- this leader's own standing posture, used whenever he's drawn into an
         Encounter he didn't himself order this turn (an enemy's Challenge/Pursue, or -- if he leads no army at
-        all -- any Encounter at all, friendly or wandering-monster). Empty slots stop the list there; an
-        entirely empty plan reads as an aggressive stance, the same real default every leader's own move file
-        already carries.
+        all -- any Encounter at all, friendly or wandering-monster) and for the duel at a battle: a supreme commander
+        challenges only if the plan written here fights and has no Flee, and refuses a challenge with Flee first.
+        The plan stays from turn to turn and is shown filled in. With no plan he never challenges, accepts a
+        challenge and stands his ground (his temper may still say otherwise). Empty slots stop the list there.
       </p>
+      {% set standing_rows, standing_dropped = standing_plans.get(leader.leader_id, ([], [])) %}
+      {% if standing_dropped %}
+        <p class="status-warning">The standing plan also held {{ standing_dropped|join(", ") }}, which can't be written here any more: saving drops it.</p>
+      {% endif %}
       <table class="data-table compose-encounter-plan compose-sep-plan" data-max-slots="{{ tactic_max_slot_count }}">
         <thead><tr><th>Tactic</th><th>Say text</th><th>Spell</th><th>Item</th><th>Give Item</th></tr></thead>
         <tbody>
-          {% for slot in sep_tactic_slot_numbers %}
+          {% for slot in range([sep_tactic_slot_numbers|length, standing_rows|length]|max) %}
+            {% set standing = standing_rows[slot] if slot < standing_rows|length else none %}
             <tr>
               <td>
                 <select class="compose-tactic-slot" name="sep_tactic_{{ leader.leader_id }}_0_{{ slot }}">
                   <option value="">-- no tactic --</option>
                   {% for value, label in sep_tactic_choices_by_slot[slot] %}
-                    <option value="{{ value }}">{{ label }}</option>
+                    <option value="{{ value }}"{% if standing and standing.tactic == value|string %} selected{% endif %}>{{ label }}</option>
                   {% endfor %}
                 </select>
               </td>
               <td class="compose-tactic-say-cell">
-                <input type="text" name="sep_tactic_say_{{ leader.leader_id }}_0_{{ slot }}" value="" size="24" maxlength="{{ say_text_max_length }}">
+                <input type="text" name="sep_tactic_say_{{ leader.leader_id }}_0_{{ slot }}" value="{{ standing.say if standing else '' }}" size="24" maxlength="{{ say_text_max_length }}">
               </td>
               <td class="compose-tactic-cast-cell">
                 <select name="sep_tactic_spell_{{ leader.leader_id }}_0_{{ slot }}">
                   <option value="">-- choose a spell --</option>
                   {% for value, label in spell_choices_by_leader[leader.leader_id] %}
-                    <option value="{{ value }}">{{ label }}</option>
+                    <option value="{{ value }}"{% if standing and standing.spell == value|string %} selected{% endif %}>{{ label }}</option>
                   {% endfor %}
                 </select>
               </td>
@@ -168,7 +174,7 @@
                 <select name="sep_tactic_item_{{ leader.leader_id }}_0_{{ slot }}">
                   <option value="">-- choose an item --</option>
                   {% for value, label in item_choices_by_leader[leader.leader_id] %}
-                    <option value="{{ value }}">{{ label }}</option>
+                    <option value="{{ value }}"{% if standing and standing.item == value|string %} selected{% endif %}>{{ label }}</option>
                   {% endfor %}
                 </select>
               </td>

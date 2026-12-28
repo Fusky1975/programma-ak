@@ -141,6 +141,7 @@ from ak_engine.webapp.moves_compose import (
     recruit_type_options,
     resurrection_target_options,
     spell_options,
+    standing_plan_rows,
     tactic_options,
     trade_gift_options,
     trade_recipient_options,
@@ -3922,6 +3923,11 @@ def create_app(games_root: Path | None = None) -> Flask:
             "turns_compose.html",
             error=request.args.get("error") or modify_error,
             modify_form=modify_form,
+            # Each character's standing Special Encounter Plan, filled in on the page; not with "Modify", which puts
+            # back what was saved (a slot the GM emptied must stay empty).
+            standing_plans={} if modify_form is not None else {
+                leader.leader_id: standing_plan_rows(state, leader) for leader in roster
+            },
             **_compose_template_context(meta, state, kingdom_id, roster),
         ))
 

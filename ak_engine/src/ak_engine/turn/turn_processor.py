@@ -1025,8 +1025,13 @@ def _run_turn_inner(
         consumed |= {index for _ability, indices in multi_practice_groups for index in indices}
         consumed |= {index for pair in mutual_encounter_pairs for index in pair}
 
+        def _out_of_action(leader_id: int) -> bool:
+            # Dismissed by someone who acted before him, or killed by an order carried out earlier in this very phase
+            # (``_collect_phase_entries()`` only leaves out those who died before it).
+            return leader_id in released or (leader_id in state.dead_leaders and leader_id not in state.leaders)
+
         def _still_in_service(indices: list[int]) -> list[int]:
-            return [i for i in indices if entries[i][0].leader.leader_id not in released]
+            return [i for i in indices if not _out_of_action(entries[i][0].leader.leader_id)]
 
         invasion_results: dict[HexCoord, list[PhaseDispatchResult]] = {}  # the Moves into each province of this phase
 
@@ -1114,7 +1119,7 @@ def _run_turn_inner(
         )
         def _run_single_entry(index: int) -> None:
             tl, segment_index, phase = entries[index]
-            if tl.leader.leader_id in released:  # dismissed by someone who acted before him
+            if _out_of_action(tl.leader.leader_id):
                 action_this_phase_by_leader.pop(tl.leader.leader_id, None)
                 return
             joined_plans: list[tuple[int, ActionPlan]] = []

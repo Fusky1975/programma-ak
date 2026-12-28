@@ -2076,10 +2076,9 @@ def _side_special_encounter_plan(state: GameState, commander: Commander) -> list
     ``LeaderState.special_encounter_plan``) -- ``[]`` for the garrison
     fallback or an unresolvable leader, the same "no data recorded"
     empty-plan default ``turn/turn_processor.py run_turn()`` leaves for
-    any leader it never populated this turn (reads as an aggressive
-    Melee-intent SEP via ``sep_is_aggressive()``'s own real ``Plan_
-    Intent`` fallback, matching this project's pre-Phase-669 always-duel
-    default).
+    any leader it never populated this turn. An empty plan never
+    challenges (``sep_is_aggressive()``) but accepts a challenge
+    (``sep_accepts_challenge()``).
     """
 
     if commander.leader_id is None:
@@ -2093,7 +2092,8 @@ def _side_special_encounter_plan(state: GameState, commander: Commander) -> list
 def _commander_challenges(state: GameState, commander: Commander, sep: list[SearchTactic]) -> bool:
     """Whether this commander volunteers a duel ([5.10]): "Se uno dei due ha un Piano Speciale
     d'Incontro che contiene un'azione aggressiva e nessun ordine Fuggire, allora quel comandante
-    sfiderà l'altro a duello." The anonymous garrison commander never challenges, and neither does a
+    sfiderà l'altro a duello." A commander with no written plan never challenges; the anonymous
+    garrison commander never does either, nor does a
     Hero governing a neutral province ("non sfidano mai a duello")."""
 
     if commander.leader_id is None:
@@ -2278,12 +2278,10 @@ def _maybe_fight_duel(
     sep_decode.py decode_special_encounter_plan()``, Phase 659) --
     no challenge from either side means **no duel occurs at all**,
     the same ``_DuelOutcome(None, None, None)`` shape this function
-    already returns for an unled side. An unset SEP (``()``, the
-    default for any leader ``run_turn()`` never populated, or when
-    ``state is None``) reproduces this project's pre-Phase-669
-    always-duel default exactly -- ``sep_is_aggressive(())``/``sep_
-    accepts_challenge(())`` both resolve `True` (`Plan_Intent`'s own
-    real empty-plan fallback), so no existing caller's behavior changed.
+    already returns for an unled side. An unset SEP (``()``, a
+    character with no written plan) never challenges and accepts a
+    challenge; with ``state`` omitted no plan is looked at and the duel
+    is always fought.
     Also folds in [5.10]'s own further exception, user-confirmed
     directly: a real Hero/King (not the garrison fallback) currently
     commanding a province nobody owns never challenges, and always
@@ -2439,7 +2437,7 @@ def _maybe_fight_duel(
                 (defender_commander, defender_sep) if responder_side == "defender" else (attacker_commander, attacker_plan)
             )
             responder_challenges = defender_challenges if responder_side == "defender" else attacker_challenges
-            if not challenged or (responder_challenges and responder_plan):
+            if not challenged or responder_challenges:
                 continue
             flees, may_bluff = _challenged_commander_flees(state, responder, responder_plan, rng)
             if flees:
