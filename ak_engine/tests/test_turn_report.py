@@ -42,7 +42,6 @@ from ak_engine.models.sex import Sex
 from ak_engine.models.temper import Temper
 from ak_engine.models.treasure import TREASURE_NAME, Treasure
 from ak_engine.parser.gw_world import DiplomaticRelation
-from ak_engine.turn import exploration
 from ak_engine.turn.diplomacy import set_relation
 from ak_engine.turn.feature_power_execution import FeaturePowerAttemptResult
 from ak_engine.turn.movement import Direction, neighbor_in_direction_wrapped
@@ -14811,9 +14810,8 @@ def test_describe_adventure_report_sorts_provinces_then_features_by_id():
     ]
 
 
-def test_describe_adventure_report_reveals_treasure_when_it_is_named(monkeypatch):
-    # Phase 430: a feature with a real Treasure gets the revealed line
-    # instead of "Guarding unknown riches" when the report names it.
+def test_describe_adventure_report_names_the_treasure_of_an_odd_numbered_place():
+    # An odd-numbered feature names its treasure instead of "Guarding unknown riches".
     state = GameState()
     state.add_feature(
         Feature(
@@ -14826,7 +14824,6 @@ def test_describe_adventure_report_reveals_treasure_when_it_is_named(monkeypatch
         )
     )
 
-    monkeypatch.setattr(exploration, "ADVENTURE_TREASURE_REVEAL_CHANCE", 1.0)
     lines = describe_adventure_report(state, 1)
 
     assert lines[4:] == [
@@ -14835,7 +14832,7 @@ def test_describe_adventure_report_reveals_treasure_when_it_is_named(monkeypatch
     ]
 
 
-def test_describe_adventure_report_hides_treasure_when_it_is_not_named(monkeypatch):
+def test_describe_adventure_report_hides_the_treasure_of_an_even_numbered_place():
     state = GameState()
     state.add_feature(
         Feature(
@@ -14848,7 +14845,6 @@ def test_describe_adventure_report_hides_treasure_when_it_is_not_named(monkeypat
         )
     )
 
-    monkeypatch.setattr(exploration, "ADVENTURE_TREASURE_REVEAL_CHANCE", 0.0)
     lines = describe_adventure_report(state, 1)
 
     assert lines[4:] == [
@@ -14857,7 +14853,17 @@ def test_describe_adventure_report_hides_treasure_when_it_is_not_named(monkeypat
     ]
 
 
-def test_describe_adventure_report_reveals_a_magic_item_treasure(monkeypatch):
+def test_describe_adventure_report_names_every_treasure_once_there_is_an_emperor():
+    state = GameState()
+    state.emperor_kingdom_id = 2
+    state.add_feature(Feature(10, HexCoord(0, 0), FeatureType.CRYPT, discovered_by_kingdom={1: 3}, treasure=Treasure.GOLD_HOARD_LARGE))
+
+    lines = describe_adventure_report(state, 1)
+
+    assert lines[5] == "                           /Large Hoard of Gold (#10): 10-25 gold"
+
+
+def test_describe_adventure_report_reveals_a_magic_item_treasure():
     state = GameState()
     state.add_feature(
         Feature(
@@ -14870,7 +14876,6 @@ def test_describe_adventure_report_reveals_a_magic_item_treasure(monkeypatch):
         )
     )
 
-    monkeypatch.setattr(exploration, "ADVENTURE_TREASURE_REVEAL_CHANCE", 1.0)
     lines = describe_adventure_report(state, 1)
 
     assert lines[4:] == [
@@ -14879,7 +14884,7 @@ def test_describe_adventure_report_reveals_a_magic_item_treasure(monkeypatch):
     ]
 
 
-def test_describe_adventure_report_looted_feature_never_shows_a_treasure_line(monkeypatch):
+def test_describe_adventure_report_looted_feature_never_shows_a_treasure_line():
     state = GameState()
     state.add_feature(
         Feature(
@@ -14893,7 +14898,6 @@ def test_describe_adventure_report_looted_feature_never_shows_a_treasure_line(mo
         )
     )
 
-    monkeypatch.setattr(exploration, "ADVENTURE_TREASURE_REVEAL_CHANCE", 1.0)
     lines = describe_adventure_report(state, 1)
 
     assert lines[4:] == [

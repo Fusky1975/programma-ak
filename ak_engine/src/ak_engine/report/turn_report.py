@@ -22168,7 +22168,7 @@ def describe_adventure_report(state: GameState, kingdom_id: int) -> list[str]:
     **The "Special"/treasure line**: every listed, non-looted feature gets
     one more line, indented by the real 27-space width -- the treasure
     (``_adventure_treasure_label()``) when ``turn/exploration.py
-    adventure_treasure_named()`` says this turn names it, else
+    adventure_treasure_named()`` says it is named, else
     ``_ADVENTURE_UNKNOWN_RICHES`` ("Guarding unknown riches"). The same
     function decides what the XK file lists.
 
@@ -22235,7 +22235,7 @@ def describe_adventure_report(state: GameState, kingdom_id: int) -> list[str]:
             lines.append(entry)
 
             if not feature.looted:
-                if adventure_treasure_named(state, feature, kingdom_id):
+                if adventure_treasure_named(state, feature):
                     lines.append(_adventure_treasure_label(feature.treasure, feature.feature_id))
                 else:
                     lines.append(_ADVENTURE_UNKNOWN_RICHES)

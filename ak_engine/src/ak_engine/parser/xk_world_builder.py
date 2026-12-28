@@ -344,11 +344,11 @@ def _build_feature(state: GameState, feature: Feature, kingdom_id: int) -> XKFea
 def _build_treasures_from_features(state: GameState, kingdom_id: int) -> list[XKTreasureRecord]:
     treasures: list[XKTreasureRecord] = []
     for feature in state.features.values():
-        # Only the treasures this turn's ADVENTURE report names; the original files list only some of them too.
+        # Only the treasures the ADVENTURE report names, as in the original files.
         if (
             feature.discovery_level(kingdom_id) <= 0
             or feature_hidden_from(state, feature, kingdom_id)
-            or not adventure_treasure_named(state, feature, kingdom_id)
+            or not adventure_treasure_named(state, feature)
         ):
             continue
         treasure_ordinal = feature.treasure.value

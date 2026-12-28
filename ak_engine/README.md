@@ -41441,3 +41441,7 @@ I file XK dei turni già elaborati restano com'erano.
 - L'ultimo Regno risultava nemico nella diplomazia di tutti: il conteggio dei Re non arrivava al suo numero. La casella 0 resta vuota; il formato ne ha 12, quindi un dodicesimo Regno creato qui resta fuori.
 - Il Re non risulta più signore di se stesso.
 - I file dei turni elaborati sono salvati come `XK<partita>T<turno per cui servono>.K<Regno>`, lo stesso nome del download. Quelli salvati prima come `<Regno>.xk` si scaricano ancora.
+
+### 2026-12-28 — Tesori dei luoghi: regola dell'originale
+
+Il report nominava il tesoro di un luogo nel 33% dei casi, a caso. Ora segue `REPORTS.PAS Desc_Adventure`: finché non c'è un Imperatore lo nomina solo per i luoghi di numero dispari (per gli altri "Guarding unknown riches"), poi per tutti. Il file XK segue la stessa regola, che nei 17 originali regge in 195 casi su 196.
