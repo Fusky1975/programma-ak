@@ -28,6 +28,8 @@ from ak_engine.parser.gw_world import DiplomaticRelation
 from ak_engine.parser.xk_world import XKParseError, parse_xk_world
 from ak_engine.parser.xk_world_builder import build_xk_world_for_kingdom
 from ak_engine.parser.xk_world_writer import write_xk_world
+from ak_engine.report.turn_report import describe_adventure_report
+from ak_engine.turn import exploration
 from ak_engine.turn.combat import Quality
 
 BOARD_WIDTH = 6
@@ -207,6 +209,41 @@ def test_army_race_is_the_armys_own_and_an_independent_garrisons_quality_is_hidd
     assert armies[3].quality_or_mask == 0
     state.armies[104].is_mercenary = True
     assert build_xk_world_for_kingdom(state, 1).armies[3].quality_or_mask == Quality.ELITE.value
+
+
+@pytest.mark.parametrize("chance, listed", [(1.0, True), (0.0, False)])
+def test_feature_treasure_is_listed_only_when_the_report_names_it(monkeypatch, chance, listed):
+    state = _realistic_state()
+    feature = next(iter(state.features.values()))
+    feature.treasure, feature.looted = Treasure.GOLD_HOARD_LARGE, False
+    feature.discovered_by_kingdom[1] = 3
+    monkeypatch.setattr(exploration, "ADVENTURE_TREASURE_REVEAL_CHANCE", chance)
+
+    treasures = build_xk_world_for_kingdom(state, 1).treasures
+    report = "\n".join(describe_adventure_report(state, 1))
+
+    assert any(t.trowner == 256 + feature.feature_id for t in treasures) is listed
+    assert ("Guarding unknown riches" not in report) is listed
+
+
+def test_a_hidden_feature_is_left_out_of_the_other_kingdoms_file():
+    state = _realistic_state()
+    feature = next(iter(state.features.values()))
+    feature.discovered_by_kingdom.update({1: 3, 2: 3})
+    feature.magically_hidden, feature.hidden_by_kingdom_id = True, 2
+
+    assert [f.feature_id for f in build_xk_world_for_kingdom(state, 1).features] == []
+    assert [f.feature_id for f in build_xk_world_for_kingdom(state, 2).features] == [feature.feature_id]
+
+
+def test_the_highest_numbered_kingdom_has_its_own_diplomacy_slot_and_kings_have_no_liege():
+    state = _realistic_state()  # Kingdoms 1 and 2: slot 0 holds nobody
+    world = build_xk_world_for_kingdom(state, 1)
+
+    assert world.globals.values["king_count"] == 3
+    assert world.diplomatic_relations[0] is DiplomaticRelation.ENEMY
+    assert world.diplomatic_relations[2] is DiplomaticRelation.NEUTRAL
+    assert {card.leader_id: card.lliege for card in world.leader_cards} == {1: 255, 10: 1}
 
 
 def test_account_number_and_treasury_are_read_from_kingdom_state():

@@ -87,6 +87,17 @@ def game_dir(root: Path, slug: str) -> Path:
     return root / slug
 
 
+def xk_filename(game_name: str, turn_number: int, kingdom_id: int) -> str:
+    """``XK<game>T<turn>.K<kingdom>``, where the turn is the one whose orders the file is needed for."""
+
+    label = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", game_name.replace(" ", "_"))[:80]
+    return f"XK{label}T{turn_number}.K{kingdom_id}"
+
+
+def game_name(one_game_dir: Path) -> str:
+    return _read_meta(one_game_dir).name
+
+
 def _read_meta(game_dir: Path) -> GameMeta:
     data = json.loads((game_dir / _META_FILENAME).read_text(encoding="utf-8"))
     return GameMeta(**data)

@@ -42,6 +42,7 @@ from ak_engine.models.sex import Sex
 from ak_engine.models.temper import Temper
 from ak_engine.models.treasure import TREASURE_NAME, Treasure
 from ak_engine.parser.gw_world import DiplomaticRelation
+from ak_engine.turn import exploration
 from ak_engine.turn.diplomacy import set_relation
 from ak_engine.turn.feature_power_execution import FeaturePowerAttemptResult
 from ak_engine.turn.movement import Direction, neighbor_in_direction_wrapped
@@ -14671,24 +14672,10 @@ _ADVENTURE_COLUMN_HEADER = "Province             %Exp  Features and F#     Monst
 _ADVENTURE_UNKNOWN_RICHES = " " * 27 + "/Guarding unknown riches"
 
 
-class _AlwaysTrueRandom(random.Random):
-    """Forces the Phase 430 treasure-reveal roll to always succeed."""
-
-    def random(self) -> float:
-        return 0.0
-
-
-class _AlwaysFalseRandom(random.Random):
-    """Forces the Phase 430 treasure-reveal roll to always fail."""
-
-    def random(self) -> float:
-        return 0.999
-
-
 def test_describe_adventure_report_opening_lines():
     state = GameState()
 
-    lines = describe_adventure_report(state, 1, random.Random(0))
+    lines = describe_adventure_report(state, 1)
 
     assert lines[0] == "ADVENTURE"
     assert lines[1] == _ADVENTURE_OPENING
@@ -14700,7 +14687,7 @@ def test_describe_adventure_report_no_discovered_features_renders_none_at_presen
     state = GameState()
     state.add_feature(Feature(1, HexCoord(0, 0), FeatureType.CAVE, guardian_monster=Monster.SWORDSMAN))
 
-    lines = describe_adventure_report(state, 1, random.Random(0))
+    lines = describe_adventure_report(state, 1)
 
     assert lines[4:] == ["None at present"]
 
@@ -14719,7 +14706,7 @@ def test_describe_adventure_report_lists_a_discovered_feature():
         )
     )
 
-    lines = describe_adventure_report(state, 1, random.Random(0))
+    lines = describe_adventure_report(state, 1)
 
     assert lines[4:] == [
         "Mongu           305  100  Cave             2  Swordsman       ",
@@ -14733,7 +14720,7 @@ def test_describe_adventure_report_looted_feature_shows_sacked_and_looted():
         Feature(3, HexCoord(1, 1), FeatureType.CRYPT, guardian_monster=Monster.GARGOYLE, looted=True, discovered_by_kingdom={1: 3})
     )
 
-    lines = describe_adventure_report(state, 1, random.Random(0))
+    lines = describe_adventure_report(state, 1)
 
     assert lines[4:] == [
         "(1, 1)          101    0  Crypt            3  sacked &looted  ",
@@ -14746,7 +14733,7 @@ def test_describe_adventure_report_discovery_level_1_renders_question_mark():
         Feature(4, HexCoord(2, 2), FeatureType.TOMB, guardian_monster=Monster.MUMMY, discovered_by_kingdom={1: 1})
     )
 
-    lines = describe_adventure_report(state, 1, random.Random(0))
+    lines = describe_adventure_report(state, 1)
 
     assert lines[4:] == [
         "(2, 2)          202    0  Tomb             4  Mummy               ?",
@@ -14758,7 +14745,7 @@ def test_describe_adventure_report_undiscovered_feature_is_excluded():
     state = GameState()
     state.add_feature(Feature(5, HexCoord(4, 4), FeatureType.DUNGEON, guardian_monster=Monster.TROLL))
 
-    lines = describe_adventure_report(state, 1, random.Random(0))
+    lines = describe_adventure_report(state, 1)
 
     assert lines[4:] == ["None at present"]
 
@@ -14769,7 +14756,7 @@ def test_describe_adventure_report_only_shows_this_kingdoms_own_discovery():
         Feature(6, HexCoord(0, 0), FeatureType.CAVE, guardian_monster=Monster.GIANT, discovered_by_kingdom={2: 3})
     )
 
-    lines = describe_adventure_report(state, 1, random.Random(0))
+    lines = describe_adventure_report(state, 1)
 
     assert lines[4:] == ["None at present"]
 
@@ -14780,7 +14767,7 @@ def test_describe_adventure_report_monster_name_prefix_is_stripped():
         Feature(7, HexCoord(0, 0), FeatureType.PET_FOREST, guardian_monster=Monster.GI_EAGLE, discovered_by_kingdom={1: 3})
     )
 
-    lines = describe_adventure_report(state, 1, random.Random(0))
+    lines = describe_adventure_report(state, 1)
 
     assert lines[4:] == [
         "(0, 0)          0    0  Petrified Fores  7  Eagle           ",
@@ -14792,7 +14779,7 @@ def test_describe_adventure_report_no_guardian_recorded_omits_monster_segment():
     state = GameState()
     state.add_feature(Feature(8, HexCoord(0, 0), FeatureType.CAVE, discovered_by_kingdom={1: 3}))
 
-    lines = describe_adventure_report(state, 1, random.Random(0))
+    lines = describe_adventure_report(state, 1)
 
     assert lines[4:] == [
         "(0, 0)          0    0  Cave             8                  ",
@@ -14812,7 +14799,7 @@ def test_describe_adventure_report_sorts_provinces_then_features_by_id():
         Feature(3, HexCoord(0, 0), FeatureType.CRYPT, guardian_monster=Monster.GHOST, discovered_by_kingdom={1: 3})
     )
 
-    lines = describe_adventure_report(state, 1, random.Random(0))
+    lines = describe_adventure_report(state, 1)
 
     assert lines[4:] == [
         "(0, 0)          0    0  Tomb             1  Mummy           ",
@@ -14824,9 +14811,9 @@ def test_describe_adventure_report_sorts_provinces_then_features_by_id():
     ]
 
 
-def test_describe_adventure_report_reveals_treasure_when_the_roll_succeeds():
+def test_describe_adventure_report_reveals_treasure_when_it_is_named(monkeypatch):
     # Phase 430: a feature with a real Treasure gets the revealed line
-    # instead of "Guarding unknown riches" when the reveal roll succeeds.
+    # instead of "Guarding unknown riches" when the report names it.
     state = GameState()
     state.add_feature(
         Feature(
@@ -14839,7 +14826,8 @@ def test_describe_adventure_report_reveals_treasure_when_the_roll_succeeds():
         )
     )
 
-    lines = describe_adventure_report(state, 1, _AlwaysTrueRandom())
+    monkeypatch.setattr(exploration, "ADVENTURE_TREASURE_REVEAL_CHANCE", 1.0)
+    lines = describe_adventure_report(state, 1)
 
     assert lines[4:] == [
         "(0, 0)          0    0  Crypt            9  Gargoyle        ",
@@ -14847,7 +14835,7 @@ def test_describe_adventure_report_reveals_treasure_when_the_roll_succeeds():
     ]
 
 
-def test_describe_adventure_report_hides_treasure_when_the_roll_fails():
+def test_describe_adventure_report_hides_treasure_when_it_is_not_named(monkeypatch):
     state = GameState()
     state.add_feature(
         Feature(
@@ -14860,7 +14848,8 @@ def test_describe_adventure_report_hides_treasure_when_the_roll_fails():
         )
     )
 
-    lines = describe_adventure_report(state, 1, _AlwaysFalseRandom())
+    monkeypatch.setattr(exploration, "ADVENTURE_TREASURE_REVEAL_CHANCE", 0.0)
+    lines = describe_adventure_report(state, 1)
 
     assert lines[4:] == [
         "(0, 0)          0    0  Crypt           10  Gargoyle        ",
@@ -14868,7 +14857,7 @@ def test_describe_adventure_report_hides_treasure_when_the_roll_fails():
     ]
 
 
-def test_describe_adventure_report_reveals_a_magic_item_treasure():
+def test_describe_adventure_report_reveals_a_magic_item_treasure(monkeypatch):
     state = GameState()
     state.add_feature(
         Feature(
@@ -14881,7 +14870,8 @@ def test_describe_adventure_report_reveals_a_magic_item_treasure():
         )
     )
 
-    lines = describe_adventure_report(state, 1, _AlwaysTrueRandom())
+    monkeypatch.setattr(exploration, "ADVENTURE_TREASURE_REVEAL_CHANCE", 1.0)
+    lines = describe_adventure_report(state, 1)
 
     assert lines[4:] == [
         "(0, 0)          0    0  Pyramid         11  Lich            ",
@@ -14889,7 +14879,7 @@ def test_describe_adventure_report_reveals_a_magic_item_treasure():
     ]
 
 
-def test_describe_adventure_report_looted_feature_never_shows_a_treasure_line():
+def test_describe_adventure_report_looted_feature_never_shows_a_treasure_line(monkeypatch):
     state = GameState()
     state.add_feature(
         Feature(
@@ -14903,7 +14893,8 @@ def test_describe_adventure_report_looted_feature_never_shows_a_treasure_line():
         )
     )
 
-    lines = describe_adventure_report(state, 1, _AlwaysTrueRandom())
+    monkeypatch.setattr(exploration, "ADVENTURE_TREASURE_REVEAL_CHANCE", 1.0)
+    lines = describe_adventure_report(state, 1)
 
     assert lines[4:] == [
         "(0, 0)          0    0  Crypt           12  sacked &looted  ",

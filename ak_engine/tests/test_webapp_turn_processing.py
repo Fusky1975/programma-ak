@@ -196,8 +196,11 @@ def test_process_and_save_current_turn_also_saves_real_xk_files(tmp_path):
 
     process_and_save_current_turn(tmp_path, meta.slug, state, game_dir(tmp_path, meta.slug))
 
+    # Saved as XK<game>T<turn to give orders for>.K<kingdom>.
+    reports = game_dir(tmp_path, meta.slug) / "reports" / "turn_1"
+    assert (reports / "XKXK_CampaignT2.K1").is_file()
     data = load_turn_xk_file(game_dir(tmp_path, meta.slug), 1, 1)
-    assert data is not None
+    assert data == (reports / "XKXK_CampaignT2.K1").read_bytes()
     import pathlib
     import tempfile
 
@@ -245,6 +248,12 @@ def test_process_and_save_current_turn_survives_an_out_of_range_account_number(t
 
 def test_load_turn_xk_file_missing_returns_none(tmp_path):
     assert load_turn_xk_file(tmp_path, 1, 1) is None
+
+
+def test_load_turn_xk_file_still_reads_the_old_name(tmp_path):
+    (tmp_path / "reports" / "turn_1").mkdir(parents=True)
+    (tmp_path / "reports" / "turn_1" / "1.xk").write_bytes(b"old")
+    assert load_turn_xk_file(tmp_path, 1, 1) == b"old"
 
 
 def test_load_turn_report_missing_returns_none(tmp_path):

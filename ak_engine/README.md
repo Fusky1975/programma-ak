@@ -41433,3 +41433,11 @@ Confrontando i file generati con i 17 XK originali della partita 3:
 - le province degli altri Re avevano proprietario, tasse e tipi reclutabili; ora, come nell'originale, solo le proprie li hanno. Per quelle altrui si indica il Re, per quelle indipendenti l'eroe indipendente presente, se c'è.
 
 I file XK dei turni già elaborati restano com'erano.
+
+### 2026-12-28 — File XK: tesori, ultimo Regno, signore del Re, nome del file
+
+- Il file elencava il tesoro di ogni luogo conosciuto; ora solo quelli che il report dello stesso turno nomina. La scelta (ancora 33%) è fissata per partita, turno, Regno e luogo (`adventure_treasure_named`), così report e file coincidono. L'originale ha invece una regola fissa: solo i luoghi di numero dispari, finché non c'è un Imperatore.
+- Un luogo nascosto con Hide Feature non compare più nel file degli altri Regni.
+- L'ultimo Regno risultava nemico nella diplomazia di tutti: il conteggio dei Re non arrivava al suo numero. La casella 0 resta vuota; il formato ne ha 12, quindi un dodicesimo Regno creato qui resta fuori.
+- Il Re non risulta più signore di se stesso.
+- I file dei turni elaborati sono salvati come `XK<partita>T<turno per cui servono>.K<Regno>`, lo stesso nome del download. Quelli salvati prima come `<Regno>.xk` si scaricano ancora.
