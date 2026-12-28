@@ -29,7 +29,6 @@ from ak_engine.parser.xk_world import XKParseError, parse_xk_world
 from ak_engine.parser.xk_world_builder import build_xk_world_for_kingdom
 from ak_engine.parser.xk_world_writer import write_xk_world
 from ak_engine.report.turn_report import describe_adventure_report
-from ak_engine.turn import exploration
 from ak_engine.turn.combat import Quality
 
 BOARD_WIDTH = 6
@@ -211,18 +210,19 @@ def test_army_race_is_the_armys_own_and_an_independent_garrisons_quality_is_hidd
     assert build_xk_world_for_kingdom(state, 1).armies[3].quality_or_mask == Quality.ELITE.value
 
 
-@pytest.mark.parametrize("chance, listed", [(1.0, True), (0.0, False)])
-def test_feature_treasure_is_listed_only_when_the_report_names_it(monkeypatch, chance, listed):
+@pytest.mark.parametrize("feature_id, emperor, listed", [(7, None, True), (8, None, False), (8, 2, True)])
+def test_feature_treasure_is_listed_only_when_the_report_names_it(feature_id, emperor, listed):
     state = _realistic_state()
-    feature = next(iter(state.features.values()))
-    feature.treasure, feature.looted = Treasure.GOLD_HOARD_LARGE, False
-    feature.discovered_by_kingdom[1] = 3
-    monkeypatch.setattr(exploration, "ADVENTURE_TREASURE_REVEAL_CHANCE", chance)
+    state.features.clear()
+    state.emperor_kingdom_id = emperor
+    state.add_feature(
+        Feature(feature_id, HexCoord(0, 0), FeatureType.CRYPT, discovered_by_kingdom={1: 3}, treasure=Treasure.GOLD_HOARD_LARGE)
+    )
 
     treasures = build_xk_world_for_kingdom(state, 1).treasures
     report = "\n".join(describe_adventure_report(state, 1))
 
-    assert any(t.trowner == 256 + feature.feature_id for t in treasures) is listed
+    assert any(t.trowner == 256 + feature_id for t in treasures) is listed
     assert ("Guarding unknown riches" not in report) is listed
 
 
