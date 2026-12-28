@@ -21175,7 +21175,9 @@ def _army_row_province_field(state: GameState, location: HexCoord, province_inde
     passes): the first army at a province gets the full 18-char field,
     the second gets `"(#code)"`, every later one a blank field. Returns
     the rendered field and the incremented `province_index` for the
-    caller's own running per-province counter.
+    caller's own running per-province counter. The code has four digits
+    (user, 2026-12-28); a province with one army gets it on a line of its
+    own (`_province_number_line()`).
     """
 
     if province_index == 0:
@@ -21185,10 +21187,19 @@ def _army_row_province_field(state: GameState, location: HexCoord, province_inde
         else:
             province_field = f"{f'({location.x}, {location.y})'[:18]:<18}"
     elif province_index == 1:
-        province_field = f"{f'(#{province_code(location)})':<18}"
+        province_field = f"{f'(#{real_province_number(location)})':<18}"
     else:
         province_field = _ARMIES_BLANK_PROVINCE_COLUMN
     return province_field, province_index + 1
+
+
+def _province_number_line(location: HexCoord, armies: list[ArmyState]) -> list[str]:
+    """The number of a province with a single army, under its name: the original writes it only beside a second army
+    (user, 2026-12-28)."""
+
+    if sum(army.location == location for army in armies) != 1:
+        return []
+    return [f"(#{real_province_number(location)})"]
 
 
 def _render_army_row(
@@ -21413,6 +21424,7 @@ def describe_armies_report(state: GameState, kingdom_id: int) -> list[str]:
                     include_modified_quality=True,
                 )
             )
+            lines.extend(_province_number_line(army.location, owned))
 
     # Phase 642: the real "Mercenary" pass -- independent mercenaries
     # this kingdom can currently see and Recruit (Known_Merc, `turn/
@@ -21455,6 +21467,7 @@ def describe_armies_report(state: GameState, kingdom_id: int) -> list[str]:
                     include_modified_quality=False,
                 )
             )
+            lines.extend(_province_number_line(army.location, mercenaries))
 
     return lines
 
@@ -25834,8 +25847,8 @@ def _to_first_person(sentence: str, name: str, units: Iterable[str] = ()) -> str
     )
     # "Guerin, responsible for the defense of X, learned of ..." (_LHearInv, _LHearPat): the writer is the subject, "I, responsible".
     sentence = re.sub(rf"(^|[.!?] {{0,2}}){standalone}(?=, [a-z])", lambda m: m.group(1) + "I", sentence)
-    # NODRU.X: "The Eagles Isis led were rendered worthless" is "The Eagles I led", the writer being the subject.
-    sentence = re.sub(rf"(\b[Tt]he [A-Z][\w -]*? ){standalone}(?= led\b)", lambda m: m.group(1) + "I", sentence)
+    # NODRU.X: "The Eagles Isis led/commanded were rendered worthless" is "The Eagles I led", the writer being the subject.
+    sentence = re.sub(rf"(\b[Tt]he [A-Z][\w -]*? ){standalone}(?= (?:led|commanded)\b)", lambda m: m.group(1) + "I", sentence)
     sentence = re.sub(standalone, "me", sentence)
     sentence = re.sub(r"\bhimself\b|\bherself\b", "myself", sentence)
     for pattern, replacement in _FIRST_PERSON_VERBS:
@@ -25895,10 +25908,11 @@ _ARMY_NOUNS = "men|soldiers|host|forces|armies|army|fleet|armada|navy|campaign|w
 
 def _first_person_battle(lines: list[str], name: str, units: Iterable[str]) -> list[str]:
     """A battle block as the commander tells it in his letter: his own name becomes "I", "me" or "my" -- except where
-    the real letters keep it: "the forces of Teleko", "Teleko's men, ill-supplied in the desert, ..."."""
+    the real letters keep it: "the forces of Teleko", "Teleko's men, ill-supplied in the desert, ...". Not in
+    NODRU.X's "their intolerance of me", the twin of the real "their poor relations with me"."""
 
     keep = re.compile(
-        rf"(?<![\w-])of {re.escape(name)}(?![\w'-])|(?<![\w-]){re.escape(name)}(?='s (?:{_ARMY_NOUNS})\b)"
+        rf"(?<![\w-])(?<!intolerance )of {re.escape(name)}(?![\w'-])|(?<![\w-]){re.escape(name)}(?='s (?:{_ARMY_NOUNS})\b)"
     )
 
     def convert(sentence: str) -> str:

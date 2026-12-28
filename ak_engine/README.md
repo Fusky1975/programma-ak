@@ -41497,3 +41497,11 @@ Il numero 199 passa da un visitatore all'altro. Le voci del turno fuori dal suo 
 ### 2026-12-28 — Chi vola o nuota sotto contro un'armata sola è la sua nemesi
 
 Un'unità aerea o di mare attacca l'armata dietro il fronte; se dietro non c'è nessuno attacca quella davanti. In questo caso ora conta anche come sua nemesi. A Mare Dalium i Tritoni, in terza linea dietro due Flotte, attaccavano le Balene rimaste sole senza togliere loro 1/3 della forza.
+
+### 2026-12-28 — La penalità del druido scarso nella lettera del comandante
+
+Nella lettera di chi comanda si leggeva «The Eagles me commanded were rendered worthless by their intolerance of Isis». Ora è «The Eagles I commanded ... their intolerance of me».
+
+### 2026-12-28 — Numero della provincia nella tabella ARMIES
+
+Il numero ha sempre quattro cifre («(#0002)», non «(#2)») e compare anche quando nella provincia c'è una sola armata, su una riga sotto il nome. L'originale lo scrive solo accanto alla seconda armata.
