@@ -2928,8 +2928,12 @@ def _advanced_ability_closing_notices(
     lines: list[str] = []
     for leader_id, ability, level, granted in earned:
         leader = state.leaders.get(leader_id) or state.dead_leaders.get(leader_id)
-        # to the King he serves now (a Hero dismissed and hired again is the new one's); to the last one if he has none
-        if leader is None or (leader.kingdom_id if leader.kingdom_id is not None else served.get(leader_id)) != kingdom_id:
+        # to the King he serves now (a Hero dismissed and hired again is the new one's); to the last one if he has none.
+        # The Valhalla visitor's id passes to the next visitor, so there it is the Kingdom he served.
+        owner = None if leader is None else leader.kingdom_id
+        if owner is None or leader_id == VALHALLA_VISITOR_LEADER_ID:
+            owner = served.get(leader_id, owner)
+        if leader is None or owner != kingdom_id:
             continue
         sentences = describe_advanced_ability_congratulations(ability, level, granted, rng)
         if pascal_layout:

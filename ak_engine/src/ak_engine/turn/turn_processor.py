@@ -1234,8 +1234,11 @@ def _run_turn_inner(
 
     serving_visitor = state.leaders.get(VALHALLA_VISITOR_LEADER_ID) or state.valhalla_departed
     if serving_visitor is not None and serving_visitor.kingdom_id is not None:
+        # Every entry of his, the ones outside his plan too (the wandering-monster check of a march, a chase that goes on,
+        # a Patrol, the way back from a Defend): left unstamped they were told to the Kingdom of the next visitor
+        # (SE0__T6.K3, "Squire to Mike ... Mike encountered no marauding monster" before Mike had arrived).
         for entry in results:
-            if entry.leader_id == VALHALLA_VISITOR_LEADER_ID and entry.segment_index != -1:
+            if entry.leader_id == VALHALLA_VISITOR_LEADER_ID:
                 entry.served_kingdom_id = serving_visitor.kingdom_id
     _stamp_dismissed_heroes(results)
     _stamp_side_changes(results, side_changes)

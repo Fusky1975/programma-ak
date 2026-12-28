@@ -41489,3 +41489,7 @@ Una voce ora dice «a Pyramid», non «a Pyramid (#37)», come nei report veri: 
 ### 2026-12-28 — La nemesi non si perde per un'unità che aggira
 
 Quando più unità nemiche potevano essere la nemesi (fronte, volo, aggiramento) si tirava a sorte tra tutte, anche tra quelle di un altro tipo: Aquile davanti ad Arcieri con una Flotta che aggirava subivano la penalità solo metà delle volte. Ora si sceglie solo tra le unità che sono davvero nemesi: se ce n'è una, la penalità di 1/3 scatta sempre (e resta una sola).
+
+### 2026-12-28 — Il visitatore del Valhalla non compare prima di arrivare
+
+Il numero 199 passa da un visitatore all'altro. Le voci del turno fuori dal suo piano (il controllo dei mostri erranti di una marcia, un inseguimento che continua, una pattuglia, il ritorno da un Defend) non venivano assegnate al Regno che aveva servito, e finivano nel report del Regno del visitatore nuovo («Squire to Mike ... Mike encountered no marauding monster» prima che Mike fosse arrivato). Ora vanno al Regno giusto, come pure le congratulazioni per un'abilità avanzata guadagnata.
