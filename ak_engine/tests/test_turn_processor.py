@@ -4499,6 +4499,37 @@ def test_valhalla_visitor_phases_are_stamped_and_told_in_the_report_of_the_kingd
     assert state.leaders[VALHALLA_VISITOR_LEADER_ID].kingdom_id == 2
 
 
+def test_the_departed_visitors_wandering_monster_check_is_not_told_to_the_kingdom_of_the_next_one():
+    # SE0__T6.K3: "From: Tattoo, Squire to Mike / During early summer, in Mike's travels, Mike encountered no marauding
+    # monster." -- Mike only arrived at the end of the turn: the line was the travel of the visitor before him.
+    from unittest.mock import patch
+
+    from ak_engine.report.turn_report import compose_letter_report
+    from ak_engine.turn.random_encounter_execution import RandomEncounterResult
+
+    state = _valhalla_handover_state()
+    turn_leaders = [
+        TurnLeader(_leader_with_phase(VALHALLA_VISITOR_LEADER_ID, "Kitralus", "P1", _practice_phase("P1", Ability.NECROMANCY)), 1),
+        TurnLeader(_leader_with_phase(20, "Borin", "P0", _cast_gate_angel_phase("P0")), 2),
+    ]
+
+    def nothing_met(state_, leader, phase, rng_):
+        if leader.leader_id != VALHALLA_VISITOR_LEADER_ID:
+            return None
+        return RandomEncounterResult(leader.leader_id, HexCoord(3, 4), terrain_roll_succeeded=False)
+
+    with patch("ak_engine.turn.plan_dispatch.dispatch_random_encounter_after_phase", nothing_met):
+        results = run_turn(turn_leaders, state, board_width=BOARD_WIDTH, rng=ScriptedRandom([0.0] * 40, choice_indices=[0] * 10))
+
+    assert state.leaders[VALHALLA_VISITOR_LEADER_ID].kingdom_id == 2  # the newcomer
+    names = {Ability.NECROMANCY: "Necromancy"}
+    serving = "\n".join(compose_letter_report(results, state, 1, random.Random(5), ability_names=names))
+    receiving = "\n".join(compose_letter_report(results, state, 2, random.Random(5), ability_names=names))
+    assert "marauding monster" in serving or "wandering monster" in serving
+    assert "marauding monster" not in receiving and "wandering monster" not in receiving
+    assert "Squire to " + state.leaders[VALHALLA_VISITOR_LEADER_ID].name not in receiving
+
+
 def test_what_the_commander_learns_in_a_forced_rebattle_is_filed_and_told_after_the_battle():
     # SE0__T2.K3: Tactics rose in the P4 rebattle of the King and the report said nothing -- the rise showed in CHARACTERS only.
     from ak_engine.report.turn_report import describe_turn_results
