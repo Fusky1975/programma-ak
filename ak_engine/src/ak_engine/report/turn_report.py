@@ -1480,7 +1480,7 @@ from ak_engine.turn.encounter import (
     FireArrowShot,
     MonsterTalkReply,
 )
-from ak_engine.turn.exploration import EXPLORATION_CAP, ExploreResult, feature_hidden_from
+from ak_engine.turn.exploration import EXPLORATION_CAP, ExploreResult, adventure_treasure_named, feature_hidden_from
 from ak_engine.turn.move_execution import MoveExecutionResult, MovementExhaustedError, TransportIllegalMoveError
 from ak_engine.turn.movement import AlreadyThereMoveError
 from ak_engine.turn.hex_numbering import decode_hex_number, encode_hex_number
@@ -22099,17 +22099,6 @@ def describe_imperial_office_report(state: GameState, kingdom_id: int) -> list[s
 
 
 _ADVENTURE_UNKNOWN_RICHES = f"{_ADVENTURE_BLANK_PROVINCE_COLUMNS}/Guarding unknown riches"
-# Phase 430: unsourced -- no AKGEN reverse-engineering note covers how
-# often the real "Special" line actually shows a feature's own treasure
-# instead of "Guarding unknown riches" (the real ``trowner[fn] <>
-# fn+256`` item-ownership condition this depends on is confirmed to
-# exist, but not its own trigger rate). The user supplied this figure
-# directly from their own real-game experience, the same "explicitly
-# flagged domain-knowledge" category already used for ``worldgen/
-# king_home_placement.py``'s distance/terrain rules.
-_ADVENTURE_TREASURE_REVEAL_CHANCE = 0.33
-
-
 def _adventure_treasure_label(treasure: Treasure, feature_id: int) -> str:
     """The real "Special" line's revealed-treasure text, e.g. "Large
     Hoard of Gold (#17): 10-25 gold" or "Reflector of Armies (#7): Cast
@@ -22131,7 +22120,7 @@ def _adventure_treasure_label(treasure: Treasure, feature_id: int) -> str:
     return f"{_ADVENTURE_BLANK_PROVINCE_COLUMNS}/{name} (#{feature_id}): {TREASURE_LABEL[treasure]}"
 
 
-def describe_adventure_report(state: GameState, kingdom_id: int, rng: random.Random) -> list[str]:
+def describe_adventure_report(state: GameState, kingdom_id: int) -> list[str]:
     """Lists every ``Feature`` this kingdom has discovered (Phase 216) --
     a deliberately narrower slice of ``REPORTS.PAS Desc_Adventure`` (the
     real "ADVENTURE" section of the end-of-turn letter report), the same
@@ -22153,23 +22142,6 @@ def describe_adventure_report(state: GameState, kingdom_id: int, rng: random.Ran
     Every province on the map is scanned (real Pascal loops the whole
     board, not just this kingdom's own provinces -- feature discovery is
     independent of province ownership), not just this kingdom's own.
-
-    **The "Special"/treasure line (Phase 430, previously unrendered)**:
-    every discovered, non-looted feature with a real ``Feature.treasure``
-    now gets a third line -- either the revealed treasure
-    (``_adventure_treasure_label()``, matching real reports like "Large
-    Hoard of Gold (#17): 10-25 gold" or "Reflector of Armies (#7): Cast
-    "Phantasmal Armies" at skill-2" exactly) with probability
-    ``_ADVENTURE_TREASURE_REVEAL_CHANCE``, or ``_ADVENTURE_UNKNOWN_RICHES``
-    ("Guarding unknown riches") otherwise -- unsourced trigger rate, see
-    that constant's own docstring. A feature with no recorded
-    ``treasure`` (created outside world generation, e.g. most existing
-    tests) always renders ``_ADVENTURE_UNKNOWN_RICHES``, matching this
-    module's existing "no source, no silent default" convention rather
-    than a guessed reveal. `rng` is a new required parameter for this
-    reason -- every pre-Phase-430 caller must now supply one (this
-    composer's own single caller, `compose_letter_report()`, already
-    threads one through for its other sections).
 
     **Phase 434 rewrites the per-feature line to the real fixed-width
     columns** (`REPORTS.PAS Desc_Adventure`'s nested `It`/`Check_None`,
@@ -22193,26 +22165,12 @@ def describe_adventure_report(state: GameState, kingdom_id: int, rng: random.Ran
     feature shape; only the Special/treasure line (below) stays separate,
     since the real source does keep that as its own `WRITELN`.
 
-    **The "Special"/treasure line (Phase 430, previously unrendered;
-    Phase 434 corrects its indent)**: every discovered, non-looted
-    feature with a real ``Feature.treasure`` still gets its own
-    following line -- either the revealed treasure
-    (``_adventure_treasure_label()``, matching real reports like "Large
-    Hoard of Gold (#17): 10-25 gold" or "Reflector of Armies (#7): Cast
-    "Phantasmal Armies" at skill-2" exactly) with probability
-    ``_ADVENTURE_TREASURE_REVEAL_CHANCE``, or ``_ADVENTURE_UNKNOWN_RICHES``
-    ("Guarding unknown riches") otherwise -- unsourced trigger rate, see
-    that constant's own docstring. Both now indented by the real 27-space
-    `_ADVENTURE_BLANK_PROVINCE_COLUMNS` width (`REPORTS.PAS` ~line 2089:
-    `WRITELN(playfile,'':27,'/Guarding unknown riches...')`) -- Phase 430
-    had used an unsourced 2-space indent. A feature with no recorded
-    ``treasure`` (created outside world generation, e.g. most existing
-    tests) always renders ``_ADVENTURE_UNKNOWN_RICHES``, matching this
-    module's existing "no source, no silent default" convention rather
-    than a guessed reveal. `rng` is a required parameter for this reason
-    -- every caller must supply one (this composer's own single caller,
-    `compose_letter_report()`, already threads one through for its other
-    sections).
+    **The "Special"/treasure line**: every listed, non-looted feature gets
+    one more line, indented by the real 27-space width -- the treasure
+    (``_adventure_treasure_label()``) when ``turn/exploration.py
+    adventure_treasure_named()`` says this turn names it, else
+    ``_ADVENTURE_UNKNOWN_RICHES`` ("Guarding unknown riches"). The same
+    function decides what the XK file lists.
 
     **What this deliberately does NOT reproduce, and why**:
     - The real "Special" column's own level-2/level-3 magic-power-hint
@@ -22277,7 +22235,7 @@ def describe_adventure_report(state: GameState, kingdom_id: int, rng: random.Ran
             lines.append(entry)
 
             if not feature.looted:
-                if feature.treasure is not None and rng.random() < _ADVENTURE_TREASURE_REVEAL_CHANCE:
+                if adventure_treasure_named(state, feature, kingdom_id):
                     lines.append(_adventure_treasure_label(feature.treasure, feature.feature_id))
                 else:
                     lines.append(_ADVENTURE_UNKNOWN_RICHES)
@@ -27544,7 +27502,7 @@ def _compose_letter_report(
     if state.emperor_kingdom_id is None:
         _emit_pray_report()
 
-    adventure_lines = describe_adventure_report(state, kingdom_id, rng)
+    adventure_lines = describe_adventure_report(state, kingdom_id)
     if adventure_lines:
         _emit_section(adventure_lines[0], adventure_lines[1:])
 

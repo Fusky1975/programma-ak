@@ -30,7 +30,7 @@ from ak_engine.parser.k1_moves import parse_k1_moves_file
 from ak_engine.parser.xk_world_writer import write_xk_world
 from ak_engine.persistence import load_game_state, save_game_state
 from ak_engine.turn.plan_dispatch import PhaseDispatchResult
-from ak_engine.webapp.games import save_game
+from ak_engine.webapp.games import game_name, save_game, xk_filename
 from ak_engine.webapp.xk_reports import XKExportError, build_xk_worlds_for_all_kingdoms
 
 MOVES_DIRNAME = "moves"
@@ -498,6 +498,7 @@ def save_turn_xk_files(one_game_dir: Path, turn_number: int, state: GameState) -
 
     directory = turn_reports_dir(one_game_dir, turn_number)
     directory.mkdir(parents=True, exist_ok=True)
+    name = game_name(one_game_dir)
     try:
         worlds = build_xk_worlds_for_all_kingdoms(state)
     except XKExportError:
@@ -517,7 +518,7 @@ def save_turn_xk_files(one_game_dir: Path, turn_number: int, state: GameState) -
             # any sibling Kingdoms' own .xk files) already written for
             # this same turn.
             continue
-        (directory / f"{kingdom_id}.xk").write_bytes(data)
+        (directory / xk_filename(name, turn_number + 1, kingdom_id)).write_bytes(data)
 
 
 def load_turn_xk_file(one_game_dir: Path, turn_number: int, kingdom_id: int) -> bytes | None:
@@ -525,10 +526,12 @@ def load_turn_xk_file(one_game_dir: Path, turn_number: int, kingdom_id: int) -> 
     Kingdom (never processed, or ``save_turn_xk_files()`` skipped it --
     see that function's own docstring)."""
 
-    path = turn_reports_dir(one_game_dir, turn_number) / f"{kingdom_id}.xk"
-    if not path.is_file():
-        return None
-    return path.read_bytes()
+    directory = turn_reports_dir(one_game_dir, turn_number)
+    # Any game name, so a renamed game still finds its files; "<kingdom>.xk" is what earlier turns were saved as.
+    for path in [*sorted(directory.glob(f"XK*T{turn_number + 1}.K{kingdom_id}")), directory / f"{kingdom_id}.xk"]:
+        if path.is_file():
+            return path.read_bytes()
+    return None
 
 
 def processed_turn_numbers(one_game_dir: Path) -> list[int]:

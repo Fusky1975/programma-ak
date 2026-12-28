@@ -351,6 +351,25 @@ def feature_hidden_from(state: GameState, feature: Feature, kingdom_id: int | No
     return not (kingdom_id is not None and has_true_seeing(state, kingdom_id))
 
 
+# How often the ADVENTURE report names a place's treasure instead of "Guarding unknown riches" (the user's own figure from
+# real play). The original has a fixed rule instead (``REPORTS.PAS Desc_Adventure``: only odd-numbered places, until there
+# is an Emperor).
+ADVENTURE_TREASURE_REVEAL_CHANCE = 0.33
+
+
+def adventure_treasure_named(state: GameState, feature: Feature, kingdom_id: int) -> bool:
+    """Whether this turn's ADVENTURE report names ``feature``'s treasure to ``kingdom_id``. Drawn from the game, turn,
+    Kingdom and place rather than from the report's own random stream, so the XK file gives the same answer."""
+
+    if feature.treasure is None or feature.looted:
+        return False
+    key = (
+        f"{state.game_number}:{state.turn_number}:{kingdom_id}:{feature.feature_id}:"
+        f"{feature.coord.x}:{feature.coord.y}:{feature.treasure.value}"
+    )
+    return random.Random(key).random() < ADVENTURE_TREASURE_REVEAL_CHANCE
+
+
 def discover_features(
     state: GameState, coord: HexCoord, kingdom_id: int, exploration_percent: int, rng: random.Random,
     *, prior_percent: int = 0,

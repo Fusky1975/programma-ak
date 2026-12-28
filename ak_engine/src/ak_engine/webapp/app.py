@@ -62,6 +62,7 @@ from ak_engine.webapp.games import (
     list_games,
     open_game,
     save_game,
+    xk_filename,
 )
 from ak_engine.webapp.game_export import build_game_bundle
 from ak_engine.webapp.hex_map import build_hex_map, kingdom_color
@@ -3445,7 +3446,6 @@ def create_app(games_root: Path | None = None) -> Flask:
             data = build_xk_file_for_kingdom(state, kingdom_id)
         except XKExportError as exc:
             return redirect(url_for("turn_zero_view", slug=slug, kingdom_id=kingdom_id, error=f"Couldn't build the XK file: {exc}"))
-        game_label = meta.name.replace(" ", "_")
         # Turn-zero's own file is what this King needs to plan their
         # very first real move -- state.turn_number already reads 1 at
         # this point (never yet incremented), matching the "turn about
@@ -3455,7 +3455,7 @@ def create_app(games_root: Path | None = None) -> Flask:
             data,
             mimetype="application/octet-stream",
             headers={
-                "Content-Disposition": f'attachment; filename="XK{game_label}T{state.turn_number}.K{kingdom_id}"'
+                "Content-Disposition": f'attachment; filename="{xk_filename(meta.name, state.turn_number, kingdom_id)}"'
             },
         )
 
@@ -4143,7 +4143,6 @@ def create_app(games_root: Path | None = None) -> Flask:
             return redirect(
                 url_for("turn_report_list", slug=slug, turn_number=turn_number, error="XK file not found for this Kingdom.")
             )
-        game_label = meta.name.replace(" ", "_")
         # `turn_number` here is the turn that was already processed (the
         # URL/storage convention `save_turn_xk_files()` uses) -- this
         # file is what the Kingdom needs to plan its *next* turn, so the
@@ -4154,7 +4153,7 @@ def create_app(games_root: Path | None = None) -> Flask:
             data,
             mimetype="application/octet-stream",
             headers={
-                "Content-Disposition": f'attachment; filename="XK{game_label}T{turn_number + 1}.K{kingdom_id}"'
+                "Content-Disposition": f'attachment; filename="{xk_filename(meta.name, turn_number + 1, kingdom_id)}"'
             },
         )
 

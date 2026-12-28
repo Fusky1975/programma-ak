@@ -97,6 +97,7 @@ from ak_engine.parser.xk_world import (
     XKWorld,
 )
 from ak_engine.turn.army_race import derive_army_race
+from ak_engine.turn.exploration import adventure_treasure_named, feature_hidden_from
 from ak_engine.turn.leader_visibility import known_mercenary, leader_location_known_to_kingdom
 
 # Phase 1011 (see parser/xk_world.py XKSecondaryAbilityTable's own
@@ -145,6 +146,13 @@ def _army_count_global(real_army_count: int) -> int:
     return real_army_count + 1 if real_army_count > 255 else real_army_count
 
 
+def _king_slots(state: GameState) -> int:
+    """The file's ``king_count``. The King tables are indexed by Kingdom number, so it must reach past the highest one:
+    games made here number Kingdoms from 1 (slot 0 stays unused), imported ones from 0. The format has 12 slots."""
+
+    return min(max(state.kingdoms, default=-1) + 1, 12)
+
+
 def _build_globals(state: GameState, sibling: XKWorld | None) -> XKGlobals:
     values: dict[str, int] = {}
     sibling_values = sibling.globals.values if sibling is not None else {}
@@ -170,7 +178,7 @@ def _build_globals(state: GameState, sibling: XKWorld | None) -> XKGlobals:
             "diplomacy_mode": sibling_values.get("diplomacy_mode", 0),
             "feature_count": len(state.features),
             "army_count": _army_count_global(len(state.armies)),
-            "king_count": len(state.kingdoms),
+            "king_count": _king_slots(state),
             "last_leader": max(state.leaders, default=0),
         }
     )
@@ -224,7 +232,7 @@ def _build_leader_card(leader: LeaderState) -> XKLeaderCard:
     return XKLeaderCard(
         leader_id=leader.leader_id,
         client_owner=0,
-        lliege=255 if leader.kingdom_id is None else leader.kingdom_id,
+        lliege=255 if leader.is_king or leader.kingdom_id is None else leader.kingdom_id,
         skills=skills,
         aptitudes=aptitudes,
         coord=leader.location,
@@ -311,8 +319,8 @@ def _province_effects_bitmask(province: ProvinceState) -> int:
     return bitmask
 
 
-def _build_feature(feature: Feature, kingdom_id: int) -> XKFeatureRecord | None:
-    if feature.discovery_level(kingdom_id) <= 0:
+def _build_feature(state: GameState, feature: Feature, kingdom_id: int) -> XKFeatureRecord | None:
+    if feature.discovery_level(kingdom_id) <= 0 or feature_hidden_from(state, feature, kingdom_id):
         return None
     # Phase 995 (parser/xk_world.py XKFeatureRecord's own docstring): a
     # defeated guardian reports NOMONSTER/MERCENARY, not its real
@@ -336,7 +344,12 @@ def _build_feature(feature: Feature, kingdom_id: int) -> XKFeatureRecord | None:
 def _build_treasures_from_features(state: GameState, kingdom_id: int) -> list[XKTreasureRecord]:
     treasures: list[XKTreasureRecord] = []
     for feature in state.features.values():
-        if feature.discovery_level(kingdom_id) <= 0 or feature.treasure is None or feature.looted:
+        # Only the treasures this turn's ADVENTURE report names; the original files list only some of them too.
+        if (
+            feature.discovery_level(kingdom_id) <= 0
+            or feature_hidden_from(state, feature, kingdom_id)
+            or not adventure_treasure_named(state, feature, kingdom_id)
+        ):
             continue
         treasure_ordinal = feature.treasure.value
         treasures.append(
@@ -521,7 +534,7 @@ def _build_king_titles(state: GameState) -> XKKingTitles:
 def _build_diplomatic_relations(state: GameState, kingdom_id: int, king_count: int) -> tuple[DiplomaticRelation, ...]:
     result: list[DiplomaticRelation] = []
     for other_king_id in range(12):
-        if other_king_id >= king_count:
+        if other_king_id >= king_count or other_king_id not in state.kingdoms:
             result.append(DiplomaticRelation.ENEMY)
         else:
             result.append(state.diplomatic_relation(kingdom_id, other_king_id))
@@ -539,7 +552,7 @@ def build_xk_world_for_kingdom(state: GameState, kingdom_id: int, sibling: XKWor
     """
 
     kingdom = state.kingdoms[kingdom_id]
-    king_count = len(state.kingdoms)
+    king_count = _king_slots(state)
     globals_ = _build_globals(state, sibling)
 
     leader_capacity = globals_.leader_capacity
@@ -580,7 +593,7 @@ def build_xk_world_for_kingdom(state: GameState, kingdom_id: int, sibling: XKWor
 
     features: list[XKFeatureRecord] = []
     for feature in sorted(state.features.values(), key=lambda f: f.feature_id):
-        record = _build_feature(feature, kingdom_id)
+        record = _build_feature(state, feature, kingdom_id)
         if record is not None:
             features.append(record)
 
