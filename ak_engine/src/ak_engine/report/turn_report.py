@@ -17137,7 +17137,7 @@ def describe_rumor(rumor: Rumor, state: GameState, character_name: str, board_wi
 
     feature = state.features[rumor.feature_id]
     feature_name = FEATURE_TYPE_NAMES[feature.kind]
-    values = {"<": character_name, "&": feature_label(feature)}
+    values = {"<": character_name, "&": feature_kind_phrase(feature)}  # a rumor never gives the feature's number
     if rumor.content is RumorContent.FEATURE_MONSTER_AND_ITEM:
         values["+"] = MONSTER_NAMES[rumor.described_monster]
         values["\\"] = treasure_report_name(rumor.described_treasure)
@@ -17187,13 +17187,19 @@ _FINDFEAT_TEMPLATES: list[str] = [
 ]
 
 
+def feature_kind_phrase(feature: Feature) -> str:
+    """A feature as a rumor names it: article and name, no number -- "a Pyramid"."""
+
+    name = FEATURE_TYPE_NAMES[feature.kind]
+    article = "an" if name[:1].upper() in "AEIOU" else "a"
+    return f"{article} {name}"
+
+
 def feature_label(feature: Feature) -> str:
     """How the original's reports name a feature: article, name and number --
     "an Altar (#97)", "a Glade (#126)"."""
 
-    name = FEATURE_TYPE_NAMES[feature.kind]
-    article = "an" if name[:1].upper() in "AEIOU" else "a"
-    return f"{article} {name} (#{feature.feature_id})"
+    return f"{feature_kind_phrase(feature)} (#{feature.feature_id})"
 
 
 def render_monster_description(monster: Monster) -> str:

@@ -7032,7 +7032,7 @@ def test_describe_rumor_renders_feature_and_monster_content():
 
     line = describe_rumor(rumor, state, "Aldric", board_width=10, rng=rng)
 
-    assert line == "Aldric heard of a feature in  $99:  a Dungeon (#1) inhabited by the Renegade Archer."
+    assert line == "Aldric heard of a feature in  $99:  a Dungeon inhabited by the Renegade Archer."
 
 
 def test_describe_rumor_renders_item_content():
@@ -7053,7 +7053,7 @@ def test_describe_rumor_renders_item_content():
 
     line = describe_rumor(rumor, state, "Aldric", board_width=10, rng=rng)
 
-    assert line == "Aldric heard of a feature in  $99:  a Dungeon (#1) is said to hold the Standard of Command."
+    assert line == "Aldric heard of a feature in  $99:  a Dungeon is said to hold the Standard of Command."
 
 
 def test_describe_rumor_names_the_guardian_and_the_treasure_together_like_the_real_reports():
@@ -7078,6 +7078,7 @@ def test_describe_rumor_names_the_guardian_and_the_treasure_together_like_the_re
 
     assert len(lines) >= 4  # the four FRUMOR.X sentences
     assert all("the Renegade Archer" in line and "the Huge Hoard of Gold." in line for line in lines)
+    assert not any("(#" in line for line in lines)  # as in the real reports: no feature number in a rumor
     assert not any("the Hoard." in line for line in lines)
 
 
@@ -7165,7 +7166,7 @@ def test_describe_rumor_shows_the_real_name_for_a_province_this_kingdom_already_
 
     line = describe_rumor(rumor, state, "Aldric", board_width=10, rng=rng)
 
-    assert line == "Aldric heard of a feature in  Thornwood:  a Dungeon (#1) inhabited by the Renegade Archer."
+    assert line == "Aldric heard of a feature in  Thornwood:  a Dungeon inhabited by the Renegade Archer."
     assert "$" not in line
 
 
@@ -7191,7 +7192,7 @@ def test_describe_rumor_names_a_province_this_kingdom_has_never_visited_too():
     line = describe_rumor(rumor, state, "Aldric", board_width=10, rng=rng)
 
     # The real reports always name the province of a rumor, visited or not -- never "$99".
-    assert line == "Aldric heard of a feature in  Thornwood:  a Dungeon (#1) inhabited by the Renegade Archer."
+    assert line == "Aldric heard of a feature in  Thornwood:  a Dungeon inhabited by the Renegade Archer."
     assert "$" not in line
 
 
@@ -7217,7 +7218,7 @@ def test_describe_rumor_names_the_province_whoever_knows_it():
 
     line = describe_rumor(rumor, state, "Aldric", board_width=10, rng=rng)
 
-    assert line == "Aldric heard of a feature in  Thornwood:  a Dungeon (#1) inhabited by the Renegade Archer."
+    assert line == "Aldric heard of a feature in  Thornwood:  a Dungeon inhabited by the Renegade Archer."
 
 
 def test_describe_rumor_picks_the_selected_variant():
@@ -7238,7 +7239,7 @@ def test_describe_rumor_picks_the_selected_variant():
 
     line = describe_rumor(rumor, state, "Aldric", board_width=10, rng=rng)
 
-    assert line == "Aldric heard a rumor telling of a feature in  $0,  a Dungeon (#1) inhabited by the Renegade Archer."
+    assert line == "Aldric heard a rumor telling of a feature in  $0,  a Dungeon inhabited by the Renegade Archer."
 
 
 # -- MONSTERS.X2 flavor text (Phase 613) -------------------------------------
