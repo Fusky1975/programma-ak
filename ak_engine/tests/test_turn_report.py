@@ -11162,6 +11162,7 @@ def test_describe_armies_report_led_army_line():
         _ARMIES_COLUMN_HEADER,
         "",
         "Capital City      Sir Aldric     1st Bowmen            Human  Average  Veteran",
+        "(#0000)",
     ]
 
 
@@ -11177,6 +11178,7 @@ def test_describe_armies_report_unled_army_shows_garrison():
         _ARMIES_COLUMN_HEADER,
         "",
         "Capital City      Garrison       1st Phalanx           Human  Veteran    Crack",
+        "(#0000)",
     ]
 
 
@@ -11195,6 +11197,7 @@ def test_describe_armies_report_lists_the_armies_of_a_commander_who_died_this_tu
         _ARMIES_COLUMN_HEADER,
         "",
         "Capital City      Garrison       1st Bowmen            Human  Average  Veteran",
+        "(#0000)",
     ]
 
 
@@ -11210,6 +11213,7 @@ def test_describe_armies_report_monstrous_army_uses_its_own_fixed_race():
         _ARMIES_COLUMN_HEADER,
         "",
         "Capital City      Garrison       1st Dragons          Dragon    Elite Super-El",
+        "(#0000)",
     ]
 
 
@@ -11234,6 +11238,7 @@ def test_describe_armies_report_dinosaurs_show_as_saurian_not_the_owning_kingdom
         _ARMIES_COLUMN_HEADER,
         "",
         "Capital City      Garrison       1st Dinosaurs       Dinosaur  Average  Veteran",
+        "(#0000)",
     ]
 
 
@@ -11261,6 +11266,7 @@ def test_describe_armies_report_unnamed_province_falls_back_to_coordinates():
         _ARMIES_COLUMN_HEADER,
         "",
         "(3, 4)            Garrison       1st Bowmen            Human  Average  Average",
+        "(#0304)",
     ]
 
 
@@ -11278,8 +11284,10 @@ def test_describe_armies_report_sorts_multiple_armies_by_location_then_id():
         _ARMIES_COLUMN_HEADER,
         "",
         "Capital City      Garrison       1st Bowmen            Human  Average  Veteran",
+        "(#0000)",
         "",  # blank line between the armies of different provinces
         "Second Province   Garrison       2nd Axemen            Human  Average  Average",
+        "(#0101)",
     ]
 
 
@@ -11302,7 +11310,7 @@ def test_describe_armies_report_same_province_groups_by_leader_index_not_army_id
 
     assert lines[6:] == [
         "Capital City      Sir Aldric     3rd Bowmen            Human  Average  Veteran",
-        "(#0)              Lady Brenna    2nd Axemen            Human  Average  Veteran",
+        "(#0000)           Lady Brenna    2nd Axemen            Human  Average  Veteran",
         "                  Garrison       1st Phalanx           Human  Average  Veteran",
     ]
 
@@ -11320,7 +11328,7 @@ def test_describe_armies_report_suppresses_province_column_after_the_second_army
 
     assert lines[6:] == [
         "Capital City      Garrison       1st Bowmen            Human  Average  Veteran",
-        "(#0)              Garrison       2nd Axemen            Human  Average  Veteran",
+        "(#0000)           Garrison       2nd Axemen            Human  Average  Veteran",
         "                  Garrison       3rd Phalanx           Human  Average  Veteran",
     ]
 
@@ -11341,6 +11349,7 @@ def test_describe_armies_report_skeletal_army_uses_skel_designation():
         _ARMIES_COLUMN_HEADER,
         "",
         "Capital City      Garrison       1st Skel Lt Cav       Human  Average  Veteran",
+        "(#0000)",
     ]
 
 
@@ -11358,6 +11367,7 @@ def test_describe_armies_report_non_skeletal_army_still_uses_atname():
         _ARMIES_COLUMN_HEADER,
         "",
         "Capital City      Garrison       1st Light Cavalry     Human  Average  Veteran",
+        "(#0000)",
     ]
 
 
@@ -11384,6 +11394,7 @@ def test_describe_armies_report_known_mercenary_in_owned_province():
         _ARMIES_MERCENARY_COLUMN_HEADER,
         "",
         "Capital City                     9th Bowmen            Human  Average",
+        "(#0000)",
     ]
 
 
@@ -11476,7 +11487,7 @@ def test_describe_armies_report_mercenary_suppresses_province_column_after_the_s
     rows = lines[lines.index(_ARMIES_MERCENARY_COLUMN_HEADER) + 2 :]
     assert rows == [
         "Capital City                     9th Bowmen            Human  Average",
-        "(#0)                             10th Axemen           Human  Average",
+        "(#0000)                          10th Axemen           Human  Average",
     ]
 
 
@@ -11487,7 +11498,8 @@ def test_describe_armies_report_mercenary_race_falls_back_to_the_provinces_own_r
 
     lines = describe_armies_report(state, 1)
 
-    mercenary_row = lines[-1]
+    mercenary_row = lines[-2]
+    assert lines[-1] == "(#0202)"
     assert "Elf" in mercenary_row  # the province's own race, not the viewer's Human
     assert "Human" not in mercenary_row
 
@@ -15032,6 +15044,7 @@ def test_compose_letter_report_stitches_all_four_wired_sections_in_the_real_orde
         "Province          Leader         Designation           Race   Quality  Quality",
         "",
         "Capital City      Garrison       1st Bowmen            Human  Average  Veteran",
+        "(#0000)",
         "",
         "",
         "IMPERIAL OFFICE REPORT",
@@ -22567,4 +22580,19 @@ def test_the_forces_of_the_writer_keep_his_name_in_his_own_letter():
     told = "The forces of Isis broke through and were victorious."
 
     assert _first_person_battle([told], "Isis", []) == [told]
+
+
+def test_every_province_of_the_armies_table_shows_its_four_digit_number():
+    from ak_engine.report.turn_report import describe_armies_report
+
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Testia", Race.HUMAN, Alignment.GOOD, HexCoord(0, 2)))
+    for army_id, coord in ((1, HexCoord(0, 2)), (2, HexCoord(0, 2)), (3, HexCoord(4, 5))):
+        state.add_army(ArmyState(army_id, 1, ArmyType.GARRISON, Quality.AVERAGE, coord))
+
+    lines = describe_armies_report(state, 1)
+
+    assert [line.split()[0] for line in lines if line.startswith("(#")] == ["(#0002)", "(#0405)"]
+    lone = next(i for i, line in enumerate(lines) if " 3rd Garrison" in line)
+    assert lines[lone + 1] == "(#0405)"
 

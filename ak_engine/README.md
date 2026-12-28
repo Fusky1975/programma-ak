@@ -41501,3 +41501,7 @@ Un'unità aerea o di mare attacca l'armata dietro il fronte; se dietro non c'è 
 ### 2026-12-28 — La penalità del druido scarso nella lettera del comandante
 
 Nella lettera di chi comanda si leggeva «The Eagles me commanded were rendered worthless by their intolerance of Isis». Ora è «The Eagles I commanded ... their intolerance of me».
+
+### 2026-12-28 — Numero della provincia nella tabella ARMIES
+
+Il numero ha sempre quattro cifre («(#0002)», non «(#2)») e compare anche quando nella provincia c'è una sola armata, su una riga sotto il nome. L'originale lo scrive solo accanto alla seconda armata.

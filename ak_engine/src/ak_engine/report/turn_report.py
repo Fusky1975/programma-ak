@@ -21175,7 +21175,9 @@ def _army_row_province_field(state: GameState, location: HexCoord, province_inde
     passes): the first army at a province gets the full 18-char field,
     the second gets `"(#code)"`, every later one a blank field. Returns
     the rendered field and the incremented `province_index` for the
-    caller's own running per-province counter.
+    caller's own running per-province counter. The code has four digits
+    (user, 2026-12-28); a province with one army gets it on a line of its
+    own (`_province_number_line()`).
     """
 
     if province_index == 0:
@@ -21185,10 +21187,19 @@ def _army_row_province_field(state: GameState, location: HexCoord, province_inde
         else:
             province_field = f"{f'({location.x}, {location.y})'[:18]:<18}"
     elif province_index == 1:
-        province_field = f"{f'(#{province_code(location)})':<18}"
+        province_field = f"{f'(#{real_province_number(location)})':<18}"
     else:
         province_field = _ARMIES_BLANK_PROVINCE_COLUMN
     return province_field, province_index + 1
+
+
+def _province_number_line(location: HexCoord, armies: list[ArmyState]) -> list[str]:
+    """The number of a province with a single army, under its name: the original writes it only beside a second army
+    (user, 2026-12-28)."""
+
+    if sum(army.location == location for army in armies) != 1:
+        return []
+    return [f"(#{real_province_number(location)})"]
 
 
 def _render_army_row(
@@ -21413,6 +21424,7 @@ def describe_armies_report(state: GameState, kingdom_id: int) -> list[str]:
                     include_modified_quality=True,
                 )
             )
+            lines.extend(_province_number_line(army.location, owned))
 
     # Phase 642: the real "Mercenary" pass -- independent mercenaries
     # this kingdom can currently see and Recruit (Known_Merc, `turn/
@@ -21455,6 +21467,7 @@ def describe_armies_report(state: GameState, kingdom_id: int) -> list[str]:
                     include_modified_quality=False,
                 )
             )
+            lines.extend(_province_number_line(army.location, mercenaries))
 
     return lines
 
