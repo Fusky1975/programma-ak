@@ -132,7 +132,7 @@ from ak_engine.models.army_type import (
     ArmyType,
 )
 from ak_engine.models.game_state import ArmyState, GameState, SunkCargoEvent
-from ak_engine.models.map import HexCoord
+from ak_engine.models.map import HexCoord, Terrain
 
 
 def cargo_aboard(state: GameState, carrier_army_id: int) -> list[ArmyState]:
@@ -317,8 +317,18 @@ def apply_battle_carrier_destruction(
     behavior, no recording at all.
     """
 
+    def ashore(at: HexCoord | None) -> bool:
+        province = state.provinces.get(at) if at is not None else None
+        return province is not None and province.effective_terrain() is not Terrain.SEA
+
     sunk_cargo_ids: list[int] = []
     for army_id in (*destroyed_army_ids, *disbanded_army_ids, *pursuit_destroyed_army_ids):
+        # A Fleet lost in a battle on land has already put its passengers ashore: they fought there, and nothing
+        # sinks (user ruling: the cargo sinks with the carrier "into the depths of the sea").
+        if ashore(coord):
+            for cargo in cargo_aboard(state, army_id):
+                if ashore(cargo.location):
+                    disembark_army(state, cargo.army_id)
         carrier_army_type = army_types_before_battle.get(army_id) if army_types_before_battle is not None else None
         sunk_cargo_ids.extend(
             apply_carrier_destruction(state, army_id, carrier_army_type=carrier_army_type, coord=coord)
