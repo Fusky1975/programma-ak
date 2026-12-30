@@ -5901,3 +5901,14 @@ def test_use_item_offers_the_weapons_and_keeps_a_steal_first_after_choosing_one(
     phases = parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)
 
     assert phases[0].extra == [0, int(Maneuver.USE_MI), sword.item_id, int(Maneuver.STEAL), -1]
+
+
+def test_a_refused_move_destination_names_the_number_read_and_the_size_of_the_map():
+    from ak_engine.webapp.moves_compose import InvalidComposedMovesError, _parse_move_target
+
+    state = GameState()
+    state.board_width, state.board_height = 18, 9
+
+    with pytest.raises(InvalidComposedMovesError, match=r"no province #0880 on this map .columns 00-17, rows 00-08"):
+        _parse_move_target("8,80", board_width=18, phase_label="P4", state=state)
+
