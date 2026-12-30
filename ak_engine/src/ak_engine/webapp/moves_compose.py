@@ -5405,6 +5405,14 @@ def _check_valhalla_visitor_limits(phases: list[ComposedPhaseInput], leader_id: 
         )
 
 
+def as_numbered_on_the_page(message: str) -> str:
+    """The composer's own messages count the phases "P0".."P4", like the move file; the page counts them "P1".."P5"
+    (``PHASE_DISPLAY_NAME``). What the GM reads follows the page (2026-12-30, user: "P4" sent them to the fourth phase
+    when the wrong order was in the fifth)."""
+
+    return re.sub(r"\bP([0-4])\b", lambda match: f"P{int(match.group(1)) + 1}", message)
+
+
 def move_distance_notices(state: GameState, kingdom: Kingdom, kingdom_id: int) -> list[str]:
     """What the GM should double-check in the composed Moves (user-requested, 2026-12-22, after a mistyped destination
     seven provinces away): every Move to a province not adjacent to where the hero will be, with the distance and the

@@ -31,6 +31,7 @@ from ak_engine.parser.xk_world_writer import write_xk_world
 from ak_engine.persistence import load_game_state, save_game_state
 from ak_engine.turn.plan_dispatch import PhaseDispatchResult
 from ak_engine.webapp.games import game_name, save_game, xk_filename
+from ak_engine.webapp.moves_compose import as_numbered_on_the_page
 from ak_engine.webapp.xk_reports import XKExportError, build_xk_worlds_for_all_kingdoms
 
 MOVES_DIRNAME = "moves"
@@ -429,7 +430,8 @@ def format_turn_processing_log(results: list[PhaseDispatchResult], state: GameSt
 
     with _serving_visitor_in_place(state):
         lines.extend(_format_turn_processing_log_body(results, state))
-    return lines
+    # Phases "P1".."P5" for the GM, as on the compose page (user, 2026-12-30).
+    return [as_numbered_on_the_page(line) for line in lines]
 
 
 def _format_turn_processing_log_body(results: list[PhaseDispatchResult], state: GameState) -> list[str]:

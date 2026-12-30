@@ -6486,6 +6486,10 @@ def test_turns_view_upload_shows_the_saved_move_file_content(tmp_path):
     assert response.status_code == 200
     assert b"AK3__T1.K1" in response.data
     assert b"Uga-Buga Makumb" in response.data
+    # Phases shown 1 to 5, the file on disk left as it is.
+    assert b"P5 :" in response.data and b"P0 :" not in response.data
+    saved = next((tmp_path / meta.slug).rglob("*.K1")).read_text(encoding="utf-8", errors="replace")
+    assert "P0 :" in saved and "P5 :" not in saved
 
 
 def test_turns_view_upload_with_no_saved_file_shows_an_error_not_a_crash(tmp_path):
@@ -10048,7 +10052,7 @@ def test_a_doubtful_compose_save_over_fetch_is_saved_and_reports_a_warning_namin
     assert response.status_code == 200
     body = response.get_json()
     assert body["ok"] is True
-    assert body["warnings"] == [f"{king.name} (#{king.leader_id}) P0: choose a Charm target."]
+    assert body["warnings"] == [f"{king.name} (#{king.leader_id}) P1: choose a Charm target."]
     saved = list((tmp_path / meta.slug).rglob("*.K1"))
     assert saved, "the move file was written"
 

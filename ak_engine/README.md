@@ -41509,3 +41509,7 @@ Il numero ha sempre quattro cifre («(#0002)», non «(#2)») e compare anche qu
 ### 2026-12-30 — L'errore sulla destinazione di un Move dice quale numero ha letto
 
 «choose a real province to Move to» ora riporta il numero letto e le colonne e righe della mappa: si capisce subito se è stato scritto male.
+
+### 2026-12-30 — Le fasi si numerano da 1 a 5
+
+Errori, avvisi di salvataggio, log di elaborazione e la pagina «View» delle mosse salvate contano le fasi da P1 a P5, come l'editor. Prima un errore su «P4» riguardava la quinta fase. I file delle mosse restano da P0 a P4, il formato dell'originale.
