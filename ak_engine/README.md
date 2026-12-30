@@ -41505,3 +41505,7 @@ Nella lettera di chi comanda si leggeva «The Eagles me commanded were rendered 
 ### 2026-12-28 — Numero della provincia nella tabella ARMIES
 
 Il numero ha sempre quattro cifre («(#0002)», non «(#2)») e compare anche quando nella provincia c'è una sola armata, su una riga sotto il nome. L'originale lo scrive solo accanto alla seconda armata.
+
+### 2026-12-30 — L'errore sulla destinazione di un Move dice quale numero ha letto
+
+«choose a real province to Move to» ora riporta il numero letto e le colonne e righe della mappa: si capisce subito se è stato scritto male.

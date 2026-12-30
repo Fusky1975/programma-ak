@@ -2994,7 +2994,12 @@ def _parse_move_target(raw: str, *, board_width: int, phase_label: str, state: G
         # Defense in depth: every dropdown-offered coordinate is a real
         # province, but a direct, tampered POST could still name an
         # off-map or otherwise nonexistent one.
-        raise InvalidComposedMovesError(f"{phase_label}: choose a real province to Move to.")
+        # The number as read, and what the map holds (2026-12-30, user: "0808" refused with no way to tell what had
+        # reached the server).
+        raise InvalidComposedMovesError(
+            f"{phase_label}: choose a real province to Move to. There is no province #{x * 100 + y:04d} on this map "
+            f"(columns 00-{board_width - 1:02d}, rows 00-{state.board_height - 1:02d}; the number is column then row)."
+        )
     return target
 
 
