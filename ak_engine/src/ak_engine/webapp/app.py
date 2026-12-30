@@ -117,6 +117,7 @@ from ak_engine.webapp.moves_compose import (
     InvalidComposedMovesError,
     build_composed_kingdom,
     move_distance_notices,
+    as_numbered_on_the_page,
     election_compose_context,
     cast_character_target_options,
     cast_spell_options,
@@ -3674,7 +3675,12 @@ def create_app(games_root: Path | None = None) -> Flask:
         path = uploads.get(kingdom_id)
         if path is None:
             return redirect(url_for("turns_hub", slug=slug, error="No saved move file for this Kingdom yet."))
-        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        # Shown with the phases numbered "P1".."P5" like the compose page (user, 2026-12-30); the file itself keeps the
+        # original's "P0".."P4", which is what gets read.
+        lines = [
+            re.sub(r"\bP([0-4])(?= :)", lambda match: f"P{int(match.group(1)) + 1}", line)
+            for line in path.read_text(encoding="utf-8", errors="replace").splitlines()
+        ]
         return render_template(
             "turns_view_upload.html",
             meta=meta,
@@ -4009,6 +4015,7 @@ def create_app(games_root: Path | None = None) -> Flask:
         wants_json = request.headers.get("X-Requested-With") == "fetch"
 
         def _compose_error(message: str, leader_id: int | None = None):
+            message = as_numbered_on_the_page(message)
             if wants_json:
                 return jsonify(ok=False, error=message, leader_id=leader_id), 400
             return redirect(url_for("turns_compose", slug=slug, kingdom_id=kingdom_id, error=message))
@@ -4041,7 +4048,8 @@ def create_app(games_root: Path | None = None) -> Flask:
         # What was filled in is kept, for the hub's "Modify" button (saved after the file: saving it clears older fields).
         save_composed_form(game_dir(root, slug), state.turn_number, kingdom_id, request.form.to_dict())
         # Valid orders the GM may not have meant (a Move to a province that isn't adjacent): saved as typed, and listed.
-        notices = move_distance_notices(state, kingdom, kingdom_id)
+        notices = [as_numbered_on_the_page(notice) for notice in move_distance_notices(state, kingdom, kingdom_id)]
+        warnings = [as_numbered_on_the_page(warning) for warning in warnings]
         if wants_json:
             return jsonify(ok=True, redirect=url_for("turns_hub", slug=slug), warnings=warnings, notices=notices)
         messages = []

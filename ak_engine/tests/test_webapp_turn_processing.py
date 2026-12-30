@@ -369,9 +369,9 @@ def test_the_processing_log_says_why_a_cast_had_no_effect():
 
     lines = format_turn_processing_log(results, state)
 
-    applied = next(line for line in lines if "/ P2 /" in line)
-    not_there = next(line for line in lines if "/ P3 /" in line)
-    fizzled = next(line for line in lines if "/ P4 /" in line)
+    applied = next(line for line in lines if "/ P3 /" in line)
+    not_there = next(line for line in lines if "/ P4 /" in line)
+    fizzled = next(line for line in lines if "/ P5 /" in line)
     assert applied.endswith(": OK")
     assert not_there.endswith(": OK (had no effect -- CHARM on #59: not co-located)")
     assert fizzled.endswith(": OK (had no effect -- CHARM on #59: spell failed)")
@@ -398,8 +398,8 @@ def test_the_processing_log_shows_the_chance_and_the_dice_of_a_cast():
 
     lines = format_turn_processing_log(results, state)
 
-    failed = next(line for line in lines if "/ P2 /" in line)
-    worked = next(line for line in lines if "/ P3 /" in line)
+    failed = next(line for line in lines if "/ P3 /" in line)
+    worked = next(line for line in lines if "/ P4 /" in line)
     assert failed.endswith(": OK (had no effect -- CHARM on #59: spell failed prob. 60% rolled 78)")
     assert worked.endswith(": OK (CHARM on #59: prob. 60% rolled 41)")
 
@@ -443,8 +443,8 @@ def test_processing_log_shows_the_starting_experience_and_what_each_order_earned
     text = "\n".join(format_turn_processing_log(results, state))
 
     assert "Testia / Arthur (#1): 52" in text and "Testia / Merlin (#2): 17" in text  # the starting accumulators
-    assert "P1 / LMOVE: OK | experience: Melee +12 (experience (base 10)) -> 64 [skill rose to 3]" in text
-    assert "P1 / Merlin (#2): Tactical +0" in text  # earned outside his own order: listed apart
+    assert "P2 / LMOVE: OK | experience: Melee +12 (experience (base 10)) -> 64 [skill rose to 3]" in text
+    assert "P2 / Merlin (#2): Tactical +0" in text  # earned outside his own order: listed apart
     assert "Testia / Arthur (#1): 64 (from 52)" in text  # and the end of the turn
 
 
