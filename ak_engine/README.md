@@ -41521,3 +41521,7 @@ La frase «The Skeletal Armies led by … marched into battle with a fanatical f
 ### 2026-12-31 — «for my army»
 
 Chi recluta per sé ora scrive «… for my army», non più «for the army of me».
+
+### 2026-12-31 — La nota «called for an election» non si ripete al turno del voto
+
+Il report del turno in cui si votava ripeteva «Kings owning X% … called for an election» accanto ai risultati: era la percentuale salvata dal turno della chiamata. Ora la nota esce solo nel turno in cui i Re chiamano. Con le mosse del turno successivo al voto si può di nuovo chiamare un'elezione.
