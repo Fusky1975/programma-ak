@@ -283,7 +283,7 @@ def process_turn(
         kingdom_headers[kingdom_id] = kingdom.header
 
         for leader in kingdom.leaders:
-            if leader.leader_id in bridge_report.not_found_leader_ids:
+            if leader.leader_id in (*bridge_report.not_found_leader_ids, *bridge_report.not_of_kingdom_leader_ids):
                 continue
             turn_leaders.append(TurnLeader(leader, kingdom_id))
 

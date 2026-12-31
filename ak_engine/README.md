@@ -41597,3 +41597,16 @@ inseguimento, in una pattuglia o in un Defend, malato, visitatore del Valhalla),
 bloccata da relazioni Neutrali e altri ordini senza esito risultavano "OK"; le armate erranti e mercenarie erano indicate col
 nome di un personaggio con lo stesso numero. I turni già processati conservano il vecchio log.
 
+
+### 2026-12-31 — Marcia con passo impossibile; vecchi file di mosse
+
+Due difetti trovati controllando il log del GM (approvati dall'utente).
+
+- **Marcia verso una provincia lontana.** Se il passo di una fase non si poteva fare (terra di un Re Neutrale, trasporto
+  mancante, movimento esaurito, nessuna via), la fase andava persa: né marcia né ordine scritto. Ora la marcia finisce
+  ([3.1]: smette di inseguire la provincia se non può avvicinarsi) e il personaggio esegue l'ordine di quella fase. Il
+  passo è provato all'inizio della fase su una copia del mondo (`_march_step_is_impossible`). Resta escluso il caso in
+  cui qualcuno nella stessa fase agisce per lui: lì il passo è tentato al suo turno, come prima.
+- **File di mosse vecchio.** Un Eroe elencato nel file ma nel frattempo indipendente o di un altro Regno veniva
+  riassegnato al Regno del file e ne eseguiva gli ordini. Ora è ignorato e il log del GM lo segnala in testa. Un
+  personaggio senza Regno è ancora adottato se il gioco non conosce nessun membro di quel Regno, o se è il Re del file.

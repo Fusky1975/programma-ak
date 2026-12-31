@@ -64,14 +64,13 @@ def test_reports_leaders_with_no_existing_leaderstate_without_creating_them():
 def test_only_matched_leaders_are_synced_others_still_reported_missing():
     kingdom = parse_k1_moves_file(GAME_DATA_DIR / "AK3__T1.K1")
     state = GameState()
-    state.add_leader(LeaderState(18, kingdom_id=5, name="Guerin", location=LOCATION))  # was Hired away
+    state.add_leader(LeaderState(18, kingdom_id=None, name="Guerin", location=LOCATION))  # not assigned yet
 
     report = sync_leaders_from_kingdom(kingdom, state)
 
     assert report.synced_leader_ids == [18]
     assert sorted(report.not_found_leader_ids) == [1, 72]
-    # Guerin is back in this kingdom's own move-file submission this turn
-    # -> re-synced to kingdom_id 1, regardless of last turn's employer.
+    # The game knows nobody of this kingdom yet: the file says whose Guerin is.
     assert state.leaders[18].kingdom_id == 1
     # He's not the King, so no skills attached even though he was found.
     assert report.skills_attached_to_leader_id is None
@@ -195,3 +194,18 @@ def test_gw_world_sync_reports_unmatched_names_without_creating_new_leaderstates
     assert report.synced_names == []
     assert len(report.not_found_names) == 100
     assert state.leaders == {}
+
+
+def test_a_character_no_longer_of_the_kingdom_is_not_taken_back_by_an_old_move_file():
+    # User report 2026-12-31: Hero 18 has since gone his own way and Hero 72 to another Kingdom.
+    kingdom = parse_k1_moves_file(GAME_DATA_DIR / "AK3__T1.K1")
+    state = GameState()
+    state.add_leader(LeaderState(1, kingdom_id=1, name="Uga-Buga Makumb", location=LOCATION, is_king=True))
+    state.add_leader(LeaderState(18, kingdom_id=None, name="Guerin", location=LOCATION))
+    state.add_leader(LeaderState(72, kingdom_id=2, name="Teleko", location=LOCATION))
+
+    report = sync_leaders_from_kingdom(kingdom, state)
+
+    assert report.synced_leader_ids == [1]
+    assert sorted(report.not_of_kingdom_leader_ids) == [18, 72]
+    assert (state.leaders[18].kingdom_id, state.leaders[72].kingdom_id) == (None, 2)

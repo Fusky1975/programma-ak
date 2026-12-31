@@ -242,6 +242,20 @@ def test_process_turn_skips_a_leader_with_no_matching_leaderstate():
     assert 99 not in {r.leader_id for r in outcome.results}
 
 
+def test_process_turn_ignores_the_orders_of_a_leader_no_longer_of_the_kingdom():
+    state = _base_state()
+    state.add_leader(LeaderState(30, kingdom_id=None, name="Gone", location=HexCoord(0, 0)))
+    kingdom = _kingdom(1, "Arthur", [_wait_leader(10, "Arthur"), _wait_leader(20, "Cedric"), _wait_leader(30, "Gone")])
+
+    with patch("ak_engine.orchestrator.parse_k1_moves_file", return_value=kingdom):
+        outcome = process_turn(state, [Path("fake.K1")], board_width=BOARD_WIDTH, rng=random.Random(1))
+
+    assert outcome.bridge_reports[1].not_of_kingdom_leader_ids == [30]
+    # He still wanders like any independent Hero, but nothing written for him in the file is carried out.
+    assert 30 not in {r.leader_id for r in outcome.results if r.segment_index >= 0 and r.action is not None}
+    assert state.leaders[30].kingdom_id is None
+
+
 def test_process_turn_combines_multiple_kingdoms_orders_into_one_run_turn_call():
     state = _base_state()
     state.add_kingdom(KingdomState(2, "Defendia", Race.HUMAN, Alignment.NEUTRAL, HexCoord(1, 0)))

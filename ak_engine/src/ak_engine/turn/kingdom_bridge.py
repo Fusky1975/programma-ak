@@ -20,13 +20,14 @@ a matching ``LeaderState`` in ``state.leaders`` (created by whatever
 turn-0 setup or prior-turn processing the caller already did), sync the
 two pieces of real data the file provides:
 
-- **``kingdom_id``**: a leader appearing in Kingdom N's move-file submission
-  this turn is, by construction, currently in Kingdom N's service this
-  turn (only a King's own leaders' orders are submitted together in his
-  file) -- so every matched leader's ``LeaderState.kingdom_id`` is set to
+- **``kingdom_id``**: a matched leader with no Kingdom yet gets
   ``kingdom.kingdom_id`` (Phase 574 -- the file-name-derived real
   identifier; see that property's own docstring for why the header's own
-  ``kingdom_number`` field was confirmed broken and replaced).
+  ``kingdom_number`` field was confirmed broken and replaced), but only
+  while the game knows nobody of that Kingdom (or for the file's King).
+  A character the game places elsewhere -- in another Kingdom, or on his
+  own -- is left there and his orders are ignored: a file saved before he
+  left must not bring him back (user report 2026-12-31).
 - **``skills``**: only the King's own real ``SkillTable`` is present in the
   file (``Kingdom.skills`` -- see that class's docstring); no other
   leader's ability data is ever in a move file. The King's own entry
@@ -105,6 +106,7 @@ class KingdomBridgeReport:
     synced_leader_ids: list[int] = field(default_factory=list)
     skills_attached_to_leader_id: int | None = None
     not_found_leader_ids: list[int] = field(default_factory=list)
+    not_of_kingdom_leader_ids: list[int] = field(default_factory=list)  # in the file, but no longer this Kingdom's
     king_not_identified: bool = False  # no leader in the file's name matched kingdom.king_name
 
 
@@ -120,11 +122,22 @@ def sync_leaders_from_kingdom(kingdom: Kingdom, state: GameState) -> KingdomBrid
     king_leader_id = king_matches[0].leader_id if king_matches else None
     report.king_not_identified = king_leader_id is None
 
+    # Whether the game already knows who belongs to this Kingdom, before the file says anything.
+    members_known = any(
+        known.kingdom_id == kingdom_id for known in (*state.leaders.values(), *state.dead_leaders.values())
+    )
+
     for leader in kingdom.leaders:
         leader_state = state.leaders.get(leader.leader_id)
         if leader_state is None:
             report.not_found_leader_ids.append(leader.leader_id)
             continue
+
+        if leader_state.kingdom_id != kingdom_id:
+            unassigned = leader_state.kingdom_id is None and (not members_known or leader.leader_id == king_leader_id)
+            if not unassigned:
+                report.not_of_kingdom_leader_ids.append(leader.leader_id)
+                continue
 
         leader_state.kingdom_id = kingdom_id
         leader_state.is_king = leader.leader_id == king_leader_id

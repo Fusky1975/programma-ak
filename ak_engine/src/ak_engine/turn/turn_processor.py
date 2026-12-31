@@ -262,6 +262,7 @@ valhalla_visit_announcement()``.
 
 from __future__ import annotations
 
+import copy
 import random
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -788,6 +789,28 @@ def _run_turn_inner(
         if early_fires:
             entries = [e for e in entries if e not in early_fires and e[0].leader.leader_id not in released]
             _drop_standing_orders(state, released, standing)
+        # [3.1] "The character will stop chasing the province if he can't find a legal way to move closer to it in one
+        # phase": a march whose next step is impossible ends before the phase is laid out, so the character carries out the
+        # order he has for this phase (user report 2026-12-31: it used to be lost). Not judged this early for one whom
+        # somebody is about to serve this phase: what he gets (Fleets to board) may open the way.
+        served = {
+            _same_phase_beneficiary_leader_id(tl, phase, state, set(active_move_chases), {})
+            for tl, _segment_index, phase in entries
+            if phase.action is not ActionCode.CHALLENGE
+        }
+        stopped_marches: list[PhaseDispatchResult] = []
+        for leader_id, chase in list(active_move_chases.items()):
+            if leader_id in released or leader_id in served:
+                continue
+            if _march_step_is_impossible(leader_id, chase, label, state, board_width, explorer_skill):
+                march = {leader_id: chase}
+                stopped_marches.extend(
+                    _continue_active_move_chases(march, label, state, board_width, explorer_skill, rng)
+                )
+                del active_move_chases[leader_id]
+        _stamp_locations(state, stopped_marches)
+        results.extend(stopped_marches)
+        told_of_a_stop = {id(r) for r in stopped_marches}  # these are no sign that the character's own order has run
         # A leader still mid-chase (Pursue/Trail, or a Move chase toward
         # a non-adjacent target) has this phase's own order preempted
         # entirely -- see "PERSISTENT PURSUE/TRAIL CHASE"/"PERSISTENT
@@ -1226,7 +1249,10 @@ def _run_turn_inner(
             if (
                 valhalla_leaves_after_phase == phase_index
                 and VALHALLA_VISITOR_LEADER_ID in state.leaders
-                and any(r.leader_id == VALHALLA_VISITOR_LEADER_ID and r.phase_label == label for r in results)
+                and any(
+                    r.leader_id == VALHALLA_VISITOR_LEADER_ID and r.phase_label == label and id(r) not in told_of_a_stop
+                    for r in results
+                )
             ):
                 depart_valhalla_visitor(state, state.leaders[VALHALLA_VISITOR_LEADER_ID], board_width=board_width)
 
@@ -1238,7 +1264,9 @@ def _run_turn_inner(
                 battle_result.result.rebattle_after_phase = phase_index
         results.extend(battle_results)
         # Whatever else left an order without an outcome (killed or dismissed before his turn to act, ...).
-        with_outcome = {r.leader_id for r in results[phase_first_result:] if r.phase_label == label}
+        with_outcome = {
+            r.leader_id for r in results[phase_first_result:] if r.phase_label == label and id(r) not in told_of_a_stop
+        }
         noted = {(entry[0], entry[1]) for entry in state.skipped_orders}
         for tl, _segment_index, phase in planned_entries:
             leader_id = tl.leader.leader_id
@@ -2827,6 +2855,28 @@ def _continue_active_move_chases(
         if not still_chasing:
             del active_move_chases[leader_id]
     return results
+
+
+def _march_step_is_impossible(
+    leader_id: int,
+    chase: _ActiveMoveChase,
+    label: str,
+    state: GameState,
+    board_width: int,
+    explorer_skill: int,
+) -> bool:
+    """Whether the next step of a march cannot be taken at all (no legal way closer, a Neutral Kingdom's land, no
+    transport, no movement left, ...). Tried on a copy of the world, with its own battle queue and dice, so that asking
+    changes nothing. Every such refusal comes before the order touches the map."""
+
+    with battles_at_phase_end():
+        outcomes = _continue_active_move_chases(
+            {leader_id: chase}, label, copy.deepcopy(state), board_width, explorer_skill, random.Random(0)
+        )
+    if not outcomes:
+        return False
+    step = outcomes[0]
+    return step.error is not None or (step.result.stopped_chasing and not step.result.moved)
 
 
 def _register_move_chase_continuation(

@@ -238,7 +238,8 @@ _UNREAD_RESULT_FIELDS_LOOKED_AT = {
     "kingdom_bridge.GWKingdomBridgeReport": {"synced_names", "kingdom_id_set_for_names", "not_found_names"},
     "kingdom_bridge.KingdomBridgeReport": {
         "synced_leader_ids", "skills_attached_to_leader_id", "not_found_leader_ids", "king_not_identified",
-    },  # shown by the web page that uploads the files
+        "not_of_kingdom_leader_ids",
+    },  # shown by the web page that uploads the files; not_of_kingdom: GM log
     "move_execution.MoveExecutionResult": {
         "movement_points_spent", "reached_target", "stopped_chasing", "blocked_by_neutral_relations",
         "followed_mercenary_army_ids", "straggler_result", "naval_advanced_ability_granted", "march_advanced_ability_granted",
