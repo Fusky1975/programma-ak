@@ -1141,6 +1141,7 @@ def _build_battle_units(
                 fanatic_alignment=fanatic_alignment,
                 fanatic_strength_bonus=fanatic_strength_bonus,
                 is_fanatical=bool(is_fanatical),
+                skeletal_fanatic=bool(skeletal_always_fanatical),
                 desert_thirst=desert_without_camels,
                 elephant_roll=(
                     override if army.army_type is ArmyType.ELEPHANTS
