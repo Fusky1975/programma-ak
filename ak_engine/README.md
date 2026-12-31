@@ -41540,3 +41540,31 @@ Il report del turno in cui si votava ripeteva «Kings owning X% … called for a
 - Quando una nostra provincia viene presa **senza combattimento**, l'ACTION REPORT del Re che la perde lo racconta, nella
   fase in cui è successo: l'invasione, la conquista («... without any major engagements») e «X leads approximately
   2 Legion, 1 Bowmen.» con le unità entrate. In questo racconto non si usa la variante di CONQ.X che dice «our rule».
+
+### 2026-12-31 — Promozioni dopo la battaglia come nell'originale
+
+La formula era già quella dell'originale; diverso era chi contava come prima linea e chi poteva tirare (riletto in
+`AK.OVR 0x5A3A`-`0x5BE1` e `0x9607`-`0xA208`). Ora:
+
+- **Tutte** le armate dei due schieramenti fanno il tiro, con il divisore della linea in cui stanno (Average: 30% in
+  prima, 15% in seconda, 3% in terza). Cade la regola del 17 dicembre sulle retrovie che non hanno combattuto.
+- Contano come prima linea, anche stando dietro: gli aggiranti, le armate volanti (e di mare contro armate di mare),
+  l'armata attaccata dall'alto, e con le armi combinate la seconda linea di tipo diverso. Non occupano una linea: chi
+  sta dietro avanza.
+- Restano i bonus di prima linea scelti (Average→Veteran 37,5%, Veteran→Crack 17,5%).
+- Se lo sconfitto **tiene il campo**, ogni armata risponde della propria colonna: vinta o pari, può salire (anche se il
+  suo schieramento ha perso); persa, può scendere solo quella dello schieramento sconfitto.
+
+Sul turno 7 di playtest le promozioni passano da circa 4,9 a 8,2 a turno.
+
+Corretto anche un errore che fermava l'elaborazione del turno: la correzione che evita il pareggio può portare il
+punteggio dell'ultima colonna a -6 o +6, e il racconto della battaglia aveva frasi solo da -5 a +5.
+
+### 2026-12-31 — Chi sta dietro a un volante combatte in prima linea
+
+I volanti (Draghi, Aquile) e le unità di mare (Balene, Mermen) non occupano una linea: la prima armata di terra dietro di
+loro combatte al 100% e non più al 50%, la successiva al 50%. È la regola dei «tre gruppi separati» del regolamento e
+dell'originale (`AK.OVR 0x9809`-`0x9856`).
+
+Di conseguenza «seconda linea» è la seconda armata di terra anche per l'aggiramento, le armi combinate (che la confrontano
+con l'armata subito davanti), l'attacco dall'alto e il suo racconto. Nemesi, fanatismo e duellista non cambiano.

@@ -793,3 +793,30 @@ def test_combined_arms_goes_to_the_first_army_behind_the_front_that_did_not_go_r
         rng=random.Random(1))
 
     assert result.columns[0].attacker_strength == pytest.approx(10 + 9 + 8)
+
+
+def test_the_army_behind_a_flyer_is_no_second_line_to_send_round_the_flank():
+    attackers = [unit(10, ArmyType.DRAGON_WING), unit(9, ArmyType.LEGION), unit(8, ArmyType.LEGION)]
+    result = resolve_battle(attackers, [unit(12, ArmyType.LEGION)], terrain_line_length_cap=2, rng=random.Random(1))
+
+    # only the second ground army goes round; the dragons and the first ground army stay in front
+    assert [u.outflanking for u in result.columns[0].attacker_units] == [False, False, True]
+    assert result.columns[0].attacker_strength == pytest.approx(10 + 9 + 8)
+
+
+@pytest.mark.parametrize(
+    "army_types,strength",
+    [
+        # the second ground line differs from the army right ahead of it: 100% with combined arms
+        ((ArmyType.DRAGON_WING, ArmyType.LEGION, ArmyType.BOWMEN), 10 + 9 + 8),
+        ((ArmyType.LEGION, ArmyType.DRAGON_WING, ArmyType.LEGION), 10 + 9 + 8),
+        # the same type as the army ahead: the usual 50%
+        ((ArmyType.DRAGON_WING, ArmyType.LEGION, ArmyType.LEGION), 10 + 9 + 4),
+    ],
+)
+def test_combined_arms_counts_the_lines_without_the_flyers(army_types, strength):
+    attackers = [unit(value, army_type) for value, army_type in zip((10, 9, 8), army_types)]
+    result = resolve_battle(
+        attackers, [unit(12, ArmyType.LEGION)], attacker_combined_arms=True, rng=random.Random(1))
+
+    assert result.columns[0].attacker_strength == pytest.approx(strength)

@@ -217,11 +217,20 @@ class BattleUnit:
 Column = list[BattleUnit]
 
 
+def ground_lines(column: Column) -> list[int]:
+    """The places in ``column`` of the armies that make its lines, front first: flying and sea armies are groups of their
+    own and an army that goes round the enemy has left the column, so whoever follows them stands a line further up."""
+
+    return [
+        index for index, unit in enumerate(column) if not unit.outflanking and not _is_effective_overflight(unit)
+    ]
+
+
 def flank_columns(columns: list[Column]) -> set[int]:
     """The two ends of the second line, the only armies that can go round the enemy ([7.2] "le unità ai fianchi della
     seconda linea", user ruling 2026-12-26): the first and the last column that have a second-line army."""
 
-    with_second_line = [index for index, column in enumerate(columns) if len(column) >= 2]
+    with_second_line = [index for index, column in enumerate(columns) if len(ground_lines(column)) >= 2]
     return {with_second_line[0], with_second_line[-1]} if with_second_line else set()
 
 
@@ -475,6 +484,9 @@ def column_strength(column: Column, *, outflank_second_line: bool = False) -> fl
     another overflight unit of the *same* group (air or sea) in this
     column -- "Non-humanoid air units, non-humanoid sea units and humanoid
     units are considered three separate groups when halving strength."
+    So they take no line from the ordinary armies (``ground_lines``): the
+    army behind Dragons still fights in front, at 100% (as in the
+    original, AK.OVR 0x9809-0x9856).
 
     An army that goes round the enemy (``BattleUnit.outflanking``)
     contributes 100% and leaves its place in the column: the armies behind
@@ -482,7 +494,7 @@ def column_strength(column: Column, *, outflank_second_line: bool = False) -> fl
     depth count for a flanker).
 
     ``outflank_second_line=True`` boosts the ordinary army of the second
-    line (counted without the flankers) to 100% strength instead of 50%:
+    line (counted without flyers, swimmers and flankers) to 100% instead of 50%:
 
     1. Combined arms, decided by ``resolve_battle``.
     2. **Non-humanoid rear-targeting** (Phase 39, rulebook [7.2]): "If
@@ -517,7 +529,7 @@ def column_strength(column: Column, *, outflank_second_line: bool = False) -> fl
 
     overflight_group_counts: dict[str, int] = {}
     total = 0.0
-    depth = 0  # the line, not counting the armies that left the column to go round the enemy
+    depth = 0  # the line, counting only the ordinary armies that stayed in the column
     for unit in column:
         if _is_effective_overflight(unit):
             group = overflight_group(unit.army_type)
@@ -526,12 +538,12 @@ def column_strength(column: Column, *, outflank_second_line: bool = False) -> fl
             overflight_group_counts[group] = stack_index + 1
         elif unit.outflanking:
             total += unit.effective_strength
-            continue
-        elif outflank_second_line and depth == 1:
-            total += unit.effective_strength
         else:
-            total += unit.effective_strength * line_contribution(depth)
-        depth += 1
+            if outflank_second_line and depth == 1:
+                total += unit.effective_strength
+            else:
+                total += unit.effective_strength * line_contribution(depth)
+            depth += 1
     return total
 
 

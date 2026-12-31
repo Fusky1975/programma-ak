@@ -100,6 +100,7 @@ from ak_engine.turn.battle_line import (
     column_has_overflight_unit,
     column_strength,
     flank_columns,
+    ground_lines,
     line_length_for_battle,
 )
 from ak_engine.turn.battle_luck import (
@@ -183,11 +184,23 @@ def _apply_fanaticism_in_front_line(columns: list[Column]) -> None:
                 unit.is_fanatical = False
 
 
-def _mixed_lines(column: Column) -> bool:
-    """Combined arms: the front army and the one behind it (the flankers have left the column) are of different types."""
+def _send_round_the_flank(column: Column) -> None:
+    """The army of ``column``'s second line goes round the enemy."""
 
-    behind = [unit for unit in column[1:] if not unit.outflanking]
-    return bool(behind) and behind[0].army_type != column[0].army_type
+    index = ground_lines(column)[1]
+    column[index] = replace(column[index], outflanking=True)
+
+
+def _mixed_lines(column: Column) -> bool:
+    """Combined arms: the army of the second line (``ground_lines``) is of another type than the army right ahead of
+    it, a flying one included (original, AK.OVR 0x9A14-0x9AE6); the flankers have left the column."""
+
+    lines = ground_lines(column)
+    if len(lines) < 2:
+        return False
+    second = column[lines[1]]
+    ahead = [unit for unit in column[: lines[1]] if not unit.outflanking]
+    return second.army_type != ahead[-1].army_type
 
 
 def _apply_duellist_bonus(columns: list[Column], strengths: list[float], rng: random.Random) -> None:
@@ -369,10 +382,10 @@ def resolve_battle(
             continue
         room = terrain_line_length_cap - line_length
         for column_index in sorted(flank_columns(side_columns))[:room]:
-            side_columns[column_index][1] = replace(side_columns[column_index][1], outflanking=True)
+            _send_round_the_flank(side_columns[column_index])
         # A front of one army has both flanks open but only one army in its second line: the one behind it takes the other.
-        if line_length == 1 and room >= 2 and len(side_columns[0]) >= 3:
-            side_columns[0][2] = replace(side_columns[0][2], outflanking=True)
+        if line_length == 1 and room >= 2 and len(ground_lines(side_columns[0])) >= 2:
+            _send_round_the_flank(side_columns[0])
 
     apply_nemesis_penalties(attacker_columns, defender_columns, rng)
 
