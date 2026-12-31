@@ -41624,3 +41624,13 @@ allineamento e, se nessun Re lo aveva, pescava un Re qualsiasi senza guardare ch
   dei Re che hanno ricevuto davvero la visita.
 - Nelle partite già iniziate il giro si ricava dal numero di visite di ogni Re (chi ne ha più del minimo ha già avuto la sua).
 - Nella pagina del mondo (GM) i due campi "Gate Angel Due Alignment" sono sostituiti dall'elenco dei Re già visitati nel giro.
+
+### 2026-12-31 — Illusory Hero: Re ed eroi non ci credono almeno il 10% delle volte
+
+Decisione dell'utente. Con la sola formula, contro un mago di livello 4 o più (l'incantesimo si impara dal livello 5 in su)
+un Re o un eroe smascherava l'eroe illusorio solo nel 5% dei round.
+
+- Un Re o un eroe che lo affronta non ci crede almeno nel 10% dei round; "Detect Illusions" aggiunge i suoi 25 punti (35%).
+- I mostri seguono la formula come prima; anche il secondo tempo (l'immagine che si rivolta contro il mago) è invariato.
+- Resta come nel programma originale il confronto di allineamento: l'eroe illusorio con l'avversario battuto, non con chi
+  lancia l'incantesimo.

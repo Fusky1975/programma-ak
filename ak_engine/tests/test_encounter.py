@@ -2739,6 +2739,32 @@ def test_resolve_illusory_hero_duel_stage1_disbelieved_returns_no_winner_and_no_
     assert opponent.hit_points == 10
 
 
+@pytest.mark.parametrize(
+    ("tier", "is_leader", "detect", "level", "expected"),
+    [
+        (MirrorImageIntelligenceTier.MEDIUM_HUMAN, True, False, 7, 0.10),  # a King or Hero: never below 10%
+        (MirrorImageIntelligenceTier.MEDIUM_HUMAN, True, True, 7, 0.35),  # Detect Illusions on top
+        (MirrorImageIntelligenceTier.MEDIUM_HUMAN, True, False, 2, 0.35),  # the formula already gives more
+        (MirrorImageIntelligenceTier.MEDIUM_HUMAN, False, False, 7, 0.05),  # a monster keeps the formula
+        (MirrorImageIntelligenceTier.ANIMAL, False, False, 7, 0.0),
+    ],
+)
+def test_a_king_or_hero_disbelieves_the_illusory_hero_at_least_one_round_in_ten(monkeypatch, tier, is_leader, detect, level, expected):
+    chances = []
+
+    def disbelieves(chance, rng):
+        chances.append(chance)
+        return True
+
+    monkeypatch.setattr("ak_engine.turn.encounter._roll_disbelief", disbelieves)
+    resolve_illusory_hero_duel(
+        Combatant("Caster", hit_points=10), Combatant("Opponent", hit_points=10), Combatant("Hero", hit_points=10), tier, level,
+        ScriptedRandom([]), opponent_is_leader=is_leader, opponent_has_detect_illusions=detect,
+    )
+
+    assert chances == [pytest.approx(expected)]
+
+
 def test_resolve_illusory_hero_duel_opponent_detect_illusions_adds_flat_25_percent():
     # Phase 463 -- SS21.4's own `D` term. Low Human base (60%) minus
     # Illusory Hero's own flat 15% is 45% at level 0 -- 0.50 would NOT

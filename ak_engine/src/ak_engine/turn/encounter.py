@@ -2284,6 +2284,9 @@ def resolve_mirror_image_disbelief(base_chance: float, caster_skill_level: int, 
 # spell's own disbelief-chance formula/table rather than duplicating it.
 ILLUSORY_HERO_DISBELIEF_REDUCTION = 0.15
 ILLUSORY_HERO_TURNS_ON_MASTER_BY_DEFAULT = False
+# User ruling 2026-12-31: a King or Hero facing the illusory hero disbelieves it at least this often in each round (the
+# formula alone left 5% against a caster of level 4 or more); Detect Illusions adds its 25 points on top.
+ILLUSORY_HERO_LEADER_MIN_DISBELIEF_CHANCE = 0.10
 
 
 def illusory_hero_disbelief_chance(base_chance: float, caster_skill_level: int) -> float:
@@ -2319,7 +2322,10 @@ def resolve_illusory_hero_disbelief(base_chance: float, caster_skill_level: int,
     ``resolve_mirror_image_disbelief()`` established.
     """
 
-    chance = illusory_hero_disbelief_chance(base_chance, caster_skill_level)
+    return _roll_disbelief(illusory_hero_disbelief_chance(base_chance, caster_skill_level), rng)
+
+
+def _roll_disbelief(chance: float, rng: random.Random) -> bool:
     if chance <= 0.0:
         return False
     if chance >= 1.0:
@@ -6004,6 +6010,7 @@ def resolve_illusory_hero_duel(
     opponent_has_detect_illusions: bool = False,
     caster_has_detect_illusions: bool = False,
     turns_on_master: bool = False,
+    opponent_is_leader: bool = False,
     max_rounds: int = 1000,
     log: list | None = None,
 ) -> EncounterCombatResult:
@@ -6014,7 +6021,8 @@ def resolve_illusory_hero_duel(
     visitor's own current wounds) rather than a clone of ``opponent``,
     and every disbelief roll uses ``resolve_illusory_hero_disbelief()``
     (the same table plus caster-level reduction, minus a further flat
-    15%) instead of the base Mirror-Image formula.
+    15%) instead of the base Mirror-Image formula. A King or Hero (``opponent_is_leader``) disbelieves it in Stage 1 at
+    least ``ILLUSORY_HERO_LEADER_MIN_DISBELIEF_CHANCE`` of the times, plus Detect Illusions (user ruling 2026-12-31).
 
     **Stage 1** -- the hero-illusion fights the real ``opponent`` in
     Melee, gated each round by the opponent's own chance to disbelieve
@@ -6053,8 +6061,12 @@ def resolve_illusory_hero_duel(
     # the visiting hero happens to hold that title).
     illusion = replace(hero, name=f"Illusory {hero.name}", hit_points=CHARACTER_HIT_POINTS, always_acts_first=False)
     base_chance = MIRROR_IMAGE_DISBELIEF_BASE_CHANCE[opponent_tier] + opponent_disbelief_bonus
-    if opponent_has_detect_illusions:
-        base_chance += DETECT_ILLUSIONS_DISBELIEF_BONUS
+    detect_bonus = DETECT_ILLUSIONS_DISBELIEF_BONUS if opponent_has_detect_illusions else 0.0
+    if opponent_is_leader:
+        floored = max(ILLUSORY_HERO_LEADER_MIN_DISBELIEF_CHANCE, illusory_hero_disbelief_chance(base_chance, skill_level))
+        opponent_chance = min(1.0, floored + detect_bonus)
+    else:
+        opponent_chance = illusory_hero_disbelief_chance(base_chance + detect_bonus, skill_level)
 
     def record(*entry) -> None:
         if log is not None:
@@ -6064,7 +6076,7 @@ def resolve_illusory_hero_duel(
     stage1_resolved = False
     for round_number in range(1, max_rounds + 1):
         total_rounds = round_number
-        if resolve_illusory_hero_disbelief(base_chance, skill_level, rng):
+        if _roll_disbelief(opponent_chance, rng):
             record("end", "disbelieved", True) if opponent_has_detect_illusions else record("end", "disbelieved")
             return EncounterCombatResult(winner=None, rounds=total_rounds)
         round_outcome = resolve_one_melee_round(illusion, opponent, rng, round_number=round_number)

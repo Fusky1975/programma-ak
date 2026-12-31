@@ -3544,6 +3544,7 @@ def test_execute_search_cast_illusory_hero_monster_target_uses_the_sourced_tier(
     assert mock_duel.call_args[0][2].melee_skill == 0  # the hero-illusion Combatant
     assert mock_duel.call_args[0][3] is MirrorImageIntelligenceTier.HIGH_HUMAN
     assert mock_duel.call_args.kwargs["opponent_disbelief_bonus"] == 0.0
+    assert mock_duel.call_args.kwargs["opponent_is_leader"] is False  # no 10% minimum for a monster
 
 
 def test_execute_search_cast_illusory_hero_leader_target_is_medium_human_with_no_skill_bonus():
