@@ -8,6 +8,7 @@ without picking files out of the games folder by hand.
 from __future__ import annotations
 
 import io
+import re
 import zipfile
 from collections import Counter
 from pathlib import Path
@@ -17,6 +18,7 @@ from ak_engine.models.map import Terrain
 from ak_engine.webapp.games import GameMeta, game_dir, open_game
 
 DIAGNOSTICS_NAME = "DIAGNOSTICS.txt"
+_MAP_FILE = re.compile(r"MA.*T\d+\.K\d+\.jpg")  # pictures drawn from the state: large, and nothing in them to debug
 
 
 def _neutral_province_lines(state: GameState) -> list[str]:
@@ -75,7 +77,7 @@ def build_game_bundle(root: Path, slug: str) -> bytes:
 
     entries: list[tuple[str, Path]] = []
     for path in sorted(directory.rglob("*")):
-        if path.is_symlink() or not path.is_file():
+        if path.is_symlink() or not path.is_file() or _MAP_FILE.fullmatch(path.name):
             continue
         entries.append((path.relative_to(directory).as_posix(), path))
 

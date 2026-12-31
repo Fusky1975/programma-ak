@@ -41634,3 +41634,16 @@ un Re o un eroe smascherava l'eroe illusorio solo nel 5% dei round.
 - I mostri seguono la formula come prima; anche il secondo tempo (l'immagine che si rivolta contro il mago) è invariato.
 - Resta come nel programma originale il confronto di allineamento: l'eroe illusorio con l'avversario battuto, non con chi
   lancia l'incantesimo.
+
+### 2026-12-31 — File MA: la mappa esagonale a colori di ogni Reame
+
+Richiesta dell'utente. Accanto al report e al file XK si scarica ora "MA<partita>T<turno>.K<reame>.jpg", la mappa del report
+disegnata a esagoni grandi e a colori (mare blu chiaro), con il numero di turno del report.
+
+- Contiene solo ciò che il Reame già legge nel proprio report: le province conosciute con le parole della mappa ASCII, i
+  propri eroi e armate (più le armate amiche nelle proprie province) e i luoghi della sezione ADVENTURE con il loro F#.
+- Le province confinanti non conosciute sono solo un contorno tratteggiato con il numero, per poter scrivere il movimento.
+- Sotto la mappa: l'elenco completo, provincia per provincia, di eroi, armate (per comandante) e luoghi.
+- Viene disegnata quando si elabora il turno; per l'ultimo turno elaborato prima di questa modifica si disegna al download.
+  Il pacchetto di debug non la include. Serve la libreria Pillow (la installa il launcher con il resto).
+- I colori del terreno sono in `webapp/map_image.py` (`PALETTES`): la scelta definitiva è ancora da concordare.

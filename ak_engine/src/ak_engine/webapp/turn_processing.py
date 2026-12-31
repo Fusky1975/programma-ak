@@ -12,6 +12,7 @@ same screen, until the game ends.
 from __future__ import annotations
 
 import json
+import logging
 import shutil
 import struct
 import warnings
@@ -30,7 +31,8 @@ from ak_engine.parser.k1_moves import parse_k1_moves_file
 from ak_engine.parser.xk_world_writer import write_xk_world
 from ak_engine.persistence import load_game_state, save_game_state
 from ak_engine.turn.plan_dispatch import PhaseDispatchResult
-from ak_engine.webapp.games import game_name, save_game, xk_filename
+from ak_engine.webapp.games import game_name, ma_filename, save_game, xk_filename
+from ak_engine.webapp.map_image import kingdom_map_jpeg
 from ak_engine.webapp.processing_log import WorldSnapshot, format_turn_processing_log, snapshot_world
 from ak_engine.webapp.processing_log import battle_log_notes as _battle_log_notes  # noqa: F401
 from ak_engine.webapp.processing_log import order_outcome_note as _order_outcome_note  # noqa: F401
@@ -341,6 +343,30 @@ def load_turn_xk_file(one_game_dir: Path, turn_number: int, kingdom_id: int) -> 
     return None
 
 
+def save_turn_map_files(one_game_dir: Path, turn_number: int, state: GameState) -> None:
+    """The colour map (MA file) of every Kingdom, drawn now for the same reason as the XK files: only now is ``state``
+    as this turn left it. A map that can't be drawn never stops the turn; the server log says why."""
+
+    directory = turn_reports_dir(one_game_dir, turn_number)
+    directory.mkdir(parents=True, exist_ok=True)
+    name = game_name(one_game_dir)
+    for kingdom_id in state.kingdoms:
+        try:
+            data = kingdom_map_jpeg(state, kingdom_id, name, turn_number)
+        except Exception:
+            logging.getLogger(__name__).exception("no map for Kingdom %s at turn %s", kingdom_id, turn_number)
+            continue
+        (directory / ma_filename(name, turn_number, kingdom_id)).write_bytes(data)
+
+
+def load_turn_map_file(one_game_dir: Path, turn_number: int, kingdom_id: int) -> bytes | None:
+    """``None`` if no map was saved for this Kingdom at this turn (a turn processed before maps existed)."""
+
+    for path in sorted(turn_reports_dir(one_game_dir, turn_number).glob(f"MA*T{turn_number}.K{kingdom_id}.jpg")):
+        return path.read_bytes()
+    return None
+
+
 def processed_turn_numbers(one_game_dir: Path) -> list[int]:
     """Every turn number with at least one saved report, oldest first."""
 
@@ -393,6 +419,7 @@ def process_and_save_current_turn(root: Path, slug: str, state: GameState, one_g
     outcome = process_turn(state, order_file_paths)
     save_turn_reports(one_game_dir, processed_turn_number, outcome.letter_reports)
     save_turn_xk_files(one_game_dir, processed_turn_number, state)
+    save_turn_map_files(one_game_dir, processed_turn_number, state)
     save_turn_processing_log(
         one_game_dir,
         processed_turn_number,
