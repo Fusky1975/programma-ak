@@ -41517,3 +41517,7 @@ Errori, avvisi di salvataggio, log di elaborazione e la pagina «View» delle mo
 ### 2026-12-31 — Il fervore degli scheletri si racconta solo se c'è
 
 La frase «The Skeletal Armies led by … marched into battle with a fanatical fervor» usciva per ogni armata scheletrica, anche di un Re neutrale. La battaglia già non dava il bonus: ora la frase esce solo per le unità davvero fanatiche (Regno e comandante Undead).
+
+### 2026-12-31 — «for my army»
+
+Chi recluta per sé ora scrive «… for my army», non più «for the army of me».
