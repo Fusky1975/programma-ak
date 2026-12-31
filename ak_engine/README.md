@@ -41581,3 +41581,19 @@ volante nemico di fronte alla seconda: la terza nell'originale combatte al 50%, 
 Se un Re Evil o Undead rompeva il trattato, finiva in cima al report anche il nostro Treat verso di lui (rifiutato). In
 cima resta solo la notizia della rottura, che vale da inizio turno; il nostro Treat è un ordine ordinario e si legge
 dopo «Thus endeth ...», insieme agli altri.
+
+### 2026-12-31 — Il log del GM riscritto: legenda, ordini non riusciti in testa, riepilogo di fine turno
+
+Richiesta dell'utente: alcune azioni ed eventi non restavano nel log, e termini come BRES non si capivano. Il log ("View
+Processing Log", `webapp/processing_log.py`) ora ha: una **legenda**; **LOOK HERE FIRST** con tutti gli ordini falliti, senza
+effetto o non eseguiti; il turno **fase per fase** con parole al posto dei codici (dove si arriva, cosa si recluta, perché una
+marcia è bloccata, gli incontri con i mostri erranti, gli spostamenti per Defend); le battaglie con una riga per colonna; la
+sezione **END OF TURN** con oro (tasse, spese, altro), armate non pagate, razzie dei mostri, province che cambiano padrone,
+personaggi e armate persi, nuovi o promossi, diplomazia e scoperte.
+
+Prima non comparivano affatto: gli ordini saltati (personaggio morto, licenziato o passato di Regno, impegnato in un
+inseguimento, in una pattuglia o in un Defend, malato, visitatore del Valhalla), che il motore ora annota in
+`GameState.skipped_orders`; i personaggi di un file di mosse non più in gioco; i Regni senza file. Corretti anche: una marcia
+bloccata da relazioni Neutrali e altri ordini senza esito risultavano "OK"; le armate erranti e mercenarie erano indicate col
+nome di un personaggio con lo stesso numero. I turni già processati conservano il vecchio log.
+

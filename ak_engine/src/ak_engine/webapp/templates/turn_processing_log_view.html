@@ -6,8 +6,8 @@
 
 <div class="panel" style="border-left: 6px solid var(--phase-report);">
   <h2>{{ meta.name }} &mdash; Turn {{ turn_number }} Processing Log</h2>
-  <p class="hex-map-legend-note">Internal diagnostic only -- not part of any Kingdom's own letter report. One line per order this turn actually tried to dispatch, in the order it was dispatched, so you can see exactly what succeeded and what failed (and why), including anything a letter report never narrates.</p>
-  <pre class="report-text">{% for line in lines %}{% if "ERROR:" in line %}<span class="status-warning">{{ line }}</span>{% else %}{{ line }}{% endif %}
+  <p class="hex-map-legend-note">Internal diagnostic only -- not part of any Kingdom's own letter report. Start with the legend at the top and with "Look here first"; then the turn phase by phase, and at the end what changed in the world. Orders that failed or were skipped are highlighted.</p>
+  <pre class="report-text">{% for line in lines %}{% if ": ERROR" in line or "NOT CARRIED OUT --" in line or ": NO EFFECT" in line %}<span class="status-warning">{{ line }}</span>{% else %}{{ line }}{% endif %}
 {% endfor %}</pre>
 </div>
 

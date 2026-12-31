@@ -1907,6 +1907,8 @@ class GameState:
     # revenue."). A kingdom_id absent here means `apply_turn_revenue()`
     # never ran against this `GameState` -- no line renders, not a guess.
     turn_revenue_credited: dict[int, int] = field(default_factory=dict)
+    # Orders of this turn that were not carried out, as (leader id, phase label, action name, why): for the GM's log.
+    skipped_orders: list[tuple[int, str, str, str]] = field(default_factory=list)
     # Phase 771 -- this turn's own real per-kingdom `MaintenanceResult`
     # (army maintenance plus every Hero actually paid, plus who
     # deserted/stood by unpaid), overwritten once per turn by `turn/
@@ -3040,6 +3042,7 @@ class GameState:
         self.experience_notes.clear()
         self.experience_ledger.clear()
         self.experience_start_credit.clear()
+        self.skipped_orders.clear()
         self.ability_grant_notes.clear()
         self.spy_force_reports.clear()
         self.sunk_cargo_events.clear()
