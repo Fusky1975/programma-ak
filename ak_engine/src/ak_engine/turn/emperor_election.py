@@ -56,8 +56,8 @@ real per-turn `ballots` from it, called live every turn from
 `orchestrator.py process_turn()` (`election_outcome = process_
 election_turn(state, kingdom_headers, state.turn_number)`).
 
-**Phase 800** closes backlog #16's own last residual: `ElectionCallOutcome`/
-`ElectionResult` now both carry `caller_percent` -- REPORTS.PAS:1937-1944's
+**Phase 800** closes backlog #16's own last residual: `ElectionCallOutcome`
+carries `caller_percent` -- REPORTS.PAS:1937-1944's
 own "Note: Kings owning X% of the world's tax base called for an election."
 figure, derived from `_election_callers_weight()`'s share of `_world_vote_
 weight()` (see `ElectionCallOutcome.caller_percent`'s own docstring). This
@@ -408,16 +408,6 @@ class ElectionResult:
     # bloc trigger -- see `GameState.election_pending_alignment_
     # trigger`'s own docstring for the full sourcing.
     alignment_trigger: Alignment | None = None
-    # Phase 800 (backlog #16's own last residual): REPORTS.PAS's own
-    # `vote_perc` figure, re-derived fresh for the tally turn itself via
-    # `_caller_percent()` -- see `ElectionCallOutcome.caller_percent`'s
-    # own docstring. Unlike `alignment_trigger` above, this is NOT a
-    # value carried forward from the scheduling turn -- the real source
-    # computes it fresh every turn regardless of `req_vote`'s own state,
-    # so `process_election_turn()` recomputes it at tally time from that
-    # same turn's own `kingdom_headers`, rather than persisting anything
-    # new on `GameState`.
-    caller_percent: int = 0
     # The vote weight each Kingdom had when the vote was tallied (``kingdom_election_vote_weight()``): the ELECTION REPORT's
     # "Votes Cast" column. It cannot be recomputed when the report is written -- the Emperor's coronation, in the same turn,
     # changes the offices (and so the weights) -- and the report counts "Votes Received" from the same figures. Empty for a
@@ -775,15 +765,8 @@ def process_election_turn(
       pending_turn` -- report/turn_report.py describe_election_status_
       report()`'s own real REPORTS.PAS notice needs it at exactly this
       moment, since it would otherwise be gone by report-generation
-      time. **Phase 1191 correction**: `result.caller_percent` is copied
-      from `state.election_pending_caller_percent` the same way --
-      Phase 800's original claim that this should instead be recomputed
-      fresh from *this same tally turn's own* `kingdom_headers` doesn't
-      hold up: by this turn, each Kingdom's own `kprevgold` holds its
-      candidate choice, not the request toggle `_caller_percent()`/
-      `is_vote_turn()` need, so that recomputation always read back an
-      empty "requesting" set and silently returned `0`. See `GameState.
-      election_pending_caller_percent`'s own docstring.
+      time. No ``caller_percent`` here: nobody calls on a vote turn, so the report of that turn carries no
+      "called for an election" note (user, 2026-12-31).
     - **Otherwise**: evaluate whether this turn crowns someone outright
       or schedules a vote for `current_turn + 1`
       (`evaluate_election_call()`), using each Kingdom's own `kprevgold`
@@ -792,11 +775,7 @@ def process_election_turn(
       (no vote to hold, so nothing gets scheduled); a scheduled election
       sets `state.election_pending_turn = current_turn + 1` and (Phase
       778) `state.election_pending_alignment_trigger = outcome.
-      alignment_trigger` alongside it, plus (Phase 1191)
-      `state.election_pending_caller_percent = outcome.caller_percent`
-      -- `evaluate_election_call()` already computed this correctly on
-      *this* turn, while `requesting_kingdom_ids` is still valid -- see
-      that field's own docstring for the full sourcing.
+      alignment_trigger` alongside it.
     """
 
     requesting_kingdom_ids = {
@@ -810,7 +789,6 @@ def process_election_turn(
     if state.emperor_kingdom_id is not None:
         state.election_pending_turn = None
         state.election_pending_alignment_trigger = None
-        state.election_pending_caller_percent = 0
         return ElectionCallOutcome(
             world_total=_world_vote_weight(state),
             immediate_coronation_kingdom_id=None,
@@ -827,10 +805,8 @@ def process_election_turn(
         }
         result = resolve_emperor_election(state, ballots, current_turn)
         result.alignment_trigger = state.election_pending_alignment_trigger
-        result.caller_percent = state.election_pending_caller_percent
         state.election_pending_turn = None
         state.election_pending_alignment_trigger = None
-        state.election_pending_caller_percent = 0
         return result
 
     # 2026-11-18 bug fix, user-confirmed: `evaluate_election_call()`'s
@@ -863,6 +839,5 @@ def process_election_turn(
     )
     if outcome.election_scheduled_next_turn:
         state.election_pending_turn = current_turn + 1
-        state.election_pending_caller_percent = caller_percent
         state.election_pending_alignment_trigger = alignment_trigger
     return outcome

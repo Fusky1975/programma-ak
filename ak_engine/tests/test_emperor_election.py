@@ -675,57 +675,6 @@ def test_process_election_turn_scheduling_branch_reports_the_caller_percentage()
     assert outcome.caller_percent == 60  # an ally who does not call adds nothing
 
 
-def test_process_election_turn_tally_carries_forward_the_scheduling_turns_caller_percentage():
-    # Phase 1191 correction: `kprevgold` holds each King's own candidate
-    # choice by the time a vote is tallied, not the request toggle
-    # `_caller_percent()`/`is_vote_turn()` need -- so this figure is fixed
-    # at scheduling time (state.election_pending_caller_percent) and
-    # carried forward, not recomputed from this tally turn's own headers.
-    state = make_state()
-    state.election_pending_turn = 6
-    state.election_pending_caller_percent = 40
-    give_tax(state, 1, HexCoord(0, 0), 60)
-    give_tax(state, 2, HexCoord(1, 1), 40)
-    headers = {1: _header(kprevgold=1), 2: _header(kprevgold=2)}
-
-    result = process_election_turn(state, headers, current_turn=6)
-
-    assert isinstance(result, ElectionResult)
-    assert result.caller_percent == 40
-    assert state.election_pending_caller_percent == 0  # cleared once tallied, same as the other pending fields
-
-
-def test_process_election_turn_tally_caller_percentage_is_zero_when_none_was_pending():
-    state = make_state()
-    state.election_pending_turn = 6
-    give_tax(state, 1, HexCoord(0, 0), 60)
-    give_tax(state, 2, HexCoord(1, 1), 40)
-    headers = {1: _header(kprevgold=1), 2: _header(kprevgold=1)}
-
-    result = process_election_turn(state, headers, current_turn=6)
-
-    assert result.caller_percent == 0
-
-
-def test_process_election_turn_scheduling_stores_caller_percent_for_the_tally_turn():
-    # Phase 1191: the scheduling branch computes caller_percent while
-    # kprevgold still holds the request toggle, and stores it for the
-    # later tally turn to copy forward verbatim. Kingdom 1 alone (60%
-    # of the world's tax base) clears the real 55% request threshold.
-    state = make_state()
-    give_tax(state, 1, HexCoord(0, 0), 60)
-    give_tax(state, 2, HexCoord(1, 1), 20)
-    give_tax(state, 3, HexCoord(2, 2), 20)
-    headers = {1: _header(VOTE_TURN_SENTINEL), 2: _header(), 3: _header()}
-
-    outcome = process_election_turn(state, headers, current_turn=5)
-
-    assert isinstance(outcome, ElectionCallOutcome)
-    assert outcome.election_scheduled_next_turn is True
-    assert state.election_pending_caller_percent == outcome.caller_percent
-    assert state.election_pending_caller_percent == 60
-
-
 # -- Phase 466: process_election_turn() -----------------------------------
 
 

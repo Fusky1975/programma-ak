@@ -227,7 +227,8 @@ _UNREAD_RESULT_FIELDS_LOOKED_AT = {
     "battle_resolution.BattleResult": {"total_bres", "attacker_columns_won", "defender_columns_won"},
     "cast_execution.CastExecutionResult": {"cast_roll", "kill_enemy_victim_killed"},  # roll: GM log; the kill is told by the loot/duel fields
     "challenge_execution.ChallengeCombatOutcome": {"target_fled", "cast_successes"},
-    "emperor_election.ElectionCallOutcome": {"immediate_coronation_kingdom_id"},  # not used by the live path
+    # immediate_coronation: not used by the live path; callers_qualify: told through election_scheduled_next_turn
+    "emperor_election.ElectionCallOutcome": {"immediate_coronation_kingdom_id", "callers_qualify"},
     "encounter.EncounterCombatResult": {"rounds", "fled_side", "dry_archers"},  # dry_archers: the "dry" round marker
     "encounter.MeleeRoundOutcome": {"damage_dealt_to_a", "damage_dealt_to_b", "a_attacked", "b_attacked"},
     "experience.ExperienceOutcome": {"new_aptitude", "new_credit"},

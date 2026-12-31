@@ -22760,18 +22760,9 @@ def describe_election_status_report(
 
     **Caller-percentage notice** (`REPORTS.PAS:1937-1944`, Phase 800,
     backlog #16's own last residual): "Note: Kings owning X% of the
-    world's tax base called for an election." Shown whenever `election_
-    outcome.caller_percent > 0` -- for either a real `ElectionResult`
-    (tally turn) or an `ElectionCallOutcome` (scheduling turn), since the
-    real source's own `IF vote_perc > 0` check is independent of `req_
-    vote`'s own state, unlike the alignment-bloc-trigger notice below.
-    `caller_percent` is computed by `turn/emperor_election.py`, not here
-    -- see `ElectionCallOutcome.caller_percent`'s own docstring for the
-    full derivation (no real `vote_perc` assignment site survives, so
-    this project derives it from `_election_callers_weight()`'s share of
-    `_world_vote_weight()`, the same step-3 sum `callers_qualify` uses).
-    Absent entirely when `election_outcome` is `None` (this composer
-    called with no data to show), matching every other notice here.
+    world's tax base called for an election." Shown in the report of the turn the Kings called (an
+    ``ElectionCallOutcome``), whether or not the call was enough. Not on the tally turn: nobody calls then, and
+    the ELECTION REPORT tells the vote (user, 2026-12-31: the note was repeated next to the results).
 
     The real Pascal `catchup`
     ("this report is being regenerated for an already-passed turn")
@@ -22792,7 +22783,7 @@ def describe_election_status_report(
         if threshold < 55:
             lines.append(_ELECTION_THRESHOLD_HINT_TEMPLATE.format(percent=threshold))
 
-    if isinstance(election_outcome, (ElectionResult, ElectionCallOutcome)) and election_outcome.caller_percent > 0:
+    if isinstance(election_outcome, ElectionCallOutcome) and election_outcome.caller_percent > 0:
         lines.append(_CALLER_PERCENT_TEMPLATE.format(percent=election_outcome.caller_percent))
 
     alignment = state.kingdoms[kingdom_id].alignment

@@ -15809,20 +15809,16 @@ def test_describe_election_status_report_caller_percentage_from_a_call_outcome()
     assert "Note: Kings owning 60% of the world's tax base called for an election." in lines
 
 
-def test_describe_election_status_report_caller_percentage_from_a_tally_result():
+def test_the_report_of_the_vote_turn_does_not_repeat_who_called_the_election():
+    # The call was told in the report that announced the vote; the tally turn's report has the ELECTION REPORT.
     state = _armies_state()
     outcome = ElectionResult(
-        elected_emperor_kingdom_id=None,
-        votes_by_candidate={},
-        total_votes_cast=0,
-        ballots={},
-        alignment_trigger=None,
-        caller_percent=40,
+        elected_emperor_kingdom_id=None, votes_by_candidate={}, total_votes_cast=0, ballots={}, alignment_trigger=None
     )
 
     lines = describe_election_status_report(state, 1, outcome)
 
-    assert "Note: Kings owning 40% of the world's tax base called for an election." in lines
+    assert not any("called for an election" in line for line in lines)
 
 
 def test_describe_election_status_report_omits_caller_percentage_line_when_zero():
