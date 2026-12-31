@@ -20648,6 +20648,14 @@ def _render_stranger_row(
     if show_location:
         ability_desc = _leader_ability_description(state, leader)[1:-1]
         lines = [f"{name:<14}{loc:>4}{descriptor}{ability_desc}"]
+        # User ruling 2026-12-31: a stranger seen leading troops is told on the line below (a Double Agent posing as a
+        # wandering Hero is not).
+        if (
+            not is_masquerading_double_agent
+            and leader.leader_id not in state.dead_leaders
+            and any(army.location == leader.location for army in state.armies_commanded_by(leader.leader_id))
+        ):
+            lines.append("  (in command of an army)")
         if (
             (leader.kingdom_id is None and not state.armies_commanded_by(leader.leader_id))
             or is_masquerading_double_agent
@@ -21210,6 +21218,7 @@ def _render_army_row(
     leader_label: str,
     default_race: Race,
     include_modified_quality: bool,
+    men_of: str | None = None,
 ) -> str:
     """One ARMIES row (Hired or Mercenary pass alike, Phase 642
     extracts this out of the Hired-only loop it originally lived in) --
@@ -21226,15 +21235,37 @@ def _render_army_row(
     race = derive_army_race(state, army) or default_race
     race_name = RACE_NAME[race]
     quality_name = QUALITY_NAME[army.quality]
-    row = f"{province_field}{leader_label[:15]:<15}{designation[:20]:<20}{race_name:>7}{quality_name:>9}"
+    row = f"{province_field}{leader_label[:15]:<15}{designation[:20]:<20}{race_name:>7}"
+    if men_of is not None:  # another King's army: whose it is, instead of its quality
+        return f"{row} ({men_of}'s men)"
+    row += f"{quality_name:>9}"
     if include_modified_quality:
         modified_quality_name = army_modified_quality_name(state, army)
         row += f"{modified_quality_name:>9}"
     return row
 
 
+def _friendly_armies_in_own_provinces(state: GameState, kingdom_id: int) -> list[ArmyState]:
+    """Allied or neutral armies ending the turn in this Kingdom's provinces: listed in its ARMIES section as
+    "(X's men)". An enemy's are not (user, 2026-12-31; ``REPORTS.PAS Rep_Armies`` doesn't look at treaties). A
+    neutral army can be there when an alliance was broken this turn, or when two neutral Kings entered an
+    independent province and one of them took it first.
+    """
+
+    return [
+        army
+        for army in state.armies.values()
+        if army.kingdom_id is not None
+        and army.kingdom_id != kingdom_id
+        and state.diplomatic_relation(kingdom_id, army.kingdom_id) is not DiplomaticRelation.ENEMY
+        and (province := state.provinces.get(army.location)) is not None
+        and province.owner_kingdom_id == kingdom_id
+    ]
+
+
 def describe_armies_report(state: GameState, kingdom_id: int) -> list[str]:
-    """Lists every army this kingdom currently owns, grouped by province --
+    """Lists every army this kingdom currently owns, and the allied or neutral armies standing in its provinces
+    (``_friendly_armies_in_own_provinces()``), grouped by province --
     a deliberately narrower slice of ``REPORTS.PAS Rep_Armies`` (the real
     "ARMIES" section of the end-of-turn letter report).
 
@@ -21373,6 +21404,7 @@ def describe_armies_report(state: GameState, kingdom_id: int) -> list[str]:
     lines = ["ARMIES", _ARMIES_REPORT_OPENING, ""]
 
     owned = [army for army in state.armies.values() if army.kingdom_id == kingdom_id]
+    owned += _friendly_armies_in_own_provinces(state, kingdom_id)
     if not owned:
         lines.append(_ARMIES_REPORT_NONE_AT_PRESENT)
     else:
@@ -21413,7 +21445,13 @@ def describe_armies_report(state: GameState, kingdom_id: int) -> list[str]:
             # (Phase 612/827) and BATLDR (Phase 649). `_leader_name()`'s own
             # alive-or-dead fallback resolves this the same way.
             leader_label = _leader_name(state, army.commanded_by) or "Garrison"
+            men_of = None
             default_race = kingdom.race
+            if army.kingdom_id != kingdom_id:
+                other = state.kingdoms[army.kingdom_id]
+                other_king = find_king_of_kingdom(state, army.kingdom_id)
+                men_of = other_king.name if other_king is not None else other.name
+                default_race = other.race
             lines.append(
                 _render_army_row(
                     state,
@@ -21422,6 +21460,7 @@ def describe_armies_report(state: GameState, kingdom_id: int) -> list[str]:
                     leader_label=leader_label,
                     default_race=default_race,
                     include_modified_quality=True,
+                    men_of=men_of,
                 )
             )
             lines.extend(_province_number_line(army.location, owned))
