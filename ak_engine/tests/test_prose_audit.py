@@ -157,3 +157,13 @@ def test_the_writer_who_dies_says_thus_did_i_die_in_his_own_letter():
     )
     # as an object he is still "me"
     assert _to_first_person("Isis swang at Guerin and missed.", "Guerin") == "Isis swang at me and missed."
+
+
+def test_recruiting_for_oneself_is_told_as_for_my_army():
+    line = "Hope enlisted enough men in Allosia to create the 278th Eagles for the army of {}."
+
+    assert _to_first_person(line.format("Hope"), "Hope") == (
+        "I enlisted enough men in Allosia to create the 278th Eagles for my army."
+    )
+    # Raised for someone else: the name stays.
+    assert _to_first_person(line.format("Ningarl"), "Hope").endswith("for the army of Ningarl.")

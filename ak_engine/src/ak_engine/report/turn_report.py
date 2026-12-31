@@ -25850,6 +25850,8 @@ def _to_first_person(sentence: str, name: str, units: Iterable[str] = ()) -> str
     # NODRU.X: "The Eagles Isis led/commanded were rendered worthless" is "The Eagles I led", the writer being the subject.
     sentence = re.sub(rf"(\b[Tt]he [A-Z][\w -]*? ){standalone}(?= (?:led|commanded)\b)", lambda m: m.group(1) + "I", sentence)
     sentence = re.sub(standalone, "me", sentence)
+    # RECRUIT.X for the writer himself: "... for my army", not "for the army of me" (user, 2026-12-31).
+    sentence = re.sub(r"\bfor the army of me\b", "for my army", sentence)
     sentence = re.sub(r"\bhimself\b|\bherself\b", "myself", sentence)
     for pattern, replacement in _FIRST_PERSON_VERBS:
         sentence = pattern.sub(replacement, sentence)
