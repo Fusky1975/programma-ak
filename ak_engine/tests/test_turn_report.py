@@ -20225,7 +20225,7 @@ def test_a_mutual_druidic_treat_is_told_at_the_top_of_the_report():
     state = _two_kings_state()
     state.kingdoms[1].alignment = Alignment.DRUID
     state.diplomacy_order_notes = [(1, 2, "accepted"), (2, 1, "accepted")]
-    state.diplomacy_top_note_pairs = {frozenset({1, 2})}
+    state.diplomacy_top_note_pairs = {(1, 2), (2, 1)}
 
     # A mutual Treat is one treaty: told once (user ruling 2026-12-19), in the order of the King with the lower number.
     (note,) = describe_diplomacy_order_notes(state, 1, random.Random(0))

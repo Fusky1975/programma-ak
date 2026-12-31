@@ -3885,7 +3885,7 @@ def test_run_turn_ordinary_mutual_treat_takes_effect_at_the_end_of_the_same_turn
     assert state.is_allied(1, 2)
     assert frozenset({1, 2}) not in state.pending_treat_transitions
     assert state.diplomacy_relation_change_notices == []  # no top-of-report relation notice; the order notes tell it
-    assert frozenset({1, 2}) not in state.diplomacy_top_note_pairs  # the order notes are told at the END of the report
+    assert state.diplomacy_top_note_pairs == set()  # the order notes are told at the END of the report
 
 
 def test_run_turn_druidic_mutual_treat_relation_change_is_immediate():
@@ -3900,7 +3900,7 @@ def test_run_turn_druidic_mutual_treat_relation_change_is_immediate():
     assert state.is_allied(1, 2)
     assert frozenset({1, 2}) not in state.pending_treat_transitions
     assert state.diplomacy_relation_change_notices == []  # the Treat's own sentences tell it, at the top
-    assert frozenset({1, 2}) in state.diplomacy_top_note_pairs
+    assert state.diplomacy_top_note_pairs == {(1, 2), (2, 1)}
 
 
 # -- Phase 576: illusory_fog_active, found the same way action_casts_used
