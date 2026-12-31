@@ -1704,7 +1704,8 @@ class BattleBlock:
     """One fought battle as the ACTION REPORT and the LETTER REPORTS tell it (``report/turn_report.py
     record_battle_narratives()``): the attacker's account belongs to the report of the leader whose Move started the
     battle, right after that Move (``leader_id``, ``phase_label``), in his own first person; the defender's account (and
-    the attacker's, when no character started the battle) to the King's report, in the phase it was fought in.
+    the attacker's, when no character started the battle) to the letter of the Hero who commanded that side, or to the
+    King's report if the King was there or no character commanded, in the phase it was fought in.
     ``report_key`` is ``id()`` of the ``BattleReport`` (valid for the one composition pass that follows)."""
 
     report_key: int
@@ -1717,6 +1718,11 @@ class BattleBlock:
     # The attacker's account told in the third person, for a letter a squire writes about the commander (a hero's own
     # letter uses ``attacker_lines``, whose roster speaks as "I"). ``None`` when both are the same.
     attacker_lines_third_person: list[str] | None = None
+    # A Hero who commanded a side tells it in his own letter, not the King's report (user, 2026-12-31): the defender's
+    # commander, and the attacker's when no Move of his Kingdom started the battle.
+    defender_leader_id: int | None = None
+    defender_lines_third_person: list[str] | None = None
+    attacker_narrator_id: int | None = None
 
 
 @dataclass(slots=True)

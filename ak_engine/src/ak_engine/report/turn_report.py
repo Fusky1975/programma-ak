@@ -1315,6 +1315,7 @@ import itertools
 import random
 import re
 import textwrap
+from collections import Counter
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -23440,6 +23441,70 @@ def _battle_narrative_lines(
     )
 
 
+def _battle_hero_narrator(state: GameState, battle_report: BattleReport, side: str, kingdom_id: int) -> int | None:
+    """The Hero of ``kingdom_id`` in whose letter that side's account goes: its Supreme Commander, else the first of its
+    commanders. ``None`` (the King's report) when the King commanded there too, or no character of the Kingdom did."""
+
+    ids = (getattr(battle_report, f"{side}_commander_leader_id"), *getattr(battle_report, f"{side}_commanding_leader_ids"))
+    ours = []
+    for leader_id in ids:
+        if leader_id is None:
+            continue
+        leader = state.leaders.get(leader_id) or state.dead_leaders.get(leader_id)
+        if leader is not None and leader.kingdom_id == kingdom_id:
+            if leader.is_king:
+                return None
+            ours.append(leader_id)
+    return ours[0] if ours else None
+
+
+def _record_walkover_blocks(state: GameState, results: list[PhaseDispatchResult], rng: random.Random) -> None:
+    """A province lost with no battle at all, in the report of the King who held it: the invasion (INVAS.X), the
+    conquest (CONQ.X) and what the conqueror leads (``_LSLeads``), as the real ACTION REPORTs tell it: "... Riose
+    (#52)'s forces conquered the Giant Crab Sea without any major engagements.  Riose leads approximately 1 Bowmen,
+    2 Fleet and 1 Mermen." (user, 2026-12-31)."""
+
+    walkovers: dict[tuple, list] = {}  # (province, owner, phase) -> [the first mover's entry, conqueror, army types]
+    for entry in results:
+        result = entry.result
+        leader = state.leaders.get(entry.leader_id) or state.dead_leaders.get(entry.leader_id)
+        if leader is None:
+            continue
+        owner = getattr(result, "walkover_owner_kingdom_id", None)  # a united invasion
+        conqueror = leader.kingdom_id
+        if owner is None and getattr(result, "conquered", False) and getattr(result, "battle_report", None) is None:
+            owner = getattr(result, "previous_owner_kingdom_id", None)
+            conqueror = getattr(result, "conquering_kingdom_id", None)
+        coord = getattr(result, "new_location", None)
+        if owner not in state.kingdoms or conqueror not in state.kingdoms or owner == conqueror or coord is None:
+            continue
+        walkover = walkovers.setdefault((coord, owner, entry.phase_label), [entry, conqueror, []])
+        walkover[2].extend(getattr(result, "conquering_army_types", ()))
+
+    for (coord, owner, phase_label), (entry, conqueror, army_types) in walkovers.items():
+        province = state.provinces.get(coord)
+        if province is None:
+            continue
+        leader = state.leaders.get(entry.leader_id) or state.dead_leaders.get(entry.leader_id)
+        province_name = _province_label(state, coord)
+        is_sea = province.terrain_for_report() == Terrain.SEA
+        name = leader.name if leader.is_king else f"{leader.name} (#{leader.leader_id})"
+        sentences = [
+            render_invasion_intro(
+                _king_full_name(state, conqueror), _kingdom_reference(state, conqueror, owner), province_name,
+                TERRAIN_NAME[province.terrain_for_report()], _kingdom_reference(state, owner, owner), rng, is_sea=is_sea,
+            ),
+            # CONQ.X without its last variant, which speaks of "our rule": it is the loser who reads this.
+            render(pick_variant(_CONQ_TEMPLATES[:3], rng), {"<": name, "@": province_name}, rng=rng, is_sea=is_sea),
+        ]
+        if army_types:
+            estimate = sorted(Counter(army_types).items(), key=lambda item: item[0].value)
+            sentences.append(render_spy_leads(leader.name, _spy_estimate_phrases(estimate), rng))
+        lines = [_tidy_sentences(" ".join(sentences))]
+        state.battle_narratives_by_kingdom.setdefault(owner, []).extend(lines)
+        state.battle_blocks.append(BattleBlock(id(entry.result), phase_label, None, None, owner, [], lines))
+
+
 def record_battle_narratives(state: GameState, results: list[PhaseDispatchResult], rng: random.Random) -> None:
     """Phase 711 -- populates ``state.battle_narratives_by_kingdom`` with ``describe_battle()``'s narrative for every
     real battle found in ``results``, reusing `_battle_reports_from_results()`.
@@ -23478,6 +23543,12 @@ def record_battle_narratives(state: GameState, results: list[PhaseDispatchResult
         )
         if defender_lines:
             state.battle_narratives_by_kingdom.setdefault(defender_id, []).extend(defender_lines)
+        defender_hero = _battle_hero_narrator(state, battle_report, "defender", defender_id) if defender_lines else None
+        defender_told = defender_lines
+        if defender_hero is not None:
+            defender_told = _battle_narrative_lines(
+                state, phase_label, battle_report, rng, "defender", author_leader_id=defender_hero
+            )
         block_phase_label = phase_label
         if phase_label == "forced-rebattle" and battle_report.rebattle_after_phase is not None:
             block_phase_label = f"P{battle_report.rebattle_after_phase}"  # told right after the phase it follows
@@ -23502,17 +23573,24 @@ def record_battle_narratives(state: GameState, results: list[PhaseDispatchResult
             real_leader = None
             if _phase_index(phase_label) is not None and own_movers:
                 real_leader = king_id if king_id in own_movers else own_movers[0]
+            narrator = None
+            if real_leader is None and attacker_lines:
+                narrator = _battle_hero_narrator(state, battle_report, "attacker", kingdom_id)
+            author = narrator if narrator is not None else real_leader
             block_lines = attacker_lines
-            if real_leader is not None and real_leader != king_id and attacker_lines:
+            if author is not None and author != king_id and attacker_lines:
                 block_lines = _battle_narrative_lines(
-                    state, phase_label, battle_report, rng, "attacker", author_leader_id=real_leader,
+                    state, phase_label, battle_report, rng, "attacker", author_leader_id=author,
                     viewer_kingdom_id=kingdom_id,
                 )
+            own_hero = defender_hero if own_defender_lines else None
             state.battle_blocks.append(
                 BattleBlock(
                     id(battle_report), block_phase_label, real_leader, kingdom_id,
-                    defender_id if kingdom_id == attacker_id else None, block_lines, own_defender_lines,
+                    defender_id if kingdom_id == attacker_id else None, block_lines,
+                    defender_told if own_defender_lines else [],
                     attacker_lines if block_lines is not attacker_lines else None,
+                    own_hero, own_defender_lines if own_hero is not None else None, narrator,
                 )
             )
 
@@ -23525,9 +23603,21 @@ def record_battle_narratives(state: GameState, results: list[PhaseDispatchResult
             )
             if lines:
                 state.battle_narratives_by_kingdom.setdefault(kingdom_id, []).extend(lines)
+                hero = _battle_hero_narrator(state, battle_report, "defender", kingdom_id)
+                told = lines
+                if hero is not None:
+                    told = _battle_narrative_lines(
+                        state, phase_label, battle_report, rng, "defender", author_leader_id=hero,
+                        viewer_kingdom_id=kingdom_id,
+                    )
                 state.battle_blocks.append(
-                    BattleBlock(id(battle_report), block_phase_label, None, None, kingdom_id, [], lines)
+                    BattleBlock(
+                        id(battle_report), block_phase_label, None, None, kingdom_id, [], told,
+                        None, hero, lines if hero is not None else None,
+                    )
                 )
+
+    _record_walkover_blocks(state, results, rng)
 
 
 def _battle_kingdoms(battle_report: BattleReport, side: str) -> tuple[int, ...]:
@@ -26051,6 +26141,7 @@ def _letter_paragraphs(
     narrator: "Callable[[list[PhaseDispatchResult]], list[str]] | None" = None,
     battle_blocks: list[BattleBlock] | None = None,
     opening_notices: dict[int, list[str]] | None = None,
+    commanded: dict[int | None, list[tuple[list[str], list[str]]]] | None = None,
 ) -> list[str]:
     by_phase: dict[int, list[PhaseDispatchResult]] = {}
     unphased: list[PhaseDispatchResult] = []
@@ -26095,13 +26186,20 @@ def _letter_paragraphs(
         # A squire tells it in the third person: never the roster's "I".
         return block.attacker_lines_third_person or block.attacker_lines
 
+    def tell_commanded(account: tuple[list[str], list[str]]) -> list[str]:
+        first, third = account
+        return _first_person_battle(first, leader_name, units) if first_person else third
+
     opening_notices = opening_notices or {}
-    for index in sorted(set(by_phase) | set(opening_notices)):
+    commanded = commanded or {}
+    for index in sorted(set(by_phase) | set(opening_notices) | {i for i in commanded if i is not None}):
         news = list(opening_notices.get(index, []))
         if battle_blocks:
             segments = _story_segments(by_phase.get(index, []), narrate, take_block)
             if news:
                 segments.insert(0, ("prose", news))
+            # The battles he commanded without starting them: after what he did in that phase.
+            segments.extend(("battle", tell_commanded(account)) for account in commanded.get(index, []))
             paragraphs.extend(
                 _emit_segments(
                     index, segments, "I" if first_person else leader_name, "my" if first_person else pronoun, units,
@@ -26121,11 +26219,29 @@ def _letter_paragraphs(
                     layout_rng,
                 )
             )
+    for account in commanded.get(None, []):
+        paragraphs.extend(_flow_story_lines(tell_commanded(account), units, possessives))
     if unphased:
         sentences = narrate(unphased)
         if sentences:
             paragraphs.extend(flow_sentences(sentences, units=units))
     return paragraphs
+
+
+def _battles_commanded(state: GameState, kingdom_id: int, leader_id: int) -> dict[int | None, list[tuple[list[str], list[str]]]]:
+    """The battles told in that Hero's letter because he commanded a side he did not march into it with, by phase
+    index: (his own account, the account a squire writes)."""
+
+    by_phase: dict[int | None, list[tuple[list[str], list[str]]]] = {}
+    for block in state.battle_blocks:
+        if block.defender_kingdom_id == kingdom_id and block.defender_leader_id == leader_id:
+            account = (block.defender_lines, block.defender_lines_third_person or block.defender_lines)
+        elif block.attacker_kingdom_id == kingdom_id and block.attacker_narrator_id == leader_id:
+            account = (block.attacker_lines, block.attacker_lines_third_person or block.attacker_lines)
+        else:
+            continue
+        by_phase.setdefault(_phase_index(block.phase_label), []).append(account)
+    return by_phase
 
 
 def _plague_news_by_phase(
@@ -26163,7 +26279,8 @@ def _pascal_letter_reports(
         leader = state.leaders.get(leader_id) or state.dead_leaders.get(leader_id)
         leader_results = [entry for entry in results if entry.leader_id == leader_id]
         opening_notices = _plague_news_by_phase(state, kingdom_id, leader_id)
-        if leader is None or not (leader_results or opening_notices):
+        commanded = _battles_commanded(state, kingdom_id, leader_id)
+        if leader is None or not (leader_results or opening_notices or commanded):
             continue
         layout_rng = _layout_rng(state, kingdom_id, leader_id)
         squire = layout_rng.random() < SQUIRE_LETTER_PROBABILITY
@@ -26180,6 +26297,7 @@ def _pascal_letter_reports(
             board_width=board_width,
             battle_blocks=state.battle_blocks,
             opening_notices=opening_notices,
+            commanded=commanded,
         )
         if not paragraphs:
             continue
@@ -26783,8 +26901,12 @@ def _pascal_action_report_body(
     bystander_blocks: dict[int | None, list[list[str]]] = {}
     for block in blocks:
         if block.defender_kingdom_id == kingdom_id and block.defender_lines:
+            if block.defender_leader_id is not None:
+                continue  # told in the letter of the Hero who commanded
             lines = block.defender_lines
         elif block.attacker_kingdom_id == kingdom_id and block.leader_id is None and block.attacker_lines:
+            if block.attacker_narrator_id is not None:
+                continue
             lines = block.attacker_lines
         else:
             continue

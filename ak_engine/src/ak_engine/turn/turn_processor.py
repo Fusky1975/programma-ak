@@ -472,6 +472,9 @@ class MultiAttackerMoveResult:
     revealed_provinces: tuple = ()
     revealed_illusions: dict = field(default_factory=dict)
     revealed_owners: dict = field(default_factory=dict)
+    # A province taken without a battle: who held it and what the mover led in, for that King's report.
+    walkover_owner_kingdom_id: int | None = None
+    conquering_army_types: tuple = ()
 
 
 def _idle_searches_in(entries) -> dict[int, int]:
@@ -4238,6 +4241,7 @@ def _dispatch_multi_attacker_lmove(
 
     queue = current_phase_battles()
     battle_by_leader: dict[int, MultiAttackerBattle] = {}
+    owner_before = target_province.owner_kingdom_id  # the battle below may hand the province over
     if queue is None:
         fights = fight_multi_attacker_battle(state, target, parties, apply_fanaticism=True, use_real_duel_combat=True, rng=rng)
         battle_by_leader = {leader_id: battle for battle in fights for leader_id in battle.leader_ids}
@@ -4266,6 +4270,11 @@ def _dispatch_multi_attacker_lmove(
             return
         result.battle = battle
         conquered = battle.report.conquered
+        if conquered and not battle.fought:
+            result.walkover_owner_kingdom_id = owner_before
+            result.conquering_army_types = tuple(
+                state.armies[army_id].army_type for army_id in army_ids if army_id in state.armies
+            )
         cost = movement_cost_for_move(
             battle_occurred=battle.fought,
             conquered=conquered and (battle.fought or target_province.effective_terrain() is not Terrain.SEA),

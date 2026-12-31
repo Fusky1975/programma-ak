@@ -41530,3 +41530,13 @@ Il report del turno in cui si votava ripeteva «Kings owning X% … called for a
 
 - Gli eserciti di Re alleati o neutrali che finiscono il turno in una nostra provincia compaiono nella sezione ARMIES, con «(X's men)» al posto della qualità. L'originale elenca quelli di qualunque Re; qui mai quelli dei Re in guerra con noi.
 - In CHARACTERS, sotto un personaggio straniero che guida un esercito nel luogo in cui è visto: «(in command of an army)».
+
+### 2026-12-31 — Le battaglie degli eroi nelle loro lettere, le conquiste senza combattimento nel report del Re
+
+- Una battaglia in cui è un **eroe** a comandare il nostro schieramento (tipicamente in difesa) è raccontata nella sua
+  lettera, in prima persona («The defending forces were led by me»), e non più nell'ACTION REPORT del Re: così fanno i
+  report originali. Vale anche per una battaglia ripetuta nella provincia contesa, che nessun Move ha avviato. Restano
+  nel report del Re le battaglie comandate dal Re e quelle comandate dal comandante della guarnigione.
+- Quando una nostra provincia viene presa **senza combattimento**, l'ACTION REPORT del Re che la perde lo racconta, nella
+  fase in cui è successo: l'invasione, la conquista («... without any major engagements») e «X leads approximately
+  2 Legion, 1 Bowmen.» con le unità entrate. In questo racconto non si usa la variante di CONQ.X che dice «our rule».

@@ -736,6 +736,8 @@ class MoveExecutionResult:
     # Orielle, a Plain area ruled by Bradipo I (#2)").
     previous_owner_kingdom_id: int | None = None
     conquering_kingdom_id: int | None = None
+    # The types of the armies that took the province, for the report of the King who lost it without a battle.
+    conquering_army_types: tuple[ArmyType, ...] = ()
     # Phase 769: MARCH.md section 12's own real dispatcher condition,
     # `CountArmies(leader) <= 0` -- `True` when this specific call's own
     # (pre-straggler-split) `army_ids` was empty, i.e. the leader moved
@@ -2627,6 +2629,13 @@ def execute_move(
             state, leader_id, armies, origin_province, target_province, rng
         )
 
+    def army_types_there() -> tuple[ArmyType, ...]:
+        return tuple(
+            state.armies[army_id].army_type
+            for army_id in army_ids
+            if army_id in state.armies and state.armies[army_id].location == actual_target
+        )
+
     result = MoveExecutionResult(
         moved=moved,
         battle_report=battle_report,
@@ -2645,6 +2654,7 @@ def execute_move(
         conquered=conquered,
         previous_owner_kingdom_id=previous_owner_kingdom_id if conquered else None,
         conquering_kingdom_id=kingdom_id if conquered else None,
+        conquering_army_types=army_types_there() if conquered else (),
         wind_walking=wind_walking,
         discovered_features=entry_exploration.discovered_features,
         revealed_provinces=tuple(revealed_neighbors),
@@ -2717,6 +2727,7 @@ def execute_move(
         result.conquered = won
         result.previous_owner_kingdom_id = previous_owner_kingdom_id if won else None
         result.conquering_kingdom_id = kingdom_id if won else None
+        result.conquering_army_types = army_types_there() if won else ()
         result.moved = stays
         result.new_location = actual_target if stays else None
         if not stays:

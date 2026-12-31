@@ -18685,7 +18685,9 @@ def test_the_defending_king_reads_the_battle_in_his_action_report_in_its_phase()
 
     state, battle_coord = _block_state()
     state.provinces[battle_coord].owner_kingdom_id = 2
-    _report, results = _fought_battle(state, battle_coord)
+    report, results = _fought_battle(state, battle_coord)
+    # the King commanded the defence: had a Hero done it, it would be in the Hero's letter
+    report.defender_commander_leader_id, report.defender_commanding_leader_ids = 2, [2]
     record_battle_narratives(state, results, random.Random(5))
 
     defender_body = "\n".join(
