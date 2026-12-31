@@ -33,7 +33,7 @@ HOW TO READ THIS LOG
     NO EFFECT         the order was tried but achieved nothing (the reason follows).
     ERROR             the order was refused as impossible (the reason follows).
     NOT CARRIED OUT   the order was never tried (the reason follows).
-    prob. 60% rolled 78    the chance of success and the die (1-100): it succeeds when the die is below the chance.
+    prob. 60% rolled 78    the chance of success and the die: it succeeds when the die is below the chance.
 
   Experience (a line under the order)
     Druid +5 ... -> 86     Talent, points earned, what the character now holds towards the next level.
@@ -48,7 +48,8 @@ HOW TO READ THIS LOG
                   from -5 to +5 (the further from 0, the more one side is destroyed). "total" adds the columns up.
     luck index    one die for the whole battle: 1-8 favours the defender, 9 is even, 10-17 favours the attacker.
     stays ... under X     whether the beaten side stays in the province (contested) or retreats: it stays when the
-                          winner's strength divided by what the loser has left is under the number shown.
+                          winner's strength divided by what the loser has left is under the number shown
+                          (a number below 0, such as -1.00, means it can never stay).
     duel          the challenge between the two commanders before the battle.
 """.splitlines()
 
