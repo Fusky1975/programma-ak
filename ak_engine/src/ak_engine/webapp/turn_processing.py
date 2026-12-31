@@ -264,6 +264,7 @@ def save_turn_processing_log(
     *,
     before: WorldSnapshot | None = None,
     not_found: Mapping[int, Sequence[int]] | None = None,
+    not_of_kingdom: Mapping[int, Sequence[int]] | None = None,
     automatic_kingdoms: Sequence[int] = (),
 ) -> None:
     """Writes the GM's log of the turn (``webapp/processing_log.py``)."""
@@ -271,7 +272,8 @@ def save_turn_processing_log(
     directory = turn_reports_dir(one_game_dir, turn_number)
     directory.mkdir(parents=True, exist_ok=True)
     lines = format_turn_processing_log(
-        results, state, before=before, not_found=not_found, automatic_kingdoms=automatic_kingdoms
+        results, state, before=before, not_found=not_found, not_of_kingdom=not_of_kingdom,
+        automatic_kingdoms=automatic_kingdoms
     )
     (directory / PROCESSING_LOG_FILENAME).write_text("\n".join(lines), encoding="utf-8")
 
@@ -398,6 +400,9 @@ def process_and_save_current_turn(root: Path, slug: str, state: GameState, one_g
         state,
         before=before,
         not_found={k: r.not_found_leader_ids for k, r in outcome.bridge_reports.items() if r.not_found_leader_ids},
+        not_of_kingdom={
+            k: r.not_of_kingdom_leader_ids for k, r in outcome.bridge_reports.items() if r.not_of_kingdom_leader_ids
+        },
         automatic_kingdoms=sorted(set(before.treasury) - set(outcome.bridge_reports)),
     )
     save_game(root, slug, state)

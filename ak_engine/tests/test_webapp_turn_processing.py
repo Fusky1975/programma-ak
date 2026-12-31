@@ -545,3 +545,8 @@ def test_the_gm_log_ends_with_what_changed_in_the_world():
     assert "0405: Testia -> Otheria" in text
     assert "52nd Legion (#52) [Testia]: Average -> Veteran" in text
     assert "Arthur (#1) [Testia]: died" in text
+
+
+def test_the_gm_log_names_a_character_of_the_move_file_who_left_the_kingdom():
+    lines = format_turn_processing_log([], _log_state(), not_of_kingdom={2: [1]})
+    assert any("Arthur" in line and "no longer of this Kingdom" in line for line in lines)

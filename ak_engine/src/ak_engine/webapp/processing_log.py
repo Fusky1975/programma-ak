@@ -34,6 +34,8 @@ HOW TO READ THIS LOG
     ERROR             the order was refused as impossible (the reason follows).
     NOT CARRIED OUT   the order was never tried (the reason follows).
     prob. 60% rolled 78    the chance of success and the die: it succeeds when the die is below the chance.
+    A march to a far province goes on by itself in the next phases and takes their place. If its next step is
+    impossible the march ends there, the log says why, and the character carries out the order of that phase.
 
   Experience (a line under the order)
     Druid +5 ... -> 86     Talent, points earned, what the character now holds towards the next level.
@@ -608,11 +610,13 @@ def format_turn_processing_log(
     *,
     before: WorldSnapshot | None = None,
     not_found: Mapping[int, Sequence[int]] | None = None,
+    not_of_kingdom: Mapping[int, Sequence[int]] | None = None,
     automatic_kingdoms: Sequence[int] = (),
 ) -> list[str]:
     """The whole log. ``results`` are the entries of ``run_turn()`` in the order they happened; ``before`` the
     ``snapshot_world()`` taken before the turn; ``not_found`` the characters of each Kingdom's move file that are not in
-    the game; ``automatic_kingdoms`` those that sent no move file."""
+    the game; ``not_of_kingdom`` those in the file who are no longer that Kingdom's; ``automatic_kingdoms`` the Kingdoms
+    that sent no move file."""
 
     lines = [
         "This is a diagnostic log, for the GM only -- it is not part of any Kingdom's own letter report.",
@@ -623,7 +627,7 @@ def format_turn_processing_log(
     from ak_engine.orchestrator import _serving_visitor_in_place
 
     with _serving_visitor_in_place(state):
-        body = _turn_lines(results, state, not_found or {}, automatic_kingdoms)
+        body = _turn_lines(results, state, not_found or {}, not_of_kingdom or {}, automatic_kingdoms)
         changes = _change_sections(state, before)
         experience = _experience_summary(state)
     # Phases "P1".."P5" for the GM, as on the compose page (user, 2026-12-30).
@@ -634,6 +638,7 @@ def _turn_lines(
     results: Sequence[PhaseDispatchResult],
     state: GameState,
     not_found: Mapping[int, Sequence[int]],
+    not_of_kingdom: Mapping[int, Sequence[int]],
     automatic_kingdoms: Sequence[int],
 ) -> list[str]:
     body: list[str] = []
@@ -646,6 +651,12 @@ def _turn_lines(
             problems.append(
                 f"{_kingdom(state, kingdom_id)} / {_leader(state, leader_id)}: NOT CARRIED OUT -- in the move file but no "
                 "longer in the game (dead or gone): all his orders were ignored"
+            )
+    for kingdom_id, leader_ids in sorted(not_of_kingdom.items()):
+        for leader_id in leader_ids:
+            problems.append(
+                f"{_kingdom(state, kingdom_id)} / {_leader(state, leader_id)}: NOT CARRIED OUT -- in the move file but no "
+                "longer of this Kingdom: the orders written there were ignored"
             )
 
     skipped: dict[str, list[tuple[int, str, str]]] = {}

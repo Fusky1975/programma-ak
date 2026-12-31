@@ -2796,6 +2796,25 @@ def test_run_turn_move_chase_that_stops_does_not_preempt_the_next_phase():
     assert p1_entry.action is ActionCode.WAIT
 
 
+def test_run_turn_march_with_an_impossible_next_step_ends_and_the_phase_order_is_carried_out():
+    # User report 2026-12-31: the step into a Neutral Kingdom's land cannot be taken, and the phase used to be lost --
+    # no march and no Practice. [3.1]: "he will stop chasing the province if he can't find a legal way to move closer".
+    state = _chase_state()
+    state.add_army(ArmyState(301, 1, ArmyType.GARRISON, Quality.GREEN, CHASE_START, movement_points=5, commanded_by=10))
+    state.provinces[CHASE_TARGET].owner_kingdom_id = 2
+    state.diplomatic_relations[frozenset({1, 2})] = DiplomaticRelation.NEUTRAL
+    p2 = PlanPhase(label="P2", action=ActionCode.WAIT, obj=0, extra=[0])
+    mover = _three_phase_leader(10, "Mover", _lmove_phase("P0", CHASE_TARGET), _practice_phase("P1", Ability.TACTICAL), p2)
+
+    results = run_turn([TurnLeader(mover, 1)], state, board_width=BOARD_WIDTH, rng=ScriptedRandom([0.5] * 40))
+
+    second = [r for r in results if r.leader_id == 10 and r.phase_label == "P1"]
+    assert [r.action for r in second] == [ActionCode.LMOVE, ActionCode.PRACTICE]
+    assert second[0].result.blocked_by_neutral_relations is True
+    assert state.leaders[10].location == CHASE_STEP
+    assert state.skipped_orders == []
+
+
 def test_continue_active_move_chases_appends_a_straggler_sentinel():
     # Phase 766: mirrors run_leader_plan()'s own identical addendum --
     # a chase-continuation LMOVE can trigger the Naval Hug Coastline
