@@ -41643,7 +41643,16 @@ disegnata a esagoni grandi e a colori (mare blu chiaro), con il numero di turno 
 - Contiene solo ciò che il Reame già legge nel proprio report: le province conosciute con le parole della mappa ASCII, i
   propri eroi e armate (più le armate amiche nelle proprie province) e i luoghi della sezione ADVENTURE con il loro F#.
 - Le province confinanti non conosciute sono solo un contorno tratteggiato con il numero, per poter scrivere il movimento.
+- Una provincia indipendente mostra razza, truppe reclutabili ed eroe che la comanda con il suo numero; sotto la mappa
+  c'è anche la legenda delle sigle delle truppe.
 - Sotto la mappa: l'elenco completo, provincia per provincia, di eroi, armate (per comandante) e luoghi.
 - Viene disegnata quando si elabora il turno; per l'ultimo turno elaborato prima di questa modifica si disegna al download.
   Il pacchetto di debug non la include. Serve la libreria Pillow (la installa il launcher con il resto).
-- I colori del terreno sono in `webapp/map_image.py` (`PALETTES`): la scelta definitiva è ancora da concordare.
+- Colori scelti dall'utente (quelli vivaci), in `webapp/map_image.py` (`TERRAIN_COLOUR`).
+
+### 2026-12-31 — Enhanced Illusory Terrain: razza e truppe finte anche sulla mappa
+
+Difetto trovato rispondendo a una domanda dell'utente. Il terreno finto compariva già sulla mappa, ma con l'"Enhanced"
+la mappa (quella del report e il file MA) mostrava ancora razza e truppe vere, mentre il racconto del report diceva quelle
+inventate. Ora un Reame ingannato vede sulla mappa anche razza e truppe inventate. Chi ha lanciato l'incantesimo, il
+proprietario, chi ha un personaggio o un'armata dentro e chi vede attraverso le illusioni continua a vedere il vero.

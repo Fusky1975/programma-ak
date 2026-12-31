@@ -20,34 +20,22 @@ from ak_engine.models.army_type import ARMY_TYPE_DESIGNATION
 from ak_engine.models.feature import FEATURE_TYPE_NAMES
 from ak_engine.models.game_state import GameState
 from ak_engine.models.map import HexCoord, Terrain, province_code
-from ak_engine.report.ascii_map import _middle_fields, _recruit_abbreviation, terrain_seen_by
+from ak_engine.report.ascii_map import _middle_fields, _recruit_abbreviation, people_seen_by, terrain_seen_by
 from ak_engine.report.turn_report import _friendly_armies_in_own_provinces
 from ak_engine.turn.exploration import feature_hidden_from
 from ak_engine.turn.movement import MapBounds, neighbors
 from ak_engine.webapp.hex_map import TERRAIN_LABEL, kingdom_color
 
-# The sea is light blue (user); the other colours are to be agreed with them.
-PALETTES: dict[str, dict[Terrain, str]] = {
-    "atlas": {
-        Terrain.SEA: "#aedcf7",
-        Terrain.PLAINS: "#dcec9b",
-        Terrain.FOREST: "#8cc872",
-        Terrain.JUNGLE: "#4fb596",
-        Terrain.MTNS: "#c6b5a5",
-        Terrain.DESERT: "#ffdc8c",
-        Terrain.NO_TERRAIN: "#dddddd",
-    },
-    "parchment": {
-        Terrain.SEA: "#c4e3f0",
-        Terrain.PLAINS: "#f1e8bc",
-        Terrain.FOREST: "#bccf9b",
-        Terrain.JUNGLE: "#93bda2",
-        Terrain.MTNS: "#d2c2ae",
-        Terrain.DESERT: "#f4cd98",
-        Terrain.NO_TERRAIN: "#dddddd",
-    },
+# Chosen by the user (2026-12-31); the sea light blue.
+TERRAIN_COLOUR: dict[Terrain, str] = {
+    Terrain.SEA: "#aedcf7",
+    Terrain.PLAINS: "#dcec9b",
+    Terrain.FOREST: "#8cc872",
+    Terrain.JUNGLE: "#4fb596",
+    Terrain.MTNS: "#c6b5a5",
+    Terrain.DESERT: "#ffdc8c",
+    Terrain.NO_TERRAIN: "#dddddd",
 }
-DEFAULT_PALETTE = "atlas"
 
 HEX_RADIUS = 160  # centre to vertex, px
 _HEX_WIDTH = math.sqrt(3) * HEX_RADIUS
@@ -87,6 +75,7 @@ class KingdomMap:
     unknown: list[HexCoord]  # in-bounds neighbours of a known province that this Kingdom doesn't know
     kings: list[tuple[int, str]]  # (kingdom id, King) for the owners shown on the map
     board_width: int
+    troops: list[tuple[str, str]] = field(default_factory=list)  # ("Le", "Legion") for every code written on the map
 
 
 def build_map(state: GameState, kingdom_id: int, *, title: str = "") -> KingdomMap:
@@ -99,6 +88,7 @@ def build_map(state: GameState, kingdom_id: int, *, title: str = "") -> KingdomM
     home = kingdom.home_province if kingdom is not None else None
 
     cells: dict[HexCoord, MapProvince] = {}
+    troops: dict[str, str] = {}
     for coord, province in known.items():
         # The same words, in the same cases, as the report's own map cell.
         fields = _middle_fields(state, province, viewing_kingdom_id=kingdom_id)
@@ -116,6 +106,8 @@ def build_map(state: GameState, kingdom_id: int, *, title: str = "") -> KingdomM
             status=status,
             explored=province.explored_percent_for(kingdom_id),
         )
+        for army_type in people_seen_by(state, province, kingdom_id)[1]:
+            troops[_recruit_abbreviation(army_type)] = ARMY_TYPE_DESIGNATION[army_type]
 
     own = [
         leader
@@ -143,6 +135,7 @@ def build_map(state: GameState, kingdom_id: int, *, title: str = "") -> KingdomM
             key = (0, army.commanded_by, leader.name if leader is not None else f"Leader {army.commanded_by}")
         by_place.setdefault(army.location, {}).setdefault(key, Counter())[ARMY_TYPE_DESIGNATION[army.army_type]] += 1
         totals.setdefault(army.location, Counter())[_recruit_abbreviation(army.army_type)] += 1
+        troops[_recruit_abbreviation(army.army_type)] = ARMY_TYPE_DESIGNATION[army.army_type]
     for coord, groups in by_place.items():
         cell = cells[coord]
         cell.armies = [(key[2], [f"{number} {kind}" for kind, number in sorted(groups[key].items())]) for key in sorted(groups)]
@@ -180,6 +173,7 @@ def build_map(state: GameState, kingdom_id: int, *, title: str = "") -> KingdomM
         unknown=unknown,
         kings=kings,
         board_width=state.board_width,
+        troops=sorted(troops.items()),
     )
 
 
@@ -335,10 +329,17 @@ def kingdom_map_jpeg(state: GameState, kingdom_id: int, game_name: str, turn_num
     return render_map_jpeg(build_map(state, kingdom_id, title=title))
 
 
-def render_map_jpeg(data: KingdomMap, *, palette: str = DEFAULT_PALETTE) -> bytes:
+def _king_label(data: KingdomMap, owner: int, king: str) -> str:
+    return f"{king} (K{owner})" + (" — you" if owner == data.kingdom_id else "")
+
+
+def _king_entry_width(draw, fonts: _Fonts, data: KingdomMap, owner: int, king: str) -> float:
+    return 44 + draw.textlength(_king_label(data, owner, king), font=fonts.get(20, owner == data.kingdom_id)) + 34
+
+
+def render_map_jpeg(data: KingdomMap) -> bytes:
     from PIL import Image, ImageDraw
 
-    colours = PALETTES[palette]
     fonts = _Fonts()
     probe = ImageDraw.Draw(Image.new("RGB", (1, 1)))
 
@@ -352,7 +353,17 @@ def render_map_jpeg(data: KingdomMap, *, palette: str = DEFAULT_PALETTE) -> byte
     width = int(max(grid_width + 2 * _MARGIN, _MIN_WIDTH))
     left = (width - grid_width) / 2
     header = 120
-    legend = 110
+    key_lines = _wrap(
+        probe, "Troops:  " + "  ·  ".join(f"{code} = {name}" for code, name in data.troops), fonts.get(20), width - 2 * _MARGIN
+    ) if data.troops else []
+
+    owner_rows, x = 1, _MARGIN
+    for owner, king in data.kings:
+        needed = _king_entry_width(probe, fonts, data, owner, king)
+        if x + needed > width - _MARGIN and x > _MARGIN:
+            owner_rows, x = owner_rows + 1, _MARGIN
+        x += needed
+    legend = 80 + 36 * owner_rows + 28 * len(key_lines)
 
     # The panel is laid out first, to know how tall the picture must be.
     entries = _panel_entries(data)
@@ -409,7 +420,7 @@ def render_map_jpeg(data: KingdomMap, *, palette: str = DEFAULT_PALETTE) -> byte
 
     own_colour = kingdom_color(data.kingdom_id)
     for cell in data.provinces:
-        draw.polygon(_hexagon(*place(cell.coord), HEX_RADIUS), fill=colours[cell.terrain], outline="#ffffff")
+        draw.polygon(_hexagon(*place(cell.coord), HEX_RADIUS), fill=TERRAIN_COLOUR[cell.terrain], outline="#ffffff")
     for cell in data.provinces:
         cx, cy = place(cell.coord)
         owned = cell.owner_kingdom_id is not None
@@ -434,7 +445,7 @@ def render_map_jpeg(data: KingdomMap, *, palette: str = DEFAULT_PALETTE) -> byte
     # Legend: terrains, then whose border is whose.
     y = header + grid_height + 24
     x = _MARGIN
-    for terrain, colour in colours.items():
+    for terrain, colour in TERRAIN_COLOUR.items():
         if terrain is Terrain.NO_TERRAIN:
             continue
         draw.polygon(_hexagon(x + 18, y + 16, 19), fill=colour, outline="#777777")
@@ -444,14 +455,16 @@ def render_map_jpeg(data: KingdomMap, *, palette: str = DEFAULT_PALETTE) -> byte
     y += 48
     x = _MARGIN
     for owner, king in data.kings:
-        label = f"{king} (K{owner})" + (" — you" if owner == data.kingdom_id else "")
-        needed = 44 + draw.textlength(label, font=fonts.get(20, owner == data.kingdom_id)) + 34
+        label = _king_label(data, owner, king)
+        needed = _king_entry_width(draw, fonts, data, owner, king)
         if x + needed > width - _MARGIN and x > _MARGIN:
             x, y = _MARGIN, y + 36
         shape = _hexagon(x + 18, y + 14, 16)
         draw.line(shape + shape[:2], fill=kingdom_color(owner), width=6, joint="curve")
         draw.text((x + 44, y + 14), label, font=fonts.get(20, owner == data.kingdom_id), fill=_INK, anchor="lm")
         x += needed
+    for number, line in enumerate(key_lines):
+        draw.text((_MARGIN, y + 38 + 28 * number), line, font=fonts.get(20), fill=_INK)
 
     if blocks:
         y = header + grid_height + legend

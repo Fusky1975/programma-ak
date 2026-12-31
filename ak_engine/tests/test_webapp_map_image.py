@@ -65,6 +65,41 @@ def test_a_province_reads_like_the_report_map():
     # Somebody else's tax is only a word.
     assert (theirs.ruler, theirs.status, theirs.explored, theirs.is_home) == ("Mordred(2)", "Prosperous", 20, False)
     assert data.kings == [(1, "Arthur"), (2, "Mordred")]
+    assert data.troops == [("Le", "Legion")]  # the key to the codes written on the map
+
+
+def test_an_independent_province_shows_its_race_troops_and_the_hero_commanding_it():
+    state = _state()
+    free = HexCoord(4, 5)
+    province = ProvinceState(free, Terrain.DESERT, Race.HUMAN, owner_kingdom_id=None, tax=1, name="Erg")
+    province.recruit_type_1 = ArmyType.BOWMEN
+    province.explored_percent_by_kingdom = {1: 1}
+    state.add_province(province)
+    state.add_leader(LeaderState(67, None, "York", free))
+    state.add_army(ArmyState(9, None, ArmyType.BOWMEN, Quality.AVERAGE, free, commanded_by=67))
+
+    cell = _cell(build_map(state, 1), free)
+
+    assert (cell.ruler, cell.race, cell.recruits, cell.status) == ("York(67)", "Humans", "Bo", "Poor")
+
+
+@pytest.mark.parametrize("enhanced", [False, True])
+def test_an_illusory_terrain_fools_the_others_but_not_its_caster_or_the_owner(enhanced):
+    state = _state()
+    state.add_kingdom(KingdomState(3, "K3", Race.HUMAN, Alignment.NEUTRAL, HOME))
+    province = state.provinces[THEIRS]  # owned by Kingdom 2; Kingdom 3 cast the illusion, Kingdom 1 is fooled
+    province.explored_percent_by_kingdom = {1: 20, 3: 20}
+    province.illusory_terrain = Terrain.SEA
+    province.illusory_terrain_enhanced = enhanced
+    province.illusory_terrain_by_kingdom_id = 3
+
+    fooled = _cell(build_map(state, 1), THEIRS)
+    people = ("no races", "") if enhanced else ("Humans", "Le")
+
+    assert (fooled.terrain, fooled.race, fooled.recruits) == (Terrain.SEA, *people)
+    for undeceived in (2, 3):
+        cell = _cell(build_map(state, undeceived), THEIRS)
+        assert (cell.terrain, cell.race, cell.recruits) == (Terrain.PLAINS, "Humans", "Le")
 
 
 def test_only_ones_own_heroes_and_armies_are_placed():
