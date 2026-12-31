@@ -22658,3 +22658,19 @@ def test_describe_armies_report_lists_allied_and_neutral_armies_standing_in_our_
     assert rows[0].endswith("    Elf (Giovanna's men)")
     assert "Veteran" not in rows[0]
     assert "Garrison" in rows[1] and rows[1].endswith("Average  Veteran")  # our own: both qualities
+
+
+def test_flying_armies_fly_over_the_second_ground_line_not_over_their_own_kind():
+    # The enemy's Dragons take no line: the second line is its second ground army.
+    state, report = _battle_with(
+        [BattleUnit(ArmyType.GARRISON, 10.0, source_id=10), BattleUnit(ArmyType.EAGLE_WING, 5.0, source_id=13)],
+        [
+            BattleUnit(ArmyType.LEGION, 10.0, source_id=20),
+            BattleUnit(ArmyType.DRAGON_WING, 9.0, source_id=21),
+            BattleUnit(ArmyType.BOWMEN, 8.0, source_id=22),
+        ],
+    )
+
+    text = " ".join(_narrate(state, report))
+
+    assert re.search(r"The 13th Eagles (soared over|swooped down on) the 22nd Bowmen and attacked", text)

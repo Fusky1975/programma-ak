@@ -41559,3 +41559,12 @@ Sul turno 7 di playtest le promozioni passano da circa 4,9 a 8,2 a turno.
 
 Corretto anche un errore che fermava l'elaborazione del turno: la correzione che evita il pareggio può portare il
 punteggio dell'ultima colonna a -6 o +6, e il racconto della battaglia aveva frasi solo da -5 a +5.
+
+### 2026-12-31 — Chi sta dietro a un volante combatte in prima linea
+
+I volanti (Draghi, Aquile) e le unità di mare (Balene, Mermen) non occupano una linea: la prima armata di terra dietro di
+loro combatte al 100% e non più al 50%, la successiva al 50%. È la regola dei «tre gruppi separati» del regolamento e
+dell'originale (`AK.OVR 0x9809`-`0x9856`).
+
+Di conseguenza «seconda linea» è la seconda armata di terra anche per l'aggiramento, le armi combinate (che la confrontano
+con l'armata subito davanti), l'attacco dall'alto e il suo racconto. Nemesi, fanatismo e duellista non cambiano.

@@ -1431,7 +1431,7 @@ from ak_engine.turn.assassin_guild import GuildAssassinationOutcome
 from ak_engine.turn.army_quality import army_modified_quality_name
 from ak_engine.turn.aspy_defend_decode import DefendRequest
 from ak_engine.turn.aspy_execution import SpyReport
-from ak_engine.turn.battle_line import BattleUnit
+from ak_engine.turn.battle_line import BattleUnit, ground_lines
 from ak_engine.turn.battle_orchestrator import BattleReport, QualityChange, find_king_of_kingdom
 from ak_engine.turn.defend_execution import DefendReinforcement, DefendReturn
 from ak_engine.turn.intelligence_estimate import character_alignment_estimate
@@ -3558,8 +3558,12 @@ def _column_support_sentences(
     # [7.2]: behind the enemy's first line the flyers attack the army just behind it -- the second line, the one the
     # strength rule counts at 100% -- not the army at the very back (a column can reach into the reserve); a column of one
     # has only its front army to fly over.
-    behind = [unit for unit in enemy[1:] if not unit.outflanking] or enemy[1:]
-    target_unit = behind[0] if behind else enemy[0] if enemy else None
+    lines = ground_lines(enemy)
+    if len(lines) >= 2:
+        target_unit = enemy[lines[1]]
+    else:
+        behind = [unit for unit in enemy[1:] if not unit.outflanking] or enemy[1:]
+        target_unit = behind[0] if behind else enemy[0] if enemy else None
     if target_unit is None or target_unit.source_id not in names:
         return []
     target = names[target_unit.source_id]

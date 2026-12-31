@@ -102,6 +102,18 @@ def test_column_strength_keeps_air_and_sea_overflight_groups_independent():
     assert column_strength(column) == pytest.approx(10 * 1.0 + 10 * 1.0)
 
 
+@pytest.mark.parametrize("flyer", [ArmyType.DRAGON_WING, ArmyType.EAGLE_WING, ArmyType.WHALES, ArmyType.MERMEN])
+def test_column_strength_an_army_behind_a_flying_or_swimming_one_still_fights_in_front(flyer):
+    column = [unit(flyer, 10), unit(ArmyType.LEGION, 10), unit(ArmyType.LEGION, 10)]
+    assert column_strength(column) == pytest.approx(10 + 10 + 10 * 0.5)
+
+
+def test_column_strength_a_flyer_between_two_ground_armies_takes_no_line():
+    column = [unit(ArmyType.LEGION, 10), unit(ArmyType.DRAGON_WING, 10), unit(ArmyType.AXEMEN, 10)]
+    assert column_strength(column) == pytest.approx(10 + 10 + 10 * 0.5)
+    assert column_strength(column, outflank_second_line=True) == pytest.approx(30)
+
+
 def test_column_strength_outflank_boosts_second_line_to_full_strength():
     column = [unit(ArmyType.BOWMEN, 10), unit(ArmyType.AXEMEN, 10)]
     normal = column_strength(column)
