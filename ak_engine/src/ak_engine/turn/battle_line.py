@@ -181,6 +181,9 @@ class BattleUnit:
     # The unit fights as fanatical (alignment roll, title-race roll or an always-fanatical Skeletal army). Two
     # fanaticisms never add up, so the Duellist / alignment-King "one front-line unit becomes fanatic" grants skip it.
     is_fanatical: bool = False
+    # A Skeletal army of an Undead Kingdom under an Undead commander: fanatical without any roll. Report-only: `_BFun` is
+    # told for these, not for every Skeletal army (2026-12-31, user: a Neutral King's skeletons were told as fanatical).
+    skeletal_fanatic: bool = False
     alignment_king_selected: bool = False
     # Report-only: the unit fought in a desert with no Camel Corps and no water-finder ("suffered from thirst"), and its
     # commander had cast Phantasmal Armies ("Magical phantasmal armies fought with his soldiers").

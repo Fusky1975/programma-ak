@@ -18462,10 +18462,20 @@ def test_phantasmal_armies_are_told_with_the_magic_that_aided_the_side():
 def test_skeletal_armies_march_into_battle_with_a_fanatical_fervor():
     # SAY.PAS _BFun, in 33 of the 90 real battle blocks.
     state, report = _battle_with(
-        [BattleUnit(ArmyType.GARRISON, 10.0, source_id=10, is_skeletal=True)], [BattleUnit(ArmyType.LEGION, 10.0, source_id=20)]
+        [BattleUnit(ArmyType.GARRISON, 10.0, source_id=10, is_skeletal=True, skeletal_fanatic=True)],
+        [BattleUnit(ArmyType.LEGION, 10.0, source_id=20)],
     )
 
     assert "The Skeletal Armies led by Attackia marched into battle with a fanatical fervor." in " ".join(_narrate(state, report))
+
+
+def test_skeletal_armies_that_are_not_fanatical_are_not_told_as_such():
+    # A Skeletal army of a Kingdom that isn't Undead rolls nothing and fights as any other.
+    state, report = _battle_with(
+        [BattleUnit(ArmyType.GARRISON, 10.0, source_id=10, is_skeletal=True)], [BattleUnit(ArmyType.LEGION, 10.0, source_id=20)]
+    )
+
+    assert "fanatical fervor" not in " ".join(_narrate(state, report))
 
 
 def test_a_pursuit_the_rearguard_beat_off_is_told_with_the_pursuer_and_the_rearguard():

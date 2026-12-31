@@ -41513,3 +41513,7 @@ Il numero ha sempre quattro cifre («(#0002)», non «(#2)») e compare anche qu
 ### 2026-12-30 — Le fasi si numerano da 1 a 5
 
 Errori, avvisi di salvataggio, log di elaborazione e la pagina «View» delle mosse salvate contano le fasi da P1 a P5, come l'editor. Prima un errore su «P4» riguardava la quinta fase. I file delle mosse restano da P0 a P4, il formato dell'originale.
+
+### 2026-12-31 — Il fervore degli scheletri si racconta solo se c'è
+
+La frase «The Skeletal Armies led by … marched into battle with a fanatical fervor» usciva per ogni armata scheletrica, anche di un Re neutrale. La battaglia già non dava il bonus: ora la frase esce solo per le unità davvero fanatiche (Regno e comandante Undead).

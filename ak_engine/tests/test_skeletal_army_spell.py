@@ -125,6 +125,7 @@ def test_skeletal_armies_of_an_undead_king_are_always_fanatical_without_rolling_
     plain, fanatic = _fanatic_strength(ArmyType.LEGION)
     assert fanatic > plain
     assert units[0].effective_strength == fanatic
+    assert units[0].skeletal_fanatic
     assert units[0].fanatic_alignment is None  # told by the "marched into battle with a fanatical fervor" line
 
 
@@ -139,6 +140,7 @@ def test_skeletons_of_an_undead_kingdom_led_by_a_non_undead_commander_are_not_au
 
     plain, _ = _fanatic_strength(ArmyType.LEGION)
     assert units[0].effective_strength == plain
+    assert not units[0].skeletal_fanatic
 
 
 def test_uncommanded_skeletons_of_an_undead_kingdom_are_not_automatically_fanatical():
@@ -151,6 +153,7 @@ def test_uncommanded_skeletons_of_an_undead_kingdom_are_not_automatically_fanati
 
     plain, _ = _fanatic_strength(ArmyType.LEGION)
     assert units[0].effective_strength == plain
+    assert not units[0].skeletal_fanatic
 
 
 def test_skeletons_led_by_an_undead_commander_of_a_non_undead_kingdom_are_not_automatically_fanatical():
@@ -167,6 +170,7 @@ def test_skeletons_led_by_an_undead_commander_of_a_non_undead_kingdom_are_not_au
 
     plain, _ = _fanatic_strength(ArmyType.LEGION)
     assert units[0].effective_strength == plain
+    assert not units[0].skeletal_fanatic
 
 
 def test_an_ordinary_undead_army_is_not_always_fanatical():

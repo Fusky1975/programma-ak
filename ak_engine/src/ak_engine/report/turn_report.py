@@ -4083,7 +4083,7 @@ def describe_battle(
         for side, *_ in side_info
     }
     for side, kingdom_id, commander_id, _commanding in side_info:
-        if any(unit.is_skeletal for unit in side_units[side]) and kingdom_id is not None:
+        if any(unit.skeletal_fanatic for unit in side_units[side]) and kingdom_id is not None:
             pre_column.append(render_skeletal_army_fervor(_kingdom_reference(state, kingdom_id, viewer_kingdom_id), rng))
     for side, kingdom_id, commander_id, _commanding in side_info:
         if any(unit.desert_thirst for unit in side_units[side]):
