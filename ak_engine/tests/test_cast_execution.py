@@ -24,7 +24,6 @@ from ak_engine.turn.cast_decode import CastRequest
 from ak_engine.turn.cast_execution import (
     GATE_ANGEL_ELIGIBLE_ALIGNMENTS,
     GATE_ANGEL_VISITED_REASON,
-    gate_angel_due_alignment,
     ILLUSORY_FOG_DISSIPATES_AT_END_OF_GAMETURN,
     ILLUSORY_FOG_EXTRA_MOVEMENT_COST,
     ILLUSORY_FOG_STRENGTH_MULTIPLIER,
@@ -3187,7 +3186,7 @@ def test_gate_angel_succeeds_and_records_the_winner_without_drawing_an_alignment
     assert result.applied is True and result.gate_angel_took_slot is True
     assert state.last_gate_angel_kingdom == 1
     assert state.last_gate_angel_turn == state.turn_number
-    assert state.gate_angel_due_alignment is None and state.gate_angel_cycle_visited == set()
+    assert state.gate_angel_cycle_visited == set()
 
 
 def test_gate_angel_alignment_already_visited_is_refused():
@@ -3282,26 +3281,6 @@ def test_gate_angel_contention_second_candidate_can_lose():
     execute_cast(state, kingdom_id=2, leader_id=78, request=request, rng=rng)
 
     assert state.last_gate_angel_kingdom == 1  # first candidate keeps the win
-
-
-def test_gate_angel_ordinary_draw_restarts_once_all_5_alignments_are_visited():
-    state = build_state()
-    state.gate_angel_cycle_visited = set(GATE_ANGEL_ELIGIBLE_ALIGNMENTS)
-
-    gate_angel_due_alignment(state, ScriptedRandom([], choice_indices=[0]))
-
-    assert state.gate_angel_cycle_visited == {Alignment.GOOD}
-
-
-def test_gate_angel_draw_on_turn_mod_5_equals_4_clears_the_visited_list_afterwards():
-    # AK.EXE 0x22697..0x226BC: the draw first, then the list is cleared, so the next turn finds all five eligible.
-    state = build_state()
-    state.turn_number = 4
-    state.gate_angel_cycle_visited = {Alignment.GOOD, Alignment.DRUID}
-
-    chosen = gate_angel_due_alignment(state, ScriptedRandom([], choice_indices=[0]))
-
-    assert chosen is Alignment.NEUTRAL and state.gate_angel_cycle_visited == set()
 
 
 def test_gate_angel_failed_roll_does_not_touch_any_state():

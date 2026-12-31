@@ -41610,3 +41610,17 @@ Due difetti trovati controllando il log del GM (approvati dall'utente).
 - **File di mosse vecchio.** Un Eroe elencato nel file ma nel frattempo indipendente o di un altro Regno veniva
   riassegnato al Regno del file e ne eseguiva gli ordini. Ora è ignorato e il log del GM lo segnala in testa. Un
   personaggio senza Regno è ancora adottato se il gioco non conosce nessun membro di quel Regno, o se è il Re del file.
+
+### 2026-12-31 — Visite del Valhalla: sorteggio a ciclo tra i Re
+
+Segnalazione nella partita di playtest: il Re 3 ha ricevuto la visita due turni di fila. La visita ordinaria sorteggiava un
+allineamento e, se nessun Re lo aveva, pescava un Re qualsiasi senza guardare chi l'aveva già ricevuta (così fa anche
+`AK.EXE`, 0x22785). Decisione dell'utente: si sorteggia il Re, non l'allineamento.
+
+- Ogni turno la visita va a un Re estratto tra quelli che non l'hanno ancora avuta nel giro; quando l'hanno avuta tutti,
+  comincia un giro nuovo. Nessuno la riceve due turni di fila (salvo che sia l'unico Re visitabile).
+- Restano esclusi i Re Divini e Non-Morti e i Regni fuori dal gioco. Anche la visita ottenuta con Gate Angel conta nel giro.
+- Gate Angel è invariato: rifiuta un allineamento già visitato nel periodo di 5 turni; l'elenco ora contiene gli allineamenti
+  dei Re che hanno ricevuto davvero la visita.
+- Nelle partite già iniziate il giro si ricava dal numero di visite di ogni Re (chi ne ha più del minimo ha già avuto la sua).
+- Nella pagina del mondo (GM) i due campi "Gate Angel Due Alignment" sono sostituiti dall'elenco dei Re già visitati nel giro.

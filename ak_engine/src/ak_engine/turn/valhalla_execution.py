@@ -25,9 +25,9 @@ anywhere would never see a single Valhalla visit, contradicting this
 unconditional guarantee. ``finalize_ordinary_valhalla_visit()`` (new
 this phase) is the second, independent trigger: it runs whenever the
 Gate-Angel path didn't already claim this turn's one visit
-(``VALHALLA.txt`` rule 2, "solo un visitatore... a turno"), using the
-real per-King selection formula the new document supplies (``select_
-ordinary_valhalla_recipient()``). Both paths share the same hero-
+(``VALHALLA.txt`` rule 2, "solo un visitatore... a turno"). Since the
+user's ruling of 2026-12-31 it draws the King and not an alignment (``select_
+valhalla_recipient()``). Both paths share the same hero-
 materialization body (``_spawn_valhalla_visitor()``, extracted this
 phase) and the same "last visited"/"visit count" bookkeeping
 (``_record_valhalla_visit()``) -- see each function's own docstring.
@@ -153,7 +153,7 @@ from ak_engine.models.valhalla import (
     _valhalla_stay_phase_count,
 )
 from ak_engine.turn.battle_orchestrator import find_king_of_kingdom
-from ak_engine.turn.cast_execution import GATE_ANGEL_ELIGIBLE_ALIGNMENTS, gate_angel_alignment, gate_angel_due_alignment
+from ak_engine.turn.cast_execution import GATE_ANGEL_ELIGIBLE_ALIGNMENTS, gate_angel_alignment
 from ak_engine.turn.movement import MapBounds, neighbors
 from ak_engine.turn.practice_execution import grant_advanced_abilities_for_skills
 
@@ -343,15 +343,55 @@ def _spawn_valhalla_visitor(
     return visitor
 
 
-def _record_valhalla_visit(state: GameState, kingdom_id: int) -> None:
-    """Phase 756 -- updates the shared "last visited"/"visit count"
-    state both trigger paths feed, right after a real spawn. The GW
-    field this reuses (``m_values[B+0]``) is one counter shared across
-    both trigger types -- see module docstring's own Phase 756 addendum
-    for why a Gate-Angel-triggered visit counts here too."""
+def _eligible_valhalla_kingdoms(state: GameState) -> list[int]:
+    """The Kingdoms the Valhalla visits: those still in the game whose alignment is one from Good to Evil. "I re Non-Morti e
+    Divini... non ricevono visite dal Vahlalla" (``VALHALLA.txt`` rule 5).
+    """
 
+    return sorted(
+        kingdom.kingdom_id
+        for kingdom in state.kingdoms.values()
+        if kingdom.alignment in GATE_ANGEL_ELIGIBLE_ALIGNMENTS and not kingdom.out_of_game
+    )
+
+
+def valhalla_cycle_visited(state: GameState) -> set[int]:
+    """The Kingdoms that already had their visit in the current round (a copy). A game saved before the rounds were recorded
+    takes it from the visit counts: the Kingdoms with more visits than the least visited one have already had theirs.
+    """
+
+    if state.valhalla_cycle_visited is not None:
+        return set(state.valhalla_cycle_visited)
+    counts = {kingdom_id: state.kingdoms[kingdom_id].valhalla_visit_count for kingdom_id in _eligible_valhalla_kingdoms(state)}
+    fewest = min(counts.values(), default=0)
+    return {kingdom_id for kingdom_id, count in counts.items() if count > fewest}
+
+
+def _record_valhalla_visit(state: GameState, kingdom_id: int) -> None:
+    """Phase 756 -- updates the "last visited", the "visit count" and the round both trigger paths feed, right after a real
+    spawn. A Gate Angel visit counts in the round too: the angel's holder has had their visit.
+    """
+
+    visited = valhalla_cycle_visited(state)  # before the count below changes: an older save reads the round from the counts
+    if visited.issuperset(_eligible_valhalla_kingdoms(state)):
+        visited = set()
+    visited.add(kingdom_id)
+    state.valhalla_cycle_visited = visited
     state.last_valhalla_visited_kingdom_id = kingdom_id
     state.kingdoms[kingdom_id].valhalla_visit_count += 1
+
+
+def _record_alignment_visit(state: GameState, alignment: Alignment) -> None:
+    """The alignments visited in the current 5-turn period, which Gate Angel refuses (``turn/cast_execution.py
+    _execute_gate_angel``): the list starts again when all five are on it, and at the end of every fifth turn.
+    """
+
+    if state.gate_angel_cycle_visited.issuperset(GATE_ANGEL_ELIGIBLE_ALIGNMENTS):
+        state.gate_angel_cycle_visited.clear()
+    if alignment in GATE_ANGEL_ELIGIBLE_ALIGNMENTS:
+        state.gate_angel_cycle_visited.add(alignment)
+    if state.turn_number % 5 == 4:
+        state.gate_angel_cycle_visited.clear()
 
 
 def finalize_gate_angel_visit(state: GameState, rng: random.Random, *, board_width: int | None = None) -> LeaderState | None:
@@ -375,81 +415,35 @@ def finalize_gate_angel_visit(state: GameState, rng: random.Random, *, board_wid
     if kingdom_id is None:
         return None
 
-    # The visit counts for the holder's own alignment (AK.EXE 0x226C1..0x226E1: no draw and no 5-turn clearing this turn);
-    # that of a Divine or Undead Kingdom marks none of the five, while its hero comes from the Good or Evil roster.
+    # The visit counts for the holder's own alignment; that of a Divine or Undead Kingdom marks none of the five, while its
+    # hero comes from the Good or Evil roster.
     alignment = state.kingdoms[kingdom_id].alignment
-    if alignment in GATE_ANGEL_ELIGIBLE_ALIGNMENTS:
-        state.gate_angel_cycle_visited.add(alignment)
+    _record_alignment_visit(state, alignment)
     visitor = _spawn_valhalla_visitor(state, kingdom_id, gate_angel_alignment(alignment), rng, board_width)
     if visitor is not None:
         _record_valhalla_visit(state, kingdom_id)
     return visitor
 
 
-def select_ordinary_valhalla_recipient(state: GameState, alignment: Alignment, rng: random.Random) -> int | None:
-    """`Desktop/AKGEN 0xEB8A.md`'s own confirmed per-King selection
-    within the turn's due ``alignment`` (Phase 756): for every Kingdom of
-    that alignment except ``state.last_valhalla_visited_kingdom_id`` (the
-    immediately preceding visit's own recipient),
+def select_valhalla_recipient(state: GameState, rng: random.Random) -> int | None:
+    """The King of the ordinary visit (user ruling 2026-12-31, the way the original was played with a King of each
+    alignment): a draw among the Kings who have not had their visit in the current round; once all have had it, a new round
+    starts. Nobody is visited two turns in a row, unless there is only one King to visit. It takes the place of the
+    original's draw of an alignment, which -- when no King had the alignment drawn -- picked any King, also the one visited
+    the turn before (``AK.EXE`` 0x22785).
 
-        score(k) = (IRand AND 1023) - 1024 * kingdom.valhalla_visit_count
-
-    realized here as ``int(rng.random() * 1024) - 1024 * ...`` (the same
-    "ordinary ``random.Random`` reduction matching the Pascal formula's
-    statistical shape" convention every other ``turn/``-scoped formula
-    in this project already uses -- a plain ``.random()`` scale rather
-    than ``rng.randrange()``, whose own ``_randbelow`` fallback can
-    consume a variable, not-easily-predictable number of ``.random()``
-    calls on a class that overrides ``random()`` but not
-    ``getrandbits()``, exactly this project's own ``ScriptedRandom``). The 1024-point-wide bands never
-    overlap, so a King with strictly fewer visits always outscores one
-    with more -- this is a real priority order, not just a statistical
-    lean. Ties (same visit count, same drawn value) go to the **lower**
-    ``kingdom_id`` -- realized by only replacing the running best on a
-    *strict* ``>``, iterating candidates in ascending id order, matching
-    the source's own confirmed ``>``-comparison behavior exactly.
-
-    Returns ``None`` when no candidate remains (no Kingdom of this
-    alignment at all, or the only one is excluded) -- the caller falls
-    back to ``select_valhalla_fallback_recipient()``.
+    Returns ``None`` when there is no Kingdom the Valhalla visits.
     """
 
-    best_kingdom_id: int | None = None
-    best_score: int | None = None
-    for kingdom in sorted(state.kingdoms.values(), key=lambda k: k.kingdom_id):
-        if kingdom.alignment is not alignment or kingdom.kingdom_id == state.last_valhalla_visited_kingdom_id:
-            continue
-        score = int(rng.random() * 1024) - 1024 * kingdom.valhalla_visit_count
-        if best_score is None or score > best_score:
-            best_score = score
-            best_kingdom_id = kingdom.kingdom_id
-    return best_kingdom_id
-
-
-def select_valhalla_fallback_recipient(state: GameState, rng: random.Random) -> int | None:
-    """The source's own confirmed fallback, "``viskng = IRand MOD king_
-    count``", reached when ``select_ordinary_valhalla_recipient()``
-    finds no candidate at all (Phase 756).
-
-    **A documented, rulebook-over-disassembly interpretation, not a
-    literal port**: the source's own pseudocode ignores alignment
-    entirely at this point, which read literally could select a
-    Divine/Undead King -- but this project's own primary source,
-    ``Desktop/VALHALLA.txt`` rule 5, states plainly "I re Non-Morti e
-    Divini... non ricevono visite dal Vahlalla" (do not receive
-    visits). Resolved in the rulebook's favor: this still draws only
-    from Kingdoms whose alignment is one of the 5 rotation-eligible
-    ones (``GATE_ANGEL_ELIGIBLE_ALIGNMENTS``), uniformly, just without
-    the per-King score/repeat-ban filters -- not literally any Kingdom
-    in the game.
-
-    Returns ``None`` only if no such Kingdom exists at all (e.g. an
-    empty test fixture).
-    """
-
-    candidates = sorted(k.kingdom_id for k in state.kingdoms.values() if k.alignment in GATE_ANGEL_ELIGIBLE_ALIGNMENTS)
-    if not candidates:
+    eligible = _eligible_valhalla_kingdoms(state)
+    if not eligible:
         return None
+    visited = valhalla_cycle_visited(state)
+    waiting = [kingdom_id for kingdom_id in eligible if kingdom_id not in visited]
+    if not waiting:
+        visited, waiting = set(), eligible
+    state.valhalla_cycle_visited = visited
+    candidates = [kingdom_id for kingdom_id in waiting if kingdom_id != state.last_valhalla_visited_kingdom_id] or waiting
     return candidates[int(rng.random() * len(candidates))]
 
 
@@ -457,10 +451,8 @@ def finalize_ordinary_valhalla_visit(
     state: GameState, rng: random.Random, *, board_width: int | None = None
 ) -> LeaderState | None:
     """Phase 756 -- the ordinary, per-turn automatic Valhalla visit,
-    independent of Gate Angel. ``Desktop/VALHALLA.txt`` rule 1: "Ciascun
-    allineamento da Buono a Malvagio... riceverà una visita una volta
-    ogni cinque turni" -- an unconditional, per-turn guarantee, not
-    contingent on anyone casting the secret Gate Angel spell.
+    independent of Gate Angel: one King every turn (``select_valhalla_
+    recipient()``), who receives a hero of their own alignment.
 
     **"Only one visitor per turn" (``VALHALLA.txt`` rule 2)**: returns
     ``None`` immediately if a Gate-Angel-triggered visit already
@@ -468,11 +460,6 @@ def finalize_ordinary_valhalla_visit(
     number``) -- Gate Angel's own forced pick always wins over the
     ordinary rotation for that turn; this function is only ever the one
     that actually spawns a visitor when nobody cast Gate Angel.
-
-    Calling ``gate_angel_due_alignment()`` here (idempotent, cached per
-    ``turn_number``) is what guarantees the rotation itself advances
-    even in a turn with zero Gate Angel casts anywhere in the game --
-    see that function's own Phase 756 addendum.
 
     ``board_width`` (Phase 780, default ``None``) falls back to ``state.
     board_width``.
@@ -482,20 +469,11 @@ def finalize_ordinary_valhalla_visit(
     if state.last_gate_angel_turn == state.turn_number:
         return None
 
-    alignment = gate_angel_due_alignment(state, rng)
-    kingdom_id = select_ordinary_valhalla_recipient(state, alignment, rng)
+    kingdom_id = select_valhalla_recipient(state, rng)
     if kingdom_id is None:
-        kingdom_id = select_valhalla_fallback_recipient(state, rng)
-        if kingdom_id is None:
-            return None
-        fallback_alignment = state.kingdoms[kingdom_id].alignment
-        if fallback_alignment in GATE_ANGEL_ELIGIBLE_ALIGNMENTS:
-            # The source's own confirmed detail: the fallback still marks
-            # the *actually drawn* King's own real alignment as used this
-            # cycle, not the turn's own originally-due one.
-            state.gate_angel_cycle_visited.add(fallback_alignment)
-        alignment = fallback_alignment
-
+        return None
+    alignment = state.kingdoms[kingdom_id].alignment
+    _record_alignment_visit(state, alignment)
     visitor = _spawn_valhalla_visitor(state, kingdom_id, alignment, rng, board_width)
     if visitor is not None:
         _record_valhalla_visit(state, kingdom_id)

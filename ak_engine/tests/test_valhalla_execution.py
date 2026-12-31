@@ -14,7 +14,6 @@ from ak_engine.models.treasure import Treasure
 from ak_engine.models.valhalla import VALHALLA_ROSTER, VALHALLA_VISITOR_LEADER_ID, ValhallaHero
 from ak_engine.persistence import load_game_state, save_game_state
 from ak_engine.turn.combat import Quality
-from ak_engine.turn.cast_execution import GATE_ANGEL_ELIGIBLE_ALIGNMENTS
 from ak_engine.turn.valhalla_execution import (
     VALHALLA_VISIT_ANNOUNCEMENT_TEMPLATE,
     VALHALLA_VISITOR_RULES_TEMPLATE,
@@ -23,8 +22,8 @@ from ak_engine.turn.valhalla_execution import (
     finalize_gate_angel_visit,
     finalize_ordinary_valhalla_visit,
     process_valhalla_departure,
-    select_ordinary_valhalla_recipient,
-    select_valhalla_fallback_recipient,
+    select_valhalla_recipient,
+    valhalla_cycle_visited,
 )
 
 from _helpers import ScriptedRandom
@@ -580,69 +579,82 @@ def test_finalize_gate_angel_visit_also_records_last_visited_and_visit_count():
     assert state.kingdoms[1].valhalla_visit_count == 1
 
 
-def test_select_ordinary_valhalla_recipient_prefers_the_king_with_fewer_visits():
-    # The 1024-point-band property: a lower visit_count always wins,
-    # regardless of its own drawn roll, as long as the higher-visit-count
-    # King's own roll can't close a 1024-point gap.
-    state = _kingdom_only_state((1, Alignment.GOOD), (2, Alignment.GOOD))
-    state.kingdoms[2].valhalla_visit_count = 1
-    # Kingdom 1's own roll (scripted low) still beats kingdom 2's (scripted
-    # near-max), since kingdom 2 starts 1024 points behind.
-    rng = ScriptedRandom([0.0, 0.999])
-
-    winner = select_ordinary_valhalla_recipient(state, Alignment.GOOD, rng)
-
-    assert winner == 1
+def _playtest_like_state():
+    # Two Divine Kings (never visited), one Good, one Evil, two Neutral: the playtest of the user.
+    state = _kingdom_only_state(
+        (1, Alignment.DIVINE), (2, Alignment.DIVINE), (3, Alignment.GOOD), (4, Alignment.EVIL), (5, Alignment.NEUTRAL),
+        (6, Alignment.NEUTRAL),
+    )
+    for kingdom_id in range(1, 7):
+        state.add_leader(LeaderState(kingdom_id, kingdom_id, f"King{kingdom_id}", HexCoord(kingdom_id, kingdom_id), is_king=True))
+    return state
 
 
-def test_select_ordinary_valhalla_recipient_breaks_an_exact_tie_toward_the_lower_id():
-    state = _kingdom_only_state((1, Alignment.GOOD), (2, Alignment.GOOD))
-    # Same visit_count (0) and the same scripted roll for both -> a real tie.
-    rng = ScriptedRandom([0.5, 0.5])
+def test_each_eligible_king_is_visited_once_in_every_round_and_never_twice_in_a_row():
+    state = _playtest_like_state()
+    rng = random.Random(7)
 
-    winner = select_ordinary_valhalla_recipient(state, Alignment.GOOD, rng)
+    winners = []
+    for turn in range(1, 41):
+        state.turn_number = turn
+        winners.append(finalize_ordinary_valhalla_visit(state, rng).kingdom_id)
 
-    assert winner == 1
+    rounds = [winners[n:n + 4] for n in range(0, 40, 4)]
+    assert all(sorted(members) == [3, 4, 5, 6] for members in rounds)
+    assert all(first != second for first, second in zip(winners, winners[1:]))
+    assert len({tuple(members) for members in rounds}) > 1  # drawn, not a fixed order
 
 
-def test_select_ordinary_valhalla_recipient_excludes_the_previous_visits_recipient():
-    state = _kingdom_only_state((1, Alignment.GOOD), (2, Alignment.GOOD))
+def test_the_draw_of_a_round_is_among_the_kings_still_waiting():
+    state = _playtest_like_state()
+    state.valhalla_cycle_visited = {3, 6}
+
+    assert select_valhalla_recipient(state, ScriptedRandom([0.0])) == 4
+    assert select_valhalla_recipient(state, ScriptedRandom([0.99])) == 5
+
+
+def test_a_new_round_leaves_out_the_king_visited_last():
+    state = _playtest_like_state()
+    state.valhalla_cycle_visited = {3, 4, 5, 6}
+    state.last_valhalla_visited_kingdom_id = 3
+
+    assert select_valhalla_recipient(state, ScriptedRandom([0.0])) == 4
+    assert state.valhalla_cycle_visited == set()
+
+
+def test_an_older_game_reads_the_round_from_the_visit_counts():
+    # Playtest after turn 7: King 3 had three visits (turns 2, 6 and 7), King 6 two, Kings 4 and 5 one: it is their turn.
+    state = _playtest_like_state()
+    for kingdom_id, visits in ((3, 3), (4, 1), (5, 1), (6, 2)):
+        state.kingdoms[kingdom_id].valhalla_visit_count = visits
+    state.last_valhalla_visited_kingdom_id = 3
+    assert state.valhalla_cycle_visited is None
+
+    assert valhalla_cycle_visited(state) == {3, 6}
+    assert select_valhalla_recipient(state, ScriptedRandom([0.0])) == 4
+    assert select_valhalla_recipient(state, ScriptedRandom([0.99])) == 5
+
+
+def test_a_gate_angel_visit_counts_in_the_round():
+    state = _state_with_winner()
+
+    finalize_gate_angel_visit(state, ScriptedRandom([]))
+
+    assert state.valhalla_cycle_visited == {1}
+
+
+def test_the_only_eligible_king_is_visited_every_turn():
+    state = _kingdom_only_state((1, Alignment.NEUTRAL), (2, Alignment.DIVINE))
     state.last_valhalla_visited_kingdom_id = 1
-    # Only kingdom 2 is a real candidate; its own roll is the only draw.
-    rng = ScriptedRandom([0.1])
 
-    winner = select_ordinary_valhalla_recipient(state, Alignment.GOOD, rng)
-
-    assert winner == 2
+    assert select_valhalla_recipient(state, ScriptedRandom([0.0])) == 1
 
 
-def test_select_ordinary_valhalla_recipient_returns_none_with_no_real_candidate():
-    # No Kingdom of this alignment at all.
-    state = _kingdom_only_state((1, Alignment.EVIL))
-    assert select_ordinary_valhalla_recipient(state, Alignment.GOOD, ScriptedRandom([])) is None
-
-    # The only Kingdom of this alignment is the excluded previous recipient.
-    state2 = _kingdom_only_state((1, Alignment.GOOD))
-    state2.last_valhalla_visited_kingdom_id = 1
-    assert select_ordinary_valhalla_recipient(state2, Alignment.GOOD, ScriptedRandom([])) is None
-
-
-def test_select_valhalla_fallback_recipient_never_picks_divine_or_undead():
+def test_no_visit_for_divine_undead_or_kingdoms_out_of_the_game():
     state = _kingdom_only_state((1, Alignment.DIVINE), (2, Alignment.UNDEAD), (3, Alignment.EVIL))
-    for _ in range(20):
-        assert select_valhalla_fallback_recipient(state, random.Random()) == 3
+    state.kingdoms[3].out_of_game = True
 
-
-def test_select_valhalla_fallback_recipient_is_uniform_among_eligible_kingdoms():
-    state = _kingdom_only_state((1, Alignment.GOOD), (2, Alignment.EVIL))
-    # index 0 -> kingdom 1, index 1 -> kingdom 2 (sorted candidate order).
-    assert select_valhalla_fallback_recipient(state, ScriptedRandom([0.0])) == 1
-    assert select_valhalla_fallback_recipient(state, ScriptedRandom([0.99])) == 2
-
-
-def test_select_valhalla_fallback_recipient_returns_none_with_no_eligible_kingdom():
-    state = _kingdom_only_state((1, Alignment.DIVINE))
-    assert select_valhalla_fallback_recipient(state, ScriptedRandom([])) is None
+    assert select_valhalla_recipient(state, ScriptedRandom([])) is None
 
 
 def test_finalize_ordinary_valhalla_visit_returns_none_when_gate_angel_already_visited():
@@ -656,10 +668,8 @@ def test_finalize_ordinary_valhalla_visit_returns_none_when_gate_angel_already_v
 def test_finalize_ordinary_valhalla_visit_spawns_a_real_visitor_with_no_gate_angel_cast():
     state = _kingdom_only_state((1, Alignment.GOOD))
     state.add_leader(LeaderState(1, 1, "King Foo", KING_LOCATION, is_king=True))
-    # [0] -> GOOD is due this turn (GATE_ANGEL_ELIGIBLE_ALIGNMENTS[0]).
-    # Turn 1 (the GameState default) -> _select_visitor_template() needs
-    # no further draw (turns 1-5 always pick the roster's own last record).
-    rng = ScriptedRandom([0.0], choice_indices=[0])
+    # [0.0] draws the King; turn 1 (the GameState default) takes the fixed visitor of the early turns, with no further draw.
+    rng = ScriptedRandom([0.0])
 
     visitor = finalize_ordinary_valhalla_visit(state, rng)
 
@@ -668,46 +678,17 @@ def test_finalize_ordinary_valhalla_visit_spawns_a_real_visitor_with_no_gate_ang
     assert state.leaders[VALHALLA_VISITOR_LEADER_ID] is visitor
     assert state.last_valhalla_visited_kingdom_id == 1
     assert state.kingdoms[1].valhalla_visit_count == 1
+    assert state.gate_angel_cycle_visited == {Alignment.GOOD}  # Gate Angel now refuses the Good alignment
 
 
-def test_finalize_ordinary_valhalla_visit_falls_back_when_the_due_alignment_has_no_king():
-    # Only a NEUTRAL Kingdom exists; whichever of the 5 alignments comes up
-    # due, the ordinary selector finds no GOOD/DRUID/etc. candidate and the
-    # fallback still finds the one real, rotation-eligible Kingdom.
-    state = _kingdom_only_state((1, Alignment.NEUTRAL))
-    state.add_leader(LeaderState(1, 1, "King Bar", KING_LOCATION, is_king=True))
-    rng = ScriptedRandom([0.0], choice_indices=[0])  # [0] -> GOOD due, no GOOD kingdom
+def test_the_visited_alignments_are_forgotten_at_the_end_of_every_fifth_turn():
+    state = _kingdom_only_state((1, Alignment.GOOD), (2, Alignment.EVIL))
+    state.gate_angel_cycle_visited = {Alignment.NEUTRAL}
+    state.turn_number = 4
 
-    visitor = finalize_ordinary_valhalla_visit(state, rng)
+    finalize_ordinary_valhalla_visit(state, random.Random(1))
 
-    assert visitor is not None
-    assert visitor.kingdom_id == 1
-
-
-def test_gate_angel_due_alignment_advances_every_turn_with_no_gate_angel_caster_anywhere():
-    # Desktop/VALHALLA.txt's own worked example, but driven entirely by
-    # finalize_ordinary_valhalla_visit() -- proving the rotation itself
-    # genuinely advances turn to turn even though nothing in this test
-    # ever calls _execute_gate_angel(). Deliberately stays within turns
-    # 1-3 (avoiding the real, already-confirmed `turn_number % 5 == 4`
-    # force-reset boundary -- see test_cast_execution.py's own "also
-    # resets on the turn mod 5 equals 4 boundary" test -- which can make
-    # a *partial* 5-turn window legitimately repeat an alignment; that's
-    # real, pre-existing behavior, not something this test re-litigates).
-    state = _kingdom_only_state(*((kingdom_id, alignment) for kingdom_id, alignment in enumerate(GATE_ANGEL_ELIGIBLE_ALIGNMENTS, start=1)))
-    for kingdom_id, _ in enumerate(GATE_ANGEL_ELIGIBLE_ALIGNMENTS, start=1):
-        state.add_leader(LeaderState(kingdom_id, kingdom_id, f"King{kingdom_id}", HexCoord(kingdom_id, kingdom_id), is_king=True))
-
-    seen_alignments = []
-    for turn in (1, 2, 3):
-        state.turn_number = turn
-        visitor = finalize_ordinary_valhalla_visit(state, random.Random(turn))
-        assert visitor is not None
-        seen_alignments.append(state.gate_angel_due_alignment)
-
-    # No repeats within this partial, reset-boundary-free window -- proof
-    # the rotation genuinely advances turn to turn on its own.
-    assert len(seen_alignments) == len(set(seen_alignments))
+    assert state.gate_angel_cycle_visited == set()
 
 
 def test_the_visitor_has_the_sex_of_the_roster_hero_also_in_an_older_save(tmp_path):

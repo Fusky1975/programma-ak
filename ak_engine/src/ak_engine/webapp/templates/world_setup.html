@@ -133,24 +133,17 @@
             <option value="{{ kingdom_id }}" {% if state.last_valhalla_visited_kingdom_id == kingdom_id %}selected{% endif %}>{{ kingdom.name }}</option>
           {% endfor %}
         </select>
-        <br><span class="hex-map-legend-note">The Kingdom that received the immediately preceding Valhalla visit -- excluded from this turn's own candidate pool.</span>
+        <br><span class="hex-map-legend-note">The Kingdom that received the immediately preceding Valhalla visit -- not visited two turns in a row.</span>
       </p>
 
       <p>
-        <label for="gate_angel_due_alignment">Gate Angel Due Alignment</label><br>
-        <select id="gate_angel_due_alignment" name="gate_angel_due_alignment">
-          <option value="" {% if state.gate_angel_due_alignment is none %}selected{% endif %}>-- Unset --</option>
-          {% for alignment in all_alignments %}
-            <option value="{{ alignment.name }}" {% if state.gate_angel_due_alignment == alignment %}selected{% endif %}>{{ alignment|display_name }}</option>
+        <label for="valhalla_cycle_visited">Valhalla Visits: Already Visited in This Round</label><br>
+        <select id="valhalla_cycle_visited" name="valhalla_cycle_visited" multiple size="6">
+          {% for kingdom_id, kingdom in state.kingdoms.items() %}
+            <option value="{{ kingdom_id }}" {% if kingdom_id in valhalla_visited %}selected{% endif %}>{{ kingdom.name }}</option>
           {% endfor %}
         </select>
-        <br><span class="hex-map-legend-note">The alignment drawn at the end of the turn for the ordinary visit, when nobody obtained the angel with Gate Angel.</span>
-      </p>
-
-      <p>
-        <label for="gate_angel_due_alignment_turn">Gate Angel Due Alignment Turn</label><br>
-        <input type="number" id="gate_angel_due_alignment_turn" name="gate_angel_due_alignment_turn" value="{{ state.gate_angel_due_alignment_turn if state.gate_angel_due_alignment_turn is not none else '' }}" style="width: 6em;">
-        <br><span class="hex-map-legend-note">The turn the Due Alignment above was cached on.</span>
+        <br><span class="hex-map-legend-note">The ordinary visit is drawn among the Kings not selected here (never Divine or Undead, nor the one visited last); when all have been visited, a new round starts. Ctrl/Cmd-click to select more than one.</span>
       </p>
 
       <p>
