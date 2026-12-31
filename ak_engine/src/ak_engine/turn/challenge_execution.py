@@ -1944,6 +1944,7 @@ def _resolve_personal_combat_cast_inner(
             ),
             caster_has_detect_illusions=AdvancedAbility.DETECT_ILLUSIONS_TALENT in caster_leader.advanced_abilities,
             turns_on_master=turns_on_master,
+            opponent_is_leader=target_leader is not None,
             log=illusion_log,
         )
         COMBAT_CAST_ILLUSION_LOG.set(tuple(illusion_log))

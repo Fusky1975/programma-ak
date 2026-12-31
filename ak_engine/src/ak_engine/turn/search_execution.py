@@ -3741,6 +3741,7 @@ def _resolve_search_encounter_body(
                 opponent_has_detect_illusions=(not caster_is_leader) and leader_has_detect_illusions,
                 caster_has_detect_illusions=caster_is_leader and leader_has_detect_illusions,
                 turns_on_master=turns_on_master,
+                opponent_is_leader=not target_is_monster,
                 log=illusion_log,
             )
             COMBAT_CAST_ILLUSION_LOG.set(tuple(illusion_log))

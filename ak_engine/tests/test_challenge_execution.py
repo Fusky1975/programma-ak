@@ -2115,6 +2115,7 @@ def test_execute_challenge_cast_illusory_hero_target_passes_own_detect_illusions
 
     assert mock_duel.call_args.kwargs["opponent_has_detect_illusions"] is True
     assert mock_duel.call_args.kwargs["caster_has_detect_illusions"] is False
+    assert mock_duel.call_args.kwargs["opponent_is_leader"] is True
 
 
 def test_execute_challenge_cast_illusory_hero_turns_on_master_by_comparing_the_hero_with_the_opponent():
