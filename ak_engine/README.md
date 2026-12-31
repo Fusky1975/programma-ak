@@ -41525,3 +41525,8 @@ Chi recluta per sé ora scrive «… for my army», non più «for the army of m
 ### 2026-12-31 — La nota «called for an election» non si ripete al turno del voto
 
 Il report del turno in cui si votava ripeteva «Kings owning X% … called for an election» accanto ai risultati: era la percentuale salvata dal turno della chiamata. Ora la nota esce solo nel turno in cui i Re chiamano. Con le mosse del turno successivo al voto si può di nuovo chiamare un'elezione.
+
+### 2026-12-31 — Eserciti alleati nella sezione ARMIES e stranieri alla guida di un esercito
+
+- Gli eserciti di Re alleati o neutrali che finiscono il turno in una nostra provincia compaiono nella sezione ARMIES, con «(X's men)» al posto della qualità. L'originale elenca quelli di qualunque Re; qui mai quelli dei Re in guerra con noi.
+- In CHARACTERS, sotto un personaggio straniero che guida un esercito nel luogo in cui è visto: «(in command of an army)».

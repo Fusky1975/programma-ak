@@ -11246,6 +11246,7 @@ def test_describe_armies_report_excludes_other_kingdoms_armies():
     state = _armies_state()
     state.add_kingdom(KingdomState(2, "Otherland", Race.ELVEN, Alignment.NEUTRAL, HexCoord(1, 1)))
     state.add_army(ArmyState(1, 2, ArmyType.BOWMEN, Quality.AVERAGE, HexCoord(0, 0)))
+    state.diplomatic_relations[frozenset({1, 2})] = DiplomaticRelation.ENEMY
 
     lines = describe_armies_report(state, 1)
 
@@ -13764,7 +13765,8 @@ def test_stranger_row_of_a_ruling_lord_has_no_hire_hint_but_a_free_hero_has():
     free_lines = _render_stranger_row(state, free, **kw)
 
     assert "ruler of Huascaran" in lord_lines[0]
-    assert len(lord_lines) == 1  # [3.5]: a lord who rules his province can't be hired, so no "desires to enter" line
+    # [3.5]: a lord who rules his province can't be hired, so no "desires to enter" line
+    assert lord_lines[1:] == ["  (in command of an army)"]
     assert "desires to enter" in free_lines[1]
 
 
@@ -22602,3 +22604,44 @@ def test_every_province_of_the_armies_table_shows_its_four_digit_number():
     lone = next(i for i, line in enumerate(lines) if " 3rd Garrison" in line)
     assert lines[lone + 1] == "(#0405)"
 
+
+
+def test_render_stranger_row_tells_that_the_stranger_commands_an_army():
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Testland", Race.HUMAN, Alignment.NEUTRAL, HexCoord(0, 0)))
+    state.add_kingdom(KingdomState(2, "Foeland", Race.HUMAN, Alignment.NEUTRAL, HexCoord(3, 3)))
+    stranger = LeaderState(9, 2, "Negumba", HexCoord(1, 1))
+    state.add_leader(stranger)
+
+    def row():
+        return _render_stranger_row(
+            state, stranger, show_location=True, priest=None, tell_align_distance=2, viewer_kingdom_id=1
+        )
+
+    assert "  (in command of an army)" not in row()
+    state.add_army(ArmyState(1, 2, ArmyType.LEGION, Quality.AVERAGE, HexCoord(1, 1), commanded_by=9))
+    assert row()[1] == "  (in command of an army)"
+
+
+def test_describe_armies_report_lists_allied_and_neutral_armies_standing_in_our_provinces():
+    state = _armies_state()
+    state.add_kingdom(KingdomState(2, "Arco", Race.ELVEN, Alignment.NEUTRAL, HexCoord(5, 5)))
+    state.add_leader(LeaderState(2, 2, "Giovanna", HexCoord(5, 5), is_king=True))
+    state.add_leader(LeaderState(9, 2, "Rolando", HexCoord(0, 0)))
+    state.add_army(ArmyState(1, 1, ArmyType.BOWMEN, Quality.AVERAGE, HexCoord(0, 0)))
+    state.add_army(ArmyState(2, 2, ArmyType.LEGION, Quality.VETERAN, HexCoord(0, 0), commanded_by=9))
+
+    state.diplomatic_relations[frozenset({1, 2})] = DiplomaticRelation.ENEMY
+    assert not any("Rolando" in line for line in describe_armies_report(state, 1))  # at war: not listed
+
+    del state.diplomatic_relations[frozenset({1, 2})]  # neutral
+    assert any("Rolando" in line for line in describe_armies_report(state, 1))
+
+    state.allied_kingdoms.add(frozenset({1, 2}))
+    lines = describe_armies_report(state, 1)
+
+    rows = [line for line in lines if "Legion" in line or "Bowmen" in line]
+    assert rows[0].startswith("Capital City      Rolando")
+    assert rows[0].endswith("    Elf (Giovanna's men)")
+    assert "Veteran" not in rows[0]
+    assert "Garrison" in rows[1] and rows[1].endswith("Average  Veteran")  # our own: both qualities
