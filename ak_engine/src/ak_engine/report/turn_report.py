@@ -19185,7 +19185,7 @@ def describe_diplomacy_order_notes(
             # Two Kings who treated with each other made one treaty (user ruling 2026-12-19, playtest 0__ T3): it is told
             # once, in the words of the order of the King with the lower number.
             continue
-        if (frozenset({issuer, target}) not in state.diplomacy_top_note_pairs) != end_of_turn:
+        if ((issuer, target) not in state.diplomacy_top_note_pairs) != end_of_turn:
             continue
         druidic = state.kingdoms[issuer].alignment is Alignment.DRUID
         pronoun = _possessive_for(state, _king_leader_id(state, issuer))

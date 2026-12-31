@@ -41575,3 +41575,9 @@ Lavoro futuro, per ora il codice non cambia. Nell'originale (`AK.OVR 0x9607`-`0x
 fronte, alla stessa altezza della colonna, un volante nemico combatte al 100% e **non occupa una linea**: chi le sta
 dietro avanza. Da noi il 100% va alla seconda linea, che continua a occupare il suo posto. Esempio: tre Legioni, con il
 volante nemico di fronte alla seconda: la terza nell'originale combatte al 50%, da noi al 25%.
+
+### 2026-12-31 — Il Treat verso un Re malvagio che rompe il trattato va in coda
+
+Se un Re Evil o Undead rompeva il trattato, finiva in cima al report anche il nostro Treat verso di lui (rifiutato). In
+cima resta solo la notizia della rottura, che vale da inizio turno; il nostro Treat è un ordine ordinario e si legge
+dopo «Thus endeth ...», insieme agli altri.

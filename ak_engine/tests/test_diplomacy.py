@@ -316,7 +316,7 @@ def test_mutual_druidic_treat_is_immediate_and_told_at_the_top_by_its_own_senten
     assert state.diplomatic_relation(1, 2) is DiplomaticRelation.ALLIED  # already, this turn
     assert frozenset({1, 2}) not in state.pending_treat_transitions
     assert state.diplomacy_relation_change_notices == []
-    assert frozenset({1, 2}) in state.diplomacy_top_note_pairs
+    assert state.diplomacy_top_note_pairs == {(1, 2), (2, 1)}
 
 
 def test_no_orders_leaves_relation_and_timestamp_untouched():
@@ -604,7 +604,7 @@ def test_a_break_treat_against_a_king_already_at_war_leaves_a_no_effect_note_for
     apply_treat_orders(state)
     assert state.diplomacy_order_notes == [(1, 2, "no_effect")]
     assert state.diplomatic_relation(1, 2) is DiplomaticRelation.ENEMY
-    assert frozenset({1, 2}) not in state.diplomacy_top_note_pairs  # an ordinary King's order: told at the end
+    assert state.diplomacy_top_note_pairs == set()  # an ordinary King's order: told at the end
 
 
 def test_an_evil_kings_break_treat_against_an_enemy_is_told_at_the_top():
@@ -613,7 +613,18 @@ def test_an_evil_kings_break_treat_against_an_enemy_is_told_at_the_top():
     state.break_treat_orders.add((1, 2))
     apply_treat_orders(state)
     assert state.diplomacy_order_notes == [(1, 2, "no_effect")]
-    assert frozenset({1, 2}) in state.diplomacy_top_note_pairs
+    assert state.diplomacy_top_note_pairs == {(1, 2)}
+
+
+@pytest.mark.parametrize("before", [DiplomaticRelation.ALLIED, DiplomaticRelation.NEUTRAL, DiplomaticRelation.ENEMY])
+def test_a_treat_toward_an_evil_king_who_breaks_is_told_at_the_end(before):
+    state = _state(alignment_a=Alignment.EVIL)
+    set_relation(state, 1, 2, before)
+    state.break_treat_orders.add((1, 2))
+    state.treat_permissions.add((2, 1))
+    apply_treat_orders(state)
+    assert (2, 1, "refused") in state.diplomacy_order_notes
+    assert (2, 1) not in state.diplomacy_top_note_pairs
 
 
 def test_the_druids_one_sided_treat_is_accepted():

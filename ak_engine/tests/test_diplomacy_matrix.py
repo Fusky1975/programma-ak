@@ -121,8 +121,18 @@ def test_two_kings_every_treat_and_break_treat_combination(al_a, al_b, rel, orde
     # The DIPLOMACY section of this very report shows the new relation, for both Kings.
     assert _listed_as(reports[1], "King2") is expected
     assert _listed_as(reports[2], "King1") is expected
+    # A Treat toward an Evil/Undead King who breaks: the break is told at the top, the refused Treat at the end.
+    split_news = expected_top and "B" in (order_a, order_b) and "T" in (order_a, order_b)
     for k, other in ((1, "King2"), (2, "King1")):
         before_thus, after_thus = _split(reports[k])
+        if split_news:
+            assert other in before_thus and other in after_thus
+            continue
+        if expected is rel and "T" in (order_a, order_b) and ((order_a == "B" and _evil(al_a)) or (order_b == "B" and _evil(al_b))):
+            # Already at war: "no effect" is the Evil breaker's own news, at the top of his report only.
+            assert (other in before_thus) == ({1: order_a, 2: order_b}[k] == "B")
+            assert other in after_thus
+            continue
         assert not (other in before_thus and other in after_thus)
         if expected is not rel:
             assert other in before_thus or other in after_thus  # a change is always told to both Kings

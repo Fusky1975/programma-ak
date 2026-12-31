@@ -362,21 +362,16 @@ def apply_treat_orders(state: GameState) -> None:
 
         _note_orders(state, kingdom_a, kingdom_b, current, new_relation, a_break, b_break, a_treat, b_treat)
 
-        if new_relation is current:
-            # an Evil/Undead King's Break Treat is an order of the start of the turn: its "no effect" note goes first
-            if break_driven and current is DiplomaticRelation.ENEMY and (
-                (a_break and _is_evil_or_undead(state, kingdom_a)) or (b_break and _is_evil_or_undead(state, kingdom_b))
-            ):
-                state.diplomacy_top_note_pairs.add(pair)
-            continue
+        # An order of the START of the turn is noted at the top of the report, note by note: an Evil/Undead King's Break
+        # Treat (here its "no effect" note; one that takes effect is told by BREAK.X). Whatever the other King ordered --
+        # his Treat toward that breaker, refused -- is an ordinary order, told at the end with his others.
+        if current is DiplomaticRelation.ENEMY:
+            for issuer, target, broke in ((kingdom_a, kingdom_b, a_break), (kingdom_b, kingdom_a, b_break)):
+                if broke and _is_evil_or_undead(state, issuer):
+                    state.diplomacy_top_note_pairs.add((issuer, target))
 
-        # The notes of an order resolved at the START of the turn are told at the top of the report (an Evil/Undead Break
-        # Treat; a mutual Treat with a Druidic party), the others at its end (``settle_end_of_turn_diplomacy()``).
-        if break_driven:
-            if (a_break and _is_evil_or_undead(state, kingdom_a)) or (b_break and _is_evil_or_undead(state, kingdom_b)):
-                state.diplomacy_top_note_pairs.add(pair)
-        elif mutual_treat and druid_party:
-            state.diplomacy_top_note_pairs.add(pair)
+        if new_relation is current:
+            continue
 
         if break_driven:
             # [8.3]'s own timing exception: a Break Treat order from an
@@ -409,8 +404,9 @@ def apply_treat_orders(state: GameState) -> None:
         # -- still resolves "alla fine del turno": deferred the same way
         # Break Treat's own ordinary case is, confirmed with the user.
         if mutual_treat and druid_party:
-            # Told at the top of the report by the Treat's own ALLY.X sentences (``diplomacy_top_note_pairs``, above); the
-            # invented "glad tidings: swayed by Druidic wisdom" notice that used to follow them is no longer written.
+            # Told at the top of the report by the Treat's own ALLY.X sentences; the invented "glad tidings: swayed by
+            # Druidic wisdom" notice that used to follow them is no longer written.
+            state.diplomacy_top_note_pairs.update({(kingdom_a, kingdom_b), (kingdom_b, kingdom_a)})
             set_relation(state, kingdom_a, kingdom_b, new_relation)
         else:
             state.pending_treat_transitions[pair] = (current, new_relation)

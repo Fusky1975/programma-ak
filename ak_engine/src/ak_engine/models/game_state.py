@@ -2098,11 +2098,12 @@ class GameState:
     # (ALLY.X / BREAK.X / SAY.PAS ``_LATreat`` / ``_LRefA``): ``(issuer_id, target_id, outcome)``, outcome one
     # of "accepted", "refused", "already_allied" (all Treat orders). Same lifetime as the notices above.
     diplomacy_order_notes: list[tuple[int, int, str]] = field(default_factory=list)
-    # 2026-12-16 -- the Kingdom pairs whose Treat/Break Treat orders were resolved at the START of the turn (a mutual
-    # Treat with a Druidic party; an Evil/Undead Break Treat) and whose notes are therefore told at the top of the ACTION
-    # REPORT; every other note of ``diplomacy_order_notes`` is told at its end (the order takes effect at the end of the
-    # turn). Same lifetime as ``diplomacy_order_notes``.
-    diplomacy_top_note_pairs: set[frozenset[int]] = field(default_factory=set)
+    # 2026-12-16 -- the ``(issuer_id, target_id)`` orders of ``diplomacy_order_notes`` resolved at the START of the turn
+    # (a mutual Treat with a Druidic party; an Evil/Undead Break Treat), therefore told at the top of the ACTION REPORT;
+    # every other note is told at its end (the order takes effect at the end of the turn). Ordered pairs since
+    # 2026-12-31: the victim's own Treat toward an Evil breaker stays at the end. The name is kept for saved games.
+    # Same lifetime as ``diplomacy_order_notes``.
+    diplomacy_top_note_pairs: set[tuple[int, int]] = field(default_factory=set)
     # 2026-12-16 -- the Valhalla visitor who left at the end of the turn just run (his Kingdom's report of this turn still
     # tells his phases, the new visitor having already taken leader id 199). Cleared at the start of ``run_turn()``;
     # ``report/turn_report.py compose_letter_report()`` swaps him back in for his own Kingdom's report only.
