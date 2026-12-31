@@ -1388,7 +1388,7 @@ def _retreat_or_disband(
             if destination_province is None or destination_province.effective_terrain() is not Terrain.SEA:
                 disembark_army(state, army.army_id)
         _roll_army_quality(
-            army, report, rng, is_winner=False, retreated=True,
+            army, report, rng, rising=False,
             formation_divisor=formation_divisor,
         )
         report.retreated_army_ids.append(army.army_id)
@@ -2875,64 +2875,95 @@ def _apply_wingman_merit(state: GameState, battle_result: BattleResult) -> None:
             leader.merit_tally.air_combat_merit += delta
 
 
-_FORMATION_DIVISOR_BY_DEPTH = (
-    FORMATION_DIVISOR["front"],
-    FORMATION_DIVISOR["second"],
-    FORMATION_DIVISOR["third"],
-)
+def _column_formation_divisors(own: Column, other: Column, *, combined_arms: bool) -> list[int]:
+    """The line divisor of each army of one column, front to back, for the post-battle quality roll, placed the way the
+    original places them (``AK.OVR 0x9607``-``0xA208``): 1 for the front line, doubling with every line behind it.
+
+    Some armies count as front line (divisor 1) although they stand behind, and take no line of their own, so whoever
+    follows moves up:
+
+    - a flying army (Dragons, Eagles) with an enemy army facing it, or a sea one (Whales, Mermen) facing another;
+    - an army that goes round the enemy on a flank (``BattleUnit.outflanking``);
+    - the army attacked from above, the one facing an enemy flying army.
+
+    The second line also counts as front line when its side fights with combined arms and it is of another type than
+    the army ahead of it. A flying or sea army with nobody to face queues behind the others of its kind (1, 2, 4...).
+    One held back by its commander's Druidism (``druidic_rear_targeting_blocked``) is an ordinary army."""
+
+    divisors: list[int] = []
+    lines = 0  # the lines already taken
+    queued = {"air": 0, "sea": 0}
+    for index, unit in enumerate(own):
+        facing = other[index] if index < len(other) else None
+        facing_group = None if facing is None else overflight_group(facing.army_type)
+        group = None if unit.druidic_rear_targeting_blocked else overflight_group(unit.army_type)
+        if group is not None:
+            meets_an_enemy = facing is not None if group == "air" else facing_group == "sea"
+            if meets_an_enemy:
+                divisors.append(1)
+            else:
+                divisors.append(1 << min(6, queued[group]))
+                queued[group] += 1
+        elif (facing_group == "air" and not facing.druidic_rear_targeting_blocked) or unit.outflanking:
+            divisors.append(1)
+        elif combined_arms and lines == 1 and index > 0 and unit.army_type != own[index - 1].army_type:
+            divisors.append(1)
+            lines += 1
+        else:
+            divisors.append(1 << min(6, lines))
+            lines += 1
+    return divisors
 
 
-def _formation_divisor_for_depth(index: int) -> int:
-    """`index` is a unit's own position in its column's `attacker_units`/
-    `defender_units` list (0 = front) -- see `_formation_divisors`'
-    own docstring. Any depth past third falls to `fourth_and_later`."""
-
-    if index < len(_FORMATION_DIVISOR_BY_DEPTH):
-        return _FORMATION_DIVISOR_BY_DEPTH[index]
-    return FORMATION_DIVISOR["fourth_and_later"]
-
-
-def _idle_rear_army_ids(battle_result: BattleResult) -> set[int]:
-    """The armies standing behind the front line that took no part in the fight: neither outflanking the enemy (at one
-    of the two ends of the second line of the side that could, ``BattleUnit.outflanking``) nor a flying / under-water
-    army attacking over / under the enemy's line. They have no chance to rise in quality
-    (``turn/aftermath.py improve_chance()``, user ruling 2026-12-17)."""
-
-    idle: set[int] = set()
-    for column in battle_result.columns:
-        for own in (column.attacker_units, column.defender_units):
-            for depth, unit in enumerate(own):
-                if depth == 0 or unit.source_id is None:
-                    continue
-                if overflight_group(unit.army_type) is not None and not unit.druidic_rear_targeting_blocked:
-                    continue  # it attacks over / under the enemy's line (unless its commander's Druidism keeps it on the front)
-                if unit.outflanking:
-                    continue
-                idle.add(unit.source_id)
-    return idle
-
-
-def _formation_divisors(battle_result: BattleResult) -> dict[int, int]:
-    """Phase 372: every surviving-to-this-point army's own real
-    formation depth, keyed by `army_id`, for `turn/aftermath.py
-    roll_quality_change`'s own `formation_divisor` parameter.
-
-    Nothing new to track -- `BattleColumnResult.attacker_units`/
-    `defender_units` (`turn/battle_line.py assign_battle_lines`, Phase 6)
-    were already ordered front-to-back for every column; a unit's own
-    index in that list *is* its formation depth, unchanged since before
-    this project's own real battle-resolution work began.
-    """
+def _formation_divisors(
+    battle_result: BattleResult, *, attacker_combined_arms: bool = False, defender_combined_arms: bool = False
+) -> dict[int, int]:
+    """Each army's line divisor (``_column_formation_divisors``), keyed by ``army_id``."""
 
     divisors: dict[int, int] = {}
     for column in battle_result.columns:
-        for index, unit in enumerate(column.attacker_units):
-            if unit.source_id is not None:
-                divisors[unit.source_id] = _formation_divisor_for_depth(index)
-        for index, unit in enumerate(column.defender_units):
-            if unit.source_id is not None:
-                divisors[unit.source_id] = _formation_divisor_for_depth(index)
+        for own, other, combined_arms in (
+            (column.attacker_units, column.defender_units, attacker_combined_arms),
+            (column.defender_units, column.attacker_units, defender_combined_arms),
+        ):
+            for unit, divisor in zip(own, _column_formation_divisors(own, other, combined_arms=combined_arms)):
+                if unit.source_id is not None:
+                    divisors[unit.source_id] = divisor
     return divisors
+
+
+def _column_results(battle_result: BattleResult) -> dict[int, int]:
+    """The result of each army's own column as its side sees it (``BRES``: positive won, zero even, negative lost)."""
+
+    results: dict[int, int] = {}
+    for column in battle_result.columns:
+        for sign, units in ((1, column.attacker_units), (-1, column.defender_units)):
+            for unit in units:
+                if unit.source_id is not None:
+                    results[unit.source_id] = sign * column.bres
+    return results
+
+
+def _roll_quality_of_side_that_held(
+    army: ArmyState,
+    report: BattleReport,
+    rng: random.Random,
+    *,
+    column_result: int,
+    lost_the_battle: bool,
+    formation_divisor: int,
+    score: int,
+) -> None:
+    """The quality roll when the beaten side holds its ground: each army answers for its own column. Won or even, it
+    may rise, whichever side it is on; lost, it may fall if its side lost the battle, and nothing happens otherwise."""
+
+    if column_result >= 0 or lost_the_battle:
+        _roll_army_quality(
+            army, report, rng, rising=column_result >= 0, formation_divisor=formation_divisor, score=score
+        )
+        return
+    quality = real_quality(army)
+    report.quality_changes[army.army_id] = QualityChange(old=quality, new=quality)
 
 
 def _qual_modfr_score_by_army_id(
@@ -4048,8 +4079,10 @@ def fight_battle(
     # (turn/aftermath.py roll_quality_change, base_quality_change_percent)
     # -- see _formation_divisors' own docstring for why this needed no
     # new state, just reading data this project already had.
-    formation_divisor_by_army_id = _formation_divisors(battle_result)
-    idle_rear_army_ids = _idle_rear_army_ids(battle_result)
+    formation_divisor_by_army_id = _formation_divisors(
+        battle_result, attacker_combined_arms=attacker_combined_arms, defender_combined_arms=defender_combined_arms
+    )
+    column_result_by_army_id = _column_results(battle_result)
 
     # Phase 932: score= for roll_quality_change's own gain-side merit
     # multiplier -- see _qual_modfr_score_by_army_id's own docstring for
@@ -4187,17 +4220,25 @@ def fight_battle(
             defender_retreat_plan = _RetreatPlan()
         report.conquered = defender_clean_swept
 
+    # Nobody was driven off: the quality rolls go by the columns (decided before attackers with no leader are turned
+    # back, as in the original, where that comes after the rolls).
+    both_sides_held = not (attacker_clean_swept or defender_clean_swept)
+
     for army in attacker_armies:
         if army.army_id in attacker_pursuit_destroyed or army.army_id in attacker_direct_destroyed:
             continue
         formation_divisor = formation_divisor_by_army_id.get(army.army_id, FORMATION_DIVISOR["front"])
         score = score_by_army_id.get(army.army_id, 0)
         if battle_result.winner == "attacker":
-            _roll_army_quality(
-                army, report, rng, is_winner=True,
-                formation_divisor=formation_divisor, score=score,
-                engaged=army.army_id not in idle_rear_army_ids,
-            )
+            if both_sides_held:
+                _roll_quality_of_side_that_held(
+                    army, report, rng, column_result=column_result_by_army_id.get(army.army_id, 0),
+                    lost_the_battle=False, formation_divisor=formation_divisor, score=score,
+                )
+            else:
+                _roll_army_quality(
+                    army, report, rng, rising=True, formation_divisor=formation_divisor, score=score
+                )
             if attacker_turned_back:
                 destination = attacker_retreat_plan.destinations.get(army.army_id)
                 if destination is not None:
@@ -4239,10 +4280,9 @@ def fight_battle(
             report.destroyed_army_ids.append(army.army_id)
             _destroy_army_in_battle(army, state, report, province_coord)
         else:
-            _roll_army_quality(
-                army, report, rng, is_winner=False, retreated=False,
-                formation_divisor=formation_divisor,
-                score=score, engaged=army.army_id not in idle_rear_army_ids,
+            _roll_quality_of_side_that_held(
+                army, report, rng, column_result=column_result_by_army_id.get(army.army_id, 0),
+                lost_the_battle=True, formation_divisor=formation_divisor, score=score,
             )
 
     for army in defender_armies:
@@ -4251,11 +4291,15 @@ def fight_battle(
         formation_divisor = formation_divisor_by_army_id.get(army.army_id, FORMATION_DIVISOR["front"])
         score = score_by_army_id.get(army.army_id, 0)
         if battle_result.winner == "defender":
-            _roll_army_quality(
-                army, report, rng, is_winner=True,
-                formation_divisor=formation_divisor, score=score,
-                engaged=army.army_id not in idle_rear_army_ids,
-            )
+            if both_sides_held:
+                _roll_quality_of_side_that_held(
+                    army, report, rng, column_result=column_result_by_army_id.get(army.army_id, 0),
+                    lost_the_battle=False, formation_divisor=formation_divisor, score=score,
+                )
+            else:
+                _roll_army_quality(
+                    army, report, rng, rising=True, formation_divisor=formation_divisor, score=score
+                )
         elif defender_clean_swept and _whale_forced_retreat_applies(army, terrain):
             bounds = MapBounds(state.board_width, state.board_height)
             destination = _whale_sea_retreat_destination(army, state, bounds)
@@ -4282,10 +4326,9 @@ def fight_battle(
             report.destroyed_army_ids.append(army.army_id)
             _destroy_army_in_battle(army, state, report, province_coord)
         else:
-            _roll_army_quality(
-                army, report, rng, is_winner=False, retreated=False,
-                formation_divisor=formation_divisor,
-                score=score, engaged=army.army_id not in idle_rear_army_ids,
+            _roll_quality_of_side_that_held(
+                army, report, rng, column_result=column_result_by_army_id.get(army.army_id, 0),
+                lost_the_battle=True, formation_divisor=formation_divisor, score=score,
             )
 
     _move_retreating_commanders(state, attacker_retreat_plan, report)

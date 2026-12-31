@@ -2074,7 +2074,9 @@ def render_column_clash(
 
     opening = render("= fought/Rbattled {with }", {"=": attacker_army_name}, rng=rng)
     defender_clause = render("=", {"=": defender_army_name}, rng=rng)
-    variant = pick_variant(_MARGIN_TEMPLATES[column.bres], rng)
+    # The correction that avoids a drawn battle can push the last column to -6 or +6 (never clamped again, as in the
+    # original): the sentences stop at five.
+    variant = pick_variant(_MARGIN_TEMPLATES[max(-5, min(5, column.bres))], rng)
     result_clause = render(variant, rng=rng, is_sea=is_sea)
     return f"{opening}{defender_clause} and{result_clause}"
 

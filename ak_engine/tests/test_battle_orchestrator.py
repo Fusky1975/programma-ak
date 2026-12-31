@@ -5262,7 +5262,7 @@ def test_fight_battle_winning_army_led_by_insufficient_druid_passes_the_penalty_
     # from Dragonia's own home province, no race-matching item), so
     # score = -4, threaded alongside formation_divisor as before.
     mock_roll.assert_called_once_with(
-        Quality.ELITE, rng, is_winner=True, formation_divisor=1, score=-4, engaged=True,
+        Quality.ELITE, rng, rising=True, formation_divisor=1, score=-4,
     )
 
 
@@ -5503,7 +5503,7 @@ def test_formation_divisors_reads_each_units_own_index_as_its_depth():
     assert divisors[2] == FORMATION_DIVISOR["second"]
     assert divisors[3] == FORMATION_DIVISOR["third"]
     assert divisors[4] == FORMATION_DIVISOR["fourth_and_later"]
-    assert divisors[5] == FORMATION_DIVISOR["fourth_and_later"]
+    assert divisors[5] == 2 * FORMATION_DIVISOR["fourth_and_later"]  # it keeps doubling; the chance is nil anyway
     assert divisors[201] == FORMATION_DIVISOR["front"]
 
 
@@ -6484,7 +6484,7 @@ def test_the_post_battle_roll_is_made_on_the_rank_without_oratory_and_reported_t
     report = BattleReport(battle_result=None, conquered=False, province_coord=FIELD)  # type: ignore[arg-type]
 
     # 25% is below the 30% an Average front-line unit has, above the 15% a Veteran one would.
-    _roll_army_quality(army, report, ScriptedRandom([0.25]), is_winner=True)
+    _roll_army_quality(army, report, ScriptedRandom([0.25]), rising=True)
 
     assert report.quality_changes[101] == QualityChange(old=Quality.AVERAGE, new=Quality.VETERAN)
     assert army.quality is Quality.CRACK  # the turn's Oratory rank is still on top; the end of the turn takes it back
@@ -6497,7 +6497,7 @@ def test_a_winner_who_does_not_improve_keeps_its_boosted_rank_for_the_turn_end_t
     army.oratory_boost_levels = 1
     report = BattleReport(battle_result=None, conquered=False, province_coord=FIELD)  # type: ignore[arg-type]
 
-    _roll_army_quality(army, report, ScriptedRandom([0.9]), is_winner=True)
+    _roll_army_quality(army, report, ScriptedRandom([0.9]), rising=True)
 
     assert army.quality is Quality.VETERAN
     assert report.quality_changes[101] == QualityChange(old=Quality.AVERAGE, new=Quality.AVERAGE)
@@ -6509,7 +6509,7 @@ def test_an_army_without_oratory_rolls_on_its_own_rank():
     army = ArmyState(101, 1, ArmyType.LEGION, Quality.AVERAGE, location=FIELD)
     report = BattleReport(battle_result=None, conquered=False, province_coord=FIELD)  # type: ignore[arg-type]
 
-    _roll_army_quality(army, report, ScriptedRandom([0.25]), is_winner=True)
+    _roll_army_quality(army, report, ScriptedRandom([0.25]), rising=True)
 
     assert army.quality is Quality.VETERAN
 
@@ -6788,32 +6788,97 @@ def test_a_kingdoms_beaten_average_army_still_becomes_a_mercenary_band_and_a_gre
         assert 77 in report.disbanded_army_ids and 77 not in state.armies
 
 
-def test_idle_rear_armies_are_those_behind_the_front_that_neither_outflanked_nor_flew_over():
-    # User ruling 2026-12-17: a unit behind the front line is only in the running for a quality rise if it took part.
-    from ak_engine.turn.battle_line import BattleUnit
-    from ak_engine.turn.battle_orchestrator import _idle_rear_army_ids
+# -- Who stands in the front line for the quality roll (original, AK.OVR 0x9607-0xA208) ----------------------------
 
-    def unit(army_type, source_id, **kwargs):
-        return BattleUnit(army_type, 5.0, source_id=source_id, **kwargs)
 
-    def column(*, flank: bool):
-        return BattleColumnResult(
-            attacker_strength=1.0, defender_strength=1.0, bres=1, attacker_won=True, cluck_index=0,
-            attacker_units=[
-                unit(ArmyType.LEGION, 1),                     # front line: never idle
-                unit(ArmyType.LEGION, 2, outflanking=flank),  # second line: took part only on a flank
-                unit(ArmyType.LEGION, 3),                     # third line: idle
-                unit(ArmyType.EAGLE_WING, 4),                 # flying: attacks over the line
-                unit(ArmyType.EAGLE_WING, 5, druidic_rear_targeting_blocked=True),  # held on the front: idle
-            ],
-            defender_units=[unit(ArmyType.LEGION, 11), unit(ArmyType.LEGION, 12)],
+def _line_unit(army_type=ArmyType.LEGION, **kwargs):
+    return BattleUnit(army_type, 5.0, **kwargs)
+
+
+def _divisors_of(own, other, *, combined_arms=False):
+    from ak_engine.turn.battle_orchestrator import _column_formation_divisors
+
+    return _column_formation_divisors(own, other, combined_arms=combined_arms)
+
+
+def test_a_flanker_counts_as_front_line_and_those_behind_it_move_up():
+    own = [_line_unit(), _line_unit(outflanking=True), _line_unit(), _line_unit()]
+
+    assert _divisors_of(own, [_line_unit()]) == [1, 1, 2, 4]
+
+
+def test_a_flying_army_facing_an_enemy_counts_as_front_line_and_takes_no_line():
+    own = [_line_unit(ArmyType.EAGLE_WING), _line_unit(), _line_unit()]
+    other = [_line_unit(), _line_unit(), _line_unit()]
+
+    assert _divisors_of(own, other) == [1, 1, 2]
+
+
+def test_the_army_attacked_from_above_counts_as_front_line():
+    own = [_line_unit(), _line_unit(), _line_unit()]
+
+    assert _divisors_of(own, [_line_unit(), _line_unit(ArmyType.DRAGON_WING)]) == [1, 1, 2]
+    assert _divisors_of(own, [_line_unit(ArmyType.DRAGON_WING), _line_unit()]) == [1, 1, 2]
+    # held back by its commander's Druidism it attacks nobody from above
+    held = _line_unit(ArmyType.DRAGON_WING, druidic_rear_targeting_blocked=True)
+    assert _divisors_of(own, [_line_unit(), held]) == [1, 2, 4]
+
+
+def test_the_second_line_of_another_type_counts_as_front_line_with_combined_arms_only():
+    mixed = [_line_unit(), _line_unit(ArmyType.BOWMEN), _line_unit()]
+    other = [_line_unit()]
+
+    assert _divisors_of(mixed, other, combined_arms=True) == [1, 1, 4]
+    assert _divisors_of(mixed, other) == [1, 2, 4]
+    assert _divisors_of([_line_unit(), _line_unit()], other, combined_arms=True) == [1, 2]
+
+
+def test_flyers_with_nobody_to_face_queue_behind_one_another():
+    own = [_line_unit(), _line_unit(ArmyType.EAGLE_WING), _line_unit(ArmyType.EAGLE_WING)]
+
+    assert _divisors_of(own, [_line_unit()]) == [1, 1, 2]
+    # a sea army only goes round an enemy sea army: against a land one it queues the same way
+    sea = [_line_unit(), _line_unit(ArmyType.WHALES), _line_unit(ArmyType.MERMEN)]
+    assert _divisors_of(sea, [_line_unit(), _line_unit(), _line_unit()]) == [1, 1, 2]
+    assert _divisors_of(sea, [_line_unit(), _line_unit(ArmyType.WHALES), _line_unit(ArmyType.WHALES)]) == [1, 1, 1]
+
+
+def test_when_the_beaten_side_holds_its_ground_each_army_answers_for_its_column():
+    from ak_engine.turn.battle_orchestrator import BattleReport, _roll_quality_of_side_that_held
+
+    def roll(column_result, lost_the_battle):
+        army = ArmyState(101, 1, ArmyType.LEGION, Quality.AVERAGE, location=FIELD)
+        report = BattleReport(battle_result=None, conquered=False, province_coord=FIELD)  # type: ignore[arg-type]
+        _roll_quality_of_side_that_held(
+            army, report, ScriptedRandom([0.0]), column_result=column_result, lost_the_battle=lost_the_battle,
+            formation_divisor=1, score=0,
         )
+        assert report.quality_changes[101].new == army.quality
+        return army.quality
 
-    middle = _idle_rear_army_ids(BattleResult(columns=[column(flank=False)], winner="attacker", total_bres=1))
-    assert middle == {2, 3, 5, 12}
+    assert roll(2, lost_the_battle=True) is Quality.VETERAN  # its column won, though its side lost
+    assert roll(0, lost_the_battle=True) is Quality.VETERAN
+    assert roll(-1, lost_the_battle=True) is Quality.GREEN
+    assert roll(2, lost_the_battle=False) is Quality.VETERAN
+    assert roll(-1, lost_the_battle=False) is Quality.AVERAGE  # the winning side never falls, and does not rise here
 
-    flank = _idle_rear_army_ids(BattleResult(columns=[column(flank=True)], winner="attacker", total_bres=1))
-    assert flank == {3, 5, 12}
+
+def test_a_contested_battle_hands_every_army_the_result_of_its_own_column():
+    state = build_state(attacker_quality=Quality.AVERAGE, defender_quality=Quality.AVERAGE)
+    column = _direct_destruction_column(-1, ArmyType.HVY_CAVALRY, ArmyType.GARRISON)
+    battle_result = BattleResult(
+        columns=[column], winner="defender", total_bres=-1, attacker_columns_won=1, defender_columns_won=1
+    )
+
+    with patch("ak_engine.turn.battle_orchestrator.resolve_battle", return_value=battle_result), patch(
+        "ak_engine.turn.battle_orchestrator.loser_stays", return_value=True
+    ), patch("ak_engine.turn.battle_orchestrator._direct_destruction_probabilities", return_value={}), patch(
+        "ak_engine.turn.battle_orchestrator._roll_quality_of_side_that_held"
+    ) as held:
+        fight_battle(state, attacker_kingdom_id=1, province_coord=FIELD, attacker_army_ids=[101], rng=_generously_padded_rng())
+
+    seen = {call.args[0].army_id: (call.kwargs["column_result"], call.kwargs["lost_the_battle"]) for call in held.call_args_list}
+    assert seen == {101: (-1, True), 201: (1, False)}
 
 
 def test_both_sides_of_a_pursuit_are_worked_out_as_in_a_battle():

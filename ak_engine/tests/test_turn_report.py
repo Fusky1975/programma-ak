@@ -548,6 +548,17 @@ def test_pick_variant_uses_the_rng_choice_hook():
 # -- render_column_clash ----------------------------------------------------
 
 
+@pytest.mark.parametrize("bres", [-6, 6, -7])
+def test_render_column_clash_takes_a_score_pushed_past_five_by_the_tie_correction(bres):
+    column = BattleColumnResult(
+        attacker_strength=10.0, defender_strength=10.0, bres=bres, attacker_won=bres > 0, cluck_index=20
+    )
+
+    text = render_column_clash(column, "1st Legion", "2nd Legion", random.Random(1))
+
+    assert "1st Legion" in text and "2nd Legion" in text
+
+
 def test_render_column_clash_names_both_armies_and_picks_a_margin_sentence():
     # bres=0 (a genuine per-column tie). All /R and {} draws scripted to
     # their "right/include" branch (0.9).

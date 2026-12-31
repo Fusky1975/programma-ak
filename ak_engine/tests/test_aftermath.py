@@ -28,43 +28,41 @@ def test_decline_chance_decreases_as_quality_rises():
 def test_winner_improves_when_roll_succeeds():
     rng = random.Random()
     rng.random = lambda: 0.0
-    assert roll_quality_change(Quality.AVERAGE, rng, is_winner=True) == Quality.VETERAN
+    assert roll_quality_change(Quality.AVERAGE, rng, rising=True) == Quality.VETERAN
 
 
 def test_winner_stays_same_when_roll_fails():
     rng = random.Random()
     rng.random = lambda: 0.99
-    assert roll_quality_change(Quality.AVERAGE, rng, is_winner=True) == Quality.AVERAGE
+    assert roll_quality_change(Quality.AVERAGE, rng, rising=True) == Quality.AVERAGE
 
 
 def test_winner_cannot_exceed_elite():
     rng = random.Random()
     rng.random = lambda: 0.0
-    assert roll_quality_change(Quality.ELITE, rng, is_winner=True) == Quality.ELITE
+    assert roll_quality_change(Quality.ELITE, rng, rising=True) == Quality.ELITE
 
 
 def test_loser_that_retreated_may_decline():
     rng = random.Random()
     rng.random = lambda: 0.0
-    assert roll_quality_change(Quality.AVERAGE, rng, is_winner=False, retreated=True) == Quality.GREEN
+    assert roll_quality_change(Quality.AVERAGE, rng, rising=False) == Quality.GREEN
 
 
 def test_loser_that_retreated_cannot_go_below_depleted():
     rng = random.Random()
     rng.random = lambda: 0.0
-    assert roll_quality_change(Quality.DEPLETED, rng, is_winner=False, retreated=True) == Quality.DEPLETED
+    assert roll_quality_change(Quality.DEPLETED, rng, rising=False) == Quality.DEPLETED
 
 
-def test_loser_that_did_not_retreat_can_improve_or_decline():
+def test_an_army_gets_one_of_the_two_rolls_never_both():
     rng = random.Random()
-
     rng.random = lambda: 0.0
-    declined = roll_quality_change(Quality.AVERAGE, rng, is_winner=False, retreated=False)
-    assert declined == Quality.GREEN
+    assert roll_quality_change(Quality.AVERAGE, rng, rising=True) == Quality.VETERAN
+    assert roll_quality_change(Quality.AVERAGE, rng, rising=False) == Quality.GREEN
 
     rng.random = lambda: 0.99
-    unchanged = roll_quality_change(Quality.AVERAGE, rng, is_winner=False, retreated=False)
-    assert unchanged == Quality.AVERAGE
+    assert roll_quality_change(Quality.AVERAGE, rng, rising=False) == Quality.AVERAGE
 
 
 # -- Phase 350: the confirmed AK.EXE/AK.OVR quality-change formula --------
@@ -152,8 +150,8 @@ def test_roll_quality_change_threads_formation_divisor_into_the_winner_roll():
     rng = random.Random()
     rng.random = lambda: 0.20
 
-    front = roll_quality_change(Quality.AVERAGE, rng, is_winner=True, formation_divisor=FORMATION_DIVISOR["front"])
-    second = roll_quality_change(Quality.AVERAGE, rng, is_winner=True, formation_divisor=FORMATION_DIVISOR["second"])
+    front = roll_quality_change(Quality.AVERAGE, rng, rising=True, formation_divisor=FORMATION_DIVISOR["front"])
+    second = roll_quality_change(Quality.AVERAGE, rng, rising=True, formation_divisor=FORMATION_DIVISOR["second"])
 
     assert front == Quality.VETERAN
     assert second == Quality.AVERAGE
@@ -165,23 +163,20 @@ def test_roll_quality_change_threads_score_into_the_winner_roll():
     rng = random.Random()
     rng.random = lambda: 0.10
 
-    neutral_score = roll_quality_change(Quality.AVERAGE, rng, is_winner=True, score=0)
-    low_score = roll_quality_change(Quality.AVERAGE, rng, is_winner=True, score=-2)
+    neutral_score = roll_quality_change(Quality.AVERAGE, rng, rising=True, score=0)
+    low_score = roll_quality_change(Quality.AVERAGE, rng, rising=True, score=-2)
 
     assert neutral_score == Quality.VETERAN
     assert low_score == Quality.AVERAGE
 
 
-def test_the_veteran_bonus_is_for_the_front_line_only_and_a_rear_unit_needs_to_have_taken_part():
-    # User ruling 2026-12-17: second / third line keep the original 15% / 3% (no bonus), and only if the unit took part
-    # (outflanked, or flew over / dived under the enemy's line); an idle one has no chance at all.
+def test_the_rear_lines_have_their_own_chance_without_the_front_line_bonus():
+    # As in the original every army takes the roll, a rear one with the divisor of its line: 15% / 3% from Average.
     second, third = FORMATION_DIVISOR["second"], FORMATION_DIVISOR["third"]
     assert improve_chance(Quality.AVERAGE, second) == pytest.approx(0.15)
     assert improve_chance(Quality.AVERAGE, third) == pytest.approx(0.03)
-    assert improve_chance(Quality.AVERAGE, second, engaged=False) == 0.0
-    assert improve_chance(Quality.GREEN, third, engaged=False) == 0.0
-    # the front line never depends on it
-    assert improve_chance(Quality.AVERAGE, FORMATION_DIVISOR["front"], engaged=False) == pytest.approx(0.375)
+    assert improve_chance(Quality.GREEN, second) == pytest.approx(0.30)
+    assert improve_chance(Quality.VETERAN, 16) == 0.0
 
 
 @pytest.mark.parametrize("score,share", [(0, 1.0), (-1, 0.6), (-2, 0.2), (-3, 0.0)])
@@ -190,6 +185,6 @@ def test_a_commander_short_of_druidism_is_penalised_once(score, share):
     # threshold = 100 + 40*P), so the chance is that share of the normal one, not that share of it squared.
     n = 200_000
     rng = random.Random(1)
-    risen = sum(roll_quality_change(Quality.AVERAGE, rng, is_winner=True, score=score) > Quality.AVERAGE for _ in range(n))
+    risen = sum(roll_quality_change(Quality.AVERAGE, rng, rising=True, score=score) > Quality.AVERAGE for _ in range(n))
 
     assert risen / n == pytest.approx(share * improve_chance(Quality.AVERAGE), abs=0.005)
