@@ -15,6 +15,7 @@
           <a class="button" href="{{ url_for('turn_report_view', slug=meta.slug, turn_number=turn_number, kingdom_id=kingdom_id) }}">View</a>
           <a class="button" href="{{ url_for('turn_report_download', slug=meta.slug, turn_number=turn_number, kingdom_id=kingdom_id) }}">Download</a>
           <a class="button" href="{{ url_for('turn_report_download_xk', slug=meta.slug, turn_number=turn_number, kingdom_id=kingdom_id) }}">Download XK</a>
+          <a class="button" href="{{ url_for('turn_report_download_map', slug=meta.slug, turn_number=turn_number, kingdom_id=kingdom_id) }}">Download Map</a>
         </div>
       </li>
     {% endfor %}

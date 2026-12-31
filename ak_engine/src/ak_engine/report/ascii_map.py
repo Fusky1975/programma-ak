@@ -728,7 +728,7 @@ from ak_engine.models.game_state import GameState, ProvinceState
 from ak_engine.models.map import HexCoord, Terrain, province_code
 from ak_engine.models.race import HUMANOID_RACES, RACE_NAME, RACE_PLURAL_NAME, Race
 from ak_engine.turn.discovery_effects import kingdom_sees_through_illusory_terrain
-from ak_engine.turn.illusory_terrain import is_undeceived
+from ak_engine.turn.illusory_terrain import illusion_seen_by, is_undeceived
 from ak_engine.worldgen.place_map import DEFAULT_WIDTH
 
 
@@ -1282,6 +1282,20 @@ _ROW_TEMPLATES: list[tuple[str, int, str, bool]] = [
 ]
 
 
+def people_seen_by(state: GameState, province: ProvinceState, kingdom_id: int) -> tuple[Race, tuple[ArmyType, ...]]:
+    """The race and recruit types ``kingdom_id`` is shown for ``province``: under an Enhanced Illusory Terrain a fooled
+    Kingdom gets the invented ones, as in the narrative of its report."""
+
+    illusion = illusion_seen_by(state, province, kingdom_id)
+    if illusion is not None and illusion.race is not None:
+        race, types = illusion.race, (illusion.army_type,)
+    else:
+        race, types = province.race, (province.recruit_type_1, province.recruit_type_2)
+    if race not in HUMANOID_RACES:
+        return race, ()
+    return race, tuple(army_type for army_type in types if army_type is not None)
+
+
 def _middle_fields(state: GameState, province: ProvinceState, *, viewing_kingdom_id: int) -> list[str]:
     """The cell's own "middle" field values, in order, skipping any that
     this phase confirms get omitted -- see module docstring's own Phase
@@ -1299,7 +1313,8 @@ def _middle_fields(state: GameState, province: ProvinceState, *, viewing_kingdom
     else:
         ruler_text = _independent_lord_name_and_id(state, province) or "Unowned"
 
-    race_text = _race_name_plural(province.race)
+    race, army_types = people_seen_by(state, province, viewing_kingdom_id)
+    race_text = _race_name_plural(race)
 
     if province.owner_kingdom_id == viewing_kingdom_id:
         status_text = f"Tax: {province.tax if province.tax is not None else 0}"
@@ -1307,11 +1322,8 @@ def _middle_fields(state: GameState, province: ProvinceState, *, viewing_kingdom
         status_text = _status_word(province.tax if province.tax is not None else 0)
 
     fields = [ruler_text, race_text]
-    if province.race in HUMANOID_RACES:
-        recruit_text = _recruit_abbreviation(province.recruit_type_1) if province.recruit_type_1 is not None else ""
-        if province.recruit_type_2 is not None:
-            recruit_text += f",{_recruit_abbreviation(province.recruit_type_2)}"
-        fields.append(recruit_text)
+    if race in HUMANOID_RACES:
+        fields.append(",".join(_recruit_abbreviation(army_type) for army_type in army_types))
     fields.append(status_text)
     return fields
 

@@ -9,6 +9,7 @@
   <p>
     <a class="button" href="{{ url_for('turn_zero_download', slug=meta.slug, kingdom_id=kingdom.kingdom_id) }}">Download as .txt</a>
     <a class="button" href="{{ url_for('turn_zero_download_xk', slug=meta.slug, kingdom_id=kingdom.kingdom_id) }}">Download as .xk</a>
+    <a class="button" href="{{ url_for('turn_zero_download_map', slug=meta.slug, kingdom_id=kingdom.kingdom_id) }}">Download Map (.jpg)</a>
   </p>
   <pre class="report-text">{% for line in lines %}{{ line }}
 {% endfor %}</pre>

@@ -63,10 +63,12 @@ from ak_engine.webapp.games import (
     list_games,
     open_game,
     save_game,
+    ma_filename,
     xk_filename,
 )
 from ak_engine.webapp.game_export import build_game_bundle
 from ak_engine.webapp.hex_map import build_hex_map, kingdom_color
+from ak_engine.webapp.map_image import kingdom_map_jpeg
 from ak_engine.webapp.players import (
     MIN_PLAYERS,
     PLAYABLE_ALIGNMENTS,
@@ -165,6 +167,7 @@ from ak_engine.webapp.turn_processing import (
     load_composed_form,
     load_turn_processing_log,
     load_turn_report,
+    load_turn_map_file,
     load_turn_xk_file,
     process_and_save_current_turn,
     processed_turn_numbers,
@@ -3462,6 +3465,24 @@ def create_app(games_root: Path | None = None) -> Flask:
             },
         )
 
+    @app.get("/games/<slug>/turn0/<int:kingdom_id>/download/map")
+    def turn_zero_download_map(slug: str, kingdom_id: int):
+        root: Path = app.config["GAMES_ROOT"]
+        try:
+            meta, state = open_game(root, slug)
+        except GameNotFoundError:
+            return redirect(url_for("games_list", error="Game not found."))
+        closed = _turn_zero_closed(slug, state)
+        if closed is not None:
+            return closed
+        if kingdom_id not in state.kingdoms:
+            return redirect(url_for("turn_zero_list", slug=slug, error="Kingdom not found."))
+        return Response(
+            kingdom_map_jpeg(state, kingdom_id, meta.name, 0),
+            mimetype="image/jpeg",
+            headers={"Content-Disposition": f'attachment; filename="{ma_filename(meta.name, 0, kingdom_id)}"'},
+        )
+
     @app.get("/games/<slug>/turns")
     def turns_hub(slug: str):
         root: Path = app.config["GAMES_ROOT"]
@@ -4170,6 +4191,28 @@ def create_app(games_root: Path | None = None) -> Flask:
             headers={
                 "Content-Disposition": f'attachment; filename="{xk_filename(meta.name, turn_number + 1, kingdom_id)}"'
             },
+        )
+
+    @app.get("/games/<slug>/turns/<int:turn_number>/report/<int:kingdom_id>/download/map")
+    def turn_report_download_map(slug: str, turn_number: int, kingdom_id: int):
+        root: Path = app.config["GAMES_ROOT"]
+        try:
+            meta, state = open_game(root, slug)
+        except GameNotFoundError:
+            return redirect(url_for("games_list", error="Game not found."))
+        data = load_turn_map_file(game_dir(root, slug), turn_number, kingdom_id)
+        # A turn processed before maps existed: the last one can still be drawn, the game being as it left it.
+        if data is None and turn_number == state.turn_number - 1 and kingdom_id in state.kingdoms:
+            if load_turn_report(game_dir(root, slug), turn_number, kingdom_id) is not None:
+                data = kingdom_map_jpeg(state, kingdom_id, meta.name, turn_number)
+        if data is None:
+            return redirect(
+                url_for("turn_report_list", slug=slug, turn_number=turn_number, error="No map was saved for this turn.")
+            )
+        return Response(
+            data,
+            mimetype="image/jpeg",
+            headers={"Content-Disposition": f'attachment; filename="{ma_filename(meta.name, turn_number, kingdom_id)}"'},
         )
 
     @app.get("/games/<slug>/turns/<int:turn_number>/processing-log")

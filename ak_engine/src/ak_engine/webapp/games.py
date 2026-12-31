@@ -90,8 +90,18 @@ def game_dir(root: Path, slug: str) -> Path:
 def xk_filename(game_name: str, turn_number: int, kingdom_id: int) -> str:
     """``XK<game>T<turn>.K<kingdom>``, where the turn is the one whose orders the file is needed for."""
 
-    label = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", game_name.replace(" ", "_"))[:80]
-    return f"XK{label}T{turn_number}.K{kingdom_id}"
+    return f"XK{_file_label(game_name)}T{turn_number}.K{kingdom_id}"
+
+
+def ma_filename(game_name: str, turn_number: int, kingdom_id: int) -> str:
+    """``MA<game>T<turn>.K<kingdom>.jpg``, the colour map of a Kingdom (user, 2026-12-31). The turn is the report's own,
+    since it is the report's map redrawn; ``.jpg`` so that a double click opens it."""
+
+    return f"MA{_file_label(game_name)}T{turn_number}.K{kingdom_id}.jpg"
+
+
+def _file_label(game_name: str) -> str:
+    return re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", game_name.replace(" ", "_"))[:80]
 
 
 def game_name(one_game_dir: Path) -> str:
