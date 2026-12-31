@@ -289,9 +289,9 @@ mischaracterized as already-uniform for years.
      not just ``DIVINE``/``UNDEAD`` but also ``ANTI_HOLY``,
      ``MECHANICAL``, ``SPECIAL``. A Kingdom may pray with Gate Angel if
      its alignment has not been visited yet in the 5-turn period
-     (``GameState.gate_angel_cycle_visited``); the ordinary visit draws
-     one of the unvisited alignments at the end of a turn in which nobody
-     obtained the angel (``gate_angel_due_alignment()``).
+     (``GameState.gate_angel_cycle_visited``, which the visits of the end of
+     the turn fill: ``turn/valhalla_execution.py``). The ordinary visit
+     draws a King, not an alignment (user ruling 2026-12-31).
   2. **Divine and Undead kingdoms receive no ordinary visit** -- "ma non
      ricevono visite dal Vahlalla". With Gate Angel they may pray, as the
      spell's own text says ("Divine kingdoms are treated as Good, and
@@ -4009,29 +4009,6 @@ def gate_angel_alignment(alignment: Alignment) -> Alignment:
     if alignment in GATE_ANGEL_ELIGIBLE_ALIGNMENTS:
         return alignment
     return Alignment.GOOD if alignment is Alignment.DIVINE else Alignment.EVIL
-
-
-def gate_angel_due_alignment(state: GameState, rng: random.Random) -> Alignment:
-    """The end-of-turn draw of the VALHALLA rotation (``VALHALLA.txt``: each alignment from Good to Evil is visited once
-    every five turns): one of the alignments not visited yet, drawn once per ``turn_number``. It is made only for the
-    ordinary visit -- when nobody obtained the angel with Gate Angel (``AK.EXE`` 0x22660..0x226bf). All five visited
-    clears the list before the draw; ``turn_number % 5 == 4`` clears it after.
-    """
-
-    if state.gate_angel_due_alignment_turn == state.turn_number:
-        return state.gate_angel_due_alignment
-
-    if state.gate_angel_cycle_visited.issuperset(GATE_ANGEL_ELIGIBLE_ALIGNMENTS):
-        state.gate_angel_cycle_visited.clear()
-
-    remaining = [a for a in GATE_ANGEL_ELIGIBLE_ALIGNMENTS if a not in state.gate_angel_cycle_visited]
-    chosen = rng.choice(remaining)
-    state.gate_angel_cycle_visited.add(chosen)
-    if state.turn_number % 5 == 4:  # AK.EXE clears after the turn's draw, so turn 5 finds all five eligible again
-        state.gate_angel_cycle_visited.clear()
-    state.gate_angel_due_alignment = chosen
-    state.gate_angel_due_alignment_turn = state.turn_number
-    return chosen
 
 
 def _gate_angel_register_candidate(state: GameState, kingdom_id: int, rng: random.Random) -> bool:

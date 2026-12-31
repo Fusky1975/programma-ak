@@ -251,9 +251,8 @@ Angel cast succeeded this turn.
 
 **Phase 756**: when no Gate Angel cast succeeded this turn,
 ``turn/valhalla_execution.py finalize_ordinary_valhalla_visit()`` is
-tried next, in the same tail spot -- the real, ``Desktop/VALHALLA.txt``
-rule-1-sourced automatic visit every alignment receives once every 5
-turns, independent of any spell. A visit spawned this way appends the
+tried next, in the same tail spot -- the automatic visit, one King every
+turn, independent of any spell. A visit spawned this way appends the
 same shape of sentinel, with ``phase_label="valhalla-visit"`` instead
 (a distinct label, since it wasn't spell-triggered). Both sentinel
 labels are handled identically by ``report/turn_report.py describe_
@@ -1842,8 +1841,8 @@ def _replenish_turn_scoped_state(state: GameState) -> None:
 
     ``GameState.gate_angel_candidates_this_turn`` is deliberately NOT
     touched here despite its own name -- it's already self-resetting,
-    gated on a direct ``state.turn_number`` comparison against its own
-    ``gate_angel_due_alignment_turn`` cache (`turn/cast_execution.py`),
+    gated on a direct ``state.turn_number`` comparison against
+    ``last_gate_angel_turn`` (`turn/cast_execution.py`),
     which only works correctly now that ``turn_number`` itself actually
     advances (see this function's own call site).
 

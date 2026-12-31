@@ -26,6 +26,7 @@ def _world(attacker_alignment: Alignment = Alignment.GOOD) -> GameState:
     state = GameState()
     state.add_kingdom(KingdomState(1, "Attackia", Race.HUMAN, attacker_alignment, ORIGIN))
     state.add_kingdom(KingdomState(2, "Defendia", Race.HUMAN, Alignment.GOOD, TARGET))
+    state.kingdoms[1].treasury = 1000  # the army is paid: an unpaid one may desert at random
     state.add_province(ProvinceState(ORIGIN, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=1))
     state.add_province(ProvinceState(TARGET, Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=2))
     state.add_leader(LeaderState(10, kingdom_id=1, name="General", location=ORIGIN))

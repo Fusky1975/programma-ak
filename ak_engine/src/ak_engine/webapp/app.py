@@ -53,6 +53,7 @@ from ak_engine.turn.office_holder import (
 from ak_engine.turn.merit_points import emperor_merit_points
 from ak_engine.turn.race_titles import RACE_TITLE_OFFICE
 from ak_engine.turn.sea_transport import board_army, disembark_army
+from ak_engine.turn.valhalla_execution import valhalla_cycle_visited
 from ak_engine.webapp.games import (
     DuplicateGameNameError,
     GameNotFoundError,
@@ -749,6 +750,7 @@ def create_app(games_root: Path | None = None) -> Flask:
             max_points_per_ability=MAX_POINTS_PER_ABILITY,
             game_types=list(GameType),
             all_alignments=list(Alignment),
+            valhalla_visited=valhalla_cycle_visited(state),
             discoveries=list(Discovery),
             ranked_offices=RANKED_OFFICES,
             office_name=OFFICE_NAME,
@@ -1171,14 +1173,10 @@ def create_app(games_root: Path | None = None) -> Flask:
             valhalla_visit_count = _int_field("valhalla_visit_count")
         except ValueError:
             return _edit_error("Status values must be whole numbers.")
-        # Bug fix: both are divisor/subtraction terms downstream
-        # (turn/encounter.py steal_success_chance()'s own treasury-raid
-        # guard divisor; turn/valhalla_execution.py select_ordinary_
-        # valhalla_recipient()'s own score formula) that assume a
-        # non-negative count -- a negative treasury_raid_attempts_this_
-        # turn can drive that divisor to zero (ZeroDivisionError) or
-        # negative, and a negative valhalla_visit_count breaks the
-        # documented "fewer visits always outscores more" invariant.
+        # Bug fix: a negative treasury_raid_attempts_this_turn can drive
+        # turn/encounter.py steal_success_chance()'s own guard divisor to
+        # zero (ZeroDivisionError) or negative; a number of Valhalla
+        # visits cannot be negative either.
         if treasury_raid_attempts_this_turn < 0 or valhalla_visit_count < 0:
             return _edit_error("Status values must not be negative.")
 
@@ -1419,7 +1417,6 @@ def create_app(games_root: Path | None = None) -> Flask:
 
         try:
             last_gate_angel_turn = _optional_int("last_gate_angel_turn")
-            gate_angel_due_alignment_turn = _optional_int("gate_angel_due_alignment_turn")
             election_pending_turn = _optional_int("election_pending_turn")
         except ValueError:
             return _setup_error("Turn numbers must be whole numbers.")
@@ -1455,12 +1452,17 @@ def create_app(games_root: Path | None = None) -> Flask:
             last_valhalla_visited_kingdom_id = None
 
         try:
-            gate_angel_due_alignment = _optional_enum(Alignment, request.form.get("gate_angel_due_alignment", ""))
             election_pending_alignment_trigger = _optional_enum(
                 Alignment, request.form.get("election_pending_alignment_trigger", "")
             )
         except KeyError:
             return _setup_error("Please choose valid alignments.")
+
+        valhalla_visited: set[int] = set()
+        for raw_id in request.form.getlist("valhalla_cycle_visited"):
+            if not raw_id.isdigit() or int(raw_id) not in state.kingdoms:
+                return _setup_error("Please choose valid Kingdoms for the Valhalla round.")
+            valhalla_visited.add(int(raw_id))
 
         gate_angel_cycle_visited: set[Alignment] = set()
         for raw_name in request.form.getlist("gate_angel_cycle_visited"):
@@ -1485,8 +1487,7 @@ def create_app(games_root: Path | None = None) -> Flask:
         state.last_gate_angel_kingdom = last_gate_angel_kingdom
         state.last_valhalla_visited_kingdom_id = last_valhalla_visited_kingdom_id
         state.gate_angel_cycle_visited = gate_angel_cycle_visited
-        state.gate_angel_due_alignment = gate_angel_due_alignment
-        state.gate_angel_due_alignment_turn = gate_angel_due_alignment_turn
+        state.valhalla_cycle_visited = valhalla_visited
         state.gate_angel_candidates_this_turn = gate_angel_candidates_this_turn
         state.election_pending_turn = election_pending_turn
         state.election_pending_alignment_trigger = election_pending_alignment_trigger

@@ -164,20 +164,14 @@ for the full rule text and design rationale; summarized here:
   Druid, Neutral, Pagan, Evil -- explicitly *not* Divine or Undead,
   per "Ciascun allineamento da Buono a Malvagio (quindi non Divine o
   Undead)... I re Non-Morti e Divini... non ricevono visite dal
-  Vahlalla") have already been visited in the current 5-turn rotation
-  cycle; cleared once all 5 have had their turn. Divine and Undead
+  Vahlalla") have already been visited in the current 5-turn period;
+  cleared every fifth turn, or once all 5 are on it. Divine and Undead
   Kingdoms get no ordinary visit; with Gate Angel they pray as Good and
   Evil ones (``cast_execution.gate_angel_alignment()``).
-- ``gate_angel_due_alignment``/``gate_angel_due_alignment_turn``: the
-  alignment drawn for this turn's ordinary visit (see
-  ``turn/cast_execution.py gate_angel_due_alignment()``), cached once
-  per ``turn_number``; Gate Angel does not draw it -- **replaces**
-  Phase 194's original ``gate_angel_alignment_cooldown: dict[Alignment,
-  int]`` (an independent-per-alignment 5-turn cooldown), which modeled
-  the wrong mechanic; the real rule is a rotating *exclusion* cycle
-  over exactly 5 alignments, not an independent cooldown per alignment,
-  and Divine/Undead never participate at all (not "folded into"
-  Good/Evil's own slot, as Phase 194 had incorrectly modeled).
+- ``gate_angel_due_alignment``/``gate_angel_due_alignment_turn``: no
+  longer used (the ordinary visit draws a King, ``turn/
+  valhalla_execution.py select_valhalla_recipient()``); kept so that
+  older saves still load.
 - ``gate_angel_candidates_this_turn: int``: reservoir-sampling counter
   (see ``_gate_angel_register_candidate()``) -- how many successful
   casters have been seen so far this turn: the first takes the angel,
@@ -479,9 +473,8 @@ class KingdomState:
     # delle visite/selezioni di Valhalla per Re"). Incremented by either
     # visit-trigger path (Gate Angel or the ordinary rotation) whenever
     # this Kingdom's own King is the one selected -- consulted by `turn/
-    # valhalla_execution.py select_ordinary_valhalla_recipient()`'s own
-    # `score(k) = (IRand AND 1023) - 1024*visits(k)` formula, where a
-    # King with fewer visits always outscores one with more.
+    # valhalla_execution.py valhalla_cycle_visited()` only for a game saved
+    # before the rounds were recorded (`GameState.valhalla_cycle_visited`).
     valhalla_visit_count: int = 0
     # Phase 1026 -- confirmed exactly equal to `GWKingExtension.account_
     # number`/XK's own `account_number` for this Kingdom's own King (both
@@ -2162,16 +2155,17 @@ class GameState:
     # destinatario della visita precedente" exclusion: the Kingdom that
     # received the *immediately preceding* Valhalla visit, whichever of
     # the two trigger paths (Gate Angel or the ordinary rotation) spawned
-    # it. Consulted by `turn/valhalla_execution.py select_ordinary_
-    # valhalla_recipient()` to exclude that Kingdom from this turn's own
-    # candidate pool -- see that module's own Phase 756 addendum.
+    # it. Consulted by `turn/valhalla_execution.py select_valhalla_
+    # recipient()`: nobody is visited two turns in a row.
     last_valhalla_visited_kingdom_id: int | None = None
-    # Which of the 5 GATE_ANGEL_ELIGIBLE_ALIGNMENTS have already had
-    # their turn in the current 5-turn rotation cycle -- cleared once
-    # all 5 have been used.
+    # The Kingdoms that already had their visit in the current round (user
+    # ruling 2026-12-31: each King once, drawn among those still waiting,
+    # then a new round). None: not recorded yet (a new or older game).
+    valhalla_cycle_visited: set[int] | None = None
+    # Which of the 5 GATE_ANGEL_ELIGIBLE_ALIGNMENTS have already been
+    # visited in the current 5-turn period (Gate Angel refuses them).
     gate_angel_cycle_visited: set[Alignment] = field(default_factory=set)
-    # This turn's due alignment, decided (and cached) the first time any
-    # Gate Angel cast is attempted that turn.
+    # No longer used (kept so that older saves still load).
     gate_angel_due_alignment: Alignment | None = None
     gate_angel_due_alignment_turn: int | None = None
     # Reservoir-sampling counter: how many successful due-alignment

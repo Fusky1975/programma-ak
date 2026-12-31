@@ -1415,8 +1415,7 @@ def test_world_events_save_persists_the_new_values(tmp_path):
             "last_gate_angel_turn": "3",
             "last_gate_angel_kingdom": str(kingdom_id),
             "last_valhalla_visited_kingdom_id": str(kingdom_id),
-            "gate_angel_due_alignment": "EVIL",
-            "gate_angel_due_alignment_turn": "3",
+            "valhalla_cycle_visited": [str(kingdom_id)],
             "gate_angel_candidates_this_turn": "2",
             "gate_angel_cycle_visited": ["GOOD", "DRUID"],
             "election_pending_turn": "5",
@@ -1431,8 +1430,7 @@ def test_world_events_save_persists_the_new_values(tmp_path):
     assert state.last_gate_angel_turn == 3
     assert state.last_gate_angel_kingdom == kingdom_id
     assert state.last_valhalla_visited_kingdom_id == kingdom_id
-    assert state.gate_angel_due_alignment == Alignment.EVIL
-    assert state.gate_angel_due_alignment_turn == 3
+    assert state.valhalla_cycle_visited == {kingdom_id}
     assert state.gate_angel_candidates_this_turn == 2
     assert state.gate_angel_cycle_visited == {Alignment.GOOD, Alignment.DRUID}
     assert state.election_pending_turn == 5
@@ -1452,8 +1450,7 @@ def test_world_events_save_can_clear_back_to_defaults(tmp_path):
             "last_gate_angel_turn": "3",
             "last_gate_angel_kingdom": str(kingdom_id),
             "last_valhalla_visited_kingdom_id": str(kingdom_id),
-            "gate_angel_due_alignment": "EVIL",
-            "gate_angel_due_alignment_turn": "3",
+            "valhalla_cycle_visited": [str(kingdom_id)],
             "gate_angel_candidates_this_turn": "2",
             "gate_angel_cycle_visited": ["GOOD", "DRUID"],
             "election_pending_turn": "5",
@@ -1468,8 +1465,7 @@ def test_world_events_save_can_clear_back_to_defaults(tmp_path):
     assert state.last_gate_angel_turn is None
     assert state.last_gate_angel_kingdom is None
     assert state.last_valhalla_visited_kingdom_id is None
-    assert state.gate_angel_due_alignment is None
-    assert state.gate_angel_due_alignment_turn is None
+    assert state.valhalla_cycle_visited == set()
     assert state.gate_angel_candidates_this_turn == 0
     assert state.gate_angel_cycle_visited == set()
     assert state.election_pending_turn is None

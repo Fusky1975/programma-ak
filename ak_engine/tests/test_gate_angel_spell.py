@@ -69,18 +69,6 @@ def test_divine_and_undead_kingdoms_pray_as_good_and_evil_ones(alignment, counts
     assert refused.applied is False and refused.reason == GATE_ANGEL_VISITED_REASON
 
 
-def test_an_alignment_is_not_drawn_twice_in_the_same_cycle_and_the_cycle_restarts_on_the_fifth_turn():
-    from ak_engine.turn.cast_execution import gate_angel_due_alignment
-
-    state = _world({1: Alignment.GOOD})
-    seen = []
-    for turn in range(5):  # turns 0..4 of the cycle: five different alignments, the list cleared after the draw of turn 4
-        state.turn_number = turn
-        seen.append(gate_angel_due_alignment(state, random.Random(turn)))
-    assert set(seen) == set(GATE_ANGEL_ELIGIBLE_ALIGNMENTS)
-    assert state.gate_angel_cycle_visited == set()
-
-
 # -- the visit ---------------------------------------------------------------------------------------------------------------
 
 
@@ -150,7 +138,6 @@ def test_the_hero_of_a_divine_or_undead_king_comes_from_the_good_or_evil_roster_
 def test_the_visit_counts_for_the_alignment_of_the_kingdom_that_received_it():
     state, _results, _casts = _play({1: Alignment.GOOD}, [1], want=lambda c: c[1].applied)
     assert state.gate_angel_cycle_visited == {Alignment.GOOD}
-    assert state.gate_angel_due_alignment is None  # no alignment is drawn in a turn in which somebody obtained the angel
 
 
 def test_a_cast_of_an_alignment_already_visited_is_told_as_a_failure():
@@ -160,4 +147,4 @@ def test_a_cast_of_an_alignment_already_visited_is_told_as_a_failure():
     )
     letter = _letter(state, results, 3)
     assert "had already been visited in the current 5-turn period" in letter
-    assert "visited by a hero from Valhalla" not in letter
+    assert state.last_gate_angel_kingdom is None  # the spell brings no hero (the ordinary visit still may)
