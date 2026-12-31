@@ -733,11 +733,25 @@ def _run_turn_inner(
         _spread_plague(state, rng, bounds, label, results)
 
         entries = _collect_phase_entries(turn_leaders, label, state, board_width, valhalla_budget)
+        planned_entries = list(entries)  # every order of the phase: what gets no outcome below is told to the GM
+        phase_first_result = len(results)
+
+        def _note_dropped(leader_ids, reason: str) -> None:
+            for tl, _segment_index, phase in planned_entries:
+                if tl.leader.leader_id in leader_ids:
+                    _note_skipped(state, tl.leader.leader_id, label, phase.action, reason)
+
+        def _note_later_orders(hero_id: int, reason: str) -> None:
+            for turn_leader in turn_leaders:
+                if turn_leader.leader.leader_id == hero_id:
+                    for later in PHASE_LABELS[phase_index + 1 :]:
+                        _note_skipped_order(state, turn_leader, later, reason)
 
         def _dismiss(dispatch_results: list[PhaseDispatchResult]) -> None:
             # A dismissed Hero loses the orders still to come and stays where he is (user ruling 2026-12-23); if
             # someone hires him again he gets the new employer's orders.
             for hero_id, former_kingdom_id in _dismissed_heroes(dispatch_results):
+                _note_later_orders(hero_id, "dismissed")
                 turn_leaders[:] = [t for t in turn_leaders if t.leader.leader_id != hero_id]
                 released.add(hero_id)
                 if hero_id in state.leaders:
@@ -756,6 +770,7 @@ def _run_turn_inner(
                 hero = state.leaders.get(hero_id)
                 if hero is None:
                     continue
+                _note_later_orders(hero_id, "changed_side")
                 turn_leaders[:] = [t for t in turn_leaders if t.leader.leader_id != hero_id]
                 side_changes.setdefault(hero_id, []).append((phase_index, left_kingdom_id, hero.kingdom_id))
                 if spell is Spell.CHARM:
@@ -811,6 +826,7 @@ def _run_turn_inner(
         # order this phase instead of a mid-chase filter).
         action_this_phase_by_leader = {tl.leader.leader_id: phase.action for tl, _segment_index, phase in entries}
         state.idle_searches_this_phase = _idle_searches_in(entries)
+        _note_dropped(set(active_pursuits) | set(active_move_chases), "chasing")
         chasing_leader_ids = [*active_pursuits, *active_move_chases]  # their step of this phase, run in its own turn below
 
         # A self-targeting PURSUE phase is a Patrol declaration ("Characters
@@ -854,6 +870,7 @@ def _run_turn_inner(
                     error=None,
                 )
             )
+        _note_dropped(patrol_preempted, "patrol")
         entries = [entry for entry in entries if entry[0].leader.leader_id not in patrol_preempted]
         # Phase 817 follow-up fix: `action_this_phase_by_leader` was snapshotted
         # above before this Patrol preemption was known, so a leader whose
@@ -946,6 +963,10 @@ def _run_turn_inner(
         # il generale si deve spostare"). A new Defend order is not an action that needs him to stay and is kept.
         moved_by_defend = set(reinforced) | {r.leader_id for r in return_results}
         if moved_by_defend:
+            _note_dropped(
+                {e[0].leader.leader_id for e in entries if e[0].leader.leader_id in moved_by_defend and e[2].action is not ActionCode.DEFEND},
+                "defend",
+            )
             entries = [
                 entry
                 for entry in entries
@@ -1216,6 +1237,14 @@ def _run_turn_inner(
             if hasattr(battle_result.result, "rebattle_after_phase"):
                 battle_result.result.rebattle_after_phase = phase_index
         results.extend(battle_results)
+        # Whatever else left an order without an outcome (killed or dismissed before his turn to act, ...).
+        with_outcome = {r.leader_id for r in results[phase_first_result:] if r.phase_label == label}
+        noted = {(entry[0], entry[1]) for entry in state.skipped_orders}
+        for tl, _segment_index, phase in planned_entries:
+            leader_id = tl.leader.leader_id
+            if leader_id not in with_outcome and (leader_id, label) not in noted:
+                gone = leader_id in released or (leader_id in state.dead_leaders and leader_id not in state.leaders)
+                _note_skipped(state, leader_id, label, phase.action, "out_of_action" if gone else "unknown")
         state.bury_orphaned_skeletal_armies()  # skeletons whose commander was lost in one of those battles
 
         _tell_same_phase_reaction_after_the_order(results, phase_results_mark, label)
@@ -3315,6 +3344,23 @@ def _add_to_practice_group(
     subgroups.append([index])
 
 
+def _note_skipped(state: GameState, leader_id: int, label: str, action: ActionCode, reason: str) -> None:
+    """Records, for the GM's log, an order that is not carried out (a Wait or an empty phase is not worth telling)."""
+
+    if action in (ActionCode.NO_ACTION, ActionCode.WAIT):
+        return
+    entry = (leader_id, label, action.name, reason)
+    if not any(noted[:3] == entry[:3] for noted in state.skipped_orders):
+        state.skipped_orders.append(entry)
+
+
+def _note_skipped_order(state: GameState, turn_leader: TurnLeader, label: str, reason: str) -> None:
+    for segment in turn_leader.leader.plan.segments:
+        phase = segment.phases.get(label)
+        if phase is not None:
+            _note_skipped(state, turn_leader.leader.leader_id, label, phase.action, reason)
+
+
 def _collect_phase_entries(
     turn_leaders: list[TurnLeader],
     label: str,
@@ -3326,15 +3372,25 @@ def _collect_phase_entries(
     for tl in turn_leaders:
         leader_id = tl.leader.leader_id
         if leader_id in state.dead_leaders and leader_id not in state.leaders:
-            continue  # he died earlier in the turn: his later phases are not carried out (and not told)
+            # he died earlier in the turn: his later phases are not carried out (and not told)
+            _note_skipped_order(state, tl, label, "dead")
+            continue
         if leader_id == VALHALLA_VISITOR_LEADER_ID and leader_id not in state.leaders and state.valhalla_departed is not None:
-            continue  # the visitor has left (as soon as he had made his last action): nothing more of his is carried out
+            # the visitor has left (as soon as he had made his last action): nothing more of his is carried out
+            _note_skipped_order(state, tl, label, "visitor_left")
+            continue
         for segment_index, segment in enumerate(tl.leader.plan.segments):
             phase = segment.phases.get(label)
             if phase is not None:
+                ordered = phase.action
                 phase = apply_sickness(state, tl.leader.leader_id, phase)
+                if phase.action is not ordered:
+                    _note_skipped(state, leader_id, label, ordered, "sick")
                 if valhalla_budget is not None and leader_id == VALHALLA_VISITOR_LEADER_ID:
+                    ordered = phase.action
                     phase = _apply_valhalla_phase_budget(state, phase, valhalla_budget)
+                    if phase.action is not ordered:
+                        _note_skipped(state, leader_id, label, ordered, "visitor_allowance")
                 entries.append((tl, segment_index, phase))
     return _order_phase_entries_by_initiative(entries, state, board_width)
 

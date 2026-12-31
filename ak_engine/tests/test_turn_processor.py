@@ -4437,6 +4437,18 @@ def test_run_turn_does_not_carry_out_the_phases_of_a_leader_who_has_died():
     assert {r.leader_id for r in results if r.phase_label == "P1"} == {11}
 
 
+def test_run_turn_notes_for_the_gm_the_orders_that_are_not_carried_out():
+    state = _base_state()
+    state.add_leader(LeaderState(10, kingdom_id=1, name="Fallen", location=ORIGIN))
+    state.remove_leader(10)
+    practice = PlanPhase(label="P1", action=ActionCode.PRACTICE, obj=Ability.TACTICAL.value, extra=[])
+    fallen = _leader_with_phase(10, "Fallen", "P1", practice)
+
+    run_turn([TurnLeader(fallen, 1)], state, board_width=BOARD_WIDTH, rng=ScriptedRandom([0.5] * 30))
+
+    assert state.skipped_orders == [(10, "P1", "PRACTICE", "dead")]
+
+
 # ---------------------------------------------------------------------------
 # 2026-12-16 -- the Valhalla visitor's phases belong to the report of the Kingdom he served (SE0__T2.K5/K3): id 199 is
 # shared, and at the end of the turn the serving visitor leaves while a new one (of another Kingdom) takes the id.

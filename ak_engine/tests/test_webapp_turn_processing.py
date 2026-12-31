@@ -289,10 +289,10 @@ def test_format_turn_processing_log_reports_ok_and_error_lines():
 
     lines = format_turn_processing_log(results, state)
 
-    ok_line = next(line for line in lines if "LMOVE" in line)
+    ok_line = next(line for line in lines if "/ P1 / Move" in line)
     assert ok_line.endswith(": OK")
-    error_line = next(line for line in lines if "CHALLENGE" in line)
-    assert "ERROR: no target" in error_line
+    error_line = next(line for line in lines if "/ P2 / Challenge" in line)
+    assert error_line.endswith("ERROR -- no target")
 
 
 def test_format_turn_processing_log_falls_back_to_dead_leaders():
@@ -322,7 +322,7 @@ def test_save_and_load_turn_processing_log_round_trips(tmp_path):
     lines = load_turn_processing_log(tmp_path, 1)
 
     assert lines is not None
-    assert any("LMOVE" in line for line in lines)
+    assert any("/ P1 / Move: OK" in line for line in lines)
 
 
 def test_load_turn_processing_log_missing_returns_none(tmp_path):
@@ -372,9 +372,9 @@ def test_the_processing_log_says_why_a_cast_had_no_effect():
     applied = next(line for line in lines if "/ P3 /" in line)
     not_there = next(line for line in lines if "/ P4 /" in line)
     fizzled = next(line for line in lines if "/ P5 /" in line)
-    assert applied.endswith(": OK")
-    assert not_there.endswith(": OK (had no effect -- CHARM on #59: not co-located)")
-    assert fizzled.endswith(": OK (had no effect -- CHARM on #59: spell failed)")
+    assert applied.endswith("Cast: OK")
+    assert not_there.endswith("Cast: NO EFFECT -- CHARM on #59: not co-located")
+    assert fizzled.endswith("Cast: NO EFFECT -- CHARM on #59: spell failed")
 
 
 def test_the_processing_log_shows_the_chance_and_the_dice_of_a_cast():
@@ -400,8 +400,8 @@ def test_the_processing_log_shows_the_chance_and_the_dice_of_a_cast():
 
     failed = next(line for line in lines if "/ P3 /" in line)
     worked = next(line for line in lines if "/ P4 /" in line)
-    assert failed.endswith(": OK (had no effect -- CHARM on #59: spell failed prob. 60% rolled 78)")
-    assert worked.endswith(": OK (CHARM on #59: prob. 60% rolled 41)")
+    assert failed.endswith("Cast: NO EFFECT -- CHARM on #59: spell failed prob. 60% rolled 78")
+    assert worked.endswith("Cast: OK -- CHARM on #59: prob. 60% rolled 41")
 
 
 def test_the_gm_log_shows_the_alignment_an_undead_kings_charm_bent():
@@ -440,12 +440,13 @@ def test_processing_log_shows_the_starting_experience_and_what_each_order_earned
     ]
     results = [PhaseDispatchResult(leader_id=1, segment_index=0, phase_label="P1", action=ActionCode.LMOVE, result=None, error=None)]
 
-    text = "\n".join(format_turn_processing_log(results, state))
+    lines = format_turn_processing_log(results, state)
 
-    assert "Testia / Arthur (#1): 52" in text and "Testia / Merlin (#2): 17" in text  # the starting accumulators
-    assert "P2 / LMOVE: OK | experience: Melee +12 (experience (base 10)) -> 64 [skill rose to 3]" in text
-    assert "P2 / Merlin (#2): Tactical +0" in text  # earned outside his own order: listed apart
-    assert "Testia / Arthur (#1): 64 (from 52)" in text  # and the end of the turn
+    order = next(i for i, line in enumerate(lines) if "/ P2 / Move: OK" in line)
+    assert lines[order + 1] == "    experience: Melee +12 (experience (base 10)) -> 64 [skill rose to 3]"
+    text = "\n".join(lines)
+    assert "  P2 / Merlin (#2): Tactical +0" in text  # earned outside his own order: listed apart
+    assert "Testia / Arthur (#1): 52 -> 64" in text and "Testia / Merlin (#2): 17 -> 17" in text
 
 
 def test_the_gm_log_lists_the_columns_the_luck_and_the_duel_of_a_battle():
@@ -465,5 +466,82 @@ def test_the_gm_log_lists_the_columns_the_luck_and_the_duel_of_a_battle():
     notes = _battle_log_notes(report)
 
     assert "defender won" in notes[0]
-    assert "26.3 vs 17.5 -> BRES -1" in notes[1] and "luck index 3" in notes[1]
-    assert "his excuse worked" in notes[2]
+    assert "column 1: strength 26.3 (attacker) vs 17.5 (defender) -> BRES -1" in notes[1]
+    assert "total BRES -1; luck index 3" in notes[2]
+    assert "his excuse worked" in notes[3]
+
+
+def _log_state():
+    from ak_engine.models.alignment import Alignment
+    from ak_engine.models.game_state import ArmyState, KingdomState, LeaderState, ProvinceState
+    from ak_engine.models.army_type import ArmyType
+    from ak_engine.models.map import Terrain
+    from ak_engine.turn.combat import Quality
+    from ak_engine.models.race import Race
+
+    state = GameState()
+    state.add_kingdom(KingdomState(1, "Testia", Race.HUMAN, Alignment.GOOD, HexCoord(4, 5), treasury=50))
+    state.add_kingdom(KingdomState(2, "Otheria", Race.HUMAN, Alignment.EVIL, HexCoord(4, 6)))
+    state.add_leader(LeaderState(1, 1, "Arthur", HexCoord(4, 5), is_king=True))
+    state.provinces[HexCoord(4, 5)] = ProvinceState(HexCoord(4, 5), Terrain.PLAINS, Race.HUMAN, owner_kingdom_id=1)
+    state.add_army(ArmyState(52, 1, ArmyType.LEGION, Quality.AVERAGE, HexCoord(4, 5)))
+    return state
+
+
+def test_the_gm_log_opens_with_a_legend_and_the_orders_that_did_not_work():
+    state = _log_state()
+    state.skipped_orders.append((1, "P2", "PRACTICE", "chasing"))
+    results = [PhaseDispatchResult(1, 0, "P0", ActionCode.LMOVE, None, ValueError("naval_land_hop"))]
+
+    lines = format_turn_processing_log(results, state, not_found={2: [99]}, automatic_kingdoms=[2])
+    text = "\n".join(lines)
+
+    assert "HOW TO READ THIS LOG" in text and "P1 ... P5" in text and "BRES" in text
+    head = lines[next(i for i, line in enumerate(lines) if line.startswith("LOOK HERE FIRST")) :]
+    head = head[: next(i for i, line in enumerate(head) if line.startswith("PHASE"))]
+    assert any("Otheria: no move file" in line for line in head)
+    assert any("Leader #99: NOT CARRIED OUT -- in the move file" in line for line in head)
+    assert any("/ P1 / Move: ERROR -- a fleet cannot sail" in line for line in head)
+    assert any("/ P3 / Practice: NOT CARRIED OUT -- still busy with a chase" in line for line in head)
+    assert any(line.startswith("PHASE P3 -- Late Summer") for line in lines)  # a phase with only a skipped order
+
+
+def test_the_gm_log_names_a_wandering_army_as_an_army():
+    from ak_engine.turn.wandering_units import WanderRelocation
+
+    state = _log_state()
+    relocation = WanderRelocation("army", 52, HexCoord(4, 5), HexCoord(4, 6))
+    results = [PhaseDispatchResult(52, -1, "army-wander", None, relocation, None)]
+
+    text = "\n".join(format_turn_processing_log(results, state))
+
+    assert "Wandering army 52nd Legion (#52) [Testia]: 0405 -> 0406" in text
+    assert "Leader #52" not in text
+
+
+def test_the_gm_log_ends_with_what_changed_in_the_world():
+    from ak_engine.models.monster import Monster
+    from ak_engine.turn.combat import Quality
+    from ak_engine.models.feature import RaidEvent
+    from ak_engine.models.game_state import MaintenanceResult
+    from ak_engine.webapp.processing_log import snapshot_world
+
+    state = _log_state()
+    before = snapshot_world(state)
+    state.kingdoms[1].treasury = 40
+    state.turn_revenue_credited = {1: 20}
+    state.turn_maintenance_by_kingdom = {1: MaintenanceResult(debited=25, army_debited=10, unpaid_army_ids=[52])}
+    state.turn_raid_events = [RaidEvent("raid", HexCoord(4, 5), 3, Monster.GI_WORM, 4)]
+    state.provinces[HexCoord(4, 5)].owner_kingdom_id = 2
+    state.armies[52].quality = Quality.VETERAN
+    state.remove_leader(1)
+
+    text = "\n".join(format_turn_processing_log([], state, before=before))
+
+    assert "Testia: 50 -> 40 gold; taxes +20; upkeep -25 (armies 10, characters 15)" in text
+    assert "other (recruiting, hiring, gifts, loot ...) -5" in text
+    assert "armies left unpaid: 52nd Legion (#52)" in text
+    assert "0405 was plundered by a Gi Worm: 4 gold less in taxes" in text
+    assert "0405: Testia -> Otheria" in text
+    assert "52nd Legion (#52) [Testia]: Average -> Veteran" in text
+    assert "Arthur (#1) [Testia]: died" in text

@@ -18,7 +18,7 @@ import warnings
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Collection
+from typing import Collection, Mapping, Sequence
 
 from werkzeug.utils import secure_filename
 
@@ -31,7 +31,10 @@ from ak_engine.parser.xk_world_writer import write_xk_world
 from ak_engine.persistence import load_game_state, save_game_state
 from ak_engine.turn.plan_dispatch import PhaseDispatchResult
 from ak_engine.webapp.games import game_name, save_game, xk_filename
-from ak_engine.webapp.moves_compose import as_numbered_on_the_page
+from ak_engine.webapp.processing_log import WorldSnapshot, format_turn_processing_log, snapshot_world
+from ak_engine.webapp.processing_log import battle_log_notes as _battle_log_notes  # noqa: F401
+from ak_engine.webapp.processing_log import order_outcome_note as _order_outcome_note  # noqa: F401
+from ak_engine.webapp.processing_log import _experience_event_text  # noqa: F401
 from ak_engine.webapp.xk_reports import XKExportError, build_xk_worlds_for_all_kingdoms
 
 MOVES_DIRNAME = "moves"
@@ -213,24 +216,6 @@ def load_turn_report(one_game_dir: Path, turn_number: int, kingdom_id: int) -> l
     return path.read_text(encoding="utf-8").splitlines()
 
 
-def _processing_log_leader_label(state: GameState, leader_id: int) -> tuple[str, str]:
-    """``(kingdom_label, leader_label)`` for one ``PhaseDispatchResult.
-    leader_id`` -- looked up against ``state`` *after* this same turn's
-    own ``run_turn()`` call already ran, so a leader who died in an
-    earlier phase this same turn (e.g. lost a Challenge) is looked up in
-    ``state.dead_leaders`` instead (``GameState.remove_leader()``'s own
-    graveyard), the same fallback this project's other post-turn
-    composers already use rather than showing a bare, unexplained id.
-    """
-
-    leader = state.leaders.get(leader_id) or state.dead_leaders.get(leader_id)
-    if leader is None:
-        return "?", f"Leader #{leader_id}"
-    kingdom = state.kingdoms.get(leader.kingdom_id)
-    kingdom_label = kingdom.name if kingdom is not None else f"Kingdom #{leader.kingdom_id}"
-    return kingdom_label, f"{leader.name} (#{leader_id})"
-
-
 @dataclass(frozen=True)
 class MoveFileSummary:
     """What the turns hub shows about one saved move file: when it was saved and, for each character, the phases (numbered
@@ -271,205 +256,23 @@ def summarize_move_file(path: Path) -> MoveFileSummary:
     return MoveFileSummary(saved_at=saved_at, gaps=tuple(gaps), characters=len(kingdom.leaders))
 
 
-def _order_outcome_note(result: object) -> str:
-    """For the GM's log: a Cast says what it was, on whom and, when it came to a roll, the chance and the dice -- so a
-    failure is seen to be bad luck ("spell failed prob. 60% rolled 78"); one that did nothing says why."""
+def save_turn_processing_log(
+    one_game_dir: Path,
+    turn_number: int,
+    results: list[PhaseDispatchResult],
+    state: GameState,
+    *,
+    before: WorldSnapshot | None = None,
+    not_found: Mapping[int, Sequence[int]] | None = None,
+    automatic_kingdoms: Sequence[int] = (),
+) -> None:
+    """Writes the GM's log of the turn (``webapp/processing_log.py``)."""
 
-    steal_notes = getattr(result, "steal_notes", ())
-    if steal_notes:  # a Search with a Steal: the chances and the dice, so a failure is seen to be bad luck
-        return " (" + "; ".join(steal_notes) + ")"
-    applied = getattr(result, "applied", None)
-    if applied is None:
-        return ""
-    request = getattr(result, "request", None)
-    spell = getattr(request, "spell", None)
-    target = getattr(request, "target", None)
-    what = getattr(spell, "name", None)
-    detail = f"{what}" if what else ""
-    if what and target is not None:
-        detail += f" on #{target}"
-    roll = getattr(result, "cast_roll", None)
-    dice = f" {roll.describe()}" if roll is not None else ""
-    changed = getattr(result, "alignment_changed", None)
-    if changed is not None:
-        # An Undead King's Charm bent the Hero's alignment: the GM sees from where and to where.
-        dice += f"; alignment {changed[0].value} -> {changed[1].value}"
-    if applied is True:
-        return f" ({detail}:{dice})" if detail and dice else ""
-    reason = getattr(result, "reason", None)
-    body = f"{reason}{dice}" if reason else dice.strip()
-    prefix = f" -- {detail}" if detail else ""
-    return f" (had no effect{prefix}: {body})" if body else f" (had no effect{prefix})"
-
-
-def _experience_event_text(event: tuple) -> str:
-    """``Melee +12 (experience (base 10)) -> 64 [skill rose to 3]``: the ability, the points earned, what earned them, the
-    accumulator afterwards (the 100 of a level is already taken off) and any rise."""
-
-    _leader_id, _phase, ability, source, points, credit_after, result = event
-    name = ability.name.replace("_", " ").title()
-    if points is None:  # a note with no gain (a discovery roll)
-        return f"{name} {source}: {result}"
-    text = f"{name} +{points} ({source}) -> {credit_after}"
-    return f"{text} [{result}]" if result else text
-
-
-def _own_leaders(state: GameState) -> list[tuple[str, str, int]]:
-    """(kingdom label, leader label, leader id) of every leader of a Kingdom, in Kingdom then leader order."""
-
-    rows = []
-    for leader_id, leader in sorted(state.leaders.items()):
-        if leader.kingdom_id is None:
-            continue
-        kingdom_label, leader_label = _processing_log_leader_label(state, leader_id)
-        rows.append((kingdom_label, leader_label, leader_id))
-    return sorted(rows, key=lambda row: (row[0], row[2]))
-
-
-def _experience_start_lines(state: GameState) -> list[str]:
-    """The accumulator each Kingdom leader started the turn with (a level is earned at 100)."""
-
-    if not state.experience_start_credit:
-        return []
-    lines = ["Experience at the start of the turn (accumulator 0-99; at 100 a level is tried):"]
-    for kingdom_label, leader_label, leader_id in _own_leaders(state):
-        if leader_id in state.experience_start_credit:
-            lines.append(f"  {kingdom_label} / {leader_label}: {state.experience_start_credit[leader_id]}")
-    lines.append("")
-    return lines
-
-
-def _experience_end_lines(state: GameState) -> list[str]:
-    if not state.experience_start_credit:
-        return []
-    lines = ["", "Experience at the end of the turn (accumulator, change from the start):"]
-    for kingdom_label, leader_label, leader_id in _own_leaders(state):
-        leader = state.leaders[leader_id]
-        start = state.experience_start_credit.get(leader_id)
-        if start is None:
-            continue
-        lines.append(f"  {kingdom_label} / {leader_label}: {leader.experience_credit} (from {start})")
-    return lines
-
-
-def _battle_log_notes(result: object) -> list[str]:
-    """For the GM's log: under the order that started a battle, who won and how the loser's "stay or retreat" came out, so
-    a battle that was or was not contested can be checked against the numbers."""
-
-    from ak_engine.report.turn_report import _battle_report_of
-
-    report = _battle_report_of(result)
-    if report is None or report.province_coord is None or report.battle_result is None:
-        return []
-    where = f"({report.province_coord.x * 100 + report.province_coord.y:04d})"
-    note = f"    battle at {where}: {report.battle_result.winner} won"
-    if report.stay_decision_note:
-        note += f"; {report.stay_decision_note}"
-    if report.stayed_side:
-        note += f" -> the {report.stayed_side} stayed: province contested"
-    notes = [note]
-    result_columns = report.battle_result.columns
-    if result_columns:
-        columns = "; ".join(
-            f"{c.attacker_strength:.1f} vs {c.defender_strength:.1f} -> BRES {c.bres:+d}" for c in result_columns
-        )
-        notes.append(
-            f"    columns (attacker vs defender strength, BRES > 0 attacker): {columns}; "
-            f"total BRES {report.battle_result.total_bres:+d}; whole-battle luck index {report.battle_result.bluck_index} "
-            "(1-8 favors the defender, 9 even, 10-17 the attacker)"
-        )
-    if report.duel_challenger_side is not None:
-        duel = f"    duel: challenged by the {report.duel_challenger_side}"
-        if report.duel_bluff == "succeeded":
-            duel += "; the Coward refused but his excuse worked (no 25% loss)"
-        elif report.duel_bluff == "failed":
-            duel += "; the Coward refused and found no excuse (his troops lose 25%)"
-        elif report.duel_combat is not None:
-            duel += "; accepted and fought"
-        elif report.duel_loser_fled:
-            duel += "; refused or fled (his troops lose 25%)"
-        notes.append(duel)
-    return notes
-
-
-def format_turn_processing_log(results: list[PhaseDispatchResult], state: GameState) -> list[str]:
-    """2026-11-18 (user-requested): one line per real ``run_turn()``
-    dispatch attempt (every ``PhaseDispatchResult``, in the exact order
-    ``run_turn()`` itself produced them -- phase by phase across every
-    leader, not grouped), naming the Kingdom, leader, phase, and real
-    ``ActionCode`` ordered -- "OK" when it resolved cleanly, or the real
-    exception message otherwise.
-
-    This is the one place a GM can now see *every* order's own real
-    success/failure, including the ones a processed turn's own letter
-    report never narrates at all -- an order whose own dispatch raised
-    (caught only by ``plan_dispatch.py run_leader_plan()``'s own
-    intentionally-broad per-phase handler, recorded as ``error`` and
-    otherwise discarded) used to vanish completely, with nothing
-    anywhere to show it was even attempted (the exact gap the user's
-    own "MOVE doesn't work, and nothing is reported" complaint traced
-    back to). Bare ``ActionCode.name`` here, not this interface's own
-    curated, order-sheet-style ``ACTION_NAME`` (``webapp/app.py``) --
-    this is an internal diagnostic log for the GM, not player-facing
-    report prose, and importing ``ACTION_NAME`` here would pull this
-    module into a circular dependency on ``app.py``, which already
-    imports *this* module's own save/load functions.
-    """
-
-    lines = [
-        "This is a diagnostic log, for the GM only -- it is not part of any Kingdom's own letter report.",
-        "One line per order this turn actually tried to dispatch, in the order it was dispatched.",
-        "",
-    ]
-    if not results:
-        lines.append("No orders were dispatched this turn (no Kingdom had a real move file, or no leader had any).")
-        return lines
-    # Leader id 199 is shared by every Valhalla visitor: the log names the one who acted this turn (the GM's log of playtest 0__ T3
-    # told Quintilian's orders as "Fusky / Kitralus", the next visitor, who had taken the id by then).
-    from ak_engine.orchestrator import _serving_visitor_in_place
-
-    with _serving_visitor_in_place(state):
-        lines.extend(_format_turn_processing_log_body(results, state))
-    # Phases "P1".."P5" for the GM, as on the compose page (user, 2026-12-30).
-    return [as_numbered_on_the_page(line) for line in lines]
-
-
-def _format_turn_processing_log_body(results: list[PhaseDispatchResult], state: GameState) -> list[str]:
-    lines: list[str] = []
-    lines.extend(_experience_start_lines(state))
-    ledger = list(state.experience_ledger)
-    for entry in results:
-        kingdom_label, leader_label = _processing_log_leader_label(state, entry.leader_id)
-        action_label = entry.action.name if isinstance(entry.action, ActionCode) else "(none)"
-        status = "OK" if entry.error is None else f"ERROR: {entry.error}"
-        if entry.error is None:
-            status += _order_outcome_note(entry.result)
-        # The experience the leader earned in this phase (battles, spells, Practice ...), told on the order's own line.
-        is_practice = entry.action is ActionCode.PRACTICE
-        mine = [
-            event for event in ledger
-            if event[0] == entry.leader_id and event[1] == entry.phase_label and (event[3] == "practice") == is_practice
-        ]
-        for event in mine:
-            ledger.remove(event)
-        if mine:
-            status += " | experience: " + "; ".join(_experience_event_text(event) for event in mine)
-        lines.append(f"{kingdom_label} / {leader_label} / {entry.phase_label} / {action_label}: {status}")
-        lines.extend(_battle_log_notes(entry.result))
-    if ledger:
-        lines.append("")
-        lines.append("Experience earned by leaders outside their own order of the phase (battles they were in, a teacher's Practice ...):")
-        for event in ledger:
-            _kingdom_label, leader_label = _processing_log_leader_label(state, event[0])
-            lines.append(f"  {event[1] or '-'} / {leader_label}: {_experience_event_text(event)}")
-    lines.extend(_experience_end_lines(state))
-    return lines
-
-
-def save_turn_processing_log(one_game_dir: Path, turn_number: int, results: list[PhaseDispatchResult], state: GameState) -> None:
     directory = turn_reports_dir(one_game_dir, turn_number)
     directory.mkdir(parents=True, exist_ok=True)
-    lines = format_turn_processing_log(results, state)
+    lines = format_turn_processing_log(
+        results, state, before=before, not_found=not_found, automatic_kingdoms=automatic_kingdoms
+    )
     (directory / PROCESSING_LOG_FILENAME).write_text("\n".join(lines), encoding="utf-8")
 
 
@@ -584,10 +387,19 @@ def process_and_save_current_turn(root: Path, slug: str, state: GameState, one_g
         uploaded_move_files(one_game_dir, processed_turn_number, state.kingdoms.keys()).values()
     )
     save_turn_start_snapshot(one_game_dir, processed_turn_number, state)  # so the GM can replay this turn
+    before = snapshot_world(state)  # to tell the GM what changed
     outcome = process_turn(state, order_file_paths)
     save_turn_reports(one_game_dir, processed_turn_number, outcome.letter_reports)
     save_turn_xk_files(one_game_dir, processed_turn_number, state)
-    save_turn_processing_log(one_game_dir, processed_turn_number, outcome.results, state)
+    save_turn_processing_log(
+        one_game_dir,
+        processed_turn_number,
+        outcome.results,
+        state,
+        before=before,
+        not_found={k: r.not_found_leader_ids for k, r in outcome.bridge_reports.items() if r.not_found_leader_ids},
+        automatic_kingdoms=sorted(set(before.treasury) - set(outcome.bridge_reports)),
+    )
     save_game(root, slug, state)
     return outcome
 
