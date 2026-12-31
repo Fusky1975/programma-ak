@@ -41568,3 +41568,10 @@ dell'originale (`AK.OVR 0x9809`-`0x9856`).
 
 Di conseguenza «seconda linea» è la seconda armata di terra anche per l'aggiramento, le armi combinate (che la confrontano
 con l'armata subito davanti), l'attacco dall'alto e il suo racconto. Nemesi, fanatismo e duellista non cambiano.
+
+### 2026-12-31 — Da fare: l'armata dietro a quella attaccata dall'alto
+
+Lavoro futuro, per ora il codice non cambia. Nell'originale (`AK.OVR 0x9607`-`0xA208`) un'armata di terra che ha di
+fronte, alla stessa altezza della colonna, un volante nemico combatte al 100% e **non occupa una linea**: chi le sta
+dietro avanza. Da noi il 100% va alla seconda linea, che continua a occupare il suo posto. Esempio: tre Legioni, con il
+volante nemico di fronte alla seconda: la terza nell'originale combatte al 50%, da noi al 25%.
