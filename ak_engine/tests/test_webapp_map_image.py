@@ -19,7 +19,7 @@ from ak_engine.turn.combat import Quality
 from ak_engine.turn.movement import MapBounds, neighbors
 from ak_engine.webapp import map_image
 from ak_engine.webapp.games import ma_filename
-from ak_engine.webapp.map_image import build_map, first_column, hex_centre, kingdom_map_jpeg
+from ak_engine.webapp.map_image import build_map, first_column, hex_centre, kingdom_map_jpeg, outer_sides
 
 HOME = HexCoord(4, 4)
 THEIRS = HexCoord(5, 4)
@@ -131,6 +131,25 @@ def test_every_neighbour_of_the_engine_is_drawn_touching(coord):
     for one in near:
         other_x, other_y = hex_centre(one, start, 0, width)
         assert math.hypot(other_x - x, other_y - y) == pytest.approx(math.sqrt(3) * map_image.HEX_RADIUS)
+
+
+@pytest.mark.parametrize("y", [4, 5])  # the two kinds of row
+def test_a_realm_is_bordered_only_on_the_outside(y):
+    here = HexCoord(4, y)
+    around = neighbors(here, MapBounds(10, 9))
+    ally, stranger = around[0], around[1]
+    owners = {coord: None for coord in around}
+    owners |= {here: 1, ally: 1, stranger: 2}
+    centres = {coord: hex_centre(coord, 0, 0, 10) for coord in owners}
+
+    sides = outer_sides(owners, centres)
+
+    assert sides[here].count(False) == 1  # only the side shared with its own Kingdom
+    assert sides[ally].count(False) == 1
+    open_side = sides[here].index(False)
+    assert sides[ally].index(False) == (open_side + 3) % 6  # the same side, seen from the other province
+    assert sides[stranger] == [True] * 6
+    assert set(sides) == {here, ally, stranger}
 
 
 def test_the_map_starts_after_the_widest_empty_stretch():

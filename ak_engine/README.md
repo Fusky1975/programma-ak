@@ -41656,3 +41656,8 @@ Difetto trovato rispondendo a una domanda dell'utente. Il terreno finto compariv
 la mappa (quella del report e il file MA) mostrava ancora razza e truppe vere, mentre il racconto del report diceva quelle
 inventate. Ora un Reame ingannato vede sulla mappa anche razza e truppe inventate. Chi ha lanciato l'incantesimo, il
 proprietario, chi ha un personaggio o un'armata dentro e chi vede attraverso le illusioni continua a vedere il vero.
+
+### 2027-01-01 — File MA: niente confini colorati all'interno di un reame
+
+Richiesta dell'utente, per leggibilità. Il bordo colorato segna ora solo il contorno esterno di ogni reame; tra due province
+dello stesso Re resta un filo bianco. Le province indipendenti sono disegnate come prima.
