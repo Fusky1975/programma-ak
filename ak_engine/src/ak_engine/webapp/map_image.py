@@ -321,6 +321,42 @@ def hex_centre(coord: HexCoord, start: int, top: int, board_width: int) -> tuple
     return column * _HEX_WIDTH + shift + _HEX_WIDTH / 2, (coord.y - top) * _ROW_STEP + HEX_RADIUS
 
 
+def outer_sides(owners: dict[HexCoord, int | None], centres: dict[HexCoord, tuple[float, float]]) -> dict[HexCoord, list[bool]]:
+    """For every owned province, which of its six sides (from the upper right one, clockwise) bound its realm: a side
+    shared with a province of the same Kingdom carries no border (user, 2027-01-01). Neighbours are the hexagons drawn
+    touching, so the map's own left and right ends stay closed."""
+
+    at = {(round(x), round(y)): coord for coord, (x, y) in centres.items()}
+    sides = {}
+    for coord, owner in owners.items():
+        if owner is None:
+            continue
+        x, y = centres[coord]
+        beside = (
+            at.get((round(x + _HEX_WIDTH * math.cos(angle)), round(y + _HEX_WIDTH * math.sin(angle))))
+            for angle in (math.radians(60 * side - 60) for side in range(6))
+        )
+        sides[coord] = [other is None or owners.get(other) != owner for other in beside]
+    return sides
+
+
+def _border_segments(cx: float, cy: float, outer: list[bool], inset: float = 6.0) -> list[list[tuple[float, float]]]:
+    """The outer sides of a hexagon as lines drawn ``inset`` pixels inside it. Where a side runs on into a neighbour of
+    the same realm the line reaches the side they share, so that the realm's contour has no gaps."""
+
+    apothem = _HEX_WIDTH / 2
+    normals = [(math.cos(math.radians(60 * side - 60)), math.sin(math.radians(60 * side - 60))) for side in range(6)]
+
+    def corner(before: int, after: int) -> tuple[float, float]:
+        (a, b), (c, d) = normals[before], normals[after]
+        first = apothem - (inset if outer[before] else 0.0)
+        second = apothem - (inset if outer[after] else 0.0)
+        determinant = a * d - b * c
+        return cx + (first * d - b * second) / determinant, cy + (a * second - first * c) / determinant
+
+    return [[corner((side - 1) % 6, side), corner(side, (side + 1) % 6)] for side in range(6) if outer[side]]
+
+
 def kingdom_map_jpeg(state: GameState, kingdom_id: int, game_name: str, turn_number: int) -> bytes:
     """The MA file of ``kingdom_id`` for ``state``, which must be as turn ``turn_number`` left it."""
 
@@ -419,19 +455,22 @@ def render_map_jpeg(data: KingdomMap) -> bytes:
         draw.text((cx, cy), f"{province_code(coord):04d}", font=fonts.get(28, True), fill="#a5a5a5", anchor="mm")
 
     own_colour = kingdom_color(data.kingdom_id)
+    sides = outer_sides({cell.coord: cell.owner_kingdom_id for cell in data.provinces}, centres)
     for cell in data.provinces:
-        draw.polygon(_hexagon(*place(cell.coord), HEX_RADIUS), fill=TERRAIN_COLOUR[cell.terrain], outline="#ffffff")
+        draw.polygon(_hexagon(*place(cell.coord), HEX_RADIUS), fill=TERRAIN_COLOUR[cell.terrain], outline="#ffffff", width=3)
     for cell in data.provinces:
         cx, cy = place(cell.coord)
-        owned = cell.owner_kingdom_id is not None
-        outline = _hexagon(cx, cy, HEX_RADIUS - 6)
-        thickness = (11 if cell.owner_kingdom_id == data.kingdom_id else 7) if owned else 2
-        draw.line(
-            outline + outline[:2],
-            fill=kingdom_color(cell.owner_kingdom_id) if owned else "#8f8f8f",
-            width=thickness,
-            joint="curve",
-        )
+        if cell.owner_kingdom_id is None:
+            outline = _hexagon(cx, cy, HEX_RADIUS - 6)
+            draw.line(outline + outline[:2], fill="#8f8f8f", width=2, joint="curve")
+        else:  # only the contour of each realm
+            colour = kingdom_color(cell.owner_kingdom_id)
+            thickness = 11 if cell.owner_kingdom_id == data.kingdom_id else 7
+            for start_point, end_point in _border_segments(cx, cy, sides[cell.coord]):
+                draw.line([start_point, end_point], fill=colour, width=thickness)
+                for x, y in (start_point, end_point):  # round joints
+                    half = thickness / 2 - 0.5
+                    draw.ellipse([x - half, y - half, x + half, y + half], fill=colour)
         if cell.is_home:  # a gold star beside the number
             draw.polygon(_star(cx - 62, cy - 112, 16), fill="#ffc400", outline=_INK)
         for dy, text, size, bold, colour, label in _cell_lines(cell, own_colour):
