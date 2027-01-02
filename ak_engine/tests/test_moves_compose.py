@@ -2866,25 +2866,23 @@ def test_trade_phase_without_choosing_a_recipient_is_rejected():
         assert "choose a Give recipient" in str(exc)
 
 
-def test_trade_phase_rejects_a_noncolocated_recipient_even_via_a_direct_tampered_value():
-    # 2026-11-07 bug fix: _parse_trade_recipient() used to only check
-    # that the posted id resolved to *some* real leader, unlike every
-    # sibling target parser -- a real, non-co-located, non-Curator,
-    # non-blackmail leader anywhere else in the game used to pass.
+def test_trade_phase_takes_a_recipient_in_another_province_but_not_an_unknown_one():
+    # User ruling 2027-01-02: an earlier phase may bring the two together; turn processing refuses it if they are apart.
     state = _state()
-    state.add_leader(LeaderState(leader_id=2, kingdom_id=1, name="Elsewhere", location=HexCoord(3, 2)))
+    state.add_leader(LeaderState(leader_id=2, kingdom_id=2, name="Elsewhere", location=HexCoord(3, 2)))
     form = _all_defend_form(KING_ID)
     form[f"action_{KING_ID}_0"] = str(int(ActionCode.TRADE))
-    form[f"trade_recipient_{KING_ID}_0"] = "2"
+    form[f"trade_recipient_number_{KING_ID}_0"] = "2"
     form[f"trade_gift_{KING_ID}_0"] = "gold"
     form[f"trade_gold_{KING_ID}_0"] = "5"
 
-    try:
-        parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)
-        assert False, "expected InvalidComposedMovesError"
-    except InvalidComposedMovesError as exc:
-        assert "choose a Give recipient" in str(exc)
+    assert parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)[0].obj is not None
 
+    for number in ("77", str(KING_ID)):  # no such character; himself, and he is not the Curator
+        with pytest.raises(InvalidComposedMovesError, match="choose a Give recipient"):
+            parse_phase_inputs(
+                {**form, f"trade_recipient_number_{KING_ID}_0": number}, KING_ID, board_width=BOARD_WIDTH, state=state
+            )
 
 def test_trade_phase_rejects_an_item_not_owned_even_via_a_direct_tampered_value():
     state = _state()
@@ -3350,17 +3348,23 @@ def test_challenge_phase_without_choosing_a_target_is_rejected():
         assert "choose a Challenge target" in str(exc)
 
 
-def test_challenge_phase_rejects_a_noncolocated_target_even_via_a_direct_tampered_value():
+def test_challenge_phase_takes_a_target_in_another_province():
+    # User ruling 2027-01-02: an earlier phase may bring the two together; turn processing refuses it if they are apart.
     state = _state()
     state.add_leader(LeaderState(leader_id=2, kingdom_id=1, name="Faraway", location=HexCoord(9, 9)))
-    form = _challenge_form(target_id=2)
 
-    try:
-        parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)
-        assert False, "expected InvalidComposedMovesError"
-    except InvalidComposedMovesError as exc:
-        assert "choose a Challenge target" in str(exc)
+    assert parse_phase_inputs(_challenge_form(target_id=2), KING_ID, board_width=BOARD_WIDTH, state=state)[0].obj == 2
 
+    typed = {**_challenge_form(target_id=0), f"challenge_target_{KING_ID}_0": "", f"challenge_target_number_{KING_ID}_0": "2"}
+    assert parse_phase_inputs(typed, KING_ID, board_width=BOARD_WIDTH, state=state)[0].obj == 2
+
+
+@pytest.mark.parametrize("number", ["77", str(KING_ID)])
+def test_challenge_phase_rejects_a_number_that_names_no_other_character(number):
+    form = {**_challenge_form(), f"challenge_target_number_{KING_ID}_0": number}
+
+    with pytest.raises(InvalidComposedMovesError, match="choose a Challenge target"):
+        parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=_state())
 
 def test_build_composed_kingdom_round_trips_a_challenge_order():
     state = _state()
@@ -4128,20 +4132,16 @@ def test_fire_phase_rejects_a_different_kingdoms_hero_even_via_a_direct_tampered
         assert "choose a Hero to Fire" in str(exc)
 
 
-def test_fire_phase_rejects_a_noncolocated_hero_for_a_non_king_even_via_a_direct_tampered_value():
+def test_fire_phase_takes_a_hero_in_another_province_from_a_non_king():
+    # User ruling 2027-01-02: an earlier phase may bring them together; turn processing refuses it if they are apart.
     state = _state()
     state.add_leader(LeaderState(leader_id=50, kingdom_id=1, name="Acting Hero", location=HOME))
     state.add_leader(LeaderState(leader_id=3, kingdom_id=1, name="Faraway Hero", location=HexCoord(9, 9)))
     form = _all_defend_form(50)
     form["action_50_0"] = str(int(ActionCode.FIRE))
-    form["fire_target_50_0"] = "3"
+    form["fire_target_number_50_0"] = "3"
 
-    try:
-        parse_phase_inputs(form, 50, board_width=BOARD_WIDTH, state=state)
-        assert False, "expected InvalidComposedMovesError"
-    except InvalidComposedMovesError as exc:
-        assert "choose a Hero to Fire" in str(exc)
-
+    assert parse_phase_inputs(form, 50, board_width=BOARD_WIDTH, state=state)[0].obj == 3
 
 def test_fire_phase_allows_a_hero_to_fire_himself():
     state = _state()

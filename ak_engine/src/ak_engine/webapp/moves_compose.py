@@ -2246,40 +2246,6 @@ def _trade_recipient_blackmail_king(state: GameState, leader: LeaderState) -> Le
     return find_king_of_kingdom(state, claim.spy_kingdom_id)
 
 
-def _trade_recipient_is_eligible(state: GameState, leader: LeaderState, candidate_id: int) -> bool:
-    """**2026-11-07 bug fix.** The real eligibility rule ``trade_
-    recipient_options()`` below already encodes for its own dropdown --
-    extracted here so ``_parse_trade_recipient()`` can finally re-run
-    the exact same check server-side ("defense in depth"), the one
-    thing this module's own docstring already explicitly expects of
-    every other target field. Previously ``_parse_trade_recipient()``
-    only checked that ``candidate_id`` resolved to *some* real leader,
-    with no co-location/Curator-self/blackmail-king re-check at all --
-    a tampered or stale POST naming any other real, ineligible leader
-    passed compose-time validation and was only caught much later and
-    silently (``turn/trade_execution.py execute_give()``'s own co-
-    location check returning ``applied=False``, not raising) at turn-
-    processing time.
-
-    True when ``candidate_id`` is: another leader (any Kingdom)
-    co-located with ``leader``; ``leader``'s own id, when ``leader``
-    currently holds ``Office.CURATOR`` (the "Self" research case); or
-    the blackmailer's own King, when ``leader`` carries an active
-    blackmail claim (the one non-co-located exception).
-    """
-
-    if candidate_id == leader.leader_id:
-        curator_holder = resolve_office_holder(state, Office.CURATOR)
-        return curator_holder is not None and curator_holder.leader_id == leader.leader_id
-
-    candidate = state.leaders.get(candidate_id)
-    if candidate is not None and candidate.location == leader.location:
-        return True
-
-    blackmail_king = _trade_recipient_blackmail_king(state, leader)
-    return blackmail_king is not None and blackmail_king.leader_id == candidate_id
-
-
 def trade_recipient_options(state: GameState, leader_id: int) -> list[tuple[str, str]]:
     """Every valid Give recipient for this leader, as ``(value, label)``
     pairs -- rulebook [3.18]: the recipient must be co-located ("che si
@@ -3636,27 +3602,26 @@ def _parse_pick_up_targets(
 
 
 def _parse_trade_recipient(form: dict[str, str], leader_id: int, n: int, *, phase_label: str, state: GameState) -> int:
-    """Reads a Give phase's own ``trade_recipient_<leader_id>_<n>``
-    field into the real recipient leader id -- the wire encoding is
-    already a bare leader id (``trade_recipient_options()``'s own
-    dropdown value), so no sentinel decoding is needed, unlike Leave's
-    own target field.
+    """Reads a Give phase's own ``trade_recipient_<leader_id>_<n>`` dropdown, or the number typed beside it
+    (``trade_recipient_number_<leader_id>_<n>``), into the recipient's leader id (the wire encoding is the bare id).
 
-    **2026-11-07 bug fix**: this used to only check that the posted id
-    resolved to *some* real leader, unlike every other target field in
-    this module -- see ``_trade_recipient_is_eligible()``'s own
-    docstring for the full gap this closes (co-location/Curator-self/
-    blackmail-king re-validation, "defense in depth" against a
-    tampered or stale POST).
+    Any character of the game may be named (user ruling 2027-01-02, as for Hire): an earlier phase may well bring the two
+    together, and turn processing refuses the gift, telling it in the report, if they are not in the same province then.
+    Giving to oneself is the Curator's research, so only the Curator may.
     """
 
-    raw = form.get(f"trade_recipient_{leader_id}_{n}", "")
+    raw = _resolve_target_raw(
+        form, primary_field=f"trade_recipient_{leader_id}_{n}", number_field=f"trade_recipient_number_{leader_id}_{n}"
+    )
     if not raw:
         raise InvalidComposedMovesError(f"{phase_label}: choose a Give recipient.")
     target_id = _parse_int(raw, field_label=f"{phase_label} Give recipient")
-    leader = state.leaders.get(leader_id)
-    if leader is None or not _trade_recipient_is_eligible(state, leader, target_id):
+    if leader_id not in state.leaders or target_id not in state.leaders:
         raise InvalidComposedMovesError(f"{phase_label}: choose a Give recipient.")
+    if target_id == leader_id:
+        curator_holder = resolve_office_holder(state, Office.CURATOR)
+        if curator_holder is None or curator_holder.leader_id != leader_id:
+            raise InvalidComposedMovesError(f"{phase_label}: choose a Give recipient.")
     return target_id
 
 
@@ -3842,27 +3807,21 @@ def _parse_pursue_target(form: dict[str, str], leader_id: int, n: int, *, phase_
 
 
 def _parse_challenge_target(form: dict[str, str], leader_id: int, n: int, *, phase_label: str, state: GameState) -> int:
-    """Reads a Challenge phase's own ``challenge_target_<leader_id>_<n>``
-    field into the real target ``leader_id`` -- the wire encoding is
-    already a bare leader id (``challenge_target_options()``'s own
-    dropdown value), so no sentinel decoding is needed. Also enforces,
-    at compose time rather than only at turn-processing time, rulebook
-    [3.12]'s own "nella stessa provincia" co-location requirement -- the
-    same check ``turn/challenge_execution.py execute_challenge()``
-    itself makes.
+    """Reads a Challenge phase's own ``challenge_target_<leader_id>_<n>`` dropdown, or the number typed beside it
+    (``challenge_target_number_<leader_id>_<n>``), into the target's leader id (the wire encoding is the bare id).
+
+    Rulebook [3.12]'s "nella stessa provincia" is not checked here (user ruling 2027-01-02, as for Hire): an earlier phase
+    may well bring the two together. ``turn/challenge_execution.py execute_challenge()`` refuses the order if they are not
+    in the same province when it is carried out, and the report tells it.
     """
 
-    raw = form.get(f"challenge_target_{leader_id}_{n}", "")
+    raw = _resolve_target_raw(
+        form, primary_field=f"challenge_target_{leader_id}_{n}", number_field=f"challenge_target_number_{leader_id}_{n}"
+    )
     if not raw:
         raise InvalidComposedMovesError(f"{phase_label}: choose a Challenge target.")
     target_id = _parse_int(raw, field_label=f"{phase_label} Challenge target")
-    leader = state.leaders.get(leader_id)
-    target = state.leaders.get(target_id)
-    if target_id == leader_id or target is None or leader is None or target.location != leader.location:
-        # Defense in depth: every dropdown-offered id is a real, other,
-        # co-located leader, but a direct, tampered POST could still
-        # name the acting leader himself, one that doesn't exist, or
-        # one no longer co-located.
+    if target_id == leader_id or leader_id not in state.leaders or target_id not in state.leaders:
         raise InvalidComposedMovesError(f"{phase_label}: choose a Challenge target.")
     return target_id
 
@@ -4020,6 +3979,7 @@ _NESTED_PLAIN_FIELD_TEMPLATES: tuple[str, ...] = (
     "leave_target",
     "leave_target_number",
     "trade_recipient",
+    "trade_recipient_number",
     "trade_gift",
     "trade_gift_number",
     "trade_gold",
@@ -4027,6 +3987,7 @@ _NESTED_PLAIN_FIELD_TEMPLATES: tuple[str, ...] = (
     "trail_target",
     "trail_target_number",
     "challenge_target",
+    "challenge_target_number",
     "pursue_target",
     "pursue_target_number",
     "hire_target",
@@ -4034,6 +3995,7 @@ _NESTED_PLAIN_FIELD_TEMPLATES: tuple[str, ...] = (
     "recruit_target_number",
     "hire_gold",
     "fire_target",
+    "fire_target_number",
     "cast_spell",
     "cast_character_target",
     "cast_character_target_number",
@@ -4275,18 +4237,18 @@ def _parse_nested_plan(
 
 
 def _parse_fire_target(form: dict[str, str], leader_id: int, n: int, *, phase_label: str, state: GameState) -> int:
-    """Reads a Fire phase's own ``fire_target_<leader_id>_<n>`` field
-    into the real target Hero's ``leader_id`` -- the wire encoding is
-    already a bare leader id (``fire_target_options()``'s own dropdown
-    value, real even for the "Self" option), so no sentinel decoding is
-    needed. Also enforces, at compose time rather than only at turn-
-    processing time, rulebook [3.7]'s own King-any-province/Hero-needs-
-    co-location rules plus the 2026-11-01 "can't Fire a King"/"must be
-    this leader's own Kingdom" fixes -- the same checks ``turn/plan_
-    dispatch.py _dispatch_fire()`` itself makes.
+    """Reads a Fire phase's own ``fire_target_<leader_id>_<n>`` dropdown, or the number typed beside it
+    (``fire_target_number_<leader_id>_<n>``), into the Hero's leader id (the wire encoding is the bare id, the "Self"
+    option too). A King can't be fired, and the Hero must be of this Kingdom (the Grandfather of Assassins apart).
+
+    Rulebook [3.7]'s "a character can Fire a Hero only if he is in the same province" is not checked here (user ruling
+    2027-01-02, as for Hire): an earlier phase may well bring them together, and ``turn/plan_dispatch.py
+    _dispatch_fire()`` refuses the order, telling it in the report, if they are apart then.
     """
 
-    raw = form.get(f"fire_target_{leader_id}_{n}", "")
+    raw = _resolve_target_raw(
+        form, primary_field=f"fire_target_{leader_id}_{n}", number_field=f"fire_target_number_{leader_id}_{n}"
+    )
     if not raw:
         raise InvalidComposedMovesError(f"{phase_label}: choose a Hero to Fire.")
     target_id = _parse_int(raw, field_label=f"{phase_label} Fire target")
@@ -4297,11 +4259,7 @@ def _parse_fire_target(form: dict[str, str], leader_id: int, n: int, *, phase_la
         or target is None
         or target.is_king
         or (target.kingdom_id != leader.kingdom_id and not _is_grandfather_of_assassins(state, leader_id))
-        or (target.kingdom_id == leader.kingdom_id and not leader.is_king and target.location != leader.location)
     ):
-        # Defense in depth: every dropdown-offered id is a real,
-        # eligible Hero, but a direct, tampered POST could still name
-        # anything else.
         raise InvalidComposedMovesError(f"{phase_label}: choose a Hero to Fire.")
     return target_id
 

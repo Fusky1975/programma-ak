@@ -206,6 +206,7 @@
       <select class="compose-nested-hero-field" data-hero-field="trade_recipient" name="{{ field_prefix }}_trade_recipient_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
         <option value="">-- choose a recipient --</option>
       </select>
+      or <input type="text" name="{{ field_prefix }}_trade_recipient_number_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}" placeholder="king/hero #" size="6">
       <br>
       <select class="compose-trade-gift compose-nested-hero-field" data-hero-field="trade_gift" name="{{ field_prefix }}_trade_gift_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
       </select>
@@ -234,6 +235,7 @@
       <select class="compose-nested-hero-field" data-hero-field="challenge_target" name="{{ field_prefix }}_challenge_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
         <option value="">-- choose a Challenge target --</option>
       </select>
+      or <input type="text" name="{{ field_prefix }}_challenge_target_number_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}" placeholder="king/hero #" size="6">
       <br><span class="hex-map-legend-note">Encounter Plan (empty slots stop the list there):</span>
       <table class="data-table compose-encounter-plan compose-tactic-plan" data-max-slots="{{ tactic_max_slot_count }}">
         <thead><tr><th>Tactic</th><th>Say text</th><th>Spell</th><th>Item</th><th>Give Item</th></tr></thead>
@@ -345,6 +347,7 @@
       <select class="compose-nested-hero-field" data-hero-field="fire_target" name="{{ field_prefix }}_fire_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
         <option value="">-- choose a Hero to Fire --</option>
       </select>
+      or <input type="text" name="{{ field_prefix }}_fire_target_number_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}" placeholder="hero #" size="6">
     </td>
     <td class="compose-special-cell" data-action="{{ cast_action_value }}">
       <select class="compose-cast-spell" name="{{ field_prefix }}_cast_spell_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
