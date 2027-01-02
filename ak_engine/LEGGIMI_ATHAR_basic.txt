@@ -1,0 +1,76 @@
+﻿ATHAR basic - LEGGIMI per chi fa il playtest
+Adventurer-kings Turn Help Assistance Realization
+
+A OGNI TURNO RICEVI TRE FILE DAL GAME MASTER (GM)
+  MA(partita)T(turno).K(re).jpg          la tua mappa
+  SE(partita)T(turno).K(re)              il tuo report
+  ATHAR-basic-(partita)-T(turno)-K(re).html   la pagina per scrivere le mosse
+Mappa e report hanno il numero del turno appena giocato; la pagina ha il numero
+del turno di cui devi fare le mosse (uno in più).
+
+COSA SERVE
+Un computer Windows con Edge, Chrome o Firefox. Non c'è niente da installare e
+non serve il collegamento a internet.
+
+
+1. SALVA I FILE
+   Salvali in una cartella (per esempio Documenti\AK) e aprili da lì, non
+   dall'anteprima della posta. Se arrivano in un file ZIP: tasto destro sullo
+   ZIP, "Estrai tutto", e apri i file estratti.
+
+2. LEGGI MAPPA E REPORT
+   Mappa: doppio clic.
+   Report: Windows non riconosce il suo tipo. Tasto destro, "Apri con",
+   "Blocco note".
+
+3. APRI LA PAGINA DELLE MOSSE
+   Doppio clic sul file .html: si apre nel browser. Le scritte sono in inglese.
+
+4. SCRIVI LE MOSSE
+   - Ogni tuo personaggio (Re ed eroi) ha cinque fasi, da P1 a P5. In ogni fase
+     scegli un'azione in "Action"; "-- no order --" vuol dire nessun ordine.
+   - Scelta l'azione, compaiono accanto le cose da indicare.
+   - I menu elencano quello che il tuo Regno conosce. Se quello che cerchi non
+     c'è, scrivi il suo numero nella casella dopo "or":
+       province           le quattro cifre scritte sulla mappa (esempio 0809)
+       Re ed eroi         il numero accanto al nome nel report (#12 si scrive 12)
+       luoghi speciali,   il loro numero nel report
+       armate, oggetti
+   - "Encounter Plan": le tattiche in ordine. "+ Add tactic" aggiunge una riga.
+     La prima riga vuota chiude l'elenco.
+   - "Special Encounter Plan" (sotto il nome di ogni personaggio): come si
+     comporta quando è un altro a cercarlo. Resta valido di turno in turno.
+   - "Hire": sotto compaiono gli ordini dell'eroe che assoldi, validi dalla fase
+     successiva.
+   - "Election of the Emperor": serve solo per chiamare il voto o per votare.
+
+5. SALVA E SPEDISCI
+   - In fondo alla pagina premi "Download the AK file for Turn ...".
+   - Nella cartella Download trovi il file AK(partita)T(turno).K(re). Se il
+     browser chiede se tenerlo, conferma.
+   - Mandalo al GM così com'è, senza aprirlo e modificarlo. Se lo hai salvato
+     più volte, manda l'ultimo (il browser aggiunge (1), (2) al nome).
+
+6. PER CAMBIARE O FINIRE PIÙ TARDI
+   La pagina non conserva niente quando la chiudi. Se vuoi interrompere, premi
+   "Download" anche a metà del lavoro. Poi riapri la pagina, premi il pulsante
+   accanto a "Open a saved AK file", scegli il file e aspetta che le mosse
+   ricompaiano.
+   Quando hai finito premi di nuovo "Download" e manda il file nuovo.
+
+
+DA RICORDARE
+  - La pagina NON controlla gli ordini: un numero sbagliato o un ordine
+    impossibile qui non viene segnalato. Ricontrolla prima di spedire.
+  - A ogni turno usa la pagina nuova: le mosse di un turno passato vengono
+    rifiutate.
+  - La pagina contiene le informazioni del tuo Regno: non passarla agli altri
+    giocatori.
+
+SE NON FUNZIONA
+  - Il doppio clic non apre il browser: tasto destro sul file .html, "Apri con",
+    e scegli Edge, Chrome o Firefox.
+  - La pagina si vede ma scegliendo un'azione non succede niente: assicurati di
+    avere salvato il file e di non guardarlo nell'anteprima della posta.
+  - Altro: manda al GM una foto dello schermo e il file AK, se sei riuscito a
+    salvarlo.
