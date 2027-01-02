@@ -8,7 +8,7 @@ import pytest
 from ak_engine.models.advanced_ability import AdvancedAbility
 from ak_engine.models.alignment import Alignment
 from ak_engine.models.army_type import ArmyType
-from ak_engine.models.enums import Ability, Maneuver, Spell
+from ak_engine.models.enums import ABILITY_NAME, Ability, ActionCode, Maneuver, Spell
 from ak_engine.models.game_state import ArmyState, GameState, KingdomState, LeaderState, ProvinceState
 from ak_engine.models.game_type import GameType
 from ak_engine.models.kingdom import SkillTable
@@ -16,6 +16,7 @@ from ak_engine.models.map import HexCoord, Terrain
 from ak_engine.models.race import Race
 from ak_engine.models.temper import Temper
 from ak_engine.models.treasure import Treasure
+from ak_engine.report.turn_report import describe_turn_results
 from ak_engine.turn.challenge_execution import ChallengeCombatOutcome
 from ak_engine.turn.challenge_pursue_decode import PursueRequest
 from ak_engine.turn.combat import Quality
@@ -36,6 +37,7 @@ from ak_engine.turn.pursue_execution import (
     step_toward_target,
 )
 from ak_engine.turn.search_decode import SearchTactic
+from ak_engine.turn.turn_processor import PhaseDispatchResult
 
 from _helpers import ScriptedRandom
 
@@ -712,6 +714,7 @@ def test_advance_pursuit_moves_the_pursuer_and_commanded_armies_one_step():
     state.add_leader(LeaderState(1, kingdom_id=1, name="Pursuer", location=FIELD))
     state.add_leader(LeaderState(2, kingdom_id=2, name="Target", location=FAR_AWAY))  # different Kingdom
     state.add_army(ArmyState(101, 1, ArmyType.HVY_CAVALRY, Quality.ELITE, FIELD, commanded_by=1))
+    state.add_army(ArmyState(102, 2, ArmyType.AXEMEN, Quality.ELITE, FAR_AWAY, commanded_by=2))  # or he would call it off
 
     # Rigged to fail the catch-up roll at the new (still nonzero) distance --
     # proves execute_pursue ran on the *post-step* location without erroring.
@@ -721,6 +724,43 @@ def test_advance_pursuit_moves_the_pursuer_and_commanded_armies_one_step():
     assert state.leaders[1].location != FIELD
     assert hex_distance(state.leaders[1].location, FAR_AWAY, WIDTH) == hex_distance(FIELD, FAR_AWAY, WIDTH) - 1
     assert state.armies[101].location == state.leaders[1].location
+
+
+def test_a_later_phase_of_a_chase_names_the_province_the_pursuer_travels_to():
+    """User-requested audit, 2027-01-02: the letter said "Lakes travelled in search of Elmer" and not where to."""
+
+    state = _base_state()
+    state.add_leader(LeaderState(1, kingdom_id=1, name="Lakes", location=FIELD))
+    state.add_leader(LeaderState(2, kingdom_id=2, name="Elmer", location=FAR_AWAY))
+    reached = step_toward_target(FIELD, FAR_AWAY, _BOUNDS)
+    state.add_province(ProvinceState(reached, Terrain.PLAINS, Race.HUMAN, name="Stopover"))
+    request = _peaceful_request(2)
+
+    result = advance_pursuit(state, 1, request, rng=ScriptedRandom([1.0]))
+    result.request = request
+    entry = PhaseDispatchResult(1, -1, "P1", ActionCode.PURSUE, result, None)
+    told = describe_turn_results([entry], state, random.Random(1), ability_names=ABILITY_NAME, board_width=WIDTH)
+
+    assert (result.pursuer_start_location, result.pursuer_location) == (FIELD, reached)
+    assert any("Stopover" in line for line in told), told
+
+
+@pytest.mark.parametrize("why", ["the quarry leads no army", "analytical psychology"])
+def test_a_chase_that_is_called_off_moves_nobody(why):
+    """User ruling 2027-01-02: "I decided not to pursue Korchnoi" and yet he went one province closer."""
+
+    state = _base_state()
+    state.add_leader(LeaderState(1, kingdom_id=1, name="Pursuer", location=FIELD))
+    state.add_leader(LeaderState(2, kingdom_id=2, name="Target", location=FAR_AWAY))
+    state.add_army(ArmyState(101, 1, ArmyType.HVY_CAVALRY, Quality.ELITE, FIELD, commanded_by=1))
+    if why == "analytical psychology":
+        state.add_army(ArmyState(102, 2, ArmyType.AXEMEN, Quality.ELITE, FAR_AWAY, commanded_by=2))
+        state.leaders[1].analytical_psychology_revert_kingdom_id = 2
+
+    result = advance_pursuit(state, 1, _melee_request(2), rng=ScriptedRandom([1.0]))
+
+    assert result.reason != "did not catch up this phase"
+    assert state.leaders[1].location == state.armies[101].location == result.pursuer_location == FIELD
 
 
 def test_advance_pursuit_reports_not_found_when_pursuer_or_target_missing():
