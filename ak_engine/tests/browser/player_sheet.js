@@ -34,7 +34,7 @@ const fs = require('fs');
   await set(`hire_nested_action_${k}_1_2`, codes.move);
   await type(`hire_nested_move_target_number_${k}_1_2`, codes.province);
   await set(`action_${k}_2`, codes.challenge);
-  await page.fill(`select[name="challenge_target_${k}_2"] + input.player-number`, String(codes.other));
+  await type(`challenge_target_number_${k}_2`, codes.other);
   await set(`challenge_tactic_${k}_2_0`, codes.melee);
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('button[type=submit]')]);
   await download.saveAs(saveAs);

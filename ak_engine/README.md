@@ -41700,3 +41700,16 @@ al giocatore vanno la mappa (MA), il report (SE) e questo programmino che imita 
   fatte: l'interfaccia GM le trasforma nel file di mosse vero con lo stesso codice di «Compose Moves», mostra gli stessi
   avvisi e permette «Modify». Il file si può riaprire nella pagina per cambiarlo.
 - Un file di un altro turno o di un'altra partita viene rifiutato. Il file XK non è usato.
+
+### 2027-01-02 — Mosse: si può incontrare, donare o licenziare dopo essersi spostati
+
+Richiesta dell'utente. «Compose Moves» (e quindi ATHAR basic) salvava come «nessun ordine» un **Encounter**, un **Give** o un
+**Fire** di un eroe comune se il bersaglio non era nella stessa provincia a inizio turno, anche quando un Move in una fase
+precedente li avrebbe fatti incontrare. Per un eroe appena assoldato saltava tutto l'Hire.
+
+- Come già per Hire, la provincia non è più controllata quando si scrivono le mosse: decide l'elaborazione del turno, che
+  rifiuta l'ordine se i due sono ancora distanti e lo racconta nel report.
+- Accanto ai tre menu c'è ora una casella per scrivere il numero di chi non è in elenco (anche negli ordini di un eroe
+  assoldato). Il menu continua a elencare chi è presente ora.
+- Restano rifiutati un numero che non è di nessun personaggio, sé stessi (salvo il Curatore per Give) e il Fire di un Re o
+  di un eroe di un altro Regno.
