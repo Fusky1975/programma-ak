@@ -1,0 +1,148 @@
+<script>
+  // What the player's move sheet adds to the compose page: a box to type the number of anything the menus don't list,
+  // "Download the AK file" instead of Save, and opening a saved file again.
+  (function () {
+    var form = document.getElementById("compose-form");
+    var banner = document.getElementById("compose-error");
+    var TYPED = /(?:^|_nested_)(challenge_target|trade_recipient|fire_target|search_feature|cast_feature_target|use_mi_feature_target|cast_province_target|use_mi_province_target)_\d/;
+    var unsaved = false;
+
+    function say(text) {
+      banner.textContent = text;
+      banner.hidden = false;
+      banner.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    // The number typed in the box becomes one more choice of the menu beside it.
+    function applyTyped(select, box) {
+      var old = select.querySelector("option[data-typed]");
+      if (old) old.remove();
+      var text = box.value.trim().replace(/^#/, "");
+      var value = "";
+      if (/^\d+$/.test(text)) {
+        var number = Number(text);
+        // a province number is its column and row: 0809 is column 8, row 9
+        value = select.name.indexOf("province") !== -1 ? Math.floor(number / 100) + "," + (number % 100) : String(number);
+        if (!Array.prototype.some.call(select.options, function (o) { return o.value === value; })) {
+          var option = document.createElement("option");
+          option.value = value;
+          option.textContent = "#" + text + " (typed)";
+          option.setAttribute("data-typed", "1");
+          select.appendChild(option);
+        }
+      }
+      select.value = value;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+
+    function addBoxes(root) {
+      root.querySelectorAll("select[name]").forEach(function (select) {
+        var match = TYPED.exec(select.name);
+        if (!match || select.playerBox) return;
+        var box = document.createElement("input");
+        box.type = "text";
+        box.className = "player-number";
+        box.size = 8;
+        box.placeholder = match[1].indexOf("province") !== -1 ? "province #" : match[1].indexOf("feature") !== -1 ? "place #" : "hero #";
+        select.playerBox = box;
+        select.after(" or ", box);
+        box.addEventListener("input", function () { applyTyped(select, box); });
+      });
+    }
+
+    // used by composeRestore(): a saved choice that is not in the menu was typed
+    window.addTypedChoice = function (select, value) {
+      if (!select.playerBox) return false;
+      var pair = value.split(",");
+      select.playerBox.value = pair.length === 2 ? String(100 * Number(pair[0]) + Number(pair[1])) : value;
+      applyTyped(select, select.playerBox);
+      return select.value === value;
+    };
+
+    var wireNested = window.initNestedFragment;
+    window.initNestedFragment = function (root) {
+      wireNested(root);
+      addBoxes(root);
+    };
+    var fillNested = window.populateNestedPlan;
+    window.populateNestedPlan = function (plan, bundle) {
+      fillNested(plan, bundle);
+      plan.querySelectorAll("select[name]").forEach(function (select) {
+        if (select.playerBox && select.playerBox.value) applyTyped(select, select.playerBox);
+      });
+    };
+    addBoxes(document);
+
+    document.addEventListener("change", function (event) {
+      if (!event.isTrusted || event.target.id === "player-open") return;
+      unsaved = true;
+      var box = event.target.playerBox;
+      if (box) box.value = "";  // chosen from the menu after typing a number
+    });
+    window.addEventListener("beforeunload", function (event) {
+      if (unsaved) event.preventDefault();
+    });
+
+    // Enter in a number box must not save a half-written turn.
+    form.addEventListener("keydown", function (event) {
+      if (event.key === "Enter" && event.target.tagName === "INPUT") event.preventDefault();
+    });
+
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      var fields = {};
+      new FormData(form).forEach(function (value, name) { fields[name] = value; });
+      var text = SHEET.marker + "\n" + JSON.stringify({ game: SHEET.game, turn: SHEET.turn, kingdom: SHEET.kingdom, form: fields });
+      var link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([text], { type: "application/octet-stream" }));
+      link.download = SHEET.filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      unsaved = false;
+      say("Saved as " + SHEET.filename + " (look in your downloads folder): send that file to the Game Moderator.");
+    });
+
+    // Back to the page as it was first shown, so that an opened file is all that is on it.
+    function clearForm() {
+      form.querySelectorAll("select[name], input[name]").forEach(function (field) {
+        var first = field.defaultValue;
+        if (field.tagName === "SELECT") {
+          var chosen = Array.prototype.filter.call(field.options, function (o) { return o.defaultSelected; })[0];
+          first = chosen ? chosen.value : field.options[0].value;
+        }
+        if (field.name.indexOf("sep_tactic") === 0) first = "";  // a slot emptied before saving must stay empty
+        if (field.playerBox) field.playerBox.value = "";
+        if (field.value === first) return;
+        field.value = first;
+        if (field.className) field.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    }
+
+    document.getElementById("player-open").addEventListener("change", function (event) {
+      var input = event.target;
+      var file = input.files[0];
+      if (!file) return;
+      file.text().then(function (text) {
+        input.value = "";
+        var saved;
+        try {
+          if (text.indexOf(SHEET.marker) !== 0) throw new Error();
+          saved = JSON.parse(text.slice(SHEET.marker.length));
+        } catch (error) {
+          say("This is not a file saved by this page.");
+          return;
+        }
+        if (saved.game !== SHEET.game || saved.kingdom !== SHEET.kingdom) {
+          say("These moves belong to another Kingdom or game.");
+          return;
+        }
+        if (saved.turn !== SHEET.turn &&
+            !window.confirm("These are the moves of turn " + saved.turn + ". Open them here, for turn " + SHEET.turn + "?")) return;
+        banner.hidden = true;
+        clearForm();
+        window.composeRestore(saved.form);
+      });
+    });
+  })();
+</script>

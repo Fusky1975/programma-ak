@@ -41686,3 +41686,17 @@ Richiesta dell'utente: cercare altri movimenti non raccontati, dopo la ritirata 
   comunque il personaggio di una provincia. Ora resta fermo, come già accadeva in prima fase.
 - Recruit: si potevano assegnare le nuove armate a un personaggio di un Regno non alleato (o indipendente), che poi le
   portava con sé. Ora l'ordine è rifiutato per intero ([3.4]) e il report lo dice.
+
+### 2027-01-02 — ATHAR basic: il programmino delle mosse per chi fa il playtest
+
+ATHAR sta per *Adventurer-kings Turn Help Assistance Realization*. Richiesta dell'utente, in attesa di ricostruire Winsaga:
+al giocatore vanno la mappa (MA), il report (SE) e questo programmino che imita «Compose Moves».
+
+- Nella pagina dei turni, per ogni Regno, il pulsante **ATHAR basic** scarica una pagina HTML. Si apre con un doppio clic
+  nel browser, senza installare niente e senza collegamento.
+- La pagina contiene solo ciò che quel Regno conosce: i propri personaggi, armate e oggetti, le province conosciute, i
+  luoghi scoperti (senza il mostro). Il resto si scrive come numero (`webapp/player_sheet.py player_view()`).
+- Il giocatore preme «Download the AK file» e lo rimanda; lo si carica con «Upload Move File». Dentro ci sono le scelte
+  fatte: l'interfaccia GM le trasforma nel file di mosse vero con lo stesso codice di «Compose Moves», mostra gli stessi
+  avvisi e permette «Modify». Il file si può riaprire nella pagina per cambiarlo.
+- Un file di un altro turno o di un'altra partita viene rifiutato. Il file XK non è usato.

@@ -17,10 +17,12 @@ from __future__ import annotations
 import random
 import re
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
-from flask import Flask, Response, jsonify, redirect, render_template, request, url_for
+from flask import Flask, Response, jsonify, make_response, redirect, render_template, request, url_for
+from werkzeug.utils import secure_filename
 
 from ak_engine.models.advanced_ability import ADVANCED_ABILITY_NAME, AdvancedAbility
 from ak_engine.models.alignment import Alignment
@@ -121,6 +123,7 @@ from ak_engine.webapp.moves_compose import (
     build_composed_kingdom,
     move_distance_notices,
     as_numbered_on_the_page,
+    compose_filename,
     election_compose_context,
     cast_character_target_options,
     cast_spell_options,
@@ -161,6 +164,13 @@ from ak_engine.webapp.kingdom_create import (
     create_kingdom,
 )
 from ak_engine.webapp.kingdom_delete import KingdomHasEmperorError, delete_kingdom
+from ak_engine.webapp.player_sheet import (
+    PLAYER_FILE_MARKER,
+    InvalidPlayerFileError,
+    hero_bundles,
+    player_view,
+    read_player_file,
+)
 from ak_engine.webapp.reports import turn_zero_report
 from ak_engine.webapp.turn_processing import (
     InvalidMoveFileError,
@@ -3621,13 +3631,38 @@ def create_app(games_root: Path | None = None) -> Flask:
         upload = request.files.get("move_file")
         if upload is None or not upload.filename:
             return redirect(url_for("turns_hub", slug=slug, error="Please choose a move file to upload."))
+        content = upload.read()
+
+        def _refused(message: str):
+            return redirect(url_for("turns_hub", slug=slug, error=f"{upload.filename}: {message}"))
+
         try:
-            save_uploaded_move_file(
-                game_dir(root, slug), state.turn_number, upload.filename, upload.read(), state.kingdoms.keys()
-            )
-        except InvalidMoveFileError as exc:
-            return redirect(url_for("turns_hub", slug=slug, error=f"{upload.filename}: not a valid move file ({exc})."))
-        return redirect(url_for("turns_hub", slug=slug))
+            sheet = read_player_file(content)
+        except InvalidPlayerFileError as exc:
+            return _refused(f"{exc}.")
+        if sheet is None:
+            try:
+                save_uploaded_move_file(
+                    game_dir(root, slug), state.turn_number, upload.filename, content, state.kingdoms.keys()
+                )
+            except InvalidMoveFileError as exc:
+                return _refused(f"not a valid move file ({exc}).")
+            return redirect(url_for("turns_hub", slug=slug))
+
+        # Saved by the player's move sheet: the fields he filled in, turned here into a move file.
+        kingdom_id = sheet["kingdom"]
+        if sheet["game"] != _game_label(meta) or kingdom_id not in state.kingdoms:
+            return _refused("these moves belong to another game.")
+        if sheet["turn"] != state.turn_number:
+            return _refused(f"these are the moves of turn {sheet['turn']}, the game is at turn {state.turn_number}.")
+        try:
+            warnings, notices = _save_composed_moves(root, slug, meta, state, kingdom_id, sheet["form"])
+        except (InvalidComposedMovesError, K1WriteError, InvalidMoveFileError) as exc:
+            return _refused(f"these moves could not be saved ({as_numbered_on_the_page(str(exc))}).")
+        return redirect(url_for(
+            "turns_hub", slug=slug, error=_saved_moves_message(warnings, notices) or None,
+            loaded=f"{state.kingdoms[kingdom_id].name}: the player's moves are loaded.",
+        ))
 
     @app.post("/games/<slug>/turns/sync-world-leaders")
     def turns_sync_world_leaders(slug: str):
@@ -4042,46 +4077,123 @@ def create_app(games_root: Path | None = None) -> Flask:
                 return jsonify(ok=False, error=message, leader_id=leader_id), 400
             return redirect(url_for("turns_compose", slug=slug, kingdom_id=kingdom_id, error=message))
 
-        game_label = meta.name.replace(" ", "_")
-        # Lenient: an order that doesn't look right is saved as "no order" and reported (warnings) rather than refused.
-        warnings: list[str] = []
         try:
-            kingdom = build_composed_kingdom(
-                state,
-                game_label=game_label,
-                turn_number=state.turn_number,
-                kingdom_id=kingdom_id,
-                form=request.form,
-                warnings=warnings,
-            )
-            content = write_k1_moves_file(kingdom)
+            warnings, notices = _save_composed_moves(root, slug, meta, state, kingdom_id, request.form.to_dict())
         except (InvalidComposedMovesError, K1WriteError) as exc:
             return _compose_error(str(exc), getattr(exc, "leader_id", None))
-
-        try:
-            save_uploaded_move_file(
-                game_dir(root, slug), state.turn_number, kingdom.source_filename, content.encode("utf-8"), state.kingdoms.keys()
-            )
         except InvalidMoveFileError as exc:
             # Would only mean a bug in build_composed_kingdom()/the
             # writer itself producing an unparseable file -- every
             # genuinely invalid *input* is already caught above.
             return _compose_error(f"Couldn't save the composed moves: {exc}")
-        # What was filled in is kept, for the hub's "Modify" button (saved after the file: saving it clears older fields).
-        save_composed_form(game_dir(root, slug), state.turn_number, kingdom_id, request.form.to_dict())
-        # Valid orders the GM may not have meant (a Move to a province that isn't adjacent): saved as typed, and listed.
-        notices = [as_numbered_on_the_page(notice) for notice in move_distance_notices(state, kingdom, kingdom_id)]
-        warnings = [as_numbered_on_the_page(warning) for warning in warnings]
         if wants_json:
             return jsonify(ok=True, redirect=url_for("turns_hub", slug=slug), warnings=warnings, notices=notices)
+        return redirect(url_for("turns_hub", slug=slug, error=_saved_moves_message(warnings, notices) or None))
+
+    def _game_label(meta) -> str:
+        return meta.name.replace(" ", "_")
+
+    def _saved_moves_message(warnings: list[str], notices: list[str]) -> str:
         messages = []
         if warnings:
             messages.append("Moves saved, but check these orders (saved as no order): " + " | ".join(warnings))
         if notices:
             messages.append("Moves saved, check these destinations: " + " | ".join(notices))
-        if messages:
-            return redirect(url_for("turns_hub", slug=slug, error=" ".join(messages)))
-        return redirect(url_for("turns_hub", slug=slug))
+        return " ".join(messages)
+
+    def _save_composed_moves(root, slug, meta, state, kingdom_id: int, form: dict[str, str]) -> tuple[list[str], list[str]]:
+        """Builds the move file from the compose page's fields and stores it as this Kingdom's upload: ``(warnings,
+        notices)``. Lenient: an order that doesn't look right is saved as "no order" and reported, not refused."""
+
+        warnings: list[str] = []
+        kingdom = build_composed_kingdom(
+            state,
+            game_label=_game_label(meta),
+            turn_number=state.turn_number,
+            kingdom_id=kingdom_id,
+            form=form,
+            warnings=warnings,
+        )
+        content = write_k1_moves_file(kingdom)
+        save_uploaded_move_file(
+            game_dir(root, slug), state.turn_number, kingdom.source_filename, content.encode("utf-8"), state.kingdoms.keys()
+        )
+        # What was filled in is kept, for the hub's "Modify" button (saved after the file: saving it clears older fields).
+        save_composed_form(game_dir(root, slug), state.turn_number, kingdom_id, form)
+        # Valid orders the GM may not have meant (a Move to a province that isn't adjacent): saved as typed, and listed.
+        notices = [as_numbered_on_the_page(notice) for notice in move_distance_notices(state, kingdom, kingdom_id)]
+        return [as_numbered_on_the_page(warning) for warning in warnings], notices
+
+    @app.get("/games/<slug>/turns/<int:kingdom_id>/player_sheet")
+    def turns_player_sheet(slug: str, kingdom_id: int):
+        """The move sheet to send to this Kingdom's player (``webapp/player_sheet.py``), as one HTML file."""
+
+        root: Path = app.config["GAMES_ROOT"]
+        try:
+            meta, state = open_game(root, slug)
+        except GameNotFoundError:
+            return redirect(url_for("games_list", error="Game not found."))
+        if kingdom_id not in state.kingdoms:
+            return redirect(url_for("turns_hub", slug=slug, error="Kingdom not found."))
+        view = player_view(state, kingdom_id)
+        roster = kingdom_leaders_for_compose(view, kingdom_id)
+        if not any(leader.is_king for leader in roster):
+            return redirect(url_for("turns_hub", slug=slug, error="This Kingdom has no King on record."))
+        context = _compose_template_context(meta, view, kingdom_id, roster)
+        # The election is decided on the whole world; who the other Kings are, and how near a call is, stay with the GM.
+        election = election_compose_context(state, kingdom_id)
+        context["election"] = replace(election, candidates=[], call_hint=None)
+        context["pending_heir"] = None
+        own_ids = {str(leader.leader_id) for leader in roster}
+        context["fire_target_choices_by_leader"] = {
+            leader_id: [choice for choice in choices if choice[0] in own_ids]
+            for leader_id, choices in context["fire_target_choices_by_leader"].items()
+        }
+        # The nested editors list the spells of no character in particular: only those this Kingdom's people know.
+        known_spells = {value for choices in context["spell_choices_by_leader"].values() for value, _ in choices}
+        context["spell_choices"] = [choice for choice in context["spell_choices"] if choice[0] in known_spells]
+        known_casts = {value for choices in context["cast_spell_choices_by_leader"].values() for value, _ in choices}
+        context["cast_spell_choices"] = [choice for choice in context["cast_spell_choices"] if choice[0] in known_casts]
+
+        nested_context = _compose_template_context(meta, view, kingdom_id, [])
+        nested_context["spell_choices"] = context["spell_choices"]
+        nested_editors = [
+            _without_indentation(render_template(
+                "_nested_plan_editor.html",
+                field_prefix="__PREFIX__",
+                leader=SimpleNamespace(leader_id="__LEADER__"),
+                outer_path="__PATH__",
+                start=start,
+                player=True,
+                **nested_context,
+            ))
+            for start in range(PHASE_COUNT - 1)
+        ]
+        by_hero, newcomer = hero_bundles(view, kingdom_id, roster)
+        page = _without_indentation(render_template(
+            "turns_compose.html",
+            player=True,
+            error=None,
+            modify_form=None,
+            standing_plans={leader.leader_id: standing_plan_rows(view, leader) for leader in roster},
+            sheet={"css": (Path(app.static_folder) / "style.css").read_text(encoding="utf-8")},
+            sheet_data={
+                "marker": PLAYER_FILE_MARKER,
+                "game": _game_label(meta),
+                "turn": state.turn_number,
+                "kingdom": kingdom_id,
+                "filename": compose_filename(_game_label(meta), state.turn_number, kingdom_id),
+                "nested": {"editors": nested_editors, "heroes": by_hero, "newcomer": newcomer},
+            },
+            **context,
+        ))
+        response = make_response(page)
+        response.headers["Content-Type"] = "text/html; charset=utf-8"
+        response.headers.set(
+            "Content-Disposition", "attachment",
+            filename=f"ATHAR-basic-{secure_filename(_game_label(meta)) or 'game'}-T{state.turn_number}-K{kingdom_id}.html",
+        )
+        return response
 
     @app.post("/games/<slug>/turns/process")
     def turns_process(slug: str):
