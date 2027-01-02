@@ -371,7 +371,8 @@ class RecruitExecutionResult:
     @property
     def has_refusals(self) -> bool:
         return bool(
-            self.commander_elsewhere or self.commander_not_allied or self.limit_blocked or self.gold_blocked or self.incompatible or self.treat_blocked
+            self.commander_elsewhere or self.commander_not_allied or self.limit_blocked or self.gold_blocked
+            or self.incompatible or self.treat_blocked
             or self.territory_blocked or self.province_locked or self.elven_slot_required or self.non_native_type_not_owned
             or self.world_cap_blocked
         )
@@ -430,12 +431,12 @@ def execute_recruit(state: GameState, kingdom_id: int, leader_id: int, request: 
     character in the province may lead the armies, or they can be
     placed under the garrison commander"). A ``request.leader_id`` that
     doesn't exist as a ``LeaderState`` at all, or exists but is in a
-    different province, refuses the whole order, as does one who is neither
-    of this Kingdom nor of an allied one (``commander_not_allied``); the
-    former (``commander_elsewhere``,
+    different province, refuses the whole order (``commander_elsewhere``,
     SAY.PAS ``_LRNoCo``: "could not recruit armies for [ because they were
     in different provinces") -- it used to fall back silently to the
-    garrison commander (2026-12-04, the original's own behaviour).
+    garrison commander (2026-12-04, the original's own behaviour). So does
+    one who is neither of this Kingdom nor of an allied one
+    (``commander_not_allied``).
 
     **Phase 825 bug fix**: the *acting* leader (the one issuing this
     Recruit order) was resolved via a bare ``state.leaders[leader_id]``
