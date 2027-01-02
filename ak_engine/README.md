@@ -41713,3 +41713,8 @@ precedente li avrebbe fatti incontrare. Per un eroe appena assoldato saltava tut
   assoldato). Il menu continua a elencare chi è presente ora.
 - Restano rifiutati un numero che non è di nessun personaggio, sé stessi (salvo il Curatore per Give) e il Fire di un Re o
   di un eroe di un altro Regno.
+
+### 2027-01-02 — ATHAR basic: le istruzioni per chi fa il playtest
+
+Richiesta dell'utente: `LEGGIMI_ATHAR_basic.txt`, da mandare ai giocatori con MA, SE e la pagina (testo semplice, si apre
+col Blocco note).
