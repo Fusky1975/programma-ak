@@ -49,6 +49,7 @@ from ak_engine.turn.contested_province import IllegalMoveFromContestedError
 from ak_engine.turn.random_encounter_execution import RandomEncounterResult
 from types import SimpleNamespace
 
+from ak_engine.report import turn_report
 from ak_engine.report.layout import NEW_PARAGRAPH
 from ak_engine.report.turn_report import _STATE_LIST_ITEM, _to_first_person, combat_pronouns, describe_revealed_neighbors
 from ak_engine.turn.turn_processor import _stamp_locations
@@ -22674,3 +22675,15 @@ def test_flying_armies_fly_over_the_second_ground_line_not_over_their_own_kind()
     text = " ".join(_narrate(state, report))
 
     assert re.search(r"The 13th Eagles (soared over|swooped down on) the 22nd Bowmen and attacked", text)
+
+
+@pytest.mark.parametrize("template", [*turn_report._RETREAT_TEMPLATES,
+                                      "> forces completely dispersed/Rdestroyed, < fled/Rescaped {frightened and }alone to ^S."])
+@pytest.mark.parametrize("possessive", ["his", "her"])
+def test_a_retreat_in_the_writers_own_letter_is_all_in_the_first_person(template, possessive):
+    for seed in range(30):
+        sentence = turn_report.render(
+            template, {"<": "Hope", "^S": "Kajaani", ">": possessive}, rng=random.Random(seed), is_sea=bool(seed % 2)
+        )
+        told = turn_report._first_person_battle([sentence[:1].upper() + sentence[1:]], "Hope", [])[0]
+        assert "Hope" not in told and not re.search(r"\b(?:his|her|His|Her)\b", told), told

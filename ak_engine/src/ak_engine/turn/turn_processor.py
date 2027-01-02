@@ -285,6 +285,7 @@ from ak_engine.turn.battle_orchestrator import (
     MultiAttackerParty,
     fight_battle,
     fight_multi_attacker_battle,
+    record_sent_back,
     snapshot_army_types,
 )
 from ak_engine.turn.army_list_decode import ArmyListRequest, decode_army_list_phase
@@ -4422,6 +4423,8 @@ def _dispatch_multi_attacker_lmove(
                 and leader_id not in battle.report.leader_retreat_destination_coord
             ):
                 leader_state.location = origin
+                if battle.fought:
+                    record_sent_back(state, battle.report, leader_id, origin)
 
         if moved:
             # [3.13] "Muovere ... 10% Marcia/Navale": the same Move experience (and Advanced Ability

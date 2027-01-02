@@ -1869,6 +1869,15 @@ def _move_retreating_commanders(state: GameState, plan: _RetreatPlan, report: Ba
                 report.leaders_retreated_alone.append(leader_id)
 
 
+def record_sent_back(state: GameState, report: BattleReport, leader_id: int, origin: HexCoord) -> None:
+    """A beaten attacker for whom the battle planned no retreat (typically: nothing left of his armies) goes back where he
+    came from. Put on the report like any retreat, so that it says where he went (user report, 2027-01-02)."""
+
+    report.leader_retreat_destination_coord[leader_id] = origin
+    if not any(army.commanded_by == leader_id and army.location == origin for army in state.armies.values()):
+        report.leaders_retreated_alone.append(leader_id)
+
+
 def _select_side_commander(
     armies: list[ArmyState], state: GameState, ability: Ability, *, allow_garrison_fallback: bool
 ) -> Commander | None:

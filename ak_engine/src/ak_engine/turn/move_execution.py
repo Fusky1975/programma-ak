@@ -299,6 +299,7 @@ from ak_engine.turn.battle_orchestrator import (
     MultiAttackerParty,
     fight_battle,
     mystic_winds_active_for,
+    record_sent_back,
     snapshot_army_types,
 )
 from ak_engine.turn.cast_execution import ILLUSORY_FOG_EXTRA_MOVEMENT_COST, is_illusory_fog_affected_air_unit
@@ -2736,6 +2737,8 @@ def execute_move(
             retreated_to = report.leader_retreat_destination_coord if report is not None else {}
             if leader is not None and leader.location == actual_target and leader_id not in retreated_to:
                 leader.location = current
+                if report is not None:
+                    record_sent_back(state, report, leader_id, current)
             return
         if leader_id is None:
             return
