@@ -9810,6 +9810,12 @@ def describe_recruit(
         target = _leader_name(state, result.request.leader_id)
         lines.append(f"{recruiter_name} could not recruit armies for {target or 'that leader'} because they were in different provinces.")
         return lines
+    if result.commander_not_allied:
+        # the words of a Leave to the same character (ILLEG.X2)
+        target = _leader_name(state, result.request.leader_id) or "that leader"
+        king = _plain_king_name(state, recruiter_kingdom_id) if recruiter_kingdom_id in state.kingdoms else "the King"
+        lines.append(f"{recruiter_name} could not recruit armies for {target} because {target} was not in {king}'s service nor an ally.")
+        return lines
     king_name = (
         _plain_king_name(state, recruiter_kingdom_id) if recruiter_kingdom_id in state.kingdoms else "the recruiter's King"
     )

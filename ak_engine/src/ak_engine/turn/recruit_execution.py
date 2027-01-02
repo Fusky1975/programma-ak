@@ -350,6 +350,9 @@ class RecruitExecutionResult:
     # ILLEG.X2 / SAY.PAS ``_LRNoCo`` ("could not recruit armies for [ because they were in different provinces"): the
     # leader the units were meant for is not in the province, so the whole order is refused (nothing is recruited).
     commander_elsewhere: bool = False
+    # [3.4]: the units may go to a character of the province "anche se appartenente a un Reame alleato" -- not to anybody
+    # else, whose marches they would then follow. The whole order is refused.
+    commander_not_allied: bool = False
     # ILLEG.X2 record 81: "no men to spare from the fields and guilds (worldwide, 250 armies are in service)".
     world_cap_blocked: list[ArmyType] = field(default_factory=list)
     # Types asked for that a mercenary of the same type was hired instead because the province's people could not
@@ -368,7 +371,7 @@ class RecruitExecutionResult:
     @property
     def has_refusals(self) -> bool:
         return bool(
-            self.commander_elsewhere or self.limit_blocked or self.gold_blocked or self.incompatible or self.treat_blocked
+            self.commander_elsewhere or self.commander_not_allied or self.limit_blocked or self.gold_blocked or self.incompatible or self.treat_blocked
             or self.territory_blocked or self.province_locked or self.elven_slot_required or self.non_native_type_not_owned
             or self.world_cap_blocked
         )
@@ -427,7 +430,9 @@ def execute_recruit(state: GameState, kingdom_id: int, leader_id: int, request: 
     character in the province may lead the armies, or they can be
     placed under the garrison commander"). A ``request.leader_id`` that
     doesn't exist as a ``LeaderState`` at all, or exists but is in a
-    different province, refuses the whole order (``commander_elsewhere``,
+    different province, refuses the whole order, as does one who is neither
+    of this Kingdom nor of an allied one (``commander_not_allied``); the
+    former (``commander_elsewhere``,
     SAY.PAS ``_LRNoCo``: "could not recruit armies for [ because they were
     in different provinces") -- it used to fall back silently to the
     garrison commander (2026-12-04, the original's own behaviour).
@@ -474,6 +479,14 @@ def execute_recruit(state: GameState, kingdom_id: int, leader_id: int, request: 
         # SAY.PAS ``_LRNoCo``: the leader the units were for is not here (or does not exist): the order is refused.
         refused = RecruitExecutionResult(request=request)
         refused.commander_elsewhere = True
+        return refused
+    if (
+        commanded_by not in (None, leader_id)
+        and request.army_types
+        and not state.is_allied(target_leader.kingdom_id, kingdom_id)
+    ):
+        refused = RecruitExecutionResult(request=request)
+        refused.commander_not_allied = True
         return refused
 
     at_own_former_home = location == kingdom.home_province

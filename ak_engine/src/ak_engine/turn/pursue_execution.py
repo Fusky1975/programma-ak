@@ -595,6 +595,18 @@ def execute_pursue(
     return result
 
 
+def _order_called_off(state: GameState, pursuer, target) -> str | None:
+    """Why a Pursue is not carried out at all (``None``: it is). Settled before setting out: he who calls it off does not
+    move, in the first phase of a chase or in a later one (user ruling 2027-01-02)."""
+
+    if pursuer.analytical_psychology_revert_kingdom_id is not None:
+        return ANALYTICAL_PSYCHOLOGY_REFUSAL
+    # [3.16]: "Se l'inseguitore è al comando di un'unità militare e l'inseguito invece no, l'ordine Pursue viene ignorato."
+    if state.armies_commanded_by(pursuer.leader_id) and not state.armies_commanded_by(target.leader_id):
+        return "army-leading mismatch, order ignored"
+    return None
+
+
 def _execute_pursue(
     state: GameState,
     pursuer_leader_id: int,
@@ -641,11 +653,11 @@ def _execute_pursue(
     if pursuer is None or target is None:
         return PursueExecutionResult(caught_up=False, reason="pursuer or target not found")
 
+    called_off = _order_called_off(state, pursuer, target)
+    if called_off is not None:
+        return PursueExecutionResult(caught_up=False, reason=called_off)
     pursuer_leads_army = bool(state.armies_commanded_by(pursuer.leader_id))
     target_leads_army = bool(state.armies_commanded_by(target.leader_id))
-    if pursuer_leads_army and not target_leads_army:
-        # [3.16]: "Se l'inseguitore è al comando di un'unità militare e l'inseguito invece no, l'ordine Pursue viene ignorato."
-        return PursueExecutionResult(caught_up=False, reason="army-leading mismatch, order ignored")
     # The other way round (a pursuer without an army after an army leader) is not ignored: "se l'inseguitore non comanda alcuna
     # unità militare allora bisogna indicare un Piano d'Incontro" and all the rules of [3.12] apply -- an army leader refuses
     # an aggressive plan, but meets a Steal / Talk plan, or CA-IN + ST (user ruling 2026-12-21).
@@ -908,12 +920,12 @@ def advance_pursuit(
     bounds = MapBounds(board_width, board_height)
     origin = pursuer.location
     new_location = step_toward_target(pursuer.location, target.location, bounds)
-    if new_location != pursuer.location:
+    if new_location != pursuer.location and _order_called_off(state, pursuer, target) is None:
         pursuer.location = new_location
         for army in state.armies_commanded_by(pursuer_leader_id):
             army.location = new_location
 
-    return execute_pursue(
+    result = execute_pursue(
         state,
         pursuer_leader_id,
         request,
@@ -923,3 +935,6 @@ def advance_pursuit(
         has_spy_super_sleuth=has_spy_super_sleuth,
         step_when_not_caught=False,
     )
+    # Where this phase began, not where its step ended: the report names the province he travelled to.
+    result.pursuer_start_location = origin
+    return result

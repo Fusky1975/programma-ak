@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import random
+
 import pytest
 
 from ak_engine.models.advanced_ability import AdvancedAbility
@@ -10,6 +12,7 @@ from ak_engine.models.game_state import ArmyState, GameState, KingdomState, Lead
 from ak_engine.models.kingdom import SkillTable
 from ak_engine.models.map import HexCoord, Terrain
 from ak_engine.models.race import Race
+from ak_engine.report.turn_report import describe_recruit
 from ak_engine.turn.army_quality import compute_army_modified_quality
 from ak_engine.turn.combat import Quality
 from ak_engine.turn.recruit_decode import RecruitRequest
@@ -123,6 +126,31 @@ def test_recruit_for_a_leader_who_is_elsewhere_hires_no_mercenary_either():
     result = execute_recruit(state, kingdom_id=1, leader_id=LEADER_ID, request=request)
 
     assert result.recruited == [] and state.armies[50].is_mercenary
+
+
+@pytest.mark.parametrize("allied", [False, True])
+@pytest.mark.parametrize("other_kingdom", [2, None])  # another King's hero, and one who serves nobody
+def test_recruits_go_only_to_a_character_of_the_kingdom_or_of_an_ally(allied, other_kingdom):
+    """[3.4] "anche se appartenente a un Reame alleato" (user-approved 2027-01-02): the units of another followed him away."""
+
+    state = build_state()
+    state.add_kingdom(KingdomState(2, "Otheria", Race.HUMAN, Alignment.GOOD, HexCoord(0, 0)))
+    state.add_leader(LeaderState(2, other_kingdom, "Stranger", LOCATION))
+    if allied:
+        state.allied_kingdoms.add(frozenset({1, 2}))
+    treasury = state.kingdoms[1].treasury
+    request = RecruitRequest(leader_id=2, army_types=[ArmyType.BOWMEN])
+
+    result = execute_recruit(state, kingdom_id=1, leader_id=LEADER_ID, request=request)
+    told = describe_recruit(
+        result, state, recruiter_name="Test Leader", province=state.provinces[LOCATION], rng=random.Random(1),
+        recruiter_kingdom_id=1,
+    )
+
+    accepted = allied and other_kingdom == 2
+    assert bool(result.recruited) is accepted and result.commander_not_allied is not accepted
+    assert (state.kingdoms[1].treasury == treasury) is not accepted
+    assert any("nor an ally" in line for line in told) is not accepted, told
 
 
 def test_recruit_for_the_garrison_commander_is_an_order_like_any_other():

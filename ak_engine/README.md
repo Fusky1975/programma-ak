@@ -41675,3 +41675,14 @@ fosse andata. Quando dello sconfitto non restava nessuna armata, il personaggio 
 la battaglia lo registrasse. Ora la ritirata è raccontata ("My forces completely destroyed, I escaped alone to …"), nel suo
 report e nelle notizie degli altri Re. Corretta anche la prima persona delle frasi di ritirata, che lasciava "her forces"
 o "his command" nella lettera dello stesso eroe.
+
+### 2027-01-02 — Report: gli spostamenti muti del Pursue, e il Recruit per personaggi altrui
+
+Richiesta dell'utente: cercare altri movimenti non raccontati, dopo la ritirata di Hope.
+
+- Un inseguimento che continuava nelle fasi successive diceva solo "travelled in search of X": ora dice anche in quale
+  provincia si è arrivati.
+- Un inseguimento annullato dopo la prima fase (l'inseguitore ha armate e il bersaglio no, o psicologia analitica) spostava
+  comunque il personaggio di una provincia. Ora resta fermo, come già accadeva in prima fase.
+- Recruit: si potevano assegnare le nuove armate a un personaggio di un Regno non alleato (o indipendente), che poi le
+  portava con sé. Ora l'ordine è rifiutato per intero ([3.4]) e il report lo dice.
