@@ -3845,6 +3845,47 @@ def test_hire_nested_plan_rejects_an_invalid_move_destination_the_same_way_a_top
         assert "choose a Move destination" in str(exc)
 
 
+@pytest.mark.parametrize("action, field", [(ActionCode.LMOVE, "move_target"), (ActionCode.DEFEND, "defend_target")])
+def test_a_nested_hero_takes_a_typed_province_number(action, field):
+    state = _state()
+    state.add_leader(LeaderState(leader_id=2, kingdom_id=None, name="Free Hero", location=HOME))
+    form = _all_defend_form(KING_ID)
+    form[f"action_{KING_ID}_0"] = str(int(ActionCode.HIRE))
+    form[f"hire_target_{KING_ID}_0"] = "2"
+    form[f"hire_gold_{KING_ID}_0"] = "2"
+    form[f"hire_nested_action_{KING_ID}_0_1"] = str(int(action))
+    form[f"hire_nested_{field}_{KING_ID}_0_1"] = ""  # nothing picked in the menu
+    form[f"hire_nested_{field}_number_{KING_ID}_0_1"] = "#0302"
+
+    phases = parse_phase_inputs(form, KING_ID, board_width=BOARD_WIDTH, state=state)
+
+    nested_phase = phases[0].nested_plan.segments[0].phases["P1"]
+    assert nested_phase.action is action
+    assert decode_hex_number(nested_phase.obj, BOARD_WIDTH) == HexCoord(3, 2)
+
+
+def test_every_box_to_type_into_is_also_offered_for_a_nested_hero():
+    """User report, 2027-01-02: a recruited hero's rows had the menus but not the "or type the number" boxes."""
+
+    import re
+    from pathlib import Path
+
+    from ak_engine.webapp import moves_compose
+
+    templates = Path(moves_compose.__file__).parent / "templates"
+    roster = (templates / "turns_compose.html").read_text(encoding="utf-8")
+    nested = (templates / "_nested_row.html").read_text(encoding="utf-8")
+    typed = set(re.findall(r'name="([a-z_]+_number)_\{\{ leader\.leader_id', roster))
+    offered = set(re.findall(r'name="\{\{ field_prefix \}\}_([a-z_]+_number)_\{\{ leader\.leader_id', nested))
+    read = set(moves_compose._NESTED_PLAIN_FIELD_TEMPLATES) | {
+        name for name, _ in moves_compose._NESTED_SLOTTED_FIELD_TEMPLATES
+    }
+
+    assert {"move_target_number", "defend_target_number"} <= typed
+    assert typed <= offered
+    assert offered <= read
+
+
 def test_hire_nested_plan_supports_a_full_search_order_with_tactics():
     state = _state()
     state.add_leader(LeaderState(leader_id=2, kingdom_id=None, name="Free Hero", location=HOME))

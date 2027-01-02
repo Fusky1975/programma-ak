@@ -73,6 +73,7 @@
           <option value="{{ value }}">{{ label }}</option>
         {% endfor %}
       </select>
+      or <input type="text" name="{{ field_prefix }}_defend_target_number_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}" placeholder="province #" size="6">
     </td>
     <td class="compose-special-cell" data-action="{{ move_action_value }}">
       <select name="{{ field_prefix }}_move_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
@@ -81,6 +82,7 @@
           <option value="{{ value }}">{{ label }}</option>
         {% endfor %}
       </select>
+      or <input type="text" name="{{ field_prefix }}_move_target_number_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}" placeholder="province #" size="6">
     </td>
     <td class="compose-special-cell hex-map-legend-note" data-action="{{ explore_action_value }}">No input needed -- explores wherever this character ends up.</td>
     <td class="compose-special-cell" data-action="{{ search_action_value }}">
@@ -210,6 +212,9 @@
       <span class="compose-trade-gold-cell">
         <input type="text" name="{{ field_prefix }}_trade_gold_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}" value="" size="6" placeholder="gold amount">
       </span>
+      <span class="compose-trade-item-number-cell">
+        <input type="text" name="{{ field_prefix }}_trade_gift_number_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}" value="" size="6" placeholder="item # (e.g. #21)">
+      </span>
     </td>
     <td class="compose-special-cell" data-action="{{ practice_action_value }}">
       <select name="{{ field_prefix }}_practice_ability_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
@@ -223,6 +228,7 @@
       <select class="compose-nested-hero-field" data-hero-field="trail_target" name="{{ field_prefix }}_trail_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
         <option value="">-- choose a Trail target --</option>
       </select>
+      or <input type="text" name="{{ field_prefix }}_trail_target_number_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}" placeholder="king/hero #" size="6">
     </td>
     <td class="compose-special-cell" data-action="{{ challenge_action_value }}">
       <select class="compose-nested-hero-field" data-hero-field="challenge_target" name="{{ field_prefix }}_challenge_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
@@ -274,6 +280,7 @@
       <select class="compose-nested-hero-field" data-hero-field="pursue_target" name="{{ field_prefix }}_pursue_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
         <option value="">-- choose a Pursue target --</option>
       </select>
+      or <input type="text" name="{{ field_prefix }}_pursue_target_number_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}" placeholder="king/hero #" size="6">
       <br><span class="hex-map-legend-note">Encounter Plan, used if/when the chase catches up (empty slots stop the list there):</span>
       <table class="data-table compose-encounter-plan compose-tactic-plan" data-max-slots="{{ tactic_max_slot_count }}">
         <thead><tr><th>Tactic</th><th>Say text</th><th>Spell</th><th>Item</th><th>Give Item</th></tr></thead>
@@ -353,22 +360,26 @@
             <option value="{{ value }}">{{ label }}</option>
           {% endfor %}
         </select>
+        or <input type="text" name="{{ field_prefix }}_cast_character_target_number_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}" placeholder="hero #" size="6">
       </span>
       <span class="compose-cast-resurrection-cell">
         <br><select class="compose-nested-hero-field compose-nested-trigger" data-hero-field="resurrection_target" name="{{ field_prefix }}_cast_resurrection_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
           <option value="">-- choose a target --</option>
         </select>
+        or <input type="text" class="compose-nested-trigger-number" name="{{ field_prefix }}_cast_resurrection_target_number_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}" placeholder="hero #" size="6">
       </span>
       <span class="compose-cast-charm-cell">
         <br><select class="compose-nested-hero-field compose-nested-trigger" data-hero-field="charm_target" name="{{ field_prefix }}_cast_charm_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
           <option value="">-- choose a target --</option>
         </select>
+        or <input type="text" class="compose-nested-trigger-number" name="{{ field_prefix }}_cast_charm_target_number_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}" placeholder="hero #" size="6">
         <span class="compose-nested-undead-king-note hex-map-legend-note" style="display: none;">As an Undead King, a successful Charm here may also attempt to convert the target toward Undead.</span>
       </span>
       <span class="compose-cast-kill-enemy-cell">
         <br><select class="compose-nested-hero-field" data-hero-field="kill_enemy_target" name="{{ field_prefix }}_cast_kill_enemy_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
           <option value="">-- choose a target --</option>
         </select>
+        or <input type="text" name="{{ field_prefix }}_cast_kill_enemy_target_number_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}" placeholder="hero #" size="6">
       </span>
       <span class="compose-cast-feature-cell">
         <br><select class="compose-nested-hero-field" data-hero-field="cast_feature_target" name="{{ field_prefix }}_cast_feature_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
@@ -413,6 +424,7 @@
       <select class="compose-use-mi-item compose-nested-hero-field" data-hero-field="use_mi_item" name="{{ field_prefix }}_use_mi_item_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
         <option value="">-- choose a Magic Item to Use --</option>
       </select>
+      or <input type="text" name="{{ field_prefix }}_use_mi_item_number_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}" placeholder="item #" size="6">
       <span class="compose-use-mi-character-cell">
         <br><select name="{{ field_prefix }}_use_mi_character_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
           <option value="">-- choose a target --</option>
@@ -420,21 +432,25 @@
             <option value="{{ value }}">{{ label }}</option>
           {% endfor %}
         </select>
+        or <input type="text" name="{{ field_prefix }}_use_mi_character_target_number_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}" placeholder="hero #" size="6">
       </span>
       <span class="compose-use-mi-resurrection-cell">
         <br><select class="compose-nested-hero-field compose-nested-trigger" data-hero-field="resurrection_target" name="{{ field_prefix }}_use_mi_resurrection_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
           <option value="">-- choose a target --</option>
         </select>
+        or <input type="text" class="compose-nested-trigger-number" name="{{ field_prefix }}_use_mi_resurrection_target_number_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}" placeholder="hero #" size="6">
       </span>
       <span class="compose-use-mi-charm-cell">
         <br><select class="compose-nested-hero-field compose-nested-trigger" data-hero-field="charm_target" name="{{ field_prefix }}_use_mi_charm_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
           <option value="">-- choose a target --</option>
         </select>
+        or <input type="text" class="compose-nested-trigger-number" name="{{ field_prefix }}_use_mi_charm_target_number_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}" placeholder="hero #" size="6">
       </span>
       <span class="compose-use-mi-kill-enemy-cell">
         <br><select class="compose-nested-hero-field" data-hero-field="kill_enemy_target" name="{{ field_prefix }}_use_mi_kill_enemy_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
           <option value="">-- choose a target --</option>
         </select>
+        or <input type="text" name="{{ field_prefix }}_use_mi_kill_enemy_target_number_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}" placeholder="hero #" size="6">
       </span>
       <span class="compose-use-mi-feature-cell">
         <br><select class="compose-nested-hero-field" data-hero-field="cast_feature_target" name="{{ field_prefix }}_use_mi_feature_target_{{ leader.leader_id }}_{{ outer_n }}_{{ nested_n }}">
