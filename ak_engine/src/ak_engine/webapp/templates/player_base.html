@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}ATHAR basic{% endblock %}</title>
+  <style>
+{{ sheet.css|safe }}
+    /* the raw Object/Extra boxes of the GM page are of no use to a player */
+    .compose-generic-cell, .compose-generic-head { display: none !important; }
+    input.player-number { width: 7em; }
+  </style>
+  <script>
+    // The page asks a server for the orders of a hired, charmed or resurrected character: the sheet answers itself.
+    var SHEET = {{ sheet_data|tojson }};
+    window.fetch = function (url) {
+      var query = new URLSearchParams(url.split("?")[1] || "");
+      if (url.indexOf("/compose/nested_editor") !== -1) {
+        var html = SHEET.nested.editors[Number(query.get("start"))]
+          .split("__PREFIX__").join(query.get("prefix"))
+          .split("__LEADER__").join(query.get("leader_id"))
+          .split("__PATH__").join(query.get("path"));
+        return Promise.resolve({ ok: true, text: function () { return Promise.resolve(html); } });
+      }
+      var bundle = SHEET.nested.heroes[query.get("hero_id")] || SHEET.nested.newcomer[query.get("for")] || {};
+      return Promise.resolve({ json: function () { return Promise.resolve(bundle); } });
+    };
+  </script>
+</head>
+<body>
+  <header class="app-header">
+    <h1>&#9876; ATHAR basic</h1>
+    <p>Adventurer-kings Turn Help Assistance Realization</p>
+  </header>
+  <div class="page">
+    {% block content %}{% endblock %}
+  </div>
+</body>
+</html>
