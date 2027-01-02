@@ -5,12 +5,15 @@ from __future__ import annotations
 import random
 from unittest.mock import patch
 
+import pytest
+
 from ak_engine.models.army_type import ArmyType
 from ak_engine.models.enums import ActionCode
 from ak_engine.models.game_state import ArmyState, LeaderState, ProvinceState
 from ak_engine.models.map import Terrain
 from ak_engine.models.plan import PlanPhase
 from ak_engine.models.race import Race
+from ak_engine.report.turn_report import _battle_retreat_sentences
 from ak_engine.turn.combat import Quality
 from ak_engine.turn.movement import MapBounds, neighbors
 from ak_engine.turn.turn_processor import run_turn
@@ -190,3 +193,27 @@ def test_a_pursuit_that_catches_the_army_is_fought_at_the_end_of_the_phase():
     phase, report = _battles(results)[0]
     assert phase == "P0" and report.attacker_commanding_leader_ids == [10]
     assert results[_position(results, 10)].result.combat_occurred
+
+
+@pytest.mark.parametrize("attackers", [(10,), (10, 11)])  # a lone invader, and two who arrive together
+def test_a_beaten_invader_with_no_armies_left_is_told_where_he_went(attackers):
+    """User report, 2027-01-02: "the defenders ... drove them out of X" and nothing about where the Hero ended up."""
+
+    state = _base_state()
+    for number, (leader_id, origin) in enumerate(zip(attackers, (ORIGIN, ORIGIN2)), start=1):
+        state.add_leader(_hero(leader_id, 1, origin, march=5))
+        state.add_army(_army(number, 1, origin, leader_id, quality=Quality.GREEN))
+    for army_id in range(30, 36):  # a garrison nobody can beat
+        state.add_army(_army(army_id, 2, TARGET, quality=Quality.ELITE))
+
+    results = _run(state, *(_orders(leader_id, 1, _lmove_phase("P0", TARGET)) for leader_id in attackers))
+
+    ((_, report),) = _battles(results)
+    assert not any(army.kingdom_id == 1 for army in state.armies.values())  # wiped out
+    for leader_id, origin in zip(attackers, (ORIGIN, ORIGIN2)):
+        assert state.leaders[leader_id].location == origin
+        assert report.leader_retreat_destination_coord[leader_id] == origin
+    assert sorted(report.leaders_retreated_alone) == list(attackers)
+    told = _battle_retreat_sentences(state, report, {}, 1, random.Random(1), is_sea=False)
+    assert len(told) == len(attackers)
+    assert all("alone to" in sentence for sentence in told)

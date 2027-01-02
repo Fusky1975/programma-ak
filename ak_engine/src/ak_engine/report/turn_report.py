@@ -25915,6 +25915,13 @@ _ILLUSION_NOTE_POSSESSIVE = re.compile(
 )
 # Hand of Death's squeeze (_LSquee): "I clenched his fist" -> "I clenched my fist".
 _WRITER_SQUEEZE = re.compile(r"(\bI (?:curled|wrapped|clenched|brought) )(?:his|her|their) (?=(?:phantasmal hand|fist|hands)\b)")
+# Where the beaten went (``_BLRetr``/``_LRFlee``), in the writer's own letter: "I retreated to X with my forces", and
+# "My forces completely destroyed, I escaped alone to X".
+_RETREAT_POSSESSIVE = re.compile(
+    r"(\bI (?:retreated|fell back|withdrew|made|set out|pulled back)\b[^.!?\"]*?) (?:his|her|their) "
+    r"(?=(?:forces|command|motley|defeated|vanquished)\b)"
+)
+_ESCAPE_POSSESSIVE = re.compile(r"\b(?:His|Her|Their) (?=forces completely (?:dispersed|destroyed), I\b)")
 _FIRST_PERSON_VERBS = ((re.compile(r"\bI has\b"), "I have"), (re.compile(r"\bI is\b"), "I am"), (re.compile(r"\bI does\b"), "I do"), (re.compile(r"\bI doesn't\b"), "I don't"))
 
 
@@ -25990,6 +25997,8 @@ def _to_first_person(sentence: str, name: str, units: Iterable[str] = ()) -> str
         if not replaced:
             break
     sentence = _WRITER_EXPERIENCE.sub(r"\1my ", sentence)
+    sentence = _RETREAT_POSSESSIVE.sub(r"\1 my ", sentence)
+    sentence = _ESCAPE_POSSESSIVE.sub("My ", sentence)
     # _LSplit / _LRemain: "I decided to split my forces ...", "..., as my forces were too small to also defend ...".
     sentence = re.sub(r"\b(I decided to split) (?:his|her|their) forces\b", r"\1 my forces", sentence)
     sentence = re.sub(r"(\bI decided to defend only [^.]*?, as) (?:his|her|their) forces\b", r"\1 my forces", sentence)

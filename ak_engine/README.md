@@ -41667,3 +41667,11 @@ dello stesso Re resta un filo bianco. Le province indipendenti sono disegnate co
 Segnalazione dell'utente: nelle righe di un eroe reclutato (o affascinato, o risorto) Move offriva solo il menu a tendina.
 Mancavano lì tutte le caselle «a mano» della tabella principale: numero di provincia (Move, Defend), numero di Re o eroe
 (Trail, Pursue, Cast, Use Magic Item) e numero di oggetto (Trade, Use Magic Item). Ora ci sono, a tutti i livelli.
+
+### 2027-01-02 — Report: dove si rifugia l'attaccante rimasto senza armate
+
+Segnalazione dell'utente (Hope, turno 7): il report diceva che i difensori l'avevano cacciata dalla provincia, ma non dove
+fosse andata. Quando dello sconfitto non restava nessuna armata, il personaggio tornava nella provincia di partenza senza che
+la battaglia lo registrasse. Ora la ritirata è raccontata ("My forces completely destroyed, I escaped alone to …"), nel suo
+report e nelle notizie degli altri Re. Corretta anche la prima persona delle frasi di ritirata, che lasciava "her forces"
+o "his command" nella lettera dello stesso eroe.
