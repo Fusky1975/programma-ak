@@ -41661,3 +41661,9 @@ proprietario, chi ha un personaggio o un'armata dentro e chi vede attraverso le 
 
 Richiesta dell'utente, per leggibilità. Il bordo colorato segna ora solo il contorno esterno di ogni reame; tra due province
 dello stesso Re resta un filo bianco. Le province indipendenti sono disegnate come prima.
+
+### 2027-01-02 — Editor mosse: numeri scritti a mano anche per l'eroe appena reclutato
+
+Segnalazione dell'utente: nelle righe di un eroe reclutato (o affascinato, o risorto) Move offriva solo il menu a tendina.
+Mancavano lì tutte le caselle «a mano» della tabella principale: numero di provincia (Move, Defend), numero di Re o eroe
+(Trail, Pursue, Cast, Use Magic Item) e numero di oggetto (Trade, Use Magic Item). Ora ci sono, a tutti i livelli.
